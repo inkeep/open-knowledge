@@ -6,6 +6,7 @@ import {
   skillFileDigest,
   skillHostPrecedenceRank,
 } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ExecCallOutcome } from '../bash/exec-call.ts';
 import { type BrainActionAuthority, withSkillCopySync } from '../brain-action-authority.ts';
 import { quoteForShell } from '../mcp/brain/shared/paths.ts';
@@ -13,7 +14,6 @@ import { getLogger } from '../runtime-logger.ts';
 import type { DocId } from '../storage/doc-id.ts';
 import type {
   CatalogSnapshotEntry,
-  DocName,
   FolderNode,
   SkillCopyPlacement,
   SkillCopyPlacementStore,
@@ -30,17 +30,17 @@ const log = getLogger('skill-copy-sync');
 export interface SkillCopyConversionDeps {
   readonly catalogSnapshot: () => readonly CatalogSnapshotEntry[];
   readonly folderGraph: () => readonly FolderNode[];
-  readonly readStoredHead: (name: DocName) => Promise<StoredHeadResult>;
+  readonly readStoredHead: (name: DocumentPath) => Promise<StoredHeadResult>;
   readonly run: (
     command: string,
     summary: string,
-    expectedHeads: readonly { readonly name: DocName; readonly version: StoredHeadVersion }[],
+    expectedHeads: readonly { readonly name: DocumentPath; readonly version: StoredHeadVersion }[],
     expectedFolders: readonly { readonly path: string; readonly files: readonly string[] }[],
   ) => Promise<ExecCallOutcome>;
 }
 
 interface SkillCopySyncDeps extends SkillCopyConversionDeps {
-  readonly nameForId: (id: DocId) => DocName | undefined;
+  readonly pathForId: (id: DocId) => DocumentPath | undefined;
   readonly onAppended: (listener: (docId: DocId) => void) => () => void;
   readonly onCatalogChange: (listener: () => void) => () => void;
   readonly placements: SkillCopyPlacementStore;
@@ -72,7 +72,7 @@ interface FolderState {
   readonly rank: number;
   readonly assets: ReadonlyMap<string, string>;
   readonly files: ReadonlyMap<string, string>;
-  readonly heads: ReadonlyMap<DocName, StoredHeadVersion>;
+  readonly heads: ReadonlyMap<DocumentPath, StoredHeadVersion>;
   readonly hash: string;
   readonly hasPendingAsset: boolean;
 }
@@ -84,7 +84,7 @@ function skillPathSignature(
   return (
     JSON.stringify(folders.flatMap((folder) => folder.assets ?? [])) +
     snapshot
-      .map((entry) => entry.canonicalPath)
+      .map((entry) => entry.path)
       .filter((path) => locateServedSkillPath(path) !== null)
       .sort()
       .join('\n')
@@ -96,7 +96,9 @@ async function* readFolders(
   names?: ReadonlySet<string>,
 ) {
   const snapshot = deps.catalogSnapshot();
-  const docNames = new Map(snapshot.map((entry) => [entry.canonicalPath, entry.name]));
+  const documentPaths = new Map<string, DocumentPath>(
+    snapshot.map((entry) => [entry.path, entry.path]),
+  );
   const byName = new Map<string, ReturnType<typeof skillFolders>>();
   for (const folder of skillFolders(snapshot, deps.folderGraph())) {
     if (names !== undefined && !names.has(folder.name)) continue;
@@ -106,13 +108,12 @@ async function* readFolders(
     const states: FolderState[] = [];
     for (const folder of folders) {
       const files = new Map<string, string>();
-      const heads = new Map<DocName, StoredHeadVersion>();
+      const heads = new Map<DocumentPath, StoredHeadVersion>();
       let readable = folder.files.length + folder.assets.length <= SKILL_SERVE_MAX_FILES;
       let totalBytes = folder.assets.reduce((total, asset) => total + asset.byteLength, 0);
       for (const path of folder.files) {
-        const docName = docNames.get(path);
-        const head = docName === undefined ? undefined : await deps.readStoredHead(docName);
-        if (!head?.ok || head.version === undefined || docName === undefined) {
+        const head = await deps.readStoredHead(path);
+        if (!head.ok || head.version === undefined) {
           readable = false;
           break;
         }
@@ -120,7 +121,7 @@ async function* readFolders(
         const rel = path.slice(folder.path.length + 1);
         const digest = await skillFileDigest(head.content);
         files.set(rel, digest);
-        heads.set(docName, head.version);
+        heads.set(path, head.version);
       }
       const assets = new Map<string, string>();
       for (const asset of folder.assets) {
@@ -148,7 +149,7 @@ async function* readFolders(
         hasPendingAsset: folder.hasPendingAsset,
       });
     }
-    if (states.length > 0) yield [name, states, docNames] as const;
+    if (states.length > 0) yield [name, states, documentPaths] as const;
   }
 }
 
@@ -241,7 +242,7 @@ export function createSkillCopySync(deps: SkillCopySyncDeps): SkillCopySync {
     if (names.size === 0) return true;
     const recorded: SkillCopyPlacement[] = [];
     let succeeded = true;
-    for await (const [name, folders, docNames] of readFolders(deps, names)) {
+    for await (const [name, folders, documentPaths] of readFolders(deps, names)) {
       const synced = new Map(
         rows.filter((row) => row.skillName === name).map((row) => [row.copyPath, row.syncedHash]),
       );
@@ -262,7 +263,7 @@ export function createSkillCopySync(deps: SkillCopySyncDeps): SkillCopySync {
           continue;
         }
         if (syncedHash !== copy.hash) continue;
-        const expectedHeads = new Map<DocName, StoredHeadVersion>([
+        const expectedHeads = new Map<DocumentPath, StoredHeadVersion>([
           ...canonical.heads,
           ...copy.heads,
         ]);
@@ -290,9 +291,9 @@ export function createSkillCopySync(deps: SkillCopySyncDeps): SkillCopySync {
             writes.push(`cp ${quoteForShell(`${canonical.path}/${rel}`)} ${quoteForShell(path)}`);
             continue;
           }
-          const sourceName = docNames.get(`${canonical.path}/${rel}`);
+          const sourcePath = documentPaths.get(`${canonical.path}/${rel}`);
           const source =
-            sourceName === undefined ? undefined : await deps.readStoredHead(sourceName);
+            sourcePath === undefined ? undefined : await deps.readStoredHead(sourcePath);
           if (!source?.ok || (await skillFileDigest(source.content)) !== digest) {
             readable = false;
             break;
@@ -394,7 +395,7 @@ export function createSkillCopySync(deps: SkillCopySyncDeps): SkillCopySync {
   let signature = skillPathSignature(deps.catalogSnapshot(), deps.folderGraph());
   const unsubscribes = [
     deps.onAppended((docId) => {
-      const name = deps.nameForId(docId);
+      const name = deps.pathForId(docId);
       if (name !== undefined && locateServedSkillPath(name) !== null) trigger();
     }),
     deps.onCatalogChange(() => {

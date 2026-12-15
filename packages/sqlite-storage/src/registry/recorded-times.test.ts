@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
 import type { ExecCatalogRequest } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -116,9 +117,13 @@ async function commit(request: Partial<ExecCatalogRequest>): Promise<void> {
 
 test('answers, for every folder, document, file and link, the creation time its row stores', async () => {
   const startedAt = tick;
-  expect(await registry.createFolder({ name: 'guides', attribution })).toMatchObject({ ok: true });
-  expect(await registry.create('guides/start', '.md', attribution)).toMatchObject({ ok: true });
-  expect(await registry.create('notes/deep/plan', '.md', attribution)).toMatchObject({ ok: true });
+  expect(await registry.createFolder({ path: 'guides', attribution })).toMatchObject({ ok: true });
+  expect(await registry.create(storedDocumentPath('guides/start.md'), attribution)).toMatchObject({
+    ok: true,
+  });
+  expect(
+    await registry.create(storedDocumentPath('notes/deep/plan.md'), attribution),
+  ).toMatchObject({ ok: true });
   await createFile('media/raw', 'logo.png');
   await reserveUpload('clip.mp4');
   expect(
@@ -126,7 +131,7 @@ test('answers, for every folder, document, file and link, the creation time its 
   ).toMatchObject({ ok: true });
   await commit({
     createdFolders: ['made'],
-    createdDocs: [{ name: 'made/by-exec', suffix: '.md' }],
+    createdDocs: [storedDocumentPath('made/by-exec.md')],
     createdAssets: [{ from: 'media/raw/logo.png', to: 'made/copy.png' }],
     createdSymlinks: [{ path: 'made/link.md', target: 'by-exec.md', targetKind: 'page', hops: 1 }],
   });
@@ -143,9 +148,9 @@ test('answers, for every folder, document, file and link, the creation time its 
     'notes/deep',
   ]);
   expect(Object.keys(held.documents).sort()).toEqual([
-    'guides/start',
-    'made/by-exec',
-    'notes/deep/plan',
+    'guides/start.md',
+    'made/by-exec.md',
+    'notes/deep/plan.md',
   ]);
   expect(Object.keys(held.files).sort()).toEqual([
     'clip.mp4',
@@ -166,8 +171,10 @@ test('answers, for every folder, document, file and link, the creation time its 
 });
 
 test('keeps an entry’s creation time when it is renamed, moved, or restored from the trash', async () => {
-  expect(await registry.create('draft', '.md', attribution)).toMatchObject({ ok: true });
-  expect(await registry.createFolder({ name: 'archive', attribution })).toMatchObject({ ok: true });
+  expect(await registry.create(storedDocumentPath('draft.md'), attribution)).toMatchObject({
+    ok: true,
+  });
+  expect(await registry.createFolder({ path: 'archive', attribution })).toMatchObject({ ok: true });
   await createFile('', 'diagram.png');
   expect(
     await registry.createSymlink({ path: 'shortcut.md', target: 'draft.md', attribution }),
@@ -179,7 +186,12 @@ test('keeps an entry’s creation time when it is renamed, moved, or restored fr
   await registry.enumerate();
 
   expect(
-    await registry.rename({ scope: 'doc', from: 'draft', to: 'archive/final', attribution }),
+    await registry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('draft.md'),
+      to: storedDocumentPath('archive/final.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   expect(
     await registry.renameAssetRecord({
@@ -199,7 +211,7 @@ test('keeps an entry’s creation time when it is renamed, moved, or restored fr
 
   const expected = {
     folders: { archive: 1_700_000_000_002 },
-    documents: { 'archive/final': 1_700_000_000_001 },
+    documents: { 'archive/final.md': 1_700_000_000_001 },
     files: { 'archive/diagram.png': 1_700_000_000_003 },
     links: { 'archive/shortcut.md': 1_700_000_000_004 },
   };

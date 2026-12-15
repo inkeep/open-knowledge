@@ -376,7 +376,6 @@ export interface FolderSyncDocumentObservation {
   readonly pathRevision: number;
   readonly deleted: boolean;
   readonly parentFolderId: string | null;
-  readonly name: string;
   readonly path: string;
 }
 

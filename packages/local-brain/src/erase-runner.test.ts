@@ -1,4 +1,6 @@
 import { LOCAL_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   createSealDoc,
   openSealFixture,
@@ -71,11 +73,11 @@ function start(options: Partial<LocalEraseRunnerOptions> = {}): LocalEraseRunner
   return runner;
 }
 
-async function deletedPage(name: string, permanent?: true): Promise<string> {
+async function deletedPage(name: DocumentPath, permanent?: true): Promise<string> {
   const doc = await createSealDoc(fixture, name);
   const deleted = await fixture.registry.delete({
     scope: 'doc',
-    name,
+    path: name,
     attribution,
     ...(permanent ? { permanent } : {}),
   });
@@ -90,8 +92,8 @@ const pageRows = (docId: string) =>
 describe('the local erase runner', () => {
   test('erases a page deleted for good on its first cycle and leaves a trashed page', async () => {
     await open();
-    const kept = await deletedPage('kept');
-    const gone = await deletedPage('gone', true);
+    const kept = await deletedPage(storedDocumentPath('kept.md'));
+    const gone = await deletedPage(storedDocumentPath('gone.md'), true);
 
     await start().idle();
 
@@ -102,7 +104,7 @@ describe('the local erase runner', () => {
   test('erases a trashed page when its day-capped timer has re-armed to the end of its lifetime', async () => {
     await open();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const docId = await deletedPage('plan');
+    const docId = await deletedPage(storedDocumentPath('plan.md'));
     const active = start();
     await active.idle();
     const day = 24 * 60 * 60 * 1000;
@@ -123,7 +125,7 @@ describe('the local erase runner', () => {
   test('waits the retry interval, never less, while a due page is unsettled', async () => {
     await open();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const docId = await deletedPage('plan', true);
+    const docId = await deletedPage(storedDocumentPath('plan.md'), true);
     await run(
       `INSERT INTO local_projection_obligations
          (binding_id, generation, binding_epoch, doc_id, epoch, seq, path_revision, rel_path, deleted)
@@ -145,7 +147,7 @@ describe('the local erase runner', () => {
 
   test('a wake after the delete settles erases at once', async () => {
     await open();
-    const docId = await deletedPage('plan', true);
+    const docId = await deletedPage(storedDocumentPath('plan.md'), true);
     await run(
       `INSERT INTO local_projection_obligations
          (binding_id, generation, binding_epoch, doc_id, epoch, seq, path_revision, rel_path, deleted)
@@ -165,8 +167,8 @@ describe('the local erase runner', () => {
 
   test('a crash after the local step’s SQL leaves the job, and the next cycle finishes the erase and forgets the name once', async () => {
     await open();
-    const docId = await deletedPage('plan', true);
-    const forgotten: string[] = [];
+    const docId = await deletedPage(storedDocumentPath('plan.md'), true);
+    const forgotten: DocumentPath[] = [];
     let crash = true;
     const active = start({
       removedDocs: { forget: (name) => forgotten.push(name) },
@@ -185,14 +187,14 @@ describe('the local erase runner', () => {
     await active.idle();
 
     expect(await pageRows(docId)).toBe(0);
-    expect(forgotten).toEqual(['plan']);
+    expect(forgotten).toEqual(['plan.md']);
   });
 
   test('a wake from inside a database transaction erases the page instead of failing on the held lane', async () => {
     await open();
     const active = start();
     await active.idle();
-    const docId = await deletedPage('plan', true);
+    const docId = await deletedPage(storedDocumentPath('plan.md'), true);
 
     await fixture.db.transaction(() => {
       active.wake();
@@ -205,8 +207,8 @@ describe('the local erase runner', () => {
 
   test('a folder change between the local step and the row erase leaves no projection record for the erased page', async () => {
     await open();
-    const docId = await deletedPage('plan', true);
-    await createSealDoc(fixture, 'trip/notes');
+    const docId = await deletedPage(storedDocumentPath('plan.md'), true);
+    await createSealDoc(fixture, storedDocumentPath('trip/notes.md'));
     await settleProjection();
     const active = start({
       afterLocalSql: async () => {
@@ -226,10 +228,10 @@ describe('the local erase runner', () => {
 
   test('erases a due folder on its first cycle, with no wait on the file sync', async () => {
     await open();
-    await createSealDoc(fixture, 'trip/notes');
+    await createSealDoc(fixture, storedDocumentPath('trip/notes.md'));
     const deleted = await fixture.registry.delete({
       scope: 'subtree',
-      name: 'trip',
+      path: 'trip',
       attribution,
       permanent: true,
     });
@@ -243,11 +245,11 @@ describe('the local erase runner', () => {
 
   test('keeps no record of the pages and folders it erases', async () => {
     await open();
-    const gone = await deletedPage('gone', true);
-    await createSealDoc(fixture, 'trip/notes');
+    const gone = await deletedPage(storedDocumentPath('gone.md'), true);
+    await createSealDoc(fixture, storedDocumentPath('trip/notes.md'));
     const deleted = await fixture.registry.delete({
       scope: 'subtree',
-      name: 'trip',
+      path: 'trip',
       attribution,
       permanent: true,
     });
@@ -264,7 +266,7 @@ describe('the local erase runner', () => {
 
   test('calls the after-erase hook once per pass that erased something', async () => {
     await open();
-    await deletedPage('plan', true);
+    await deletedPage(storedDocumentPath('plan.md'), true);
     const runs: string[] = [];
 
     await start({ afterErase: (pass) => void runs.push(pass.outcome) }).idle();
@@ -274,10 +276,10 @@ describe('the local erase runner', () => {
 
   test('its erase events carry bounded attributes and no page name, path or text', async () => {
     await open();
-    const doc = await createSealDoc(fixture, 'secret-plan');
+    const doc = await createSealDoc(fixture, storedDocumentPath('secret-plan.md'));
     const deleted = await fixture.registry.delete({
       scope: 'doc',
-      name: 'secret-plan',
+      path: storedDocumentPath('secret-plan.md'),
       attribution,
       permanent: true,
     });
@@ -307,8 +309,8 @@ describe('the local erase runner', () => {
 
   test('a failed erase pass logs the error class and code, never its message, and wakes wait out the retry delay', async () => {
     await open();
-    await deletedPage('secret-plan', true);
-    await deletedPage('other-plan', true);
+    await deletedPage(storedDocumentPath('secret-plan.md'), true);
+    await deletedPage(storedDocumentPath('other-plan.md'), true);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
     const active = start({
@@ -339,7 +341,7 @@ describe('the local erase runner', () => {
   test('warns once, with no page name or path, when the gate has held due work past the threshold', async () => {
     await open();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const docId = await deletedPage('secret-plan', true);
+    const docId = await deletedPage(storedDocumentPath('secret-plan.md'), true);
     await run(
       `INSERT INTO local_projection_obligations
          (binding_id, generation, binding_epoch, doc_id, epoch, seq, path_revision, rel_path, deleted)

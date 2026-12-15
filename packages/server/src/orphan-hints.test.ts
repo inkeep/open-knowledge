@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LinkIndexBuildingError } from './link-graph-errors.ts';
 import { computeOrphanHints, type OrphanHintSources } from './orphan-hints.ts';
@@ -29,23 +30,23 @@ afterEach(() => {
 });
 
 function sources(
-  docNames: readonly string[],
+  paths: readonly string[],
   backlinks: OrphanHintSources['backlinks'] = async () => ({ items: [] }),
   gate: WriteAdvisoryGate = createWriteAdvisoryGate(),
 ): OrphanHintSources {
-  return { backlinks, docNames: () => docNames, gate };
+  return { backlinks, documents: () => paths.map(storedDocumentPath), gate };
 }
 
 describe('orphan hints for a written page', () => {
   test('a page nothing links to, in a folder with a hub, names the hub as a parent to link from', async () => {
     const hints = await computeOrphanHints(
-      'notes/orphan',
-      sources(['notes/README', 'notes/orphan', 'INDEX']),
+      storedDocumentPath('notes/orphan.md'),
+      sources(['notes/README.md', 'notes/orphan.md', 'INDEX.md']),
     );
     expect(hints).toEqual([
       {
         type: 'orphan',
-        parentCandidates: ['notes/README', 'INDEX'],
+        parentCandidates: ['notes/README.md', 'INDEX.md'],
         message:
           'This doc has no backlinks yet. To make it discoverable, consider linking from a parent hub doc (index/overview files in the folder tree): [[notes/README]], [[INDEX]].',
       },
@@ -55,17 +56,20 @@ describe('orphan hints for a written page', () => {
   test('a page another page already links to gets no hint', async () => {
     const backlinks = vi.fn(async () => ({ items: [{ source: 'notes/README' }] }));
     const hints = await computeOrphanHints(
-      'notes/linked',
-      sources(['notes/README', 'notes/linked'], backlinks),
+      storedDocumentPath('notes/linked.md'),
+      sources(['notes/README.md', 'notes/linked.md'], backlinks),
     );
-    expect(backlinks).toHaveBeenCalledWith('notes/linked');
+    expect(backlinks).toHaveBeenCalledWith('notes/linked.md');
     expect(hints).toBeUndefined();
   });
 
   test('a page with no hub in its folder or any folder above gets no hint and never reads the link index', async () => {
     const backlinks = vi.fn(async () => ({ items: [] }));
     expect(
-      await computeOrphanHints('notes/solo', sources(['notes/solo', 'other/README'], backlinks)),
+      await computeOrphanHints(
+        storedDocumentPath('notes/solo.md'),
+        sources(['notes/solo.md', 'other/README.md'], backlinks),
+      ),
     ).toBeUndefined();
     expect(backlinks).not.toHaveBeenCalled();
   });
@@ -76,15 +80,15 @@ describe('orphan hints for a written page', () => {
     const backlinks = vi.fn(() => new Promise<{ items: [] }>(() => {}));
 
     const first = computeOrphanHints(
-      'notes/orphan',
-      sources(['notes/README', 'notes/orphan'], backlinks, gate),
+      storedDocumentPath('notes/orphan.md'),
+      sources(['notes/README.md', 'notes/orphan.md'], backlinks, gate),
     );
     await vi.advanceTimersByTimeAsync(WRITE_ADVISORY_DEADLINE_MS);
     expect(await first).toBeUndefined();
 
     const second = await computeOrphanHints(
-      'notes/other',
-      sources(['notes/README', 'notes/other'], backlinks, gate),
+      storedDocumentPath('notes/other.md'),
+      sources(['notes/README.md', 'notes/other.md'], backlinks, gate),
     );
     expect(second).toBeUndefined();
     expect(backlinks).toHaveBeenCalledTimes(1);
@@ -101,8 +105,12 @@ describe('orphan hints for a written page', () => {
       gate,
     );
 
-    expect(await computeOrphanHints('notes/orphan', failing)).toBeUndefined();
-    expect(await computeOrphanHints('notes/orphan', failing)).toBeUndefined();
+    expect(
+      await computeOrphanHints(storedDocumentPath('notes/orphan.md'), failing),
+    ).toBeUndefined();
+    expect(
+      await computeOrphanHints(storedDocumentPath('notes/orphan.md'), failing),
+    ).toBeUndefined();
 
     expect(warned).toEqual([
       {
@@ -113,19 +121,21 @@ describe('orphan hints for a written page', () => {
   });
 
   test('a link index that is still being built withholds the hint without logging a failure', async () => {
-    const building = sources(['notes/README', 'notes/orphan'], async () => {
+    const building = sources(['notes/README.md', 'notes/orphan.md'], async () => {
       throw new LinkIndexBuildingError(45);
     });
 
-    expect(await computeOrphanHints('notes/orphan', building)).toBeUndefined();
+    expect(
+      await computeOrphanHints(storedDocumentPath('notes/orphan.md'), building),
+    ).toBeUndefined();
     expect(warned).toEqual([]);
   });
 
   test('a failure while choosing hub pages is accounted the same way as a failed lookup', async () => {
     const failure = new Error('listing failed');
-    const hints = await computeOrphanHints('notes/orphan', {
+    const hints = await computeOrphanHints(storedDocumentPath('notes/orphan.md'), {
       backlinks: async () => ({ items: [] }),
-      docNames: () => {
+      documents: () => {
         throw failure;
       },
       gate: createWriteAdvisoryGate(),
@@ -140,19 +150,16 @@ describe('orphan hints for a written page', () => {
   });
 
   test('a default-constructed gate answers no hint for a lookup that throws', async () => {
-    const hints = await computeOrphanHints('notes/orphan', {
+    const hints = await computeOrphanHints(storedDocumentPath('notes/orphan.md'), {
       backlinks: async () => {
         throw new Error('Link index is shutting down.');
       },
-      docNames: () => ['notes/README', 'notes/orphan'],
+      documents: () => [
+        storedDocumentPath('notes/README.md'),
+        storedDocumentPath('notes/orphan.md'),
+      ],
       gate: createWriteAdvisoryGate(),
     });
     expect(hints).toBeUndefined();
-  });
-
-  test('the system document gets no hint and never reads the link index', async () => {
-    const backlinks = vi.fn(async () => ({ items: [] }));
-    expect(await computeOrphanHints('__system__', sources(['README'], backlinks))).toBeUndefined();
-    expect(backlinks).not.toHaveBeenCalled();
   });
 });

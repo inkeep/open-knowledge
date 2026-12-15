@@ -192,7 +192,6 @@ describe.each(PATH_RULES)('under $platform path rules', (rules) => {
     ['sub/note.md', ['notes', 'sub', 'note.md']],
     ['../budget.md', ['budget.md']],
     ['../archive/last-year.md', ['archive', 'last-year.md']],
-    ['sibling', ['notes', 'sibling.md']],
     ['packing-list.md#what-to-bring', ['notes', 'packing-list.md']],
     ['packing-list.md#step:2', ['notes', 'packing-list.md']],
     ['packing-list.md?view=raw', ['notes', 'packing-list.md']],
@@ -208,7 +207,6 @@ describe.each(PATH_RULES)('under $platform path rules', (rules) => {
       'notes/sub/note.md',
       'budget.md',
       'archive/last-year.md',
-      'notes/sibling.md',
       'notes/My Plan.md',
       'notes/100%.md',
       'notes/drafts.mdx',
@@ -247,15 +245,28 @@ describe.each(PATH_RULES)('under $platform path rules', (rules) => {
     },
   );
 
-  test('a markdown link to a missing note is not found, and an extensionless one looks for its .md', () => {
-    const rig = folderRig(rules, ['notes/trip-notes.md']);
+  test.each(['sibling.md', 'sibling.mdx'])(
+    'an extensionless markdown link opens the only matching note %s',
+    (name) => {
+      const rig = folderRig(rules, [`notes/${name}`]);
+      expect(resolveLoneFileLinkTarget({ text: 'sibling', kind: 'markdown' }, rig.deps)).toEqual({
+        kind: 'markdown-file',
+        path: rig.inTrips('notes', name),
+      });
+    },
+  );
 
-    for (const text of ['deleted.md', 'Notes.MD', 'setup']) {
+  test('a markdown link with a missing or ambiguous target stays unresolved', () => {
+    const rig = folderRig(rules, ['notes/sibling.md', 'notes/sibling.mdx', 'notes/trip.mdx']);
+    for (const text of ['deleted.md', 'Notes.MD', 'setup', 'trip.md']) {
       expect(resolveLoneFileLinkTarget({ text, kind: 'markdown' }, rig.deps)).toEqual({
         kind: 'not-found',
       });
     }
-    expect(rig.statKind).toHaveBeenCalledWith(rig.inTrips('notes', 'setup.md'));
+    expect(resolveLoneFileLinkTarget({ text: 'sibling', kind: 'markdown' }, rig.deps)).toEqual({
+      kind: 'ambiguous',
+    });
+    expect(rig.statKind).toHaveBeenCalledWith(rig.inTrips('notes', 'sibling'));
   });
 
   test.each([
@@ -285,13 +296,13 @@ describe.each(PATH_RULES)('under $platform path rules', (rules) => {
     },
   );
 
-  test('an extensionless link opens its .md note even when a file of the bare name sits beside it', () => {
+  test('an extensionless link names the file of its exact name even when a .md note of that stem sits beside it', () => {
     const rig = folderRig(rules, ['notes/setup', 'notes/setup.md']);
 
     for (const kind of ['markdown', 'wiki'] as const) {
       expect(resolveLoneFileLinkTarget({ text: 'setup', kind }, rig.deps)).toEqual({
-        kind: 'markdown-file',
-        path: rig.inTrips('notes', 'setup.md'),
+        kind: 'other-file',
+        relativePath: 'setup',
       });
     }
   });
@@ -370,11 +381,12 @@ describe.each(PATH_RULES)('under $platform path rules', (rules) => {
     });
   });
 
-  test('a wiki link whose slug matches two notes, or none, is not found', () => {
+  test('a wiki link whose slug matches two notes opens the one a brain resolves it to, and one that matches none is not found', () => {
     const rig = folderRig(rules, ['notes/Packing List.md', 'notes/packing_list.md']);
 
     expect(resolveLoneFileLinkTarget({ text: 'packing-list', kind: 'wiki' }, rig.deps)).toEqual({
-      kind: 'not-found',
+      kind: 'markdown-file',
+      path: rig.inTrips('notes', 'Packing List.md'),
     });
     expect(resolveLoneFileLinkTarget({ text: 'itinerary', kind: 'wiki' }, rig.deps)).toEqual({
       kind: 'not-found',

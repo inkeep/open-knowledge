@@ -1,4 +1,4 @@
-import type { DocNoticeListed } from '@inkeep/openknowledge-core/schemas/api';
+import type { DocNoticeWire } from '@inkeep/openknowledge-core/schemas/api';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { emitDocumentsChanged } from '@/lib/documents-events';
@@ -9,10 +9,10 @@ import {
   useDocNotices,
 } from './use-doc-notices';
 
-function notice(id: string, docName: string): DocNoticeListed {
+function notice(id: string, docName: string): DocNoticeWire {
   return {
     id,
-    path: `${docName}.md`,
+    path: docName,
     file: `${docName}.md`,
     kind: 'both_kept',
     kept: { duplicated: 1, restoredDeletedHere: 0, restoredDeletedOutside: 0 },
@@ -26,7 +26,7 @@ beforeAll(async () => {
   await import('@inkeep/openknowledge-core/local-api');
 });
 
-let serverNotices: DocNoticeListed[] = [];
+let serverNotices: DocNoticeWire[] = [];
 let pageSize = Number.POSITIVE_INFINITY;
 let listCalls = 0;
 let failingCursors = new Map<string, number>();
@@ -309,7 +309,7 @@ test('a document’s banners put a held save first, then the notice whose latest
     { ...notice('newer-event', 'notes'), lastAt: '2026-10-21T12:00:00.000Z' },
     {
       id: 'held',
-      path: 'notes.md',
+      path: 'notes',
       file: 'notes.md',
       kind: 'save_held',
       cause: 'not_utf8',

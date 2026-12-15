@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createDiskPageIdentityReader } from './disk-page-identities.ts';
 
@@ -37,20 +38,23 @@ test('each page is titled, given an icon and sized from its file on disk, by its
     '---\ntitle: From Frontmatter\nicon: lucide:book\n---\n\n# Ignored\n',
   );
   await writeFile(join(dir, 'plain.md'), 'No heading here.\n');
-  const paths = new Map([
-    ['notes/heading', 'notes/heading.md'],
-    ['front', 'front.mdx'],
-    ['plain', 'plain.md'],
-    ['gone', 'gone.md'],
-  ]);
-  const read = createDiskPageIdentityReader(dir, (name) => paths.get(name));
+  const registered = new Set(['notes/heading.md', 'front.mdx', 'plain.md', 'gone.md']);
+  const read = createDiskPageIdentityReader(dir, (path) =>
+    registered.has(path) ? path : undefined,
+  );
 
-  const identities = await read(['notes/heading', 'front', 'plain', 'gone', 'unregistered']);
+  const identities = await read([
+    storedDocumentPath('notes/heading.md'),
+    storedDocumentPath('front.mdx'),
+    storedDocumentPath('plain.md'),
+    storedDocumentPath('gone.md'),
+    storedDocumentPath('unregistered.md'),
+  ]);
 
   expect(Object.fromEntries(identities)).toEqual({
-    'notes/heading': { title: 'From The Heading', size: 26 },
-    front: { title: 'From Frontmatter', icon: 'lucide:book', size: 61 },
-    plain: { title: 'plain', size: 17 },
+    'notes/heading.md': { title: 'From The Heading', size: 26 },
+    'front.mdx': { title: 'From Frontmatter', icon: 'lucide:book', size: 61 },
+    'plain.md': { title: 'plain', size: 17 },
   });
 });
 
@@ -60,15 +64,33 @@ test('an unchanged file is not read again, and a title changed on disk is picked
   const read = createDiskPageIdentityReader(dir, () => 'page.md');
   const opens = vi.mocked(fsPromises.open);
 
-  expect((await read(['page']).then((found) => found.get('page')))?.title).toBe('First');
-  expect((await read(['page']).then((found) => found.get('page')))?.title).toBe('First');
+  expect(
+    (
+      await read([storedDocumentPath('page.md')]).then((found) =>
+        found.get(storedDocumentPath('page.md')),
+      )
+    )?.title,
+  ).toBe('First');
+  expect(
+    (
+      await read([storedDocumentPath('page.md')]).then((found) =>
+        found.get(storedDocumentPath('page.md')),
+      )
+    )?.title,
+  ).toBe('First');
   expect(opens).toHaveBeenCalledTimes(1);
 
   await writeFile(path, '# Second Title\n');
   const later = new Date(Date.now() + 5_000);
   await utimes(path, later, later);
 
-  expect((await read(['page']).then((found) => found.get('page')))?.title).toBe('Second Title');
+  expect(
+    (
+      await read([storedDocumentPath('page.md')]).then((found) =>
+        found.get(storedDocumentPath('page.md')),
+      )
+    )?.title,
+  ).toBe('Second Title');
   expect(opens).toHaveBeenCalledTimes(2);
 });
 
@@ -103,7 +125,7 @@ test('an oversized page appended to during the read keeps its sampled title, ico
   });
 
   const read = createDiskPageIdentityReader(dir, () => 'page.md');
-  const identity = (await read(['page'])).get('page');
+  const identity = (await read([storedDocumentPath('page.md')])).get(storedDocumentPath('page.md'));
   const size = Buffer.byteLength(original) + Buffer.byteLength(appended);
   expect((await stat(path)).size).toBe(size);
   expect(identity).toMatchObject({ title: 'Growing page', icon: 'lucide:book', size });
@@ -115,7 +137,9 @@ test('a file replaced by one of the same size with its modification time kept is
   await writeFile(path, '# Alpha\n');
   await utimes(path, keptSeconds, keptSeconds);
   const read = createDiskPageIdentityReader(dir, () => 'page.md');
-  expect((await read(['page'])).get('page')?.title).toBe('Alpha');
+  expect(
+    (await read([storedDocumentPath('page.md')])).get(storedDocumentPath('page.md'))?.title,
+  ).toBe('Alpha');
   const replacement = join(dir, 'replacement.md');
   await writeFile(replacement, '# Gamma\n');
   await utimes(replacement, keptSeconds, keptSeconds);
@@ -126,7 +150,9 @@ test('a file replaced by one of the same size with its modification time kept is
   expect([after.size, after.mtimeNs]).toEqual([before.size, before.mtimeNs]);
   await rename(replacement, path);
 
-  expect((await read(['page'])).get('page')?.title).toBe('Gamma');
+  expect(
+    (await read([storedDocumentPath('page.md')])).get(storedDocumentPath('page.md'))?.title,
+  ).toBe('Gamma');
 });
 
 test('a read that fails is tried again on the next listing', async () => {
@@ -136,8 +162,10 @@ test('a read that fails is tried again on the next listing', async () => {
     Object.assign(new Error('too many open files'), { code: 'EMFILE' }),
   );
 
-  expect(await read(['page'])).toEqual(new Map());
-  expect((await read(['page'])).get('page')?.title).toBe('Retried');
+  expect(await read([storedDocumentPath('page.md')])).toEqual(new Map());
+  expect(
+    (await read([storedDocumentPath('page.md')])).get(storedDocumentPath('page.md'))?.title,
+  ).toBe('Retried');
 });
 
 test.skipIf(process.platform === 'win32')(
@@ -147,7 +175,7 @@ test.skipIf(process.platform === 'win32')(
     await symlink(join(dir, 'outside.md'), join(dir, 'linked.md'));
     const read = createDiskPageIdentityReader(dir, () => 'linked.md');
 
-    expect(await read(['linked'])).toEqual(new Map());
+    expect(await read([storedDocumentPath('linked.md')])).toEqual(new Map());
     expect(vi.mocked(fsPromises.open)).not.toHaveBeenCalled();
   },
 );

@@ -27,7 +27,7 @@ function documentItem(path: string) {
     kind: 'document',
     id: fixtureId('document', path),
     brainId: 'brn_01jcx3r7m8e9fq2v5w6yz0fixt',
-    path: `${path}.md`,
+    path,
     createdAt: UPDATED_AT,
     updatedAt: UPDATED_AT,
     title: path,
@@ -157,7 +157,7 @@ test('disposing a tree stops the check on folders a shortened listing kept', asy
   let signIn: () => Promise<undefined> | undefined = () => undefined;
   const { client, sent } = recordingApi(
     ({ folderPath }) => {
-      if (folderPath === 'x') return filesPage([documentItem('x/a')]);
+      if (folderPath === 'x') return filesPage([documentItem('x/a.md')]);
       rootListings += 1;
       if (rootListings === 1) return filesPage([folderItem('x')]);
       refreshAsked.resolve();
@@ -174,7 +174,7 @@ test('disposing a tree stops the check on folders a shortened listing kept', asy
   tree.start();
   await reached(tree, lists('x'));
   tree.ensureDirectoriesLoaded(['x']);
-  await reached(tree, lists('x/a'));
+  await reached(tree, lists('x/a.md'));
   tree.handleFilesChanged(['']);
   await refreshAsked.promise;
 

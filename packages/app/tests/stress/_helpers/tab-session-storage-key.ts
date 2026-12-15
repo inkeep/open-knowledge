@@ -13,7 +13,7 @@ function editorTabsName(rawBrainId: string | undefined): string {
   const name =
     brainId === undefined
       ? undefined
-      : storageName('editor-tabs-v2', { per: 'brain', brain: { host: 'device', brainId } });
+      : storageName('editor-tabs-v3', { per: 'brain', brain: { host: 'device', brainId } });
   if (name === undefined)
     throw new Error('the page advertises no brain, so it keeps no record of its tabs');
   return name;

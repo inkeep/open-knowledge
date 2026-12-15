@@ -1,4 +1,3 @@
-import { stripDocExtension } from './doc-extensions.ts';
 import { incrementConcurrentOverwriteRefused } from './metrics.ts';
 import { getLogger } from './runtime-logger.ts';
 
@@ -34,7 +33,7 @@ export function logConcurrentOverwriteRefusal(
     {
       event: 'concurrent-overwrite-write-refused',
       handler,
-      'doc.name': stripDocExtension(error.file),
+      'doc.name': error.file,
     },
     'concurrent replace refused before mutation',
   );

@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ArchiveHeadResult, ArchiveStore } from '../archive/archive.ts';
 import {
@@ -28,7 +29,7 @@ let archive: ArchiveStore;
 
 beforeEach(async () => {
   fixture = await openSealFixture();
-  doc = await createSealDoc(fixture, 'pruned');
+  doc = await createSealDoc(fixture, storedDocumentPath('pruned.md'));
   headAnswer = (_key, real) => real;
   archive = {
     state: 'on',

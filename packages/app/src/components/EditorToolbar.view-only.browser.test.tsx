@@ -12,7 +12,7 @@ import { publishStudioDocNames } from '@/lib/studio-doc-views';
 import { createSlidevSettingFixture } from '@/settings/root/slidev-setting.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-const SKILL_PAGE = '.agents/skills/review/SKILL';
+const SKILL_PAGE = '.agents/skills/review/SKILL.md';
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ readOnlyDocument: undefined }),
   useOptionalDocumentContext: () => ({ readOnlyDocument: undefined }),
@@ -128,7 +128,7 @@ describe('EditorToolbar on a slide deck for each brain role', () => {
           <Wrapper>
             <TooltipProvider>
               <DocumentPageActions
-                activeDocName="talks/launch"
+                activeDocName="talks/launch.md"
                 activeProvider={{} as never}
                 isSourceMode={false}
                 sourceDisabled={false}

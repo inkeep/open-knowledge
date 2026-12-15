@@ -1,5 +1,6 @@
 import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import type { PageListCacheSnapshot } from '../editor/page-list-cache';
+import { isPagePath } from '../lib/listed-entry';
 
 export interface PathCandidate {
   readonly path: string;
@@ -142,7 +143,7 @@ export function classifyTarget(
 ): TerminalLinkKind {
   if (trailingSlash) return 'folder';
   if (snapshot?.folderPaths.has(relPath)) return 'folder';
-  if (relPath.endsWith('.md') || relPath.endsWith('.mdx')) return 'doc';
+  if (isPagePath(relPath)) return 'doc';
   if (isListedDocument(relPath, snapshot)) return 'doc';
   return 'asset';
 }

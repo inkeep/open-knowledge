@@ -19,7 +19,6 @@ const document = (changes: Partial<FolderSyncDocumentObservation> = {}) => ({
   pathRevision: 3,
   deleted: false,
   parentFolderId: null,
-  name: 'README',
   path: 'README',
   ...changes,
 });
@@ -129,7 +128,7 @@ describe('page-over-text folder sync guards', () => {
 
   test('refuses an ambiguous multi-document guard set independent of guard order', () => {
     const sibling = document();
-    const unrelated = document({ docId: OTHER, name: 'OTHER', path: 'OTHER' });
+    const unrelated = document({ docId: OTHER, path: 'OTHER' });
     const base = create();
     const unrelatedGuard = {
       resource: { kind: 'document' as const, itemId: OTHER },
@@ -201,7 +200,7 @@ describe('a rename that changes only the kind of a document under the same name'
   });
 
   test('is refused when the destination is a bare name that is not a text document name', () => {
-    const notes = document({ path: 'Notes.md', name: 'Notes' });
+    const notes = document({ path: 'Notes.md' });
     expect(checkFolderSyncGuards(context(notes), undefined, renameTo('Notes', ITEM, notes))).toBe(
       'destination_conflict',
     );
@@ -224,7 +223,6 @@ function deleteAt(path: string, observed: FolderSyncDocumentObservation) {
 
 describe('a document stored under the decomposed (NFD) spelling of its name', () => {
   const stored = document({
-    name: 'Café'.normalize('NFD'),
     path: 'Café.md'.normalize('NFD'),
   });
 

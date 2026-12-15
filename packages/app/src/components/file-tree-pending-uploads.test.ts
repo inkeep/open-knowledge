@@ -2,7 +2,7 @@ import type { CloudAssetStatusEntry } from '@inkeep/openknowledge-core/desktop-b
 import { describe, expect, test } from 'vitest';
 import { listedOrDaemonUploadView } from '@/editor/components/asset-upload-view';
 import { UNLISTED_DOCUMENT_INDEX } from '@/editor/document-index';
-import { collectionTreePathOf, documentsToTreePaths } from './file-tree-adapter';
+import { documentsToTreePaths } from './file-tree-adapter';
 import {
   daemonUploadStatus,
   stillUploadingTreePaths,
@@ -65,11 +65,9 @@ describe('the row of a file just dropped on the sidebar', () => {
       new Set(['assets/shot.png']),
     );
     expect(
-      fileStatusesByTreePath(
-        rows,
-        { daemonStatuses: new Map(), waitingPaths: new Set() },
-        collectionTreePathOf(rows.documents),
-      ).get('assets/shot.png')?.states,
+      fileStatusesByTreePath(rows, { daemonStatuses: new Map(), waitingPaths: new Set() }).get(
+        'assets/shot.png',
+      )?.states,
     ).toEqual([{ kind: 'uploading' }]);
   });
 
@@ -87,11 +85,9 @@ describe('the row of a file just dropped on the sidebar', () => {
 
     expect(rows.documents.filter((entry) => entry.path === 'assets/shot.png')).toHaveLength(1);
     expect(
-      fileStatusesByTreePath(
-        rows,
-        { daemonStatuses: statuses, waitingPaths: new Set() },
-        collectionTreePathOf(rows.documents),
-      ).get('assets/shot.png')?.states,
+      fileStatusesByTreePath(rows, { daemonStatuses: statuses, waitingPaths: new Set() }).get(
+        'assets/shot.png',
+      )?.states,
     ).toEqual([{ kind: 'waiting-for-connection' }]);
   });
 
@@ -170,11 +166,9 @@ describe('the new name of a file renamed in Finder while Cloud is unreachable', 
     const { rows, statuses } = offlineRows(RENAMED_OFFLINE);
 
     expect(
-      fileStatusesByTreePath(
-        rows,
-        { daemonStatuses: statuses, waitingPaths: new Set() },
-        collectionTreePathOf(rows.documents),
-      ).get('assets/renamed.png')?.states,
+      fileStatusesByTreePath(rows, { daemonStatuses: statuses, waitingPaths: new Set() }).get(
+        'assets/renamed.png',
+      )?.states,
     ).toEqual([{ kind: 'pending-rename' }]);
     expect(listedOrDaemonUploadView(undefined, RENAMED_OFFLINE)).toEqual({
       kind: 'pending-rename',
@@ -193,11 +187,9 @@ describe('a listed file deleted in Finder while Cloud is unreachable', () => {
     );
     expect(daemonUploadStatus(rows, statuses, 'assets/diagram.png')).toBeUndefined();
     expect(
-      fileStatusesByTreePath(
-        rows,
-        { daemonStatuses: statuses, waitingPaths: new Set() },
-        collectionTreePathOf(rows.documents),
-      ).get('assets/diagram.png')?.states,
+      fileStatusesByTreePath(rows, { daemonStatuses: statuses, waitingPaths: new Set() }).get(
+        'assets/diagram.png',
+      )?.states,
     ).toEqual([{ kind: 'pending-delete' }]);
     expect(listedOrDaemonUploadView(undefined, DELETED_OFFLINE)).toEqual({ kind: 'ready' });
   });

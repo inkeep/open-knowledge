@@ -19,7 +19,7 @@ test('the focused pane shows selection counts and document totals in a split', a
   await page.getByRole('treeitem', { name: 'river-page.md', exact: true }).click();
   const river = page.getByRole('heading', { name: 'River bank', exact: true });
   await expect(river).toBeInViewport();
-  await page.locator('[data-editor-tab-sortable][data-editor-tab-id="river-page"]').click({
+  await page.locator('[data-editor-tab-sortable][data-editor-tab-id="river-page.md"]').click({
     button: 'right',
   });
   await page.getByTestId('editor-tab-context-split-right').click();

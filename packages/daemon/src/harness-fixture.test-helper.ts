@@ -11,7 +11,6 @@ import {
   pollUntil,
   type TestServer,
 } from '../../app/tests/integration/test-harness.ts';
-import { listedDocumentName } from './asset-http.ts';
 import { CustodyStore } from './custody-store.ts';
 import type { DaemonTransport } from './transport.ts';
 
@@ -39,28 +38,30 @@ export function transportToHostWithoutUploads(
 
 export async function seedCloudDocument(
   server: TestServer,
-  docName: string,
+  path: string,
   markdown: string,
 ): Promise<void> {
-  const created = await createPageRequest(server, { path: `${docName}.md` });
+  const created = await createPageRequest(server, { path });
   if (!created.ok)
     throw new Error(`Fixture creation failed: ${created.status} ${await created.text()}`);
-  expect(await created.json()).toMatchObject({ document: { path: `${docName}.md` } });
-  const written = await agentWriteMdRequest(server, { docName, markdown, position: 'replace' });
+  expect(await created.json()).toMatchObject({ document: { path } });
+  const written = await agentWriteMdRequest(server, {
+    docName: path,
+    markdown,
+    position: 'replace',
+  });
   if (!written.ok)
     throw new Error(`Fixture seed failed: ${written.status} ${await written.text()}`);
   AgentWriteMdSuccessSchema.extend({ warnings: warningsField }).parse(await written.json());
   expect(await listBrainEntries(server.baseUrl)).toContainEqual(
-    expect.objectContaining({ kind: 'document', path: `${docName}.md` }),
+    expect.objectContaining({ kind: 'document', path }),
   );
-  expect(getServerState(server, docName)?.ytext.toString()).toBe(markdown);
+  expect(getServerState(server, path)?.ytext.toString()).toBe(markdown);
 }
 
-export async function cloudDocumentText(baseUrl: string, docName: string): Promise<string | null> {
+export async function cloudDocumentText(baseUrl: string, path: string): Promise<string | null> {
   const entry = (await listBrainEntries(baseUrl)).find(
-    (listed) =>
-      listed.kind === 'document' &&
-      listedDocumentName(listed.path, listed.documentType) === docName,
+    (listed) => listed.kind === 'document' && listed.path === path,
   );
   if (entry === undefined) return null;
   return readCloudDocumentText(baseUrl, entry.path);
@@ -87,12 +88,8 @@ export async function cloudDocumentsMatch(
   const documents = [...expected];
   if (documents.length === 0) return true;
   const entries = await listBrainEntries(baseUrl);
-  for (const [docName, text] of documents) {
-    const entry = entries.find(
-      (listed) =>
-        listed.kind === 'document' &&
-        listedDocumentName(listed.path, listed.documentType) === docName,
-    );
+  for (const [path, text] of documents) {
+    const entry = entries.find((listed) => listed.kind === 'document' && listed.path === path);
     if (entry === undefined || (await readCloudDocumentText(baseUrl, entry.path)) !== text)
       return false;
   }
@@ -101,11 +98,11 @@ export async function cloudDocumentsMatch(
 
 export async function cloudDocumentsAbsent(
   baseUrl: string,
-  docNames: Iterable<string>,
+  paths: Iterable<string>,
 ): Promise<string[]> {
   const absent: string[] = [];
-  for (const docName of docNames) {
-    if ((await cloudDocumentText(baseUrl, docName)) === null) absent.push(docName);
+  for (const path of paths) {
+    if ((await cloudDocumentText(baseUrl, path)) === null) absent.push(path);
   }
   return absent;
 }
@@ -130,9 +127,7 @@ export async function listBrainEntries(baseUrl: string): Promise<FileEntry[]> {
 
 export async function listCloudDocNames(baseUrl: string): Promise<string[]> {
   return (await listBrainEntries(baseUrl)).flatMap((entry) =>
-    entry.kind === 'document'
-      ? [listedDocumentName(entry.path, entry.documentType) ?? entry.path]
-      : [],
+    entry.kind === 'document' ? [entry.path] : [],
   );
 }
 

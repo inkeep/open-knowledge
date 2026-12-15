@@ -1,5 +1,4 @@
 import { isTypelessAssetClass, SKILL_FILE_ASSET_EXT } from '../asset-type.ts';
-import { DEFAULT_DOC_EXTENSION, SUPPORTED_DOC_EXTENSIONS } from '../constants/doc-extensions.ts';
 import { BESIDE_DOCUMENT_ATTACHMENT_FOLDER_PATH } from '../constants/upload.ts';
 import type { UploadIntake, UploadPlacement } from '../schemas/api/uploads.ts';
 import { DEFAULT_ATTACHMENT_FOLDER_PATH } from '../settings/list.ts';
@@ -273,13 +272,6 @@ function isAdmissibleDropTarget(folder: string): boolean {
     .every((segment) => segment !== '' && segment !== '.' && segment !== '..');
 }
 
-function uploadPageFile(parentDocName: string): string {
-  const lower = parentDocName.toLowerCase();
-  return SUPPORTED_DOC_EXTENSIONS.some((extension) => lower.endsWith(extension))
-    ? parentDocName
-    : `${parentDocName}${DEFAULT_DOC_EXTENSION}`;
-}
-
 export interface UploadFolderRequest {
   readonly parentDocName: string;
   readonly placement?: UploadPlacement | undefined;
@@ -300,7 +292,7 @@ export function resolveUploadFolder(request: UploadFolderRequest): string | unde
   if (!isUsableAttachmentFolderPath(configured)) return undefined;
   const folder = resolveAssetFolder({
     attachmentFolderPath: normalizeAttachmentFolderPath(configured),
-    parentDocName: uploadPageFile(request.parentDocName),
+    parentDocName: request.parentDocName,
   });
   return folder.split(/[/\\]/).includes('..') ? undefined : folder;
 }
@@ -311,11 +303,22 @@ export interface UploadPlacementRequest {
   readonly placement?: UploadPlacement | undefined;
 }
 
+function placedByAttachmentSetting(request: UploadPlacementRequest): boolean {
+  return request.folder === undefined && request.placement !== 'parent_dir';
+}
+
+export function uploadAnchorDocument(request: UploadPlacementRequest): string | undefined {
+  const { parentDocName } = request;
+  return parentDocName !== undefined && parentDocName !== '' && placedByAttachmentSetting(request)
+    ? parentDocName
+    : undefined;
+}
+
 export async function resolveUploadPlacement(
   request: UploadPlacementRequest,
   attachmentFolderPath: (() => Promise<string>) | undefined,
 ): Promise<string | undefined> {
-  const readsSetting = request.folder === undefined && request.placement !== 'parent_dir';
+  const readsSetting = placedByAttachmentSetting(request);
   return resolveUploadFolder({
     parentDocName: request.parentDocName ?? '',
     placement: request.placement,

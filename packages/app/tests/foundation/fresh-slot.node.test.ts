@@ -20,7 +20,7 @@ import {
 } from '../stress/_helpers/reuse/fresh-slot.ts';
 import { trackWorkerContent } from '../stress/_helpers/worker-content-guard.ts';
 
-const FIXTURE_DOCS = ['test-doc', 'sidebar-folder/nested-doc'] as const;
+const FIXTURE_DOCS = ['test-doc.md', 'sidebar-folder/nested-doc.md'] as const;
 
 const roots: string[] = [];
 

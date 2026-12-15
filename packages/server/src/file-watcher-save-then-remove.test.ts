@@ -70,7 +70,7 @@ function indexedPages(watcher: WatcherHandle): string[] {
 }
 
 function pages(prefix: string): string[] {
-  return Array.from({ length: ROUNDS }, (_, round) => `${prefix}-${round}`).sort();
+  return Array.from({ length: ROUNDS }, (_, round) => `${prefix}-${round}.md`).sort();
 }
 
 async function afterEachSave(change: (round: number, page: string) => void): Promise<void> {

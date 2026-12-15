@@ -29,7 +29,7 @@ test.describe('multi-agent presence — single-row PresenceBar (FR-9)', () => {
     const before = await fetch(url);
     expect(before.ok).toBe(true);
     expect(Object.values((await before.json()).presence)).toContainEqual(
-      expect.objectContaining({ displayName: 'Claude', currentDoc: 'previous' }),
+      expect.objectContaining({ displayName: 'Claude', currentDoc: 'previous.md' }),
     );
     const readPresence = async () => {
       const response = await fetch(url);

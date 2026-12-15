@@ -147,7 +147,7 @@ describe('LocalByteJournal', () => {
       registry.deleteAssetRecord({ path, attribution }),
     );
   const deleteMedia = async () => {
-    const deleted = await registry.delete({ scope: 'subtree', name: 'media', attribution });
+    const deleted = await registry.delete({ scope: 'subtree', path: 'media', attribution });
     if (!deleted.ok || deleted.tombstone?.scope !== 'subtree')
       throw new Error('the folder delete failed');
     return deleted.tombstone;
@@ -621,7 +621,7 @@ describe('LocalByteJournal', () => {
       const journal = journalWith();
       const deleted = await registry.delete({
         scope: 'subtree',
-        name: 'media/stills',
+        path: 'media/stills',
         attribution,
       });
       if (!deleted.ok || deleted.tombstone?.scope !== 'subtree')

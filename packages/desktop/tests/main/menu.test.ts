@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { ALL_FILE_OPS_CAPABILITIES, menuLabelForPlatform } from '@inkeep/openknowledge-core';
 import type { OkDesktopWindowKind, OkMenuAction } from '@inkeep/openknowledge-core/desktop-bridge';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { WindowView } from '@inkeep/openknowledge-core/shell-bridge';
 import type { MenuItemConstructorOptions } from 'electron';
 import { describe, expect, test, vi } from 'vitest';
@@ -540,7 +541,7 @@ describe('buildMenuTemplate', () => {
             singleFileWindow,
             onOpenInNewWindow,
             openSettings,
-            activeTarget: { kind: 'doc', identifier: 'todo' },
+            activeTarget: { kind: 'doc', identifier: storedDocumentPath('todo.md') },
           }),
         );
 
@@ -999,7 +1000,7 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
           singleFileWindow,
           onMoveToTrash: vi.fn(() => {}),
           fileOps: ALL_FILE_OPS_CAPABILITIES,
-          activeTarget: { kind: 'doc', identifier: 'todo' },
+          activeTarget: { kind: 'doc', identifier: storedDocumentPath('todo.md') },
         });
       expect(
         findByLabel(buildMenuTemplateForPlatform(platform, deps(false)), 'Move to Trash'),
@@ -1043,7 +1044,7 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
   test('Rename + Duplicate + Move to Trash ENABLED in doc scope (activeTarget.kind = "doc")', () => {
     const template = buildMenuTemplate(
       makeDeps({
-        activeTarget: { kind: 'doc', identifier: 'notes/today' },
+        activeTarget: { kind: 'doc', identifier: storedDocumentPath('notes/today.md') },
         onRename: vi.fn(() => {}),
         onDuplicate: vi.fn(() => {}),
         onMoveToTrash: vi.fn(() => {}),
@@ -1057,7 +1058,7 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
   test('Duplicate follows the server operation capability', () => {
     const template = buildMenuTemplate(
       makeDeps({
-        activeTarget: { kind: 'doc', identifier: 'notes/today' },
+        activeTarget: { kind: 'doc', identifier: storedDocumentPath('notes/today.md') },
         storeOwnsDocIdentity: true,
         fileOps: { ...ALL_FILE_OPS_CAPABILITIES, duplicate: false },
         onRename: vi.fn(() => {}),
@@ -1076,7 +1077,7 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
   test('Duplicate stays enabled on a store-backed server that offers the operation', () => {
     const template = buildMenuTemplate(
       makeDeps({
-        activeTarget: { kind: 'doc', identifier: 'notes/today' },
+        activeTarget: { kind: 'doc', identifier: storedDocumentPath('notes/today.md') },
         storeOwnsDocIdentity: true,
         fileOps: { ...ALL_FILE_OPS_CAPABILITIES, duplicate: true, upload: false },
         onRename: vi.fn(() => {}),
@@ -1275,7 +1276,7 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
     const onCopyFullPath = vi.fn(() => {});
     const template = buildMenuTemplate(
       makeDeps({
-        activeTarget: { kind: 'doc', identifier: 'a' },
+        activeTarget: { kind: 'doc', identifier: storedDocumentPath('a.md') },
         onNewFile,
         onDuplicate,
         onMoveToTrash,
@@ -1297,7 +1298,7 @@ describe('buildMenuTemplate — File menu for a person who can only view the pro
   const FILE_CHANGING_LABELS = ['New file', 'New folder', 'Rename', 'Duplicate', TRASH_LABEL];
   const docDeps = (canEdit: boolean) =>
     makeDeps({
-      activeTarget: { kind: 'doc', identifier: 'notes/today' },
+      activeTarget: { kind: 'doc', identifier: storedDocumentPath('notes/today.md') },
       canEdit,
       onNewFile: vi.fn(() => {}),
       onNewFolder: vi.fn(() => {}),
@@ -2142,7 +2143,7 @@ describe('Window → Open in New Window', () => {
   test('is enabled when the focused window has a document active', () => {
     const template = buildMenuTemplate(
       makeDeps({
-        activeTarget: { kind: 'doc', identifier: 'notes/alpha' },
+        activeTarget: { kind: 'doc', identifier: storedDocumentPath('notes/alpha.md') },
         onOpenInNewWindow: vi.fn(() => {}),
       }),
     );
@@ -2164,7 +2165,7 @@ describe('Window → Open in New Window', () => {
 
   test('is disabled when the handler is unwired', () => {
     const template = buildMenuTemplate(
-      makeDeps({ activeTarget: { kind: 'doc', identifier: 'notes/alpha' } }),
+      makeDeps({ activeTarget: { kind: 'doc', identifier: storedDocumentPath('notes/alpha.md') } }),
     );
     expect(findByLabel(template, LABEL)?.enabled).toBe(false);
   });
@@ -2172,7 +2173,10 @@ describe('Window → Open in New Window', () => {
   test('invokes its handler once', () => {
     const onOpenInNewWindow = vi.fn(() => {});
     const template = buildMenuTemplate(
-      makeDeps({ activeTarget: { kind: 'doc', identifier: 'notes/alpha' }, onOpenInNewWindow }),
+      makeDeps({
+        activeTarget: { kind: 'doc', identifier: storedDocumentPath('notes/alpha.md') },
+        onOpenInNewWindow,
+      }),
     );
 
     (findByLabel(template, LABEL)?.click as (() => void) | undefined)?.();
@@ -2184,7 +2188,7 @@ describe('Window → Open in New Window', () => {
       const template = buildMenuTemplateForPlatform(
         platform,
         makeDeps({
-          activeTarget: { kind: 'doc', identifier: 'notes/alpha' },
+          activeTarget: { kind: 'doc', identifier: storedDocumentPath('notes/alpha.md') },
           onOpenInNewWindow: vi.fn(() => {}),
         }),
       );

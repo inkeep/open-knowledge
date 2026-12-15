@@ -6,8 +6,8 @@ import { fetchDocumentHeadingsAtPath, postToHost } from './test-harness';
 export const OLD_FOLDER = 'offsite/liveblocks';
 export const NEW_PARENT = 'offsite/2026-08-31-day-1';
 export const NEW_FOLDER = `${NEW_PARENT}/liveblocks`;
-export const OLD_DOC = `${OLD_FOLDER}/liveblocks`;
-export const NEW_DOC = `${NEW_FOLDER}/liveblocks`;
+export const OLD_DOC = `${OLD_FOLDER}/liveblocks.md`;
+export const NEW_DOC = `${NEW_FOLDER}/liveblocks.md`;
 
 export const BODY = [
   '# Liveblocks',
@@ -41,8 +41,8 @@ export async function post(port: number, path: string, body: unknown) {
   return { status: res.status, body: (await res.json().catch(() => null)) as unknown };
 }
 
-export async function getHeadings(port: number, docName: string) {
-  const res = await fetchDocumentHeadingsAtPath(port, `${docName}.md`);
+export async function getHeadings(port: number, path: string) {
+  const res = await fetchDocumentHeadingsAtPath(port, path);
   return {
     status: res.status,
     body: (await res.json().catch(() => null)) as Record<string, unknown>,
@@ -58,6 +58,6 @@ export function seedRenameFixtureContentDir(prefix: string): string {
   for (const folder of [OLD_FOLDER, NEW_FOLDER]) {
     mkdirSync(join(dir, folder), { recursive: true });
   }
-  writeFileSync(join(dir, `${OLD_DOC}.md`), BODY, 'utf-8');
+  writeFileSync(join(dir, OLD_DOC), BODY, 'utf-8');
   return dir;
 }

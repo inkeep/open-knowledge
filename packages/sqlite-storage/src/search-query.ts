@@ -113,8 +113,8 @@ function mdSuffixSql(alias: string): string {
   return `CASE WHEN ${docSuffixSql(alias)}='.md' THEN '.md' ELSE '' END`;
 }
 
-function docPathNameSql(alias: string): string {
-  return `substr(${alias}.name,1,length(${alias}.name)-length(${mdSuffixSql(alias)}))`;
+function searchPathSql(alias: string): string {
+  return `substr(${alias}.path,1,length(${alias}.path)-length(${mdSuffixSql(alias)}))`;
 }
 
 export const catalogPaths = `WITH RECURSIVE paths(folder_id,brain_id,path) AS (
@@ -122,7 +122,7 @@ export const catalogPaths = `WITH RECURSIVE paths(folder_id,brain_id,path) AS (
   UNION ALL SELECT f.folder_id,f.brain_id,p.path||'/'||f.name FROM folders f
   JOIN paths p ON p.folder_id=f.parent_folder_id AND p.brain_id=f.brain_id WHERE f.deleted_at IS NULL
 ), document_paths AS (
-  SELECT d.*,coalesce(p.path||'/','')||${docPathNameSql('d')} AS path
+  SELECT d.*,coalesce(p.path||'/','')||d.name AS path
   FROM docs d LEFT JOIN paths p ON p.folder_id=d.parent_folder_id AND p.brain_id=d.brain_id
   WHERE d.deleted_at IS NULL
   AND (d.parent_folder_id IS NULL OR p.folder_id IS NOT NULL)
@@ -144,17 +144,19 @@ const skillBundlePathSql = `(substr(path,1,1)='.' AND instr(path,'/')>2
   AND substr(path,instr(path,'/')+1,7)='skills/'
   AND instr(${skillTail},'/')>1 AND length(${skillTail})>instr(${skillTail},'/'))`;
 
+const skillEntry = `substr(${skillTail},instr(${skillTail},'/')+1)`;
+
 const linkRewritePathSql = `path <> ${literal(SYSTEM_DOC_NAME)}
   AND ('/' || path) NOT LIKE ${literal(`%/${RETIRED_CONFIG_DIR}/%`)}
   AND instr(path,'..')=0 AND instr(path,char(92))=0 AND substr(path,1,1)<>'/'
   AND instr(path,'//')=0 AND path<>''`;
 
 export const admittedPathSql = `${linkRewritePathSql}
-  AND NOT (${skillBundlePathSql} AND substr(${skillTail},instr(${skillTail},'/')+1) IN ('SKILL','SKILL.mdx'))`;
+  AND NOT (${skillBundlePathSql} AND ${skillEntry} GLOB 'SKILL.*' AND lower(substr(${skillEntry},7)) IN ('md','mdx'))`;
 
 function documentPathOf(pagesOnly: boolean, admitted = admittedPathSql): string {
   return `WITH RECURSIVE ancestors(folder_id,brain_id,path,visited) AS (
-  SELECT d.parent_folder_id,d.brain_id,${docPathNameSql('d')},json_array() FROM docs d
+  SELECT d.parent_folder_id,d.brain_id,d.name,json_array() FROM docs d
   WHERE d.doc_id=$1 AND d.current_epoch=$2 AND d.deleted_at IS NULL
   ${pagesOnly ? `AND NOT (${textDocSql('d')})` : ''}
   UNION ALL SELECT f.parent_folder_id,f.brain_id,f.name||'/'||a.path,json_insert(a.visited,'$[#]',f.folder_id)
@@ -307,6 +309,7 @@ export function buildSearchQuery(
   cost: SearchCost;
   snippetTerm: string | undefined;
 } {
+  // oxlint-disable-next-line ok/no-document-name-guess -- search ranks a query against the path without its extension; results carry the full path
   const input = params.query.trim().replace(/\.(?:md|mdx)$/i, '');
   const query = input.toLowerCase();
   if (Array.from(query).length > SEARCH_QUERY_CHAR_LIMIT)
@@ -330,7 +333,7 @@ export function buildSearchQuery(
     params.ranking === 'navigation' ||
     (params.ranking !== 'relevance' && params.intent !== 'full_text');
   const catalog = `${catalogPaths}, catalog AS (
-    SELECT 'page:'||d.doc_id AS id,'document' AS kind,d.path,${docLeafSql('d')} AS name,CASE WHEN ${textDocSql('d')} THEN d.name ELSE coalesce(nullif(m.title,''),${docLeafSql('d')}) END AS title,
+    SELECT 'page:'||d.doc_id AS id,'document' AS kind,${searchPathSql('d')} AS path,${docLeafSql('d')} AS name,CASE WHEN ${textDocSql('d')} THEN d.name ELSE coalesce(nullif(m.title,''),${docLeafSql('d')}) END AS title,
     d.updated_at AS modified_at,${mdSuffixSql('d')} AS path_suffix,
     CASE WHEN ${skillBundlePathSql} THEN 0 WHEN d.path LIKE '.%' OR instr(d.path,'/.')>0 OR ${docLeafSql('d')} IN (${hiddenNames}) THEN 1 ELSE 0 END AS hidden
     FROM document_paths d LEFT JOIN search_documents m ON m.doc_id=d.doc_id
@@ -397,6 +400,7 @@ export function buildSearchQuery(
       terms: planned,
     });
   }
+  // oxlint-disable-next-line ok/no-document-name-guess -- search ranks a query against the path without its extension; results carry the full path
   const q = bind(query.replace(/\.(?:md|mdx)$/, ''));
   const queryCte = `query(q) AS (VALUES(${q}))`;
   const shape: SearchQueryShape = {

@@ -3,6 +3,8 @@ import { writeFileSync } from 'node:fs';
 import { link, mkdtemp, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { stageFileContent } from '@inkeep/openknowledge-server';
 import { afterEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -16,7 +18,7 @@ const outside = base.replace('Shared paragraph.', 'Shared paragraph, edited outs
 const oneBlockKept = { duplicated: 1, restoredDeletedHere: 0, restoredDeletedOutside: 0 };
 
 let runtime: LocalBrainRuntime | undefined;
-const residents = new Map<string, Y.Doc>();
+const residents = new Map<DocumentPath, Y.Doc>();
 const directories: string[] = [];
 
 afterEach(async () => {
@@ -86,7 +88,7 @@ async function open(
   };
 }
 
-async function load(active: LocalBrainRuntime, documentName: string): Promise<Y.Doc> {
+async function load(active: LocalBrainRuntime, documentName: DocumentPath): Promise<Y.Doc> {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
     NonNullable<typeof active.storage.collaborationPersistence.extension.onLoadDocument>
@@ -99,16 +101,16 @@ async function load(active: LocalBrainRuntime, documentName: string): Promise<Y.
 }
 
 async function editLive(active: LocalBrainRuntime, content: string): Promise<void> {
-  let document = residents.get('note');
+  let document = residents.get(storedDocumentPath('note.md'));
   if (document === undefined) {
-    document = await load(active, 'note');
-    residents.set('note', document);
+    document = await load(active, storedDocumentPath('note.md'));
+    residents.set(storedDocumentPath('note.md'), document);
   }
   Y.applyUpdate(document, stageFileContent(Y.encodeStateAsUpdate(document), content));
 }
 
 async function canonicalText(active: LocalBrainRuntime): Promise<string> {
-  const document = await load(active, 'note');
+  const document = await load(active, storedDocumentPath('note.md'));
   try {
     return document.getText('source').toString();
   } finally {
@@ -176,7 +178,7 @@ test('an outside edit to a block the live document also changed is taken in befo
   await editLive(active, live);
   await writeFile(note, outside);
 
-  const intake = await active.files.takeInBeforeAgentWrite('note', 2000);
+  const intake = await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 2000);
 
   expect(intake).toEqual({
     kind: 'taken-in',
@@ -186,12 +188,12 @@ test('an outside edit to a block the live document also changed is taken in befo
     diskBytes: Buffer.byteLength(outside),
   });
   expect(await keptNotices(active)).toEqual([
-    expect.objectContaining({ kind: 'both_kept', docName: 'note', file: 'note.md', events: 1 }),
+    expect.objectContaining({ kind: 'both_kept', docName: 'note.md', file: 'note.md', events: 1 }),
   ]);
   const merged = await canonicalText(active);
   expect(merged).toContain('Shared paragraph, edited here.');
   expect(merged).toContain('Shared paragraph, edited outside.');
-  expect(residents.get('note')?.getText('source').toString()).toBe(merged);
+  expect(residents.get(storedDocumentPath('note.md'))?.getText('source').toString()).toBe(merged);
 });
 
 test('an outside save that replaced the file is taken in before the agent write with the new file and its birth time', async () => {
@@ -199,7 +201,9 @@ test('an outside save that replaced the file is taken in before the agent write 
   heldIntake.add('note.md');
   const replaced = await replaceOutside(note, outside);
 
-  expect(await active.files.takeInBeforeAgentWrite('note', 2000)).toMatchObject({
+  expect(
+    await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 2000),
+  ).toMatchObject({
     kind: 'taken-in',
     mergeOutcome: 'clean',
   });
@@ -213,7 +217,10 @@ test('a held save asked to take in a file an outside save replaced records the n
   const replaced = await replaceOutside(note, outside);
 
   expect(
-    await active.files.settleAfterAgentWrite('note', { intake: true, budgetMs: 2000 }),
+    await active.files.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: true,
+      budgetMs: 2000,
+    }),
   ).toEqual({ saved: false, reason: 'held' });
   expect(await canonicalText(active)).toBe(outside);
   expect(await recordedFile(active)).toEqual([replaced]);
@@ -222,8 +229,12 @@ test('a held save asked to take in a file an outside save replaced records the n
 test('a file that still matches what was last saved, or a document that does not exist, has nothing to take in', async () => {
   const { active } = await open();
 
-  expect(await active.files.takeInBeforeAgentWrite('note', 2000)).toEqual({ kind: 'none' });
-  expect(await active.files.takeInBeforeAgentWrite('missing', 2000)).toEqual({ kind: 'none' });
+  expect(await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 2000)).toEqual({
+    kind: 'none',
+  });
+  expect(await active.files.takeInBeforeAgentWrite(storedDocumentPath('missing.md'), 2000)).toEqual(
+    { kind: 'none' },
+  );
   expect(await keptNotices(active)).toEqual([]);
 });
 
@@ -233,12 +244,16 @@ test('an outside edit to a file another name hard-links is not taken in before t
   await writeFile(note, outside);
   await link(note, `${note}.linked`);
 
-  expect(await active.files.takeInBeforeAgentWrite('note', 2000)).toEqual({ kind: 'none' });
+  expect(await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 2000)).toEqual({
+    kind: 'none',
+  });
   expect(await canonicalText(active)).toBe(base);
 
   await unlink(`${note}.linked`);
 
-  expect(await active.files.takeInBeforeAgentWrite('note', 2000)).toMatchObject({
+  expect(
+    await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 2000),
+  ).toMatchObject({
     kind: 'taken-in',
     mergeOutcome: 'clean',
   });
@@ -250,7 +265,7 @@ test('a file that is not UTF-8 refuses the agent write instead of being taken in
   heldIntake.add('note.md');
   await writeFile(note, Buffer.from([0xff, 0x61]));
 
-  expect(await active.files.takeInBeforeAgentWrite('note', 2000)).toEqual({
+  expect(await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 2000)).toEqual({
     kind: 'refused',
     reason: 'invalid-utf8',
   });
@@ -268,11 +283,15 @@ test('a Git operation in progress defers the intake to the save', async () => {
   const lock = join(note, '..', '.git', 'index.lock');
   await writeFile(lock, '');
 
-  expect(await active.files.takeInBeforeAgentWrite('note', 2000)).toEqual({ kind: 'deferred' });
+  expect(await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 2000)).toEqual({
+    kind: 'deferred',
+  });
   expect(await canonicalText(active)).toBe(base);
 
   await rm(lock);
-  expect(await active.files.takeInBeforeAgentWrite('note', 2000)).toMatchObject({
+  expect(
+    await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 2000),
+  ).toMatchObject({
     kind: 'taken-in',
     mergeOutcome: 'clean',
   });
@@ -285,10 +304,12 @@ test('an intake hold keeps background passes from taking a file in, but not the 
   await writeFile(note, outside);
 
   await active.files.reconcile();
-  await active.files.recheckDocuments(['note.md']);
+  await active.files.recheckDocuments([storedDocumentPath('note.md')]);
   expect(await canonicalText(active)).toBe(base);
 
-  expect(await active.files.takeInBeforeAgentWrite('note', 2000)).toMatchObject({
+  expect(
+    await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 2000),
+  ).toMatchObject({
     kind: 'taken-in',
     mergeOutcome: 'clean',
   });
@@ -301,13 +322,19 @@ test('settling after an agent write says the save is held while publication is h
   await editLive(active, live);
 
   expect(
-    await active.files.settleAfterAgentWrite('note', { intake: false, budgetMs: 2000 }),
+    await active.files.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: false,
+      budgetMs: 2000,
+    }),
   ).toEqual({ saved: false, reason: 'held' });
   expect(await readFile(note, 'utf8')).toBe(base);
 
   heldPublication.delete('note.md');
   expect(
-    await active.files.settleAfterAgentWrite('note', { intake: false, budgetMs: 2000 }),
+    await active.files.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: false,
+      budgetMs: 2000,
+    }),
   ).toEqual({ saved: true });
   expect(await readFile(note, 'utf8')).toBe(live);
 });
@@ -320,7 +347,7 @@ test('an outside edit that lands after the agent write is taken in at the save a
   await writeFile(note, outside);
   heldPublication.delete('note.md');
 
-  const settle = await active.files.settleAfterAgentWrite('note', {
+  const settle = await active.files.settleAfterAgentWrite(storedDocumentPath('note.md'), {
     intake: false,
     budgetMs: 2000,
   });
@@ -347,7 +374,10 @@ test('a save asked to take the file in reports what it took in', async () => {
   await writeFile(note, outside);
 
   expect(
-    await active.files.settleAfterAgentWrite('note', { intake: true, budgetMs: 2000 }),
+    await active.files.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: true,
+      budgetMs: 2000,
+    }),
   ).toEqual({
     saved: true,
     atSave: {
@@ -376,7 +406,9 @@ test('an intake that waits past its budget answers deferred, and never takes the
   await running;
 
   try {
-    expect(await active.files.takeInBeforeAgentWrite('note', 50)).toEqual({ kind: 'deferred' });
+    expect(await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 50)).toEqual({
+      kind: 'deferred',
+    });
   } finally {
     release();
   }
@@ -392,7 +424,7 @@ test('a take-in that committed reports what it took in even when the live docume
   await writeFile(note, outside);
   unreachableResidents.add('note');
 
-  expect(await active.files.takeInBeforeAgentWrite('note', 2000)).toEqual({
+  expect(await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 2000)).toEqual({
     kind: 'taken-in',
     mergeOutcome: 'clean',
     baseBytes: Buffer.byteLength(base),
@@ -419,13 +451,18 @@ test('a settle still queued when its budget runs out answers late, and never tak
 
   try {
     expect(
-      await active.files.settleAfterAgentWrite('note', { intake: true, budgetMs: 50 }),
+      await active.files.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+        intake: true,
+        budgetMs: 50,
+      }),
     ).toEqual({ saved: false, reason: 'late' });
   } finally {
     release();
   }
   await blocked;
-  expect(await active.files.takeInBeforeAgentWrite('missing', 2000)).toEqual({ kind: 'none' });
+  expect(await active.files.takeInBeforeAgentWrite(storedDocumentPath('missing.md'), 2000)).toEqual(
+    { kind: 'none' },
+  );
   expect(await readFile(note, 'utf8')).toBe(outside);
   expect(await canonicalText(active)).toBe(live);
 }, 15_000);
@@ -441,13 +478,19 @@ test('a settle during a Git operation answers fenced and leaves the file alone u
   await writeFile(lock, '');
 
   expect(
-    await active.files.settleAfterAgentWrite('note', { intake: false, budgetMs: 2000 }),
+    await active.files.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: false,
+      budgetMs: 2000,
+    }),
   ).toEqual({ saved: false, reason: 'fenced' });
   expect(await readFile(note, 'utf8')).toBe(base);
 
   await rm(lock);
   expect(
-    await active.files.settleAfterAgentWrite('note', { intake: false, budgetMs: 2000 }),
+    await active.files.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: false,
+      budgetMs: 2000,
+    }),
   ).toEqual({ saved: true });
   expect(await readFile(note, 'utf8')).toBe(live);
 });
@@ -496,13 +539,19 @@ test.each([
     await editLive(active, live);
 
     expect(
-      await active.files.settleAfterAgentWrite('note', { intake: false, budgetMs: 2000 }),
+      await active.files.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+        intake: false,
+        budgetMs: 2000,
+      }),
     ).toEqual(heldSettle);
     expect(await readFile(note, 'utf8')).toBe(base);
 
     await rm(held);
     expect(
-      await active.files.settleAfterAgentWrite('note', { intake: false, budgetMs: 2000 }),
+      await active.files.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+        intake: false,
+        budgetMs: 2000,
+      }),
     ).toEqual({ saved: true });
     expect(await readFile(note, 'utf8')).toBe(live);
     expect(await canonicalText(active)).toBe(live);

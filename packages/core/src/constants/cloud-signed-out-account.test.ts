@@ -85,7 +85,7 @@ describe("a sign-out clears the signed-out account's removable names", () => {
     const kept = [
       name('ydoc-v1:main:notes%2Fplan', brainScope),
       name('replay-outbox-v1:main:notes%2Fplan', brainScope),
-      name('recovered-edits-v1', brainScope),
+      name('recovered-edits-v2', brainScope),
       name('pending-documents-v1:main', brainScope),
       name('ask-ai-draft-v2', accountScopes(SIGNED_OUT)[0]),
       ...accountScopes(LONGER_ID).flatMap((scope) => removable.map((base) => name(base, scope))),

@@ -8,11 +8,13 @@ import { type CommentAudience, normalizeCommentDraftAudience } from './comment-a
 import { registerCommentDraftFlush } from './comment-draft-lifecycle';
 import {
   clearCommentDraft,
+  commentDraftStorageFailure,
   enqueueCommentOperation,
   loadCommentDraftState,
   openCommentDraftSession,
   sameCommentDraftScope,
   saveCommentDraft,
+  setAsideUnreadableCommentDraft,
   subscribeCommentDraftChanges,
 } from './comment-draft-repository';
 import { resolveCommentDraftBackendId } from './comment-draft-scope';
@@ -176,10 +178,37 @@ class DraftController {
   }
   start = (): Promise<void> => {
     if (this.started) return this.started;
+    if (this.unreadable) return Promise.reject(this.state.error);
     this.started = this.initialize();
     return this.started;
   };
-  private async initialize() {
+  get unreadable() {
+    return (
+      !this.invalidated &&
+      this.session !== null &&
+      !this.state.ready &&
+      this.state.error !== null &&
+      commentDraftStorageFailure(this.state.error) === 'schema'
+    );
+  }
+  setAside = async (beforeDismiss: () => void) => {
+    if (!this.unreadable || !this.session) return;
+    const revision = await setAsideUnreadableCommentDraft(this.session, this.id);
+    if (this.invalidated) return;
+    if (revision === null && !this.hasUnsavedValue()) {
+      this.started = this.initialize(beforeDismiss);
+      return this.started;
+    }
+    this.diskRevision = revision;
+    this.started = Promise.resolve();
+    this.markReady(beforeDismiss);
+    await this.flush();
+  };
+  private markReady(beforeDismiss?: () => void) {
+    if (this.active) beforeDismiss?.();
+    this.update({ ready: true, error: null });
+  }
+  private async initialize(beforeDismiss?: () => void) {
     if (!this.scope || this.options.enabled === false) return;
     try {
       this.session = await openCommentDraftSession(this.scope);
@@ -202,7 +231,7 @@ class DraftController {
           originalMessage: record.originalMessage,
         });
       }
-      this.update({ ready: true, error: null });
+      this.markReady(beforeDismiss);
     } catch (error) {
       this.started = null;
       this.failed(error);
@@ -431,6 +460,7 @@ export function useCommentDraft(options: CommentDraftOptions) {
   }, [controller]);
   return {
     ...state,
+    setAside: controller.unreadable ? controller.setAside : null,
     setValue: controller.setValue,
     flush: controller.flush,
     clearSubmitted: controller.clearSubmitted,

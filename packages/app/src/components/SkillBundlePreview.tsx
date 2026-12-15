@@ -18,6 +18,7 @@ import { SkillModeBanner } from '@/components/SkillModeBanner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFindInViewer } from '@/hooks/use-find-in-viewer';
 import { subscribeToSkillsChanged } from '@/lib/documents-events';
+import { isPagePath } from '@/lib/listed-entry';
 import { cacheSkillCardCost, clearSkillCardCostCache } from '@/lib/skill-card-cost';
 import { skillTint } from '@/lib/skill-tint';
 import {
@@ -138,7 +139,7 @@ export function SkillBundlePreview({
           return {
             path: f.relPath,
             content: f.content ?? t`(binary file, not previewable)`,
-            md: f.content !== null && /\.mdx?$/.test(f.relPath),
+            md: f.content !== null && isPagePath(f.relPath),
           };
         })();
 
@@ -203,15 +204,7 @@ export function SkillBundlePreview({
               flow
               fileName={selected.path}
               text={selected.content}
-              linkBaseDocName={
-                scope
-                  ? skillFileLiveDocName(
-                      scope,
-                      name,
-                      selectedPath === SKILL_MD ? 'SKILL' : selectedPath,
-                    )
-                  : undefined
-              }
+              linkBaseDocName={scope ? skillFileLiveDocName(scope, name, selectedPath) : undefined}
               skillPathLinkDocName={scope ? skillLiveDocName(scope, name) : undefined}
               onBundlePathClick={onBundlePathClick}
             />

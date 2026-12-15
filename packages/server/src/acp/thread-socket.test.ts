@@ -13,7 +13,6 @@ import { afterEach, describe, expect, onTestFailed, onTestFinished, test, vi } f
 import WebSocket from 'ws';
 import type { AgentSessionManager } from '../agent-sessions.ts';
 import { createCollaborationHost } from '../collaboration-host.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger, PinoLogger } from '../logger.ts';
 import { getMetrics } from '../metrics.ts';
 import { logsCurrentPath } from '../telemetry-file-sink.ts';
@@ -252,7 +251,6 @@ function makeManager(
   const manager = new AcpThreadManager({
     ...extra,
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir,
     localDir,
     projectSkillSourceDir: null,
@@ -2237,7 +2235,7 @@ describe('/collab/thread socket — passages quoted from a document', () => {
     await waitStatus(manager, threadId, 'ready');
 
     const source = {
-      docName: 'notes/trip',
+      docName: 'notes/trip.md',
       selection: { kind: 'anchor', markdown: 'Refunds are issued within 30 days.' },
     };
     const passage = {

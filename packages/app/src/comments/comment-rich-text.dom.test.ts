@@ -3,6 +3,7 @@ import {
   serializeCommentDraft,
 } from '@inkeep/openknowledge-core/comments-api';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { Editor } from '@tiptap/core';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { documentIndexOf } from '@/editor/document-index';
@@ -20,15 +21,13 @@ import {
 
 const editors: Editor[] = [];
 beforeEach(() => {
+  const paths = ['guides/intro.mdx', 'notes/a.md'];
   setPageListCache({
-    pages: new Set(['guides/intro', 'notes/a']),
+    pages: createTargetNamespace('document', paths),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     documentIndex: documentIndexOf(
-      new Map([
-        ['guides/intro', storedDocumentPath('guides/intro.mdx')],
-        ['notes/a', storedDocumentPath('notes/a.md')],
-      ]),
+      new Map(paths.map((path) => [path, storedDocumentPath(path)])),
       true,
     ),
   });
@@ -125,7 +124,7 @@ function parseStored(draft: ReturnType<typeof commentDraftFromEditor>) {
 test('preserves file aliases, extension and anchor when formatting surrounds a file mention', () => {
   const body = '**Plan**';
   const editor = create(body, [
-    { kind: 'file', target: 'notes/a plan', extension: '.mdx', anchor: 'next', start: 2, end: 6 },
+    { kind: 'file', target: 'notes/a plan.mdx', anchor: 'next', start: 2, end: 6 },
   ]);
   const draft = commentDraftFromEditor(editor);
   const source = serializeCommentDraft(draft.body, draft.mentions);
@@ -271,11 +270,11 @@ test.each(['__init__', '_draft_'])(
   'keeps escaped file label %s bound through edit and save',
   (label) => {
     const editor = create(label, [
-      { kind: 'file', target: 'notes/file', start: 0, end: label.length },
+      { kind: 'file', target: 'notes/file.md', start: 0, end: label.length },
     ]);
     expect(editor.view.dom.querySelector('[data-comment-file]')?.textContent).toBe(label);
     const draft = commentDraftFromEditor(editor);
-    expect(draft.mentions).toMatchObject([{ kind: 'file', target: 'notes/file' }]);
+    expect(draft.mentions).toMatchObject([{ kind: 'file', target: 'notes/file.md' }]);
     expect(serializeCommentDraft(draft.body, draft.mentions)).toContain('/notes/file.md');
   },
 );
@@ -283,8 +282,8 @@ test.each(['__init__', '_draft_'])(
 test('repeated file mentions keep their distinct literal labels', () => {
   const body = '__init__ and _draft_';
   const editor = create(body, [
-    { kind: 'file', target: 'notes/file', start: 0, end: 8 },
-    { kind: 'file', target: 'notes/file', start: 13, end: 20 },
+    { kind: 'file', target: 'notes/file.md', start: 0, end: 8 },
+    { kind: 'file', target: 'notes/file.md', start: 13, end: 20 },
   ]);
   expect(
     [...editor.view.dom.querySelectorAll('[data-comment-file]')].map((node) => node.textContent),
@@ -390,7 +389,7 @@ test.each(['$$', '$&', `$${String.fromCharCode(96)}`, "$'"])(
   (marker) => {
     const label = `Budget ${marker} plan`;
     const editor = create(`${label} before`, [
-      { kind: 'file', target: 'notes/file', start: 0, end: label.length },
+      { kind: 'file', target: 'notes/file.md', start: 0, end: label.length },
     ]);
     editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' edited');
     const draft = commentDraftFromEditor(editor);

@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { publicationArtifactPrefix } from '../../daemon/src/publication-artifact.test-helper.ts';
 import {
@@ -638,7 +639,7 @@ test('a renamed page whose stopped publication finds its file rewritten with oth
 
 test('deleting a renamed page whose stopped publication finds its file rewritten with other text leaves the page deleted, removes its old file and leaves the outside file as a page of its own', async () => {
   const { host, folder, newFile } = await changedOutsideWhileStopped();
-  const page = host.localBrain.storage.docRegistry.idForName('renamed');
+  const page = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'));
 
   expect(await deletePage(host, 'renamed.md')).toBe(200);
   await host.localBrain.files.reconcile();
@@ -650,7 +651,8 @@ test('deleting a renamed page whose stopped publication finds its file rewritten
     pages: await livePages(host),
     files: filesIn(folder),
     outsidePage: await pageTextIfAny(host, 'renamed'),
-    outsidePageIsTheDeletedPage: host.localBrain.storage.docRegistry.idForName('renamed') === page,
+    outsidePageIsTheDeletedPage:
+      host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('renamed.md')) === page,
     outsideFile: readFileSync(newFile, 'utf8'),
   }).toEqual({
     conflicts: [],
@@ -739,7 +741,7 @@ for (const { toPath, docName } of RENAMED_AGAIN) {
 test("deleting a renamed page whose stopped rename met another app's rewrite of its old file, before file sync reads that file, leaves the page deleted, removes the file the rename wrote and keeps the other app's file as a page of its own", async () => {
   const stopped = await oldFileRewrittenWhileStopped();
   const { host, folder } = stopped;
-  const page = host.localBrain.storage.docRegistry.idForName('renamed');
+  const page = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'));
   const renamedId = await documentIdOf(host, 'renamed.md');
 
   expect(await deletePage(host, 'renamed.md')).toBe(200);
@@ -753,7 +755,8 @@ test("deleting a renamed page whose stopped rename met another app's rewrite of 
     pages: await livePages(host),
     files: filesIn(folder),
     outsidePage: await pageTextIfAny(host, 'old'),
-    outsidePageIsTheDeletedPage: host.localBrain.storage.docRegistry.idForName('old') === page,
+    outsidePageIsTheDeletedPage:
+      host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('old.md')) === page,
     renameTextInHistory: (await historyTextsById(host, renamedId)).includes(SAVED),
   }).toEqual({
     conflicts: [],
@@ -1175,8 +1178,8 @@ for (const { parent, replace } of PARENTS_OF_THE_NEW_PATH) {
     expect(
       await host.localBrain.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'sub/renamed',
-        to: 'free',
+        from: storedDocumentPath('sub/renamed.md'),
+        to: storedDocumentPath('free.md'),
         attribution: { actor: 'user', session: 'editor', summary: undefined },
       }),
     ).toMatchObject({ ok: true });
@@ -1208,8 +1211,8 @@ for (const { parent, replace, detailAfterAMove } of PARENTS_OF_THE_NEW_PATH.filt
     expect(
       await host.localBrain.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'sub/renamed',
-        to: 'free',
+        from: storedDocumentPath('sub/renamed.md'),
+        to: storedDocumentPath('free.md'),
         attribution: { actor: 'user', session: 'editor', summary: undefined },
       }),
     ).toMatchObject({ ok: true });
@@ -1251,8 +1254,8 @@ test('a renamed page whose stopped publication finds a link where a folder of it
   expect(
     await host.localBrain.storage.docRegistry.rename({
       scope: 'doc',
-      from: 'sub/renamed',
-      to: 'free',
+      from: storedDocumentPath('sub/renamed.md'),
+      to: storedDocumentPath('free.md'),
       attribution: { actor: 'user', session: 'editor', summary: undefined },
     }),
   ).toMatchObject({ ok: true });
@@ -1295,8 +1298,8 @@ test('a renamed page whose stopped publication finds a file where a folder of it
   expect(
     await host.localBrain.storage.docRegistry.rename({
       scope: 'doc',
-      from: 'sub/renamed',
-      to: 'free',
+      from: storedDocumentPath('sub/renamed.md'),
+      to: storedDocumentPath('free.md'),
       attribution: { actor: 'user', session: 'editor', summary: undefined },
     }),
   ).toMatchObject({ ok: true });

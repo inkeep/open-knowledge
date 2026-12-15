@@ -295,7 +295,7 @@ test('the tabs stop at the editor column edge with the chat panel open and with 
     .click();
   await waitForActiveProviderSynced(page);
   const secondTab = page.locator(
-    `[data-editor-pane-focused] [data-editor-tab-sortable][data-editor-tab-id="${second}"]`,
+    `[data-editor-pane-focused] [data-editor-tab-sortable][data-editor-tab-id="${second}.md"]`,
   );
   if ((await secondTab.getAttribute('data-preview-tab')) === 'true') {
     await secondTab.click({ button: 'right' });

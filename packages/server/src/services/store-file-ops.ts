@@ -2,19 +2,19 @@ import {
   documentSourceBytes,
   documentSourceLimitDetail,
 } from '@inkeep/openknowledge-core/cloud-constants';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   assertBrainMutationAuthority,
   type BrainActionAuthority,
 } from '../brain-action-authority.ts';
-import { admittedFolderName, admittedName, admittedNewDocName } from '../brain-document-name.ts';
-import type { DocExtensions } from '../doc-extensions.ts';
+import { admittedFolderName, admittedNewPath, admittedPath } from '../brain-document-name.ts';
+import { isSupportedDocFile } from '../doc-extensions.ts';
 import type { RecentlyRemovedDocs } from '../recently-removed-docs.ts';
 import type { RenamedAssetMapping, RenamedFolderMapping } from '../rename-mappings.ts';
 import { renamedDestinationNames } from '../resident-retirement.ts';
 import type { ContentPathAdmission } from '../server-content-policy.ts';
 import { stageFileContent } from '../staged-file-content.ts';
 import { foldCatalogName } from '../storage/asset-naming-policy.ts';
-import type { DocId } from '../storage/doc-id.ts';
 import type {
   AssetDocumentSwapRequest,
   AssetDocumentSwapResult,
@@ -22,11 +22,9 @@ import type {
   DocDeleteEntry,
   DocDeleteRequest,
   DocDeleteResult,
-  DocFileSuffix,
   DocFolderCreateRequest,
   DocFolderCreateResult,
   DocMutationAttribution,
-  DocName,
   DocRegistry,
   DocRenameMapping,
   DocRenameRequest,
@@ -55,7 +53,7 @@ import {
 } from './store-rename-references.ts';
 
 function renamedSource({ id, from, epoch }: DocRenameMapping): DocDeleteEntry {
-  return { id, name: from, epoch };
+  return { id, path: from, epoch };
 }
 
 export type StoreRegistry = Pick<
@@ -68,7 +66,7 @@ export type StoreRegistry = Pick<
   | 'restoreDeleted'
   | 'swapAssetForDocument'
   | 'pathForId'
-  | 'idForName'
+  | 'idForPath'
 >;
 
 export type StoreRenameResult = SettledMutation<DocRenameResult> & {
@@ -77,10 +75,7 @@ export type StoreRenameResult = SettledMutation<DocRenameResult> & {
 };
 
 interface StoreFileOpsCleanup {
-  readonly docExtensions: DocExtensions;
-  readonly admitRename?: (
-    request: Pick<DocRenameRequest, 'scope' | 'from' | 'to'>,
-  ) => Promise<{ finish(): Promise<void> }>;
+  readonly admitRename?: (request: DocRenameRequest) => Promise<{ finish(): Promise<void> }>;
   readonly tallyReferences?: (
     input: RenameReferenceTally,
     renamedAssets: readonly RenamedAssetMapping[],
@@ -92,24 +87,24 @@ interface StoreFileOpsCleanup {
     renamedFolders: readonly RenamedFolderMapping[],
     attribution: DocMutationAttribution,
     authority: BrainActionAuthority | undefined,
-    keepOwnLinks?: ReadonlySet<DocName>,
+    keepOwnLinks?: ReadonlySet<DocumentPath>,
     onUncaptured?: StagedWritesCommit['onUncaptured'],
   ) => Promise<LinkRewriteReport>;
   readonly linkRenameWindows?: LinkRenameWindows;
   readonly renamedAssetsForFolder?: (from: string, to: string) => readonly RenamedAssetMapping[];
   readonly recentlyRemovedDocs: RecentlyRemovedDocs | undefined;
   readonly captureAndCloseDocuments: (
-    docNames: string[],
+    docNames: DocumentPath[],
     lifecycleStatus: 'deleted-upstream' | 'renamed',
   ) => Promise<unknown>;
   readonly closeRemovedDocuments?: (
-    docNames: string[],
+    docNames: DocumentPath[],
     lifecycleStatus: 'deleted-upstream' | 'renamed',
     removed: readonly DocDeleteEntry[],
   ) => Promise<unknown>;
-  readonly closeUnboundDestinations: (names: readonly string[]) => Promise<unknown>;
+  readonly closeUnboundDestinations: (names: readonly DocumentPath[]) => Promise<unknown>;
   readonly deleteDerivedDocumentsBestEffort: (
-    documentNames: Iterable<string>,
+    documentNames: Iterable<DocumentPath>,
     reason: string,
   ) => Promise<void>;
   readonly signalFiles: (entryPaths?: readonly string[]) => void;
@@ -123,12 +118,9 @@ interface StoreFileOpsCleanup {
   readonly maxDocBytes?: number;
 }
 
-type RenameIdentity = Pick<DocRenameRequest, 'scope' | 'from' | 'to' | 'suffix'>;
-
 export interface StoreFileOps {
   readonly createDocumentWithContent?: (
-    name: DocName,
-    suffix: DocFileSuffix,
+    path: DocumentPath,
     attribution: DocMutationAttribution,
     source: string,
     authority?: BrainActionAuthority,
@@ -141,7 +133,7 @@ export interface StoreFileOps {
     renamedAssets: readonly RenamedAssetMapping[],
     renamedFolders: readonly RenamedFolderMapping[],
     attribution: DocMutationAttribution,
-    keepOwnLinks: ReadonlySet<DocName>,
+    keepOwnLinks: ReadonlySet<DocumentPath>,
     authority: BrainActionAuthority | undefined,
     onUncaptured?: StagedWritesCommit['onUncaptured'],
   ) => Promise<LinkRewriteReport>;
@@ -151,8 +143,7 @@ export interface StoreFileOps {
     renamedFolders: readonly RenamedFolderMapping[],
   ) => Promise<LinkRewriteStop | undefined>;
   readonly createDocument?: (
-    name: DocName,
-    suffix: DocFileSuffix,
+    path: DocumentPath,
     attribution: DocMutationAttribution,
     authority?: BrainActionAuthority,
   ) => Promise<DocCreateResult>;
@@ -182,26 +173,15 @@ export function createStoreFileOps(
     restoreDeleted,
     swapAssetForDocument,
   } = registry;
-  const { docExtensions, recentlyRemovedDocs, signalFiles } = cleanup;
-  const admitCreateName = cleanup.exactCreateNames
-    ? (name: string) => admittedNewDocName(name, cleanup.readOnlySkillNames)
-    : (name: string) => admittedName(docExtensions, name);
-  const storedSuffixOf = (name: string) => {
-    const id = registry.idForName(name);
-    return (id === undefined ? undefined : registry.pathForId(id)?.slice(name.length)) ?? '.md';
-  };
-  const registerStoredExtension = (id: DocId | undefined, name: string) =>
-    docExtensions.registerStoredDocExtension(
-      name,
-      id === undefined ? undefined : registry.pathForId(id),
-    );
+  const { recentlyRemovedDocs, signalFiles } = cleanup;
+  const admitCreatePath = cleanup.exactCreateNames
+    ? (path: DocumentPath) => admittedNewPath(path, cleanup.readOnlySkillNames)
+    : admittedPath;
 
-  function admittedRename(request: RenameIdentity): RenameIdentity {
-    const admit =
-      request.scope === 'subtree'
-        ? admittedFolderName
-        : (name: string) => admittedName(docExtensions, name);
-    return { ...request, from: admit(request.from), to: admit(request.to) };
+  function admittedRename(request: DocRenameRequest): DocRenameRequest {
+    return request.scope === 'subtree'
+      ? { ...request, from: admittedFolderName(request.from), to: admittedFolderName(request.to) }
+      : { ...request, from: admittedPath(request.from), to: admittedPath(request.to) };
   }
 
   let renameTail: Promise<unknown> = Promise.resolve();
@@ -214,12 +194,11 @@ export function createStoreFileOps(
   async function closeAndDropDerived(
     removed: readonly DocDeleteEntry[],
     status: 'deleted-upstream' | 'renamed',
-    afterClose: () => void,
     changedEntries: readonly string[],
-    unboundDestinations: readonly string[] = [],
+    unboundDestinations: readonly DocumentPath[] = [],
   ): Promise<LifecycleCleanupFailure[]> {
     const failures: LifecycleCleanupFailure[] = [];
-    const names = removed.map(({ name }) => name);
+    const names = removed.map(({ path }) => path);
     const { closeRemovedDocuments, closeUnboundDestinations } = cleanup;
     const closing = await runCleanupStep('close-documents', names, () =>
       closeRemovedDocuments === undefined
@@ -227,7 +206,6 @@ export function createStoreFileOps(
         : closeRemovedDocuments([...names], status, removed),
     );
     if (closing) failures.push(closing);
-    afterClose();
     if (unboundDestinations.length > 0) {
       const closingDestinations = await runCleanupStep(
         'close-documents',
@@ -253,10 +231,7 @@ export function createStoreFileOps(
     settleExecCommit: (settlement) =>
       settleExecCommit(
         {
-          docExtensions,
           recentlyRemovedDocs,
-          registerStoredExtension: (name) =>
-            registerStoredExtension(registry.idForName(name), name),
           closeDocuments: cleanup.captureAndCloseDocuments,
           closeRemovedDocuments: cleanup.closeRemovedDocuments,
           closeUnboundDestinations: cleanup.closeUnboundDestinations,
@@ -304,11 +279,11 @@ export function createStoreFileOps(
 
     createDocumentWithContent:
       createSeeded &&
-      (async (name, suffix, attribution, source, authority) => {
+      (async (requested, attribution, source, authority) => {
         assertBrainMutationAuthority(authority);
-        name = admitCreateName(name);
-        refuseSymlinkedPaths(cleanup.findSymlink, 'destination', [`${name}${suffix}`]);
-        cleanup.admitContentPath?.(`${name}${suffix}`, 'entry');
+        const path = admitCreatePath(requested);
+        refuseSymlinkedPaths(cleanup.findSymlink, 'destination', [path]);
+        cleanup.admitContentPath?.(path, 'entry');
         const bytes = documentSourceBytes(source);
         if (cleanup.maxDocBytes !== undefined && bytes > cleanup.maxDocBytes)
           throw new AgentWriteRefusedError(
@@ -318,34 +293,31 @@ export function createStoreFileOps(
           );
         const result = await createSeeded.call(
           registry,
-          name,
-          suffix,
+          path,
           attribution,
-          suffix === ''
-            ? stageTextOnlyContent(undefined, source)
-            : stageFileContent(undefined, source),
+          isSupportedDocFile(path)
+            ? stageFileContent(undefined, source)
+            : stageTextOnlyContent(undefined, source),
           authority,
         );
         if (result.ok) {
-          registerStoredExtension(result.id, name);
-          recentlyRemovedDocs?.delete(name);
-          signalFiles([name]);
+          recentlyRemovedDocs?.delete(result.path);
+          signalFiles([result.path]);
         }
         return result;
       }),
 
     createDocument:
       create &&
-      (async (name, suffix, attribution, authority) => {
+      (async (requested, attribution, authority) => {
         assertBrainMutationAuthority(authority);
-        name = admitCreateName(name);
-        refuseSymlinkedPaths(cleanup.findSymlink, 'destination', [`${name}${suffix}`]);
-        cleanup.admitContentPath?.(`${name}${suffix}`, 'entry');
-        const result = await create.call(registry, name, suffix, attribution, authority);
+        const path = admitCreatePath(requested);
+        refuseSymlinkedPaths(cleanup.findSymlink, 'destination', [path]);
+        cleanup.admitContentPath?.(path, 'entry');
+        const result = await create.call(registry, path, attribution, authority);
         if (result.ok) {
-          registerStoredExtension(result.id, name);
-          recentlyRemovedDocs?.delete(name);
-          signalFiles([name]);
+          recentlyRemovedDocs?.delete(result.path);
+          signalFiles([result.path]);
         }
         return result;
       }),
@@ -354,15 +326,11 @@ export function createStoreFileOps(
       createFolder &&
       (async (request) => {
         assertBrainMutationAuthority(request.authority);
-        refuseSymlinkedPaths(cleanup.findSymlink, 'destination', [
-          admittedFolderName(request.name),
-        ]);
-        cleanup.admitContentPath?.(admittedFolderName(request.name), 'entry');
-        const result = await createFolder.call(registry, {
-          ...request,
-          name: admittedFolderName(request.name),
-        });
-        if (result.ok) signalFiles([admittedFolderName(request.name)]);
+        const path = admittedFolderName(request.path);
+        refuseSymlinkedPaths(cleanup.findSymlink, 'destination', [path]);
+        cleanup.admitContentPath?.(path, 'entry');
+        const result = await createFolder.call(registry, { ...request, path });
+        if (result.ok) signalFiles([path]);
         return result;
       }),
 
@@ -371,13 +339,12 @@ export function createStoreFileOps(
       (async (request) => {
         assertBrainMutationAuthority(request.authority);
         const commitRename = async (
-          from: DocName,
-          to: DocName,
+          admitted: DocRenameRequest,
           renamedAssets: readonly RenamedAssetMapping[],
         ) => {
-          const owner = await cleanup.admitRename?.({ scope: request.scope, from, to });
+          const owner = await cleanup.admitRename?.(admitted);
           try {
-            const result = await rename.call(registry, { ...request, from, to });
+            const result = await rename.call(registry, admitted);
             if (!result.ok) return result;
             const renamed = [...result.renamed].sort((a, b) => a.from.localeCompare(b.from));
             for (const { from, to } of renamed) {
@@ -387,11 +354,7 @@ export function createStoreFileOps(
             const cleanupFailures = await closeAndDropDerived(
               renamed.map(renamedSource),
               'renamed',
-              () => {
-                for (const { from } of renamed) docExtensions.forgetDocExtension(from);
-                for (const { id, to } of renamed) registerStoredExtension(id, to);
-              },
-              [from, to],
+              [admitted.from, admitted.to],
               renamedDestinationNames(renamed),
             );
             return { ok: true as const, renamed, renamedAssets, cleanupFailures };
@@ -400,25 +363,19 @@ export function createStoreFileOps(
           }
         };
         return serializeRename(async () => {
-          const { from, to } = admittedRename(request);
-          refuseSymlinkedPaths(cleanup.findSymlink, 'destination', () => [
-            request.scope === 'subtree' ? to : `${to}${request.suffix ?? storedSuffixOf(from)}`,
-          ]);
-          if (request.scope === 'subtree') {
-            cleanup.admitContentPath?.(from, 'subtree-source');
-            cleanup.admitContentPath?.(to, 'entry');
-          } else {
-            cleanup.admitContentPath?.(`${from}${storedSuffixOf(from)}`, 'source');
-            cleanup.admitContentPath?.(`${to}${request.suffix ?? storedSuffixOf(from)}`, 'entry');
-          }
+          const admitted = admittedRename(request);
+          const { scope, from, to } = admitted;
+          refuseSymlinkedPaths(cleanup.findSymlink, 'destination', () => [to]);
+          cleanup.admitContentPath?.(from, scope === 'subtree' ? 'subtree-source' : 'source');
+          cleanup.admitContentPath?.(to, 'entry');
           const renamedAssets =
-            request.scope === 'subtree' && foldCatalogName(from) !== foldCatalogName(to)
+            scope === 'subtree' && foldCatalogName(from) !== foldCatalogName(to)
               ? (cleanup.renamedAssetsForFolder?.(from, to) ?? [])
               : [];
           const renamedFolders =
-            request.scope === 'subtree' && from !== to ? [{ fromFolder: from, toFolder: to }] : [];
+            scope === 'subtree' && from !== to ? [{ fromFolder: from, toFolder: to }] : [];
           const notRewritten = await cleanup.tallyReferences?.(
-            { requests: [{ ...request, from, to }] },
+            { requests: [admitted] },
             renamedAssets,
             renamedFolders,
           );
@@ -427,7 +384,7 @@ export function createStoreFileOps(
           return withLinkRenameWindow(
             rewriting ? cleanup.linkRenameWindows : undefined,
             async (): Promise<StoreRenameResult> => {
-              const committed = await commitRename(from, to, renamedAssets);
+              const committed = await commitRename(admitted, renamedAssets);
               if (!committed.ok || rewriteReferences === undefined) return committed;
               const links =
                 notRewritten === undefined
@@ -449,27 +406,21 @@ export function createStoreFileOps(
       remove &&
       (async (request) => {
         assertBrainMutationAuthority(request.authority);
-        const name =
+        const admitted: DocDeleteRequest =
           request.scope === 'subtree'
-            ? admittedFolderName(request.name)
-            : admittedName(docExtensions, request.name);
+            ? { ...request, path: admittedFolderName(request.path) }
+            : { ...request, path: admittedPath(request.path) };
         cleanup.admitContentPath?.(
-          request.scope === 'subtree' ? name : `${name}${storedSuffixOf(name)}`,
-          request.scope === 'subtree' ? 'subtree-source' : 'source',
+          admitted.path,
+          admitted.scope === 'subtree' ? 'subtree-source' : 'source',
         );
-        const result = await remove.call(registry, { ...request, name });
+        const result = await remove.call(registry, admitted);
         if (!result.ok) return result;
-        const deleted = [...result.deleted].sort((a, b) => a.name.localeCompare(b.name));
-        const names = deleted.map(({ name }) => name);
-        for (const name of names) recentlyRemovedDocs?.setDeleted(name);
-        const cleanupFailures = await closeAndDropDerived(
-          deleted,
-          'deleted-upstream',
-          () => {
-            for (const name of names) docExtensions.forgetDocExtension(name);
-          },
-          [name],
-        );
+        const deleted = [...result.deleted].sort((a, b) => a.path.localeCompare(b.path));
+        for (const { path } of deleted) recentlyRemovedDocs?.setDeleted(path);
+        const cleanupFailures = await closeAndDropDerived(deleted, 'deleted-upstream', [
+          admitted.path,
+        ]);
         await cleanup.onDocumentsDeleted?.(deleted);
         return {
           ok: true,
@@ -489,11 +440,8 @@ export function createStoreFileOps(
         assertBrainMutationAuthority(request.authority);
         const result = await restoreDeleted.call(registry, request);
         if (!result.ok || result.state === 'already-live') return result;
-        const names = result.restored.map(({ name }) => name);
-        for (const { id, name } of result.restored) {
-          registerStoredExtension(id, name);
-          recentlyRemovedDocs?.delete(name);
-        }
+        const names = result.restored.map(({ path }) => path);
+        for (const path of names) recentlyRemovedDocs?.delete(path);
         signalFiles(names);
         cleanup.signalComments();
         cleanup.signalContent(names);
@@ -506,11 +454,10 @@ export function createStoreFileOps(
         assertBrainMutationAuthority(request.authority);
         const result = await swapAssetForDocument.call(registry, request);
         if (!result.ok) return result;
-        registerStoredExtension(result.id, result.name);
-        recentlyRemovedDocs?.delete(result.name);
-        signalFiles([result.name]);
+        recentlyRemovedDocs?.delete(result.path);
+        signalFiles([result.path]);
         if (result.state === 'restored') cleanup.signalComments();
-        cleanup.signalContent([result.name]);
+        cleanup.signalContent([result.path]);
         return result;
       }),
   };

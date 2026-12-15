@@ -85,7 +85,6 @@ function listOnlyTheNote(): void {
         docExt: '.md',
         title: 'Trip notes',
         isSymlink: false,
-        canonicalDocName: null,
         targetPath: null,
       },
     ]),

@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import {
-  composeNewItemPath,
-  ensureMdExtension,
-  isNewItemShortcut,
-  validatePath,
-} from './NewItemDialog';
+import { composeNewItemPath, isNewItemShortcut, validatePath } from './NewItemDialog';
 
 describe('validatePath', () => {
   test('rejects empty / whitespace-only', () => {
@@ -34,24 +29,6 @@ describe('validatePath', () => {
     expect(validatePath('notes.md')).toBeNull();
     expect(validatePath('docs/nested.md')).toBeNull();
     expect(validatePath('my-page')).toBeNull();
-  });
-});
-
-describe('ensureMdExtension', () => {
-  test('appends .md when missing', () => {
-    expect(ensureMdExtension('foo')).toBe('foo.md');
-  });
-  test('leaves .md in place', () => {
-    expect(ensureMdExtension('foo.md')).toBe('foo.md');
-  });
-  test('leaves .mdx in place (first-class admission)', () => {
-    expect(ensureMdExtension('foo.mdx')).toBe('foo.mdx');
-  });
-  test('does not double-append', () => {
-    expect(ensureMdExtension('foo.md')).toBe('foo.md');
-  });
-  test('preserves an already-qualified extension like .md.md', () => {
-    expect(ensureMdExtension('foo.md.md')).toBe('foo.md.md');
   });
 });
 

@@ -1,7 +1,11 @@
 import { getLogger } from '../runtime-logger.ts';
 import type { SkillBaselineHistory } from '../storage/providers.ts';
 import { readBrainSkillTree, type SkillVersionFile } from './skill-tree.ts';
-import type { SkillBaselineRead, SkillBaselineRecorder } from './studio-writes.ts';
+import {
+  type SkillBaselineRead,
+  type SkillBaselineRecorder,
+  skillDocumentPath,
+} from './studio-writes.ts';
 
 type SkillBaselineRefusal = Extract<
   Awaited<ReturnType<SkillBaselineRecorder>>,
@@ -38,7 +42,7 @@ export function createSkillBaselineRecorder(options: {
       if (!(await options.settle())) return refuse('unsettled');
       const tree = await readBrainSkillTree(store.catalog, name);
       if (tree === undefined || tree.folder !== folder) return refuse('skill-not-found');
-      const head = await store.readStoredHead(`${folder}/SKILL`);
+      const head = await store.readStoredHead(skillDocumentPath(folder, 'SKILL.md'));
       if (!head.ok || !skillManifestMatches(tree.files, head.content))
         return refuse('inconsistent');
       const recorded = await options.store.recordArtifactVersion({

@@ -3,21 +3,25 @@ import {
   commentFileToken,
   escapeCommentTokenText,
   isAgentMentionId,
+  isCommentFileTarget,
   isUserMentionId,
   parseCommentTokens,
   serializeCommentDraft,
 } from '@inkeep/openknowledge-core/comments-api';
-import { stripMdExt } from '@inkeep/openknowledge-core/constants/cc1';
 import { CodeBlockFidelity } from '@inkeep/openknowledge-core/extensions/code-block-fidelity';
 import { sharedExtensions } from '@inkeep/openknowledge-core/extensions/shared';
-import { resolveInternalHref } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
+import { resolveName } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { type Editor, type JSONContent, Mark } from '@tiptap/core';
-import { currentDocumentIndex } from '@/editor/page-list-cache';
+import { currentDocumentIndex, getPageListCache } from '@/editor/page-list-cache';
 import { getSharedMarkdownManager } from '@/editor/utils/md-singleton';
 import { routeHref } from '@/lib/app-route';
-import { hashFromListedDoc } from '@/lib/doc-hash';
+import { hashIfListed } from '@/lib/doc-hash';
 
 export const COMMENT_FILE_CHIP_CLASS = 'font-medium text-primary underline underline-offset-2';
+
+export function commentFilePath(target: string, pages: ReadonlySet<string> | undefined): string {
+  return pages === undefined ? target : (resolveName(pages, target) ?? target);
+}
 
 export const COMMENT_PERSON_CHIP_CLASS = 'rounded bg-info/10 px-0.5 font-medium text-info';
 
@@ -27,7 +31,6 @@ export const CommentFileMark = Mark.create({
   addAttributes() {
     return {
       target: { default: '' },
-      extension: { default: '.md' },
       anchor: { default: null },
       occurrence: { default: null, rendered: false },
     };
@@ -38,7 +41,8 @@ export const CommentFileMark = Mark.create({
   renderHTML({ HTMLAttributes }) {
     const target = String(HTMLAttributes.target ?? '');
     const anchor = typeof HTMLAttributes.anchor === 'string' ? HTMLAttributes.anchor : null;
-    const hash = hashFromListedDoc(currentDocumentIndex(), stripMdExt(target), anchor);
+    const path = commentFilePath(target, getPageListCache()?.pages);
+    const hash = hashIfListed(currentDocumentIndex(), path, anchor);
     return [
       'a',
       {
@@ -149,7 +153,7 @@ function isRenderableMention(mention: CommentMention, length: number): boolean {
     return false;
   if ('userId' in mention) return isUserMentionId(mention.userId);
   if (mention.kind === 'agent') return isAgentMentionId(mention.agentId);
-  return resolveInternalHref(`/${mention.target}${mention.extension ?? '.md'}`, '') !== null;
+  return isCommentFileTarget(mention.target);
 }
 
 function literalSourceContent(source: string, labels: ReadonlyMap<string, string>): JSONContent[] {
@@ -174,7 +178,7 @@ function literalSourceContent(source: string, labels: ReadonlyMap<string, string
       appendText(part.alias ?? part.target, [
         {
           type: 'commentFile',
-          attrs: { target: part.target, anchor: part.anchor, extension: part.extension },
+          attrs: { target: part.target, anchor: part.anchor },
         },
       ]);
       continue;
@@ -304,20 +308,12 @@ export function contentFromCommentDraft({ body, mentions }: CommentRichDraft): J
     if (literal || node.marks?.some((mark) => mark.type === 'code')) return [node];
     const link = node.marks?.find((mark) => mark.type === 'link');
     const href = typeof link?.attrs?.href === 'string' ? link.attrs.href : null;
-    const target = href === null ? null : resolveInternalHref(href, '');
-    if (target && href !== null) {
-      const fileBinding = fileMentionByAnchor.get(target.anchor ?? '');
-      const parsedFile = fileBinding
-        ? null
-        : parseCommentTokens('[x](<' + href + '>)')?.find((part) => part.kind === 'file');
-      const extension = fileBinding
-        ? (fileBinding.mention.extension ??
-          (fileBinding.mention.target.endsWith('.mdx') ? '.mdx' : '.md'))
-        : parsedFile?.kind === 'file'
-          ? parsedFile.extension
-          : /\.mdx(?:#|$)/i.test(href)
-            ? '.mdx'
-            : '.md';
+    const file =
+      href === null
+        ? undefined
+        : parseCommentTokens(`[x](<${href}>)`)?.find((part) => part.kind === 'file');
+    if (file?.kind === 'file') {
+      const fileBinding = fileMentionByAnchor.get(file.anchor ?? '');
       return [
         {
           ...node,
@@ -327,14 +323,9 @@ export function contentFromCommentDraft({ body, mentions }: CommentRichDraft): J
             {
               type: 'commentFile',
               attrs: {
-                target: fileBinding ? fileBinding.mention.target : target.docName,
-                anchor: fileBinding
-                  ? (fileBinding.mention.anchor ?? null)
-                  : parsedFile?.kind === 'file'
-                    ? parsedFile.anchor
-                    : target.anchor,
-                extension,
-                occurrence: fileBinding ? target.anchor : null,
+                target: fileBinding ? fileBinding.mention.target : file.target,
+                anchor: fileBinding ? (fileBinding.mention.anchor ?? null) : file.anchor,
+                occurrence: fileBinding ? file.anchor : null,
               },
             },
           ],
@@ -354,7 +345,7 @@ export function contentFromCommentDraft({ body, mentions }: CommentRichDraft): J
             ...(node.marks ?? []),
             {
               type: 'commentFile',
-              attrs: { target: part.target, anchor: part.anchor, extension: part.extension },
+              attrs: { target: part.target, anchor: part.anchor },
             },
           ],
         };
@@ -460,13 +451,9 @@ export function commentDraftFromEditor(editor: Editor): CommentRichDraft {
     }
     if (mark?.type === 'commentFile') {
       const target = String(mark.attrs?.target ?? '');
-      const extension = mark.attrs?.extension === '.mdx' ? '.mdx' : '.md';
       const anchor = typeof mark.attrs?.anchor === 'string' ? mark.attrs.anchor : null;
       const userId = `${controlPrefix}file${fileSequence++}`;
-      sourceReplacements.set(
-        `<@${userId}>`,
-        commentFileToken(target, node.text, anchor, extension),
-      );
+      sourceReplacements.set(`<@${userId}>`, commentFileToken(target, node.text, anchor));
       return [{ type: 'userMention', attrs: { userId }, marks }];
     }
     if (marks.some((item) => item.type === 'sourceLiteral')) {
@@ -534,7 +521,6 @@ export function commentDraftFromEditor(editor: Editor): CommentRichDraft {
               kind: 'file',
               target: part.target,
               anchor: part.anchor,
-              extension: part.extension,
               start,
               end: body.length,
             },

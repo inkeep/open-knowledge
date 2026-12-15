@@ -129,7 +129,7 @@ test('an offline refresh of a moved document follows the redirect even when the 
   const id = randomUUID().slice(0, 8);
   const foreground = await createPage(`foreground-${id}`);
   const from = await createPage(`people/${id}/postmortem`);
-  const to = `misc/${id}/postmortem`;
+  const to = `misc/${id}/postmortem.md`;
   await retainedBackgroundCopy(pool, foreground, from);
 
   const redirects: Array<{ fromDocName: string; toDocName: string }> = [];
@@ -157,7 +157,7 @@ test('an offline refresh of a moved document whose earlier redirect left its cop
   const id = randomUUID().slice(0, 8);
   const foreground = await createPage(`foreground-${id}`);
   const from = await createPage(`people/${id}/postmortem`);
-  const to = `misc/${id}/postmortem`;
+  const to = `misc/${id}/postmortem.md`;
   await retainedBackgroundCopy(pool, foreground, from);
 
   const redirects: Array<{ fromDocName: string; toDocName: string }> = [];

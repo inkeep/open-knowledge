@@ -1,8 +1,9 @@
 import type { Hocuspocus } from '@hocuspocus/server';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { BrainBusyError } from '../brain-work-budget.ts';
-import { createDocExtensions, stripDocExtension } from '../doc-extensions.ts';
 import {
   createDocumentReadService,
   type DocReadOutcomeCounts,
@@ -10,37 +11,34 @@ import {
 } from './document-read-service.ts';
 import type {
   CollaborationPersistence,
-  DocName,
   DocRegistry,
   ResidentLifetimes,
   SeedStrategy,
   StoredHeadResult,
 } from './providers.ts';
 
-const docExtensions = createDocExtensions();
-
 function storedHeads(
-  heads: Record<DocName, string>,
+  heads: Record<string, string>,
   seedStrategy: SeedStrategy = 'store-binary-is-identity',
 ): CollaborationPersistence {
   const byName = new Map(Object.entries(heads));
   return {
     seedStrategy,
-    readStoredHead: async (docName: DocName): Promise<StoredHeadResult> => {
+    readStoredHead: async (docName: DocumentPath): Promise<StoredHeadResult> => {
       const content = byName.get(docName);
       return content === undefined ? { ok: false, reason: 'not-found' } : { ok: true, content };
     },
   } as unknown as CollaborationPersistence;
 }
 
-function fakeHocuspocus(documents: Map<DocName, Y.Doc>): Hocuspocus {
+function fakeHocuspocus(documents: Map<DocumentPath, Y.Doc>): Hocuspocus {
   return { documents } as unknown as Hocuspocus;
 }
 
-function fakeRegistry(members: Iterable<DocName>): DocRegistry {
+function fakeRegistry(members: Iterable<DocumentPath>): DocRegistry {
   const set = new Set(members);
   return {
-    idForName: (name: DocName) => (set.has(name) ? `id-${name}` : undefined),
+    idForPath: (name: DocumentPath) => (set.has(name) ? `id-${name}` : undefined),
   } as unknown as DocRegistry;
 }
 
@@ -56,8 +54,8 @@ function loadedDoc(source: string, lifecycle?: { status: string; reason: string 
 }
 
 interface Legs {
-  documents?: Map<DocName, Y.Doc>;
-  members?: Iterable<DocName>;
+  documents?: Map<DocumentPath, Y.Doc>;
+  members?: Iterable<DocumentPath>;
   registry?: DocRegistry;
   conflicts?: readonly { readonly file: string }[];
   persistence?: CollaborationPersistence;
@@ -65,7 +63,6 @@ interface Legs {
 
 function serviceOver(legs: Legs) {
   return createDocumentReadService({
-    docExtensions,
     hocuspocus: fakeHocuspocus(legs.documents ?? new Map()),
     docRegistry: legs.registry ?? fakeRegistry(legs.members ?? []),
     collaborationPersistence: legs.persistence ?? storedHeads({}),
@@ -74,7 +71,7 @@ function serviceOver(legs: Legs) {
       if (mapStatus === 'deleted-upstream' || mapStatus === 'renamed') {
         return { status: mapStatus, reason: '' };
       }
-      return legs.conflicts?.some((entry) => stripDocExtension(entry.file) === name)
+      return legs.conflicts?.some((entry) => entry.file === name)
         ? { status: 'conflict', reason: 'conflict-markers' }
         : null;
     },
@@ -83,19 +80,21 @@ function serviceOver(legs: Legs) {
 
 describe('DocumentReadService — composition over the seam legs', () => {
   test('a loaded document answers from its live source text', async () => {
-    const service = serviceOver({ documents: new Map([['alpha', loadedDoc('# Live body\n')]]) });
-    const result: ReadDocResult = await service.readDoc('alpha');
-    expect(result).toEqual({ ok: true, content: '# Live body\n', docExt: '.md', lifecycle: null });
+    const service = serviceOver({
+      documents: new Map([[storedDocumentPath('alpha.md'), loadedDoc('# Live body\n')]]),
+    });
+    const result: ReadDocResult = await service.readDoc(storedDocumentPath('alpha.md'));
+    expect(result).toEqual({ ok: true, content: '# Live body\n', lifecycle: null });
     expect(service.counts().hitLoaded).toBe(1);
   });
 
   test('a loaded document surfaces its lifecycle badge', async () => {
     const doc = loadedDoc('# body\n');
     const service = serviceOver({
-      documents: new Map([['alpha', doc]]),
+      documents: new Map([[storedDocumentPath('alpha.md'), doc]]),
       conflicts: [{ file: 'alpha.md' }],
     });
-    const result = await service.readDoc('alpha');
+    const result = await service.readDoc(storedDocumentPath('alpha.md'));
     expect(result.ok).toBe(true);
     if (result.ok)
       expect(result.lifecycle).toEqual({ status: 'conflict', reason: 'conflict-markers' });
@@ -103,14 +102,13 @@ describe('DocumentReadService — composition over the seam legs', () => {
 
   test('an unloaded document answers from the provider stored head', async () => {
     const service = serviceOver({
-      persistence: storedHeads({ beta: '# Beta\n\nstored body\n' }),
-      members: ['beta'],
+      persistence: storedHeads({ 'beta.md': '# Beta\n\nstored body\n' }),
+      members: [storedDocumentPath('beta.md')],
     });
-    const result = await service.readDoc('beta');
+    const result = await service.readDoc(storedDocumentPath('beta.md'));
     expect(result).toEqual({
       ok: true,
       content: '# Beta\n\nstored body\n',
-      docExt: '.md',
       lifecycle: null,
     });
     expect(service.counts().hitStored).toBe(1);
@@ -125,12 +123,11 @@ describe('DocumentReadService — composition over the seam legs', () => {
         version: { epoch: 'e1', seq: 4 },
       }),
     } as unknown as CollaborationPersistence;
-    const service = serviceOver({ persistence, members: ['beta'] });
+    const service = serviceOver({ persistence, members: [storedDocumentPath('beta.md')] });
 
-    expect(await service.readDoc('beta')).toEqual({
+    expect(await service.readDoc(storedDocumentPath('beta.md'))).toEqual({
       ok: true,
       content: '# Beta\n',
-      docExt: '.md',
       lifecycle: null,
       version: { epoch: 'e1', seq: 4 },
     });
@@ -138,25 +135,28 @@ describe('DocumentReadService — composition over the seam legs', () => {
 
   test('an unloaded conflicted document keeps its conflict badge', async () => {
     const service = serviceOver({
-      persistence: storedHeads({ gamma: '# Gamma\n' }),
+      persistence: storedHeads({ 'gamma.md': '# Gamma\n' }),
       conflicts: [{ file: 'gamma.md' }],
     });
-    const result = await service.readDoc('gamma');
+    const result = await service.readDoc(storedDocumentPath('gamma.md'));
     expect(result.ok).toBe(true);
     if (result.ok)
       expect(result.lifecycle).toEqual({ status: 'conflict', reason: 'conflict-markers' });
   });
 
   test('an unloaded document with no conflict has no lifecycle', async () => {
-    const service = serviceOver({ persistence: storedHeads({ delta: '# Delta\n' }) });
-    const result = await service.readDoc('delta');
+    const service = serviceOver({ persistence: storedHeads({ 'delta.md': '# Delta\n' }) });
+    const result = await service.readDoc(storedDocumentPath('delta.md'));
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.lifecycle).toBeNull();
   });
 
   test('an absent name is not-found, never a throw', async () => {
     const service = serviceOver({ persistence: storedHeads({}) });
-    expect(await service.readDoc('ghost')).toEqual({ ok: false, reason: 'not-found' });
+    expect(await service.readDoc(storedDocumentPath('ghost.md'))).toEqual({
+      ok: false,
+      reason: 'not-found',
+    });
     expect(service.counts().notFound).toBe(1);
   });
 
@@ -169,36 +169,38 @@ describe('DocumentReadService — composition over the seam legs', () => {
       },
     } as unknown as CollaborationPersistence;
     const service = serviceOver({ persistence });
-    await expect(service.readDoc('weird')).rejects.toBe(fault);
+    await expect(service.readDoc(storedDocumentPath('weird.md'))).rejects.toBe(fault);
     expect(service.counts().notFound).toBe(0);
   });
 
   test('exists affirms a loaded document the registry has not indexed yet', async () => {
-    const service = serviceOver({ documents: new Map([['orphan', loadedDoc('# Orphan\n')]]) });
-    expect(service.exists('orphan')).toBe(true);
-    const result = await service.readDoc('orphan');
+    const service = serviceOver({
+      documents: new Map([[storedDocumentPath('orphan.md'), loadedDoc('# Orphan\n')]]),
+    });
+    expect(service.exists(storedDocumentPath('orphan.md'))).toBe(true);
+    const result = await service.readDoc(storedDocumentPath('orphan.md'));
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.content).toBe('# Orphan\n');
   });
 
   test('exists affirms an unloaded registry member', () => {
-    const service = serviceOver({ members: ['indexed'] });
-    expect(service.exists('indexed')).toBe(true);
+    const service = serviceOver({ members: [storedDocumentPath('indexed.md')] });
+    expect(service.exists(storedDocumentPath('indexed.md'))).toBe(true);
   });
 
   test('exists denies a name in neither the live map nor the registry', () => {
     const service = serviceOver({});
-    expect(service.exists('nobody')).toBe(false);
+    expect(service.exists(storedDocumentPath('nobody.md'))).toBe(false);
   });
 
   test('the outcome counts snapshot reflects each leg and the profile', async () => {
     const service = serviceOver({
-      documents: new Map([['live', loadedDoc('# Live\n')]]),
-      persistence: storedHeads({ stored: '# Stored\n' }, 'file-is-truth'),
+      documents: new Map([[storedDocumentPath('live.md'), loadedDoc('# Live\n')]]),
+      persistence: storedHeads({ 'stored.md': '# Stored\n' }, 'file-is-truth'),
     });
-    await service.readDoc('live');
-    await service.readDoc('stored');
-    await service.readDoc('missing');
+    await service.readDoc(storedDocumentPath('live.md'));
+    await service.readDoc(storedDocumentPath('stored.md'));
+    await service.readDoc(storedDocumentPath('missing.md'));
     const snapshot: DocReadOutcomeCounts = service.counts();
     expect(snapshot).toEqual({ hitLoaded: 1, hitStored: 1, notFound: 1, profile: 'local' });
   });
@@ -259,17 +261,23 @@ function storedOver(
 describe('DocumentReadService — resident source selection', () => {
   test('a current resident answers from its live source text', async () => {
     const service = serviceOver({
-      documents: new Map([['alpha', loadedDoc('# Live body\n')]]),
-      members: ['alpha'],
+      documents: new Map([[storedDocumentPath('alpha.md'), loadedDoc('# Live body\n')]]),
+      members: [storedDocumentPath('alpha.md')],
       persistence: persistenceOver(lifetimesOf('current')),
     });
-    expect(await service.readDoc('alpha')).toMatchObject({ ok: true, content: '# Live body\n' });
+    expect(await service.readDoc(storedDocumentPath('alpha.md'))).toMatchObject({
+      ok: true,
+      content: '# Live body\n',
+    });
     expect(service.counts().hitLoaded).toBe(1);
   });
 
   test('an ended resident answers from the stored head with its version once the name holds a replacement lifetime, never its bytes or marker', async () => {
     const documents = new Map([
-      ['alpha', loadedDoc('# Retired body\n', { status: 'deleted-upstream', reason: '' })],
+      [
+        storedDocumentPath('alpha.md'),
+        loadedDoc('# Retired body\n', { status: 'deleted-upstream', reason: '' }),
+      ],
     ]);
     const { persistence } = storedOver(lifetimesOf('ended'), '# Replacement body\n', {
       epoch: 'e2',
@@ -278,12 +286,11 @@ describe('DocumentReadService — resident source selection', () => {
     const service = serviceOver({
       documents,
       persistence,
-      registry: { idForName: () => 'id-alpha-next' } as unknown as DocRegistry,
+      registry: { idForPath: () => 'id-alpha-next' } as unknown as DocRegistry,
     });
-    expect(await service.readDoc('alpha')).toEqual({
+    expect(await service.readDoc(storedDocumentPath('alpha.md'))).toEqual({
       ok: true,
       content: '# Replacement body\n',
-      docExt: '.md',
       lifecycle: null,
       version: { epoch: 'e2', seq: 7 },
     });
@@ -293,7 +300,10 @@ describe('DocumentReadService — resident source selection', () => {
 
   test('an ended resident answers from the stored head for the same document id with a new epoch too', async () => {
     const documents = new Map([
-      ['alpha', loadedDoc('# Retired body\n', { status: 'deleted-upstream', reason: '' })],
+      [
+        storedDocumentPath('alpha.md'),
+        loadedDoc('# Retired body\n', { status: 'deleted-upstream', reason: '' }),
+      ],
     ]);
     const { persistence } = storedOver(lifetimesOf('ended'), '# Replaced body\n', {
       epoch: 'e2',
@@ -302,9 +312,9 @@ describe('DocumentReadService — resident source selection', () => {
     const service = serviceOver({
       documents,
       persistence,
-      registry: { idForName: () => 'id-alpha' } as unknown as DocRegistry,
+      registry: { idForPath: () => 'id-alpha' } as unknown as DocRegistry,
     });
-    expect(await service.readDoc('alpha')).toMatchObject({
+    expect(await service.readDoc(storedDocumentPath('alpha.md'))).toMatchObject({
       ok: true,
       content: '# Replaced body\n',
       version: { epoch: 'e2', seq: 3 },
@@ -313,11 +323,14 @@ describe('DocumentReadService — resident source selection', () => {
 
   test('an ended resident still serves the removal view while the name holds no lifetime', async () => {
     const documents = new Map([
-      ['alpha', loadedDoc('# Removed body\n', { status: 'deleted-upstream', reason: '' })],
+      [
+        storedDocumentPath('alpha.md'),
+        loadedDoc('# Removed body\n', { status: 'deleted-upstream', reason: '' }),
+      ],
     ]);
     const { persistence, readStoredHead } = storedOver(lifetimesOf('ended'), '# Older stored\n');
     const service = serviceOver({ documents, persistence });
-    expect(await service.readDoc('alpha')).toMatchObject({
+    expect(await service.readDoc(storedDocumentPath('alpha.md'))).toMatchObject({
       ok: true,
       content: '# Removed body\n',
       lifecycle: { status: 'deleted-upstream' },
@@ -327,21 +340,21 @@ describe('DocumentReadService — resident source selection', () => {
 
   test('a first-edit resident serves its live bytes only while the name is unregistered', async () => {
     const unregistered = serviceOver({
-      documents: new Map([['alpha', loadedDoc('# First edit\n')]]),
+      documents: new Map([[storedDocumentPath('alpha.md'), loadedDoc('# First edit\n')]]),
       persistence: persistenceOver(lifetimesOf('first-edit')),
     });
-    expect(await unregistered.readDoc('alpha')).toMatchObject({
+    expect(await unregistered.readDoc(storedDocumentPath('alpha.md'))).toMatchObject({
       ok: true,
       content: '# First edit\n',
     });
 
     const { persistence } = storedOver(lifetimesOf('first-edit'), '# Stored body\n');
     const registered = serviceOver({
-      documents: new Map([['alpha', loadedDoc('# First edit\n')]]),
-      members: ['alpha'],
+      documents: new Map([[storedDocumentPath('alpha.md'), loadedDoc('# First edit\n')]]),
+      members: [storedDocumentPath('alpha.md')],
       persistence,
     });
-    expect(await registered.readDoc('alpha')).toMatchObject({
+    expect(await registered.readDoc(storedDocumentPath('alpha.md'))).toMatchObject({
       ok: true,
       content: '# Stored body\n',
     });
@@ -351,11 +364,13 @@ describe('DocumentReadService — resident source selection', () => {
     test(`an invalid resident refuses retryably ${registered ? 'with' : 'without'} a current name lifetime and never falls back to stored bytes`, async () => {
       const { persistence, readStoredHead } = storedOver(lifetimesOf('invalid'), '# Stored body\n');
       const service = serviceOver({
-        documents: new Map([['alpha', loadedDoc('# Unproven body\n')]]),
-        ...(registered ? { members: ['alpha'] } : {}),
+        documents: new Map([[storedDocumentPath('alpha.md'), loadedDoc('# Unproven body\n')]]),
+        ...(registered ? { members: [storedDocumentPath('alpha.md')] } : {}),
         persistence,
       });
-      await expect(service.readDoc('alpha')).rejects.toBeInstanceOf(BrainBusyError);
+      await expect(service.readDoc(storedDocumentPath('alpha.md'))).rejects.toBeInstanceOf(
+        BrainBusyError,
+      );
       expect(readStoredHead).not.toHaveBeenCalled();
     });
 
@@ -363,9 +378,11 @@ describe('DocumentReadService — resident source selection', () => {
     const destroyed = loadedDoc('# Gone\n');
     destroyed.destroy();
     const service = serviceOver({
-      documents: new Map([['alpha', destroyed]]),
+      documents: new Map([[storedDocumentPath('alpha.md'), destroyed]]),
       persistence: persistenceOver(lifetimesOf('current')),
     });
-    await expect(service.readDoc('alpha')).rejects.toBeInstanceOf(BrainBusyError);
+    await expect(service.readDoc(storedDocumentPath('alpha.md'))).rejects.toBeInstanceOf(
+      BrainBusyError,
+    );
   });
 });

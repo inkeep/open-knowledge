@@ -1,12 +1,13 @@
 import type { Document, Hocuspocus } from '@hocuspocus/server';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { AgentSessionManager } from '../agent-sessions.ts';
 import type { StagedStoredFile } from '../bash/crdt-fs.ts';
 import { previewAssetReferenceRewrites } from '../brain-asset-reference-rewrite.ts';
-import type { DocumentKindFacts } from '../cc1-broadcast.ts';
 import { withConditionalDocuments } from '../conditional-documents.ts';
 import type { DocumentAdmission } from '../document-admission.ts';
 import { forceUnloadCurrentDocument } from '../forced-unload.ts';
 import type { SettleReceivedEdits } from '../received-edits.ts';
+import { documentPathOfRoom } from '../room-name.ts';
 import type { ExecCommitSettlement } from '../services/exec-settlement.ts';
 import type { LifecycleCleanupFailure } from '../services/lifecycle-cleanup.ts';
 import {
@@ -28,7 +29,6 @@ import type { FolderSyncAssetUploads } from './operations.ts';
 import { createFolderSyncService, type FolderSyncService } from './service.ts';
 
 export interface RuntimeFolderSyncOptions {
-  readonly docExtensions: DocumentKindFacts;
   readonly projectId: string;
   readonly store: FolderSyncStore;
   readonly execution: FolderSyncExecution;
@@ -38,7 +38,7 @@ export interface RuntimeFolderSyncOptions {
   readonly hocuspocus: Hocuspocus;
   readonly sessionManager: Pick<AgentSessionManager, 'closeAllForDoc'>;
   readonly settleReceivedEdits: SettleReceivedEdits;
-  readonly unloadExactResident?: (name: string) => Promise<void>;
+  readonly unloadExactResident?: (name: DocumentPath) => Promise<void>;
   readonly settle?: (
     settlement: ExecCommitSettlement,
   ) => Promise<readonly LifecycleCleanupFailure[]>;
@@ -64,12 +64,10 @@ export function createRuntimeFolderSyncService(
     throw new Error('This brain storage cannot execute folder sync operations.');
   return createFolderSyncService(
     {
-      docExtensions: options.docExtensions,
       projectId: options.projectId,
       store: options.store,
       registry: {
-        idForName: (name) => registry.idForName(name),
-        nameForId: (id) => registry.nameForId(id),
+        idForPath: (name) => registry.idForPath(name),
         pathForId: (id) => registry.pathForId(id),
         resolvePath: (path) => registry.resolvePath(path),
         ...(checkSymlinkTarget === undefined
@@ -107,7 +105,7 @@ export function createRuntimeFolderSyncService(
       residentName: (docId) => {
         const document = admission.residentRecord(docId as DocId)?.document as Document | undefined;
         return document !== undefined && hocuspocus.documents.get(document.name) === document
-          ? document.name
+          ? documentPathOfRoom(document.name)
           : undefined;
       },
       unloadResident: async (name) => {
@@ -121,7 +119,6 @@ export function createRuntimeFolderSyncService(
       renameReferences: (mapping) =>
         previewStoreRenameReferences(
           {
-            docExtensions: options.docExtensions,
             documents: hocuspocus.documents,
             documentNames: () => registry.list(),
             filePaths: () => storeFolderGraphTargets(registry.folderGraph()).files,
@@ -139,7 +136,6 @@ export function createRuntimeFolderSyncService(
       assetRenameReferences: (mapping) =>
         previewAssetReferenceRewrites(
           {
-            docExtensions: options.docExtensions,
             documentCorpusReadService: options.corpus,
             hocuspocus,
             docRegistry: registry,

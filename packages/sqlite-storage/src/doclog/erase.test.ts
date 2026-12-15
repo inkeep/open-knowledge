@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
-import type { DocMutationAttribution, DocName } from '@inkeep/openknowledge-server/storage-runtime';
+import type { DocMutationAttribution } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
   ARCHIVE_UNAVAILABLE,
@@ -87,7 +89,7 @@ function run<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
 }
 
 async function page(
-  name: string,
+  name: DocumentPath,
   edits: number,
   createdBy?: DocMutationAttribution,
 ): Promise<SealDoc> {
@@ -137,17 +139,17 @@ async function withEverything(doc: SealDoc): Promise<string> {
   return threadId;
 }
 
-async function deleteNow(name: string, permanent?: true): Promise<void> {
+async function deleteNow(name: DocumentPath, permanent?: true): Promise<void> {
   const deleted = await fixture.registry.delete({
     scope: 'doc',
-    name,
+    path: name,
     attribution,
     ...(permanent ? { permanent } : {}),
   });
   if (!deleted.ok) throw new Error(`delete ${name} failed`);
 }
 
-async function journal(name: string): Promise<void> {
+async function journal(name: DocumentPath): Promise<void> {
   await run(
     `INSERT INTO removed_docs_journal (brain_id, doc_name, kind, new_doc_name, added_at)
      VALUES ($1, $2, 'deleted', NULL, $3)`,
@@ -228,10 +230,10 @@ async function count(sql: string, params: readonly unknown[]): Promise<number> {
 describe('erasing a page deleted for good', () => {
   test('leaves no row naming the page in any table but its erase record, comments and the removed-pages entry included', async () => {
     await open();
-    const doc = await page('plan', 3);
+    const doc = await page(storedDocumentPath('plan.md'), 3);
     const threadId = await withEverything(doc);
-    await journal('plan');
-    await deleteNow('plan', true);
+    await journal(storedDocumentPath('plan.md'));
+    await deleteNow(storedDocumentPath('plan.md'), true);
     expect(Object.keys(await rowsNaming(doc.docId)).length).toBeGreaterThan(5);
 
     await passUntilIdle();
@@ -244,15 +246,15 @@ describe('erasing a page deleted for good', () => {
     expect(
       await count(
         'SELECT COUNT(*) AS n FROM removed_docs_journal WHERE brain_id = $1 AND doc_name = $2',
-        [fixture.brainId, 'plan'],
+        [fixture.brainId, 'plan.md'],
       ),
     ).toBe(0);
   });
 
   test('sends nothing to the archive', async () => {
     await open();
-    await page('plan', 3);
-    await deleteNow('plan', true);
+    await page(storedDocumentPath('plan.md'), 3);
+    await deleteNow(storedDocumentPath('plan.md'), true);
 
     await passUntilIdle();
 
@@ -261,9 +263,9 @@ describe('erasing a page deleted for good', () => {
 
   test('erases a page whose log is blocked instead of parking it', async () => {
     await open();
-    const doc = await page('plan', 2);
+    const doc = await page(storedDocumentPath('plan.md'), 2);
     await fixture.db.transaction((tx) => blockLog(tx, doc.docId, doc.epoch, 'gap'));
-    await deleteNow('plan', true);
+    await deleteNow(storedDocumentPath('plan.md'), true);
 
     await passUntilIdle();
 
@@ -272,11 +274,11 @@ describe('erasing a page deleted for good', () => {
 
   test('leaves live pages and their history alone', async () => {
     await open();
-    const kept = await page('kept', 3);
+    const kept = await page(storedDocumentPath('kept.md'), 3);
     await withEverything(kept);
-    await page('gone', 3);
+    await page(storedDocumentPath('gone.md'), 3);
     const before = await rowsNaming(kept.docId);
-    await deleteNow('gone', true);
+    await deleteNow(storedDocumentPath('gone.md'), true);
 
     await passUntilIdle();
 
@@ -285,8 +287,8 @@ describe('erasing a page deleted for good', () => {
 
   test('keeps a page in the trash until its entry ends, then erases it', async () => {
     await open();
-    const doc = await page('plan', 2);
-    await deleteNow('plan');
+    const doc = await page(storedDocumentPath('plan.md'), 2);
+    await deleteNow(storedDocumentPath('plan.md'));
 
     await passUntilIdle();
     expect(await count('SELECT COUNT(*) AS n FROM docs WHERE doc_id = $1', [doc.docId])).toBe(1);
@@ -298,31 +300,31 @@ describe('erasing a page deleted for good', () => {
 
   test('keeps the removed-pages entry when another page was deleted at that name since', async () => {
     await open();
-    await page('plan', 1);
-    await deleteNow('plan', true);
-    await page('plan', 1);
+    await page(storedDocumentPath('plan.md'), 1);
+    await deleteNow(storedDocumentPath('plan.md'), true);
+    await page(storedDocumentPath('plan.md'), 1);
     now += 1;
-    await deleteNow('plan');
-    await journal('plan');
+    await deleteNow(storedDocumentPath('plan.md'));
+    await journal(storedDocumentPath('plan.md'));
 
     await passUntilIdle();
 
     expect(
       await count(
         'SELECT COUNT(*) AS n FROM removed_docs_journal WHERE brain_id = $1 AND doc_name = $2',
-        [fixture.brainId, 'plan'],
+        [fixture.brainId, 'plan.md'],
       ),
     ).toBe(1);
   });
 
   test('erases a page the earlier cleanup purged, its archived history included, whose tombstone and job row were kept', async () => {
     await open();
-    const doc = await page('plan', 2);
+    const doc = await page(storedDocumentPath('plan.md'), 2);
     await sealCommitted(fixture, doc, now);
     const prefix = docObjectPrefix({ project: fixture.brainId, doc: doc.docId });
     const archived = () => fixture.archive.keys().filter((key) => key.startsWith(prefix));
     expect(archived().length).toBeGreaterThan(0);
-    await deleteNow('plan', true);
+    await deleteNow(storedDocumentPath('plan.md'), true);
     await run('INSERT INTO doc_cleanup (doc_id) VALUES ($1)', [doc.docId]);
     await run('DELETE FROM doc_update_chunks WHERE doc_id = $1', [doc.docId]);
     await run('DELETE FROM doc_updates WHERE doc_id = $1', [doc.docId]);
@@ -339,8 +341,8 @@ describe('erasing a page deleted for good', () => {
 
   test('deletes the page’s archive objects and leaves another page’s alone', async () => {
     await open();
-    const gone = await page('gone', 3);
-    const kept = await page('kept', 3);
+    const gone = await page(storedDocumentPath('gone.md'), 3);
+    const kept = await page(storedDocumentPath('kept.md'), 3);
     await sealCommitted(fixture, gone, now);
     await sealCommitted(fixture, kept, now);
     const prefixOf = (doc: SealDoc) =>
@@ -349,7 +351,7 @@ describe('erasing a page deleted for good', () => {
       fixture.archive.keys().filter((key) => key.startsWith(prefixOf(doc)));
     expect(keysUnder(gone).length).toBeGreaterThan(0);
     const keptKeys = keysUnder(kept);
-    await deleteNow('gone', true);
+    await deleteNow(storedDocumentPath('gone.md'), true);
 
     await passUntilIdle();
 
@@ -360,8 +362,13 @@ describe('erasing a page deleted for good', () => {
 
   test('erases a permanently deleted page on a pass at its delete time', async () => {
     await open();
-    const doc = await page('plan', 2);
-    await fixture.registry.delete({ scope: 'doc', name: 'plan', attribution, permanent: true });
+    const doc = await page(storedDocumentPath('plan.md'), 2);
+    await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('plan.md'),
+      attribution,
+      permanent: true,
+    });
 
     expect((await pass()).run).toMatchObject({
       outcome: 'ran',
@@ -373,10 +380,10 @@ describe('erasing a page deleted for good', () => {
 
   test('an archive outage backs the erase off with the page and its objects kept', async () => {
     await open();
-    const doc = await page('plan', 3);
+    const doc = await page(storedDocumentPath('plan.md'), 3);
     await sealCommitted(fixture, doc, now);
     const objects = fixture.archive.keys().length;
-    await deleteNow('plan', true);
+    await deleteNow(storedDocumentPath('plan.md'), true);
     deleteAnswer = () => ARCHIVE_UNAVAILABLE;
 
     const result = await pass();
@@ -390,12 +397,12 @@ describe('erasing a page deleted for good', () => {
 
   test('an archive outage over many passes never parks the page, and the erase finishes once the archive is back', async () => {
     await open();
-    const doc = await page('plan', 3);
+    const doc = await page(storedDocumentPath('plan.md'), 3);
     await sealCommitted(fixture, doc, now);
     const prefix = docObjectPrefix({ project: fixture.brainId, doc: doc.docId });
     const objects = () => fixture.archive.keys().filter((key) => key.startsWith(prefix));
     expect(objects().length).toBeGreaterThan(0);
-    await deleteNow('plan', true);
+    await deleteNow(storedDocumentPath('plan.md'), true);
     deleteAnswer = () => ARCHIVE_UNAVAILABLE;
 
     for (let round = 0; round < 5; round++) {
@@ -416,8 +423,8 @@ describe('erasing a page deleted for good', () => {
 
   test('a retried delete for good answers the entry until the erase finishes, then not-found', async () => {
     await open();
-    await page('plan', 2);
-    await deleteNow('plan');
+    await page(storedDocumentPath('plan.md'), 2);
+    await deleteNow(storedDocumentPath('plan.md'));
     const [entry] = await fixture.registry.listTrash();
     if (entry === undefined) throw new Error('expected a trash entry');
     const forGood = () => fixture.registry.deleteTrashEntryForGood({ entryId: entry.id });
@@ -435,8 +442,8 @@ describe('erasing a page deleted for good', () => {
 
   test('a page larger than one run is erased over several passes', async () => {
     await open();
-    const doc = await page('big', 40);
-    await deleteNow('big', true);
+    const doc = await page(storedDocumentPath('big.md'), 40);
+    await deleteNow(storedDocumentPath('big.md'), true);
     const results: CleanupPass[] = [];
     for (let round = 0; round < 40; round++) {
       const result = await runCleanupPass({
@@ -464,9 +471,9 @@ describe('erasing folders', () => {
 
   test('a folder deleted for good is erased with its subfolders, pages and events', async () => {
     await open();
-    await page('trip/days/monday', 2);
-    await page('trip/notes', 1);
-    await fixture.registry.delete({ scope: 'subtree', name: 'trip', attribution, permanent: true });
+    await page(storedDocumentPath('trip/days/monday.md'), 2);
+    await page(storedDocumentPath('trip/notes.md'), 1);
+    await fixture.registry.delete({ scope: 'subtree', path: 'trip', attribution, permanent: true });
 
     await passUntilIdle();
 
@@ -480,7 +487,7 @@ describe('erasing folders', () => {
 
   test('a folder deleted for good is erased with the links inside it and their events', async () => {
     await open();
-    await page('trip/notes', 1);
+    await page(storedDocumentPath('trip/notes.md'), 1);
     expect(
       await fixture.registry.createSymlink({
         path: 'trip/alias.md',
@@ -488,7 +495,7 @@ describe('erasing folders', () => {
         attribution,
       }),
     ).toMatchObject({ ok: true });
-    await fixture.registry.delete({ scope: 'subtree', name: 'trip', attribution, permanent: true });
+    await fixture.registry.delete({ scope: 'subtree', path: 'trip', attribution, permanent: true });
 
     await passUntilIdle();
 
@@ -501,11 +508,15 @@ describe('erasing folders', () => {
 
   test('a folder deleted for good is erased with a page deleted before it, whose entry ended with it', async () => {
     await open();
-    await page('trip/early', 1);
-    await page('trip/late', 1);
-    await fixture.registry.delete({ scope: 'doc', name: 'trip/early', attribution });
+    await page(storedDocumentPath('trip/early.md'), 1);
+    await page(storedDocumentPath('trip/late.md'), 1);
+    await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('trip/early.md'),
+      attribution,
+    });
     now += 1;
-    await fixture.registry.delete({ scope: 'subtree', name: 'trip', attribution, permanent: true });
+    await fixture.registry.delete({ scope: 'subtree', path: 'trip', attribution, permanent: true });
 
     await passUntilIdle();
 
@@ -516,10 +527,10 @@ describe('erasing folders', () => {
   test('a folder under 1,025 folders is erased, and its record keeps the same path', async () => {
     await open();
     const path = `${Array.from({ length: 1_025 }, () => 'f').join('/')}/trip`;
-    expect(await fixture.registry.createFolder({ name: path as DocName, attribution })).toEqual({
+    expect(await fixture.registry.createFolder({ path, attribution })).toEqual({
       ok: true,
     });
-    await fixture.registry.delete({ scope: 'subtree', name: path, attribution, permanent: true });
+    await fixture.registry.delete({ scope: 'subtree', path: path, attribution, permanent: true });
 
     await passUntilIdle();
 
@@ -533,8 +544,8 @@ describe('erasing folders', () => {
 
   test('a trashed folder stays until its entry ends', async () => {
     await open();
-    await page('trip/notes', 1);
-    await fixture.registry.delete({ scope: 'subtree', name: 'trip', attribution });
+    await page(storedDocumentPath('trip/notes.md'), 1);
+    await fixture.registry.delete({ scope: 'subtree', path: 'trip', attribution });
 
     await passUntilIdle();
     expect(await folderRows('trip')).toBe(1);
@@ -546,11 +557,11 @@ describe('erasing folders', () => {
 
   test('the alarm due time includes a childless folder waiting for its erase', async () => {
     await open();
-    expect(
-      await fixture.registry.createFolder({ name: 'empty' as DocName, attribution }),
-    ).toMatchObject({ ok: true });
+    expect(await fixture.registry.createFolder({ path: 'empty', attribution })).toMatchObject({
+      ok: true,
+    });
     const deletedAt = now;
-    await fixture.registry.delete({ scope: 'subtree', name: 'empty', attribution });
+    await fixture.registry.delete({ scope: 'subtree', path: 'empty', attribution });
 
     expect((await pass()).dueAt).toBe(deletedAt + CLOUD_TRASH_LIFETIME_MS);
   });
@@ -1171,7 +1182,11 @@ describe('erasing attachments', () => {
     fileDelete = 'refuses';
     await passUntilIdle();
     fileDelete = 'works';
-    for (const name of ['one', 'two', 'three']) {
+    for (const name of [
+      storedDocumentPath('one.md'),
+      storedDocumentPath('two.md'),
+      storedDocumentPath('three.md'),
+    ]) {
       await page(name, 1);
       await deleteNow(name, true);
     }
@@ -1307,7 +1322,7 @@ describe('erasing attachments', () => {
     await open();
     await upload('pics', 'map.png', SHA_A);
     expect((await reserve('pics', 'draft.png')).kind).toBe('created');
-    await fixture.registry.delete({ scope: 'subtree', name: 'pics', attribution, permanent: true });
+    await fixture.registry.delete({ scope: 'subtree', path: 'pics', attribution, permanent: true });
 
     await passUntilIdle();
 
@@ -1336,7 +1351,7 @@ describe('erasing attachments', () => {
     if (reserved.kind !== 'created') throw new Error(`reserve failed: ${reserved.kind}`);
     const { uploadId } = reserved.upload;
     await fixture.registry.setUploadMultipart(uploadId, 'r2-upload', leafOf(SHA_A), now);
-    await fixture.registry.delete({ scope: 'subtree', name: 'pics', attribution, permanent: true });
+    await fixture.registry.delete({ scope: 'subtree', path: 'pics', attribution, permanent: true });
     const [owed] = await run<{ state: string; abort_after: number | null }>(
       'SELECT state, abort_after FROM uploads WHERE upload_id = $1',
       [uploadId],
@@ -1465,7 +1480,7 @@ describe('erasing attachments', () => {
   test('a folder whose attachment was deleted with it is erased after the attachment', async () => {
     await open();
     await attach('pics', 'map.png', SHA_A);
-    await fixture.registry.delete({ scope: 'subtree', name: 'pics', attribution, permanent: true });
+    await fixture.registry.delete({ scope: 'subtree', path: 'pics', attribution, permanent: true });
 
     await passUntilIdle();
 
@@ -1582,10 +1597,18 @@ describe('the record an erase keeps of each item', () => {
 
   test('a page whose trash entry runs out is erased with its history, and one record keeps the path Trash showed and the member each agent created and deleted it for', async () => {
     await open();
-    const plan = await page('notes/plan', 2, agentFor(DEE, 'agent-writer', 'mcp-writer', 'Writer'));
+    const plan = await page(
+      storedDocumentPath('notes/plan.md'),
+      2,
+      agentFor(DEE, 'agent-writer', 'mcp-writer', 'Writer'),
+    );
     const planCreatedAt = await createdAt('document', plan.docId);
     now = T0 + 1_000;
-    await fixture.registry.delete({ scope: 'doc', name: 'notes/plan', attribution: sweeper });
+    await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('notes/plan.md'),
+      attribution: sweeper,
+    });
     expect(
       await fixture.registry.rename({
         scope: 'subtree',
@@ -1618,12 +1641,12 @@ describe('the record an erase keeps of each item', () => {
 
   test('a delete by an agent keeps the member it acted for, and not the display name the agent sent', async () => {
     await open();
-    const plan = await page('plan', 1, ann);
+    const plan = await page(storedDocumentPath('plan.md'), 1, ann);
     const planCreatedAt = await createdAt('document', plan.docId);
     now = T0 + 1_000;
     await fixture.registry.delete({
       scope: 'doc',
-      name: 'plan',
+      path: storedDocumentPath('plan.md'),
       attribution: agentFor(ANN, 'agent-Ann Lee <ann@example.com>', 'api-agent', 'Ann Lee'),
       permanent: true,
     });
@@ -1647,9 +1670,13 @@ describe('the record an erase keeps of each item', () => {
 
   test('a page deleted, restored and deleted again keeps the member who deleted it last', async () => {
     await open();
-    const plan = await page('plan', 1, ann);
+    const plan = await page(storedDocumentPath('plan.md'), 1, ann);
     now = T0 + 1_000;
-    const first = await fixture.registry.delete({ scope: 'doc', name: 'plan', attribution: ann });
+    const first = await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('plan.md'),
+      attribution: ann,
+    });
     if (!first.ok || first.trashEntryId === undefined)
       throw new Error('the page did not go to the trash');
     now = T0 + 2_000;
@@ -1657,7 +1684,12 @@ describe('the record an erase keeps of each item', () => {
       await fixture.registry.restoreTrashEntry({ entryId: first.trashEntryId, attribution: ann }),
     ).toMatchObject({ ok: true });
     now = T0 + 3_000;
-    await fixture.registry.delete({ scope: 'doc', name: 'plan', attribution: bo, permanent: true });
+    await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('plan.md'),
+      attribution: bo,
+      permanent: true,
+    });
 
     await passUntilIdle();
 
@@ -1672,13 +1704,13 @@ describe('the record an erase keeps of each item', () => {
 
   test('a folder deleted for good from the trash leaves a record of itself and of each item inside, all deleted by whoever deleted the folder', async () => {
     await open();
-    expect(await fixture.registry.createFolder({ name: 'trip', attribution: ann })).toEqual({
+    expect(await fixture.registry.createFolder({ path: 'trip', attribution: ann })).toEqual({
       ok: true,
     });
-    expect(await fixture.registry.createFolder({ name: 'trip/days', attribution: cy })).toEqual({
+    expect(await fixture.registry.createFolder({ path: 'trip/days', attribution: cy })).toEqual({
       ok: true,
     });
-    const monday = await page('trip/days/monday', 1, ann);
+    const monday = await page(storedDocumentPath('trip/days/monday.md'), 1, ann);
     const map = await upload('trip/days', 'map.png', CY);
     const trip = await folderNamed('trip');
     const days = await folderNamed('days');
@@ -1691,7 +1723,7 @@ describe('the record an erase keeps of each item', () => {
     now = T0 + 1_000;
     const deleted = await fixture.registry.delete({
       scope: 'subtree',
-      name: 'trip',
+      path: 'trip',
       attribution: sweeper,
     });
     if (!deleted.ok || deleted.trashEntryId === undefined)
@@ -1791,8 +1823,8 @@ describe('the record an erase keeps of each item', () => {
 
   test('a page deleted before its folder keeps its own deleter, while a page deleted with the folder takes the folder’s', async () => {
     await open();
-    const early = await page('trip/early', 1, ann);
-    const late = await page('trip/late', 1, ann);
+    const early = await page(storedDocumentPath('trip/early.md'), 1, ann);
+    const late = await page(storedDocumentPath('trip/late.md'), 1, ann);
     const trip = await folderNamed('trip');
     const created = {
       trip: await createdAt('folder', trip),
@@ -1800,11 +1832,15 @@ describe('the record an erase keeps of each item', () => {
       late: await createdAt('document', late.docId),
     };
     now = T0 + 1_000;
-    await fixture.registry.delete({ scope: 'doc', name: 'trip/early', attribution: bo });
+    await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('trip/early.md'),
+      attribution: bo,
+    });
     now = T0 + 2_000;
     await fixture.registry.delete({
       scope: 'subtree',
-      name: 'trip',
+      path: 'trip',
       attribution: sweeper,
       permanent: true,
     });
@@ -1848,18 +1884,18 @@ describe('the record an erase keeps of each item', () => {
 
   test('a pass told not to record erases the page, folder and attachment and leaves no record of them', async () => {
     await open();
-    const plan = await page('notes/plan', 1, ann);
-    await page('trip/days/monday', 1, ann);
+    const plan = await page(storedDocumentPath('notes/plan.md'), 1, ann);
+    await page(storedDocumentPath('trip/days/monday.md'), 1, ann);
     await upload('trip', 'map.png', CY);
     await fixture.registry.delete({
       scope: 'doc',
-      name: 'notes/plan',
+      path: storedDocumentPath('notes/plan.md'),
       attribution: sweeper,
       permanent: true,
     });
     await fixture.registry.delete({
       scope: 'subtree',
-      name: 'trip',
+      path: 'trip',
       attribution: sweeper,
       permanent: true,
     });
@@ -1891,7 +1927,7 @@ describe('the record an erase keeps of each item', () => {
     expect((await pass()).run).toMatchObject({ outcome: 'entries', assets: 1 });
     await fixture.registry.delete({
       scope: 'subtree',
-      name: 'pics',
+      path: 'pics',
       attribution: bo,
       permanent: true,
     });
@@ -1926,13 +1962,15 @@ describe('the record an erase keeps of each item', () => {
 
   test('a page under 1,025 folders keeps the path Trash showed for it', async () => {
     await open();
-    const name = `${Array.from({ length: 1_025 }, () => 'f').join('/')}/deep`;
+    const name = storedDocumentPath(
+      `${Array.from({ length: 1_025 }, () => 'f').join('/')}/deep.md`,
+    );
     const deep = await page(name, 0, ann);
     now = T0 + 1_000;
-    await fixture.registry.delete({ scope: 'doc', name, attribution: bo });
+    await fixture.registry.delete({ scope: 'doc', path: name, attribution: bo });
     const [entry] = await fixture.registry.listTrash();
     if (entry === undefined) throw new Error('the page did not go to the trash');
-    expect(entry.path).toBe(`${name}.md`);
+    expect(entry.path).toBe(name);
     expect(await fixture.registry.deleteTrashEntryForGood({ entryId: entry.id })).toMatchObject({
       ok: true,
       state: 'deleted',

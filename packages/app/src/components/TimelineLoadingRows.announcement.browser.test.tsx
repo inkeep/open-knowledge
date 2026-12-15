@@ -31,8 +31,8 @@ import { importFreshFilePanel } from './FilePanel.lazy.test-helper';
 
 const BRAIN = 'p1';
 const FILE_PATH = 'files/archive.zip';
-const DOCUMENT = 'notes';
-const EARLIER_DOCUMENT = 'plans';
+const DOCUMENT = 'notes.md';
+const EARLIER_DOCUMENT = 'plans.md';
 const LOADING_COPY = 'Loading timeline history';
 const OFFLINE_COPY = 'Not available offline. This will load when you reconnect.';
 const READER_CONTROL_COPY = 'Reader control';
@@ -374,7 +374,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', answer);
   window.history.replaceState(null, '', `/projects/${BRAIN}/`);
   setBrowserBrainId(BRAIN);
-  publishListedDocuments({ [DOCUMENT]: 'notes.md', [EARLIER_DOCUMENT]: 'plans.md' });
+  publishListedDocuments([DOCUMENT, EARLIER_DOCUMENT]);
   await cdp().send('Accessibility.enable');
 });
 

@@ -126,7 +126,7 @@ async function openCloudBrainAs(accountId: string) {
 
 function savedTabSessions(): string[] {
   return Object.keys(window.localStorage)
-    .filter((key) => storageNameBase(key) === 'editor-tabs-v2')
+    .filter((key) => storageNameBase(key) === 'editor-tabs-v3')
     .map((key) => window.localStorage.getItem(key) ?? '');
 }
 
@@ -143,10 +143,10 @@ afterEach(() => {
 
 test('account B reopens none of the tabs account A had open in the same Cloud brain', async () => {
   await openCloudBrainAs('account-a');
-  act(() => openDocument?.('Plan'));
-  await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan')));
+  act(() => openDocument?.('Plan.mdx'));
+  await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan.mdx')));
   await waitFor(() =>
-    expect(savedTabSessions().some((value) => value.includes(docTabId('Plan')))).toBe(true),
+    expect(savedTabSessions().some((value) => value.includes(docTabId('Plan.mdx')))).toBe(true),
   );
   cleanup();
 
@@ -155,17 +155,17 @@ test('account B reopens none of the tabs account A had open in the same Cloud br
   cleanup();
 
   await openCloudBrainAs('account-a');
-  await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan')));
+  await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan.mdx')));
 });
 
 test("the shell's brain card previews the page each account last had open, at its listed path, and no other account's", async () => {
   await openCloudBrainAs('account-a');
-  act(() => openDocument?.('Plan'));
+  act(() => openDocument?.('Plan.mdx'));
   await waitFor(() =>
-    expect(savedTabSessions().some((value) => value.includes(docTabId('Plan')))).toBe(true),
+    expect(savedTabSessions().some((value) => value.includes(docTabId('Plan.mdx')))).toBe(true),
   );
   expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-a')).toBeNull();
-  act(() => publishListedDocuments({ Plan: 'Plan.mdx' }));
+  act(() => publishListedDocuments(['Plan.mdx']));
   await waitFor(() => expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-a')).toBe('Plan.mdx'));
 
   expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-b')).toBeNull();
@@ -173,40 +173,40 @@ test("the shell's brain card previews the page each account last had open, at it
 
 test("reopening a brain before its listing arrives keeps the brain card's last open page path", async () => {
   await openCloudBrainAs('account-a');
-  act(() => openDocument?.('Plan'));
-  act(() => publishListedDocuments({ Plan: 'Plan.mdx' }));
+  act(() => openDocument?.('Plan.mdx'));
+  act(() => publishListedDocuments(['Plan.mdx']));
   await waitFor(() => expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-a')).toBe('Plan.mdx'));
   cleanup();
 
-  act(() => publishListedDocuments({}, { authoritative: false }));
+  act(() => publishListedDocuments([], { authoritative: false }));
   const savedBeforeReopen = savedTabSessions();
   await openCloudBrainAs('account-a');
-  await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan')));
+  await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan.mdx')));
   await waitFor(() => expect(savedTabSessions()).not.toEqual(savedBeforeReopen));
   expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-a')).toBe('Plan.mdx');
 
-  act(() => publishListedDocuments({ Plan: 'Plan.md' }));
-  await waitFor(() => expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-a')).toBe('Plan.md'));
+  act(() => publishListedDocuments(['Plan.mdx']));
+  await waitFor(() => expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-a')).toBe('Plan.mdx'));
 });
 
 test("a failed listing refresh does not bring back a last open page path the brain's listing already dropped", async () => {
   await openCloudBrainAs('account-a');
-  act(() => openDocument?.('Plan'));
-  act(() => publishListedDocuments({ Plan: 'Plan.mdx' }));
+  act(() => openDocument?.('Plan.mdx'));
+  act(() => publishListedDocuments(['Plan.mdx']));
   await waitFor(() => expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-a')).toBe('Plan.mdx'));
   cleanup();
 
-  act(() => publishListedDocuments({}, { authoritative: false }));
+  act(() => publishListedDocuments([], { authoritative: false }));
   await openCloudBrainAs('account-a');
-  await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan')));
+  await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan.mdx')));
   expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-a')).toBe('Plan.mdx');
 
-  act(() => publishListedDocuments({}));
+  act(() => publishListedDocuments([]));
   await waitFor(() => expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-a')).toBeNull());
-  expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan'));
+  expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan.mdx'));
 
-  act(() => publishListedDocuments({}, { authoritative: false }));
-  expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan'));
+  act(() => publishListedDocuments([], { authoritative: false }));
+  expect(screen.getByTestId('tabs').textContent).toBe(docTabId('Plan.mdx'));
   expect(lastOpenDocumentPath(RAW_BRAIN_ID, 'account-a')).toBeNull();
 });
 

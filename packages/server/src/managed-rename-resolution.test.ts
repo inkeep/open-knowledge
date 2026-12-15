@@ -9,7 +9,12 @@ import { applyRenameMap } from './apply-managed-rename.ts';
 import { matchWikiLinks } from './link-syntax.ts';
 import { createWikiRenameContext, rewriteWikiLinksForRenameMap } from './managed-rename-rewrite.ts';
 
-function rewrite(content: string, pages: string[], renames: [string, string][], source = 'source') {
+function rewrite(
+  content: string,
+  pages: string[],
+  renames: [string, string][],
+  source = 'source.md',
+) {
   const context = createWikiRenameContext(pages, new Map(renames));
   const result = applyRenameMap(content, source, context);
   const beforeLinks = content.split('\n').flatMap(matchWikiLinks);
@@ -39,10 +44,10 @@ function rewrite(content: string, pages: string[], renames: [string, string][], 
 describe('managed rename preserves resolved wiki identity', () => {
   test('preserves the same slug-collision winner for reversed inventories', () => {
     for (const pages of [
-      ['source', 'a/b', 'a-b'],
-      ['a-b', 'a/b', 'source'],
+      ['source.md', 'a/b.md', 'a-b.md'],
+      ['a-b.md', 'a/b.md', 'source.md'],
     ]) {
-      expect(rewrite('[[A B]]', pages, [['a-b', 'archive/winner']])).toEqual({
+      expect(rewrite('[[A B]]', pages, [['a-b.md', 'archive/winner.md']])).toEqual({
         markdown: '[[archive/winner|A B]]',
         rewrites: 1,
       });
@@ -53,26 +58,32 @@ describe('managed rename preserves resolved wiki identity', () => {
     expect(
       rewrite(
         '[[beta]]',
-        ['source', 'notes/beta', 'zzz/beta'],
-        [['notes/beta', 'archive/beta-old']],
+        ['source.md', 'notes/beta.md', 'zzz/beta.md'],
+        [['notes/beta.md', 'archive/beta-old.md']],
       ),
     ).toEqual({ markdown: '[[archive/beta-old|beta]]', rewrites: 1 });
   });
 
   test('qualifies an unmoved target when a new path would steal its basename winner', () => {
     expect(
-      rewrite('[[beta]]', ['source', 'm/beta', 'notes/beta'], [['notes/beta', 'archive/beta']]),
+      rewrite(
+        '[[beta]]',
+        ['source.md', 'm/beta.md', 'notes/beta.md'],
+        [['notes/beta.md', 'archive/beta.md']],
+      ),
     ).toEqual({ markdown: '[[m/beta|beta]]', rewrites: 1 });
   });
 
   test('keeps bytes for basename-preserving moves and unaffected documents', () => {
     const body = '  [[ beta # intro | Alias ]]\r\n[[BETA.mdx]]\r\n[[unresolved]]';
-    expect(rewrite(body, ['source', 'notes/beta'], [['notes/beta', 'archive/beta']])).toEqual({
+    expect(
+      rewrite(body, ['source.md', 'notes/beta.md'], [['notes/beta.md', 'archive/beta.md']]),
+    ).toEqual({
       markdown: body,
       rewrites: 0,
     });
     expect(
-      rewrite('No links\n', ['source', 'notes/beta'], [['notes/beta', 'archive/beta']]),
+      rewrite('No links\n', ['source.md', 'notes/beta.md'], [['notes/beta.md', 'archive/beta.md']]),
     ).toEqual({ markdown: 'No links\n', rewrites: 0 });
   });
 
@@ -80,8 +91,8 @@ describe('managed rename preserves resolved wiki identity', () => {
     expect(
       rewrite(
         '[[BETA# Intro | Display ]] [[beta#install]]',
-        ['source', 'notes/beta'],
-        [['notes/beta', 'archive/new']],
+        ['source.md', 'notes/beta.md'],
+        [['notes/beta.md', 'archive/new.md']],
       ),
     ).toEqual({
       markdown: '[[archive/new# Intro | Display ]] [[archive/new#install|beta#install]]',
@@ -89,27 +100,38 @@ describe('managed rename preserves resolved wiki identity', () => {
     });
   });
 
-  test('keeps a Markdown suffix only when the emitted spelling resolves to the intended identity', () => {
+  test('keeps the authored suffix as the full path and drops to it when the bare spelling resolves elsewhere', () => {
     expect(
       rewrite(
         '[[notes/beta.md]]',
-        ['source', 'notes/beta', 'archive/beta.md'],
-        [['notes/beta', 'archive/beta']],
+        ['source.md', 'notes/beta.md', 'archive/beta.md.md'],
+        [['notes/beta.md', 'archive/beta.md']],
       ),
-    ).toEqual({ markdown: '[[archive/beta|notes/beta.md]]', rewrites: 1 });
+    ).toEqual({ markdown: '[[archive/beta.md|notes/beta.md]]', rewrites: 1 });
     expect(
-      rewrite('[[notes/beta.mdx|Beta]]', ['source', 'notes/beta'], [['notes/beta', 'archive/new']]),
+      rewrite(
+        '[[notes/beta.mdx|Beta]]',
+        ['source.md', 'notes/beta.mdx'],
+        [['notes/beta.mdx', 'archive/new.mdx']],
+      ),
     ).toEqual({ markdown: '[[archive/new.mdx|Beta]]', rewrites: 1 });
+    expect(
+      rewrite(
+        '[[notes/beta]]',
+        ['source.md', 'notes/beta.mdx', 'archive/beta.md'],
+        [['notes/beta.mdx', 'archive/beta.mdx']],
+      ),
+    ).toEqual({ markdown: '[[archive/beta.mdx|notes/beta]]', rewrites: 1 });
   });
 
   test('uses complete pre/post batch snapshots through swaps and moved sources', () => {
     expect(
       rewrite(
         '[[a]] [[b]] [a](/notes/a.md) [b](/notes/b.md)',
-        ['source', 'notes/a', 'notes/b'],
+        ['source.md', 'notes/a.md', 'notes/b.md'],
         [
-          ['notes/a', 'notes/b'],
-          ['notes/b', 'notes/a'],
+          ['notes/a.md', 'notes/b.md'],
+          ['notes/b.md', 'notes/a.md'],
         ],
       ),
     ).toEqual({
@@ -119,12 +141,12 @@ describe('managed rename preserves resolved wiki identity', () => {
     expect(
       rewrite(
         '[[beta]] [Beta](./beta.md)',
-        ['notes/source', 'notes/beta'],
+        ['notes/source.md', 'notes/beta.md'],
         [
-          ['notes/source', 'archive/source'],
-          ['notes/beta', 'archive/beta'],
+          ['notes/source.md', 'archive/source.md'],
+          ['notes/beta.md', 'archive/beta.md'],
         ],
-        'notes/source',
+        'notes/source.md',
       ),
     ).toEqual({ markdown: '[[beta]] [Beta](./beta.md)', rewrites: 0 });
   });
@@ -133,31 +155,40 @@ describe('managed rename preserves resolved wiki identity', () => {
     const global = skillLiveDocName('global', 'demo');
     const reference = `${global}/references/beta`;
     expect(
-      rewrite('[[beta]]', ['source', reference, 'notes/beta'], [['notes/beta', 'archive/new']])
-        .markdown,
+      rewrite(
+        '[[beta]]',
+        ['source.md', reference, 'notes/beta.md'],
+        [['notes/beta.md', 'archive/new.md']],
+      ).markdown,
     ).toBe('[[archive/new|beta]]');
     expect(
-      rewrite(`[[${global}]]`, ['source', global, 'notes/beta'], [['notes/beta', 'archive/new']])
-        .rewrites,
+      rewrite(
+        `[[${global}]]`,
+        ['source.md', global, 'notes/beta.md'],
+        [['notes/beta.md', 'archive/new.md']],
+      ).rewrites,
     ).toBe(0);
-    const skill = '.agents/skills/demo/references/beta';
+    const skill = '.agents/skills/demo/references/beta.md';
     expect(
-      rewrite('[[beta]]', ['source', skill], [[skill, '.agents/skills/renamed/references/new']])
-        .markdown,
+      rewrite(
+        '[[beta]]',
+        ['source.md', skill],
+        [[skill, '.agents/skills/renamed/references/new.md']],
+      ).markdown,
     ).toBe('[[.agents/skills/renamed/references/new|beta]]');
   });
 
-  test.each(['SKILL', 'references/nested/guide'])(
+  test.each(['SKILL.md', 'references/nested/guide.md'])(
     'rewrites a bundle-relative internal target from %s',
     (sourcePath) => {
       const bundle = '.agents/skills/demo';
       const source = `${bundle}/${sourcePath}`;
-      const target = `${bundle}/references/beta`;
+      const target = `${bundle}/references/beta.md`;
       expect(
         rewrite(
           '[[references/beta.md#intro| Beta ]]',
-          [source, target, '.agents/skills/other/references/beta'],
-          [[target, `${bundle}/references/renamed`]],
+          [source, target, '.agents/skills/other/references/beta.md'],
+          [[target, `${bundle}/references/renamed.md`]],
           source,
         ),
       ).toEqual({
@@ -170,9 +201,9 @@ describe('managed rename preserves resolved wiki identity', () => {
   test('moving an entire bundle preserves relative wiki bytes from the skill and nested references', () => {
     const bundle = '.agents/skills/demo';
     const pages = [
-      `${bundle}/SKILL`,
-      `${bundle}/references/nested/guide`,
-      `${bundle}/references/beta`,
+      `${bundle}/SKILL.md`,
+      `${bundle}/references/nested/guide.md`,
+      `${bundle}/references/beta.md`,
     ];
     const renames: [string, string][] = pages.map((page) => [
       page,
@@ -187,10 +218,10 @@ describe('managed rename preserves resolved wiki identity', () => {
   test('fenced code, inline code and escaped links stay byte identical', () => {
     const content = '```md\n[[beta]]\n```\n`[[beta]]` \\[[beta]]';
     const context = createWikiRenameContext(
-      ['source', 'notes/beta'],
-      new Map([['notes/beta', 'archive/new']]),
+      ['source.md', 'notes/beta.md'],
+      new Map([['notes/beta.md', 'archive/new.md']]),
     );
-    expect(rewriteWikiLinksForRenameMap(content, 'source', context)).toEqual({
+    expect(rewriteWikiLinksForRenameMap(content, 'source.md', context)).toEqual({
       markdown: content,
       rewrites: 0,
     });

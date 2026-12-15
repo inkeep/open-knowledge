@@ -5965,14 +5965,14 @@ describe('ThreadView reporting a problem with the chat', () => {
 describe('ThreadView passage cards', () => {
   const setupCard = passageAttachment({
     surface: 'wysiwyg',
-    docName: 'guides/setup',
+    docName: 'guides/setup.md',
     markdown: 'Install the **CLI** first.',
     charLen: 26,
     lineCount: 1,
   });
   const buildCard = passageAttachment({
     surface: 'source',
-    docName: 'guides/build',
+    docName: 'guides/build.md',
     markdown: 'Run the build.\nThen the tests.',
     charLen: 30,
     lineCount: 2,
@@ -6062,10 +6062,7 @@ describe('ThreadView passage cards', () => {
 
   test('clicking a card opens the document its passage came from', async () => {
     onTestFinished(__resetPageListCacheForTests);
-    publishListedDocuments({
-      'guides/setup': 'guides/setup.md',
-      'guides/build': 'guides/build.md',
-    });
+    publishListedDocuments(['guides/setup.md', 'guides/build.md']);
     await stageBothCards();
 
     fireEvent.click(screen.getByRole('button', { name: 'Go to the passage in build' }));

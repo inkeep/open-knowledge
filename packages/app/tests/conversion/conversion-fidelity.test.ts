@@ -341,7 +341,7 @@ describe('disk round-trip: XmlFragment → persistence → disk → onLoadDocume
       await testReset(server.port);
       await wait(300);
 
-      const client = await createTestClient(server.port, 'test-doc');
+      const client = await createTestClient(server.port, 'test-doc.md');
       try {
         const json = mdManager.parse(input);
         const pmNode = schema.nodeFromJSON(json);
@@ -373,7 +373,7 @@ describe('disk round-trip: XmlFragment → persistence → disk → onLoadDocume
       writeFileSync(join(server.contentDir, 'test-doc.md'), input, 'utf-8');
       await recheckLocalFiles(server);
 
-      const client2 = await createTestClient(server.port, 'test-doc');
+      const client2 = await createTestClient(server.port, 'test-doc.md');
       try {
         const tokens = stripTrailingWhitespace(input).match(/[\w&<>]+/g) ?? [];
         if (tokens.length > 0) {
@@ -437,7 +437,7 @@ describe('agent-as-file-editor fidelity', () => {
 
     writeFileSync(join(server.contentDir, 'test-doc.md'), complexMd, 'utf-8');
     await recheckLocalFiles(server);
-    const client = await createTestClient(server.port, 'test-doc');
+    const client = await createTestClient(server.port, 'test-doc.md');
     try {
       await pollUntil(() => client.ytext.toString().includes('Agent File Edit'), 10_000);
 
@@ -472,7 +472,7 @@ describe('agent-as-file-editor fidelity', () => {
     await testReset(server.port);
     await wait(300);
 
-    const client = await createTestClient(server.port, 'test-doc');
+    const client = await createTestClient(server.port, 'test-doc.md');
     try {
       client.doc.transact(() => {
         client.ytext.insert(0, '# User Content\n\nTyped by user.');
@@ -480,7 +480,7 @@ describe('agent-as-file-editor fidelity', () => {
       await pollUntil(() => serializeFragment(client.fragment).includes('User Content'), 5000);
 
       await agentWriteMd(server.port, '## Agent Content\n\nWritten by agent.', {
-        docName: 'test-doc',
+        docName: 'test-doc.md',
       });
       await pollUntil(() => client.ytext.toString().includes('Agent Content'), 5000);
 

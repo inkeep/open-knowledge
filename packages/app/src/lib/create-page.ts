@@ -1,23 +1,19 @@
 import { foldCase } from '@inkeep/openknowledge-core/case-fold';
-import type { DocExtension } from '@inkeep/openknowledge-core/constants/doc-extensions';
+import {
+  type DocExtension,
+  wikiLinkStem,
+} from '@inkeep/openknowledge-core/constants/doc-extensions';
 import { hasTextDocumentExtension } from '@inkeep/openknowledge-core/constants/upload';
-import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { type DocumentPath, newPagePath } from '@inkeep/openknowledge-core/document-path';
 import { t } from '@lingui/core/macro';
 import { toast } from '@/lib/toast';
-import { currentRoute, pushRoute } from './app-route';
-import { assetFileName } from './asset-file-name';
+import { pushRoute } from './app-route';
 import { getBrainScopeGeneration } from './brain-scope';
 import { cloudCreateOfflineCopy, isCloudBrain } from './cloud-connection-copy';
 import { type CreatePageError, createPageRequest } from './create-page-request';
-import { filePathToDocName, hashFromDocPath, urlHasLeftScopedBrain } from './doc-hash';
-import { documentPathOf } from './document-paths';
+import { hashFromDocPath, urlHasLeftScopedBrain } from './doc-hash';
 import { emitDocumentsChanged } from './documents-events';
 import { resolveErrorMessage } from './error-state';
-import {
-  forgetAwaitedListedAddress,
-  stillAwaits,
-  writeAddressOnceListed,
-} from './followed-rename-address';
 import { showUnconfirmedChange } from './unconfirmed-change-toast';
 import {
   showWorkspaceStorageRefusal,
@@ -79,53 +75,10 @@ export function showCreatePageFailure(err: unknown): void {
   });
 }
 
-export type AddCreatedPage = (
-  docName: string,
-  docExt: undefined,
-  path: DocumentPath | undefined,
-) => void;
+export type AddCreatedPage = (path: DocumentPath) => void;
 
-export function createdPagePath(
-  docName: string,
-  requestedPath: DocumentPath,
-): DocumentPath | undefined {
-  if (filePathToDocName(requestedPath) !== docName) return undefined;
-  const suffix = requestedPath.slice(docName.length);
-  return suffix === suffix.toLowerCase() ? requestedPath : undefined;
-}
-
-export function whenCreatedPagePath(
-  docName: string,
-  requestedPath: DocumentPath,
-  stillWanted: () => boolean,
-  onPath: (path: DocumentPath) => void,
-): void {
-  const path = createdPagePath(docName, requestedPath);
-  if (path !== undefined) {
-    onPath(path);
-    return;
-  }
-  const awaited = writeAddressOnceListed(
-    docName,
-    (index) => index.pathOf(docName) ?? null,
-    onPath,
-    stillWanted,
-  );
-  if (awaited === null) return;
-  void documentPathOf(docName).catch(() => {
-    if (!stillAwaits(awaited)) return;
-    forgetAwaitedListedAddress();
-    const fileName = assetFileName(requestedPath);
-    toast.show({ title: t`Couldn't open ${fileName}.`, tone: 'error', scope: 'brain' });
-  });
-}
-
-export function registerCreatedPage(
-  docName: string,
-  requestedPath: DocumentPath,
-  addPage: AddCreatedPage,
-): void {
-  addPage(docName, undefined, createdPagePath(docName, requestedPath));
+export function registerCreatedPage(path: DocumentPath, addPage: AddCreatedPage): void {
+  addPage(path);
   emitDocumentsChanged(['files', 'backlinks', 'graph']);
 }
 
@@ -134,6 +87,7 @@ export interface CreatePageSeed {
   suggestedName: string;
 }
 
+// oxlint-disable-next-line ok/no-document-name-guess -- the default extension for a page a person names while creating it
 export function createdFileName(typed: string, pageExtension: DocExtension = '.md'): string {
   const name = typed.trim();
   if (/\.(md|mdx)$/i.test(name) || hasTextDocumentExtension(name)) return name;
@@ -150,16 +104,15 @@ export async function createPageFromSeedAndUpdate(
   seed: CreatePageSeed,
   options: {
     addPage: AddCreatedPage;
-    onCreated?: (docName: string, requestedPath: DocumentPath) => void;
+    onCreated?: (path: DocumentPath) => void;
   },
-): Promise<{ docName: string; requestedPath: DocumentPath }> {
-  const requestedPath = storedDocumentPath(createPagePathFromSeed(seed));
-  const result = await createPageRequest({ path: requestedPath });
+): Promise<{ path: DocumentPath }> {
+  const result = await createPageRequest({ path: createPagePathFromSeed(seed) });
   if (!result.ok) throw new CreatePageFailure(result.error);
-  const { docName } = result;
-  registerCreatedPage(docName, requestedPath, options.addPage);
-  options.onCreated?.(docName, requestedPath);
-  return { docName, requestedPath };
+  const { path } = result;
+  registerCreatedPage(path, options.addPage);
+  options.onCreated?.(path);
+  return { path };
 }
 
 function createLeftScope(createStartedInScopeGeneration: number): boolean {
@@ -167,46 +120,31 @@ function createLeftScope(createStartedInScopeGeneration: number): boolean {
 }
 
 export function writeCreatedPageHash(
-  docName: string,
-  requestedPath: DocumentPath,
+  path: DocumentPath,
   createStartedInScopeGeneration: number,
 ): boolean {
   if (createLeftScope(createStartedInScopeGeneration)) return false;
-  const routeWhenCreated = currentRoute();
-  whenCreatedPagePath(
-    docName,
-    requestedPath,
-    () =>
-      currentRoute() === routeWhenCreated &&
-      getBrainScopeGeneration() === createStartedInScopeGeneration,
-    (path) => pushRoute(hashFromDocPath(path)),
-  );
+  pushRoute(hashFromDocPath(path));
   return true;
 }
 
 export function openCreatedPage(
-  docName: string,
-  requestedPath: DocumentPath,
+  path: DocumentPath,
   addPage: AddCreatedPage,
   createStartedInScopeGeneration: number,
 ) {
-  if (createLeftScope(createStartedInScopeGeneration)) return;
-  const path = createdPagePath(docName, requestedPath);
-  if (path !== undefined) pushRoute(hashFromDocPath(path));
-  registerCreatedPage(docName, requestedPath, addPage);
-  if (path === undefined) {
-    writeCreatedPageHash(docName, requestedPath, createStartedInScopeGeneration);
-  }
+  if (!writeCreatedPageHash(path, createStartedInScopeGeneration)) return;
+  registerCreatedPage(path, addPage);
 }
 
 function nameKey(name: string): string {
   return foldCase(name).normalize('NFC');
 }
 
-export function nextFreeName(
+export function nextFreeName<Name extends string>(
   takenNames: Iterable<string>,
-  candidate: (attempt: number) => string,
-): string {
+  candidate: (attempt: number) => Name,
+): Name {
   const taken = new Set([...takenNames].map(nameKey));
   for (let attempt = 1; ; attempt++) {
     const name = candidate(attempt);
@@ -214,10 +152,11 @@ export function nextFreeName(
   }
 }
 
-export function nextUntitledDocName(dir: string, takenDocNames: ReadonlySet<string>): string {
+export function nextUntitledPagePath(dir: string, takenPaths: ReadonlySet<string>): DocumentPath {
   const prefix = dir ? `${dir}/` : '';
-  return nextFreeName(
-    takenDocNames,
+  const stem = nextFreeName(
+    [...takenPaths].map(wikiLinkStem),
     (attempt) => `${prefix}untitled${attempt === 1 ? '' : `-${attempt}`}`,
   );
+  return newPagePath(stem);
 }

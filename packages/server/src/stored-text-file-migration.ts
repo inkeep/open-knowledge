@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isTextDocumentName } from '@inkeep/openknowledge-core';
 import { conflictCopyName } from '@inkeep/openknowledge-core/asset-naming';
 import { SKILL_FILE_ASSET_EXT } from '@inkeep/openknowledge-core/asset-type';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { personActor, SYSTEM_ACTOR } from './identity/resolve-actor.ts';
 import { classifyOperationError } from './operation-tracing.ts';
 import { STORED_TEXT_FILE_MIGRATION_SESSION } from './own-entry-sessions.ts';
@@ -412,7 +413,7 @@ async function placeFile(
   converted: ReadonlyMap<string, DocId>,
 ): Promise<FileOutcome> {
   const request: StoredFileToDocumentRequest = {
-    path: file.path,
+    path: storedDocumentPath(file.path),
     attribution: heldEditAttribution(held),
     ...(held === undefined ? {} : { heldText: held.text }),
   };
@@ -572,7 +573,10 @@ async function convertStoredSkillTextFile(
   path: string,
 ): Promise<'converted' | 'kept-as-file' | 'failed'> {
   try {
-    const swapped = await host.swap({ path, attribution: MIGRATION_ATTRIBUTION });
+    const swapped = await host.swap({
+      path: storedDocumentPath(path),
+      attribution: MIGRATION_ATTRIBUTION,
+    });
     if (swapped.ok) return 'converted';
     if (
       staysStored(swapped.reason) ||

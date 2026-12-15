@@ -33,7 +33,7 @@ type Listener = (payload?: unknown) => void;
 
 class OpenPage {
   readonly document = new Y.Doc();
-  readonly configuration = { name: 'notes' };
+  readonly configuration = { name: 'notes.md' };
   isSynced = false;
   private readonly listeners = new Map<string, Set<Listener>>();
 
@@ -67,7 +67,7 @@ class OpenPage {
 const rig = vi.hoisted(() => ({
   documentContext: {
     activeProvider: null as unknown,
-    activeDocName: 'notes',
+    activeDocName: 'notes.md',
     principal: { id: 'creator' },
     principalState: { kind: 'known', principal: { id: 'creator' } },
     retryPrincipal: () => {},
@@ -82,8 +82,8 @@ vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
 }));
 vi.mock('@/components/PageListContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/PageListContext')>()),
-  usePageList: () => pageListDouble({ pages: new Set(['notes']) }),
-  useOptionalPageList: () => pageListDouble({ pages: new Set(['notes']) }),
+  usePageList: () => pageListDouble({ pages: new Set(['notes.md']) }),
+  useOptionalPageList: () => pageListDouble({ pages: new Set(['notes.md']) }),
 }));
 vi.mock('@/hooks/useActiveHeading', () => ({ useActiveHeading: () => null }));
 vi.mock('@/editor/active-editor', async (importOriginal) => ({
@@ -174,7 +174,7 @@ function renderPanel(activeTab: 'outline' | 'links' | 'graph' | 'timeline' | 'co
     <TooltipProvider>
       <div className="h-[32rem]">
         <DocPanel
-          docName="notes"
+          docName="notes.md"
           isSourceMode={false}
           activeTab={activeTab}
           onActiveTabChange={() => {}}
@@ -219,7 +219,7 @@ beforeEach(() => {
     createdAt: '2026-11-17T00:00:00.000Z',
   });
   setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
-  window.history.pushState(null, '', `${BRAIN_PATH}/notes`);
+  window.history.pushState(null, '', `${BRAIN_PATH}/notes.md`);
   page = new OpenPage();
   page.type('# Launch plan\n\nDrafted before setup finished.\n\n## Goals\n');
   rig.documentContext.activeProvider = page as unknown as HocuspocusProvider;
@@ -229,7 +229,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(answer));
   setAdvertisedServerCapabilities({ linkGraph: true });
   presentPendingBrain(BRAIN_ID);
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {
@@ -340,7 +340,7 @@ describe('the right pane once setup finishes', () => {
 
     await within(panel).findByText('No history yet');
     expect(within(panel).queryByText(WAITING)).toBeNull();
-    expect(brainRoutes).toContain(`documents/${documentIdOf('notes')}/versions`);
+    expect(brainRoutes).toContain(`documents/${documentIdOf('notes.md')}/versions`);
   });
 
   test.each([

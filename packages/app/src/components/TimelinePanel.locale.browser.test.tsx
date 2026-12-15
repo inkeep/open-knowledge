@@ -17,7 +17,7 @@ vi.mock(import('../lib/acp/activity-clock'), () => ({
   useActivityClock: () => Date.now(),
 }));
 
-const DOCUMENT = 'notes';
+const DOCUMENT = 'notes.md';
 const EDITOR = 'Ada';
 const NOW = Date.UTC(2026, 9, 23, 20, 15, 30);
 const DAY_MS = 86_400_000;
@@ -81,7 +81,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   vi.stubGlobal('fetch', answer);
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(async () => {

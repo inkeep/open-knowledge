@@ -1,6 +1,6 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core';
 import {
   getLogger,
-  localDocExtensions,
   type RenamedAssetMapping,
   type RenamedFolderMapping,
   rewriteStoreRenameReferences,
@@ -22,10 +22,10 @@ import { movedFolderPath, pathCovers } from './folder-projector.ts';
 const log = getLogger('local-moved-references');
 
 export interface LocalMoves {
-  readonly docs: { readonly from: string; readonly to: string }[];
+  readonly docs: { readonly from: DocumentPath; readonly to: DocumentPath }[];
   readonly assets: RenamedAssetMapping[];
   readonly folders: RenamedFolderMapping[];
-  readonly keepOwnLinks: string[];
+  readonly keepOwnLinks: DocumentPath[];
 }
 
 export type RewriteMovedReferences = (moves: LocalMoves) => Promise<void>;
@@ -34,7 +34,7 @@ export function noMoves(): LocalMoves {
   return { docs: [], assets: [], folders: [], keepOwnLinks: [] };
 }
 
-function follow(origins: Map<string, string>, from: string, to: string): boolean {
+function follow<Path extends string>(origins: Map<Path, Path>, from: Path, to: Path): boolean {
   const origin = origins.get(from);
   origins.delete(from);
   if ((origin ?? from) !== to) origins.set(to, origin ?? from);
@@ -42,12 +42,12 @@ function follow(origins: Map<string, string>, from: string, to: string): boolean
 }
 
 export class UnrewrittenMoves {
-  readonly #docs = new Map<string, string>();
+  readonly #docs = new Map<DocumentPath, DocumentPath>();
   readonly #assets = new Map<string, string>();
   readonly #folders = new Map<string, string>();
-  readonly #keepOwnLinks = new Set<string>();
+  readonly #keepOwnLinks = new Set<DocumentPath>();
 
-  doc(from: string, to: string, ownLinks: 'rebase' | 'keep'): void {
+  doc(from: DocumentPath, to: DocumentPath, ownLinks: 'rebase' | 'keep'): void {
     this.#keepOwnLinks.delete(from);
     const chained = follow(this.#docs, from, to);
     if (ownLinks === 'keep' && !chained) this.#keepOwnLinks.add(to);
@@ -113,7 +113,7 @@ export function movedReferenceRewriter(options: {
   readonly writer?: WriterActor;
   readonly residents: () => ReadonlyMap<string, Y.Doc>;
   readonly unloadResident: (
-    name: string,
+    path: DocumentPath,
     removal?: ResidentRemoval,
     removed?: DocLifetime,
   ) => Promise<void>;
@@ -134,7 +134,6 @@ export function movedReferenceRewriter(options: {
     if (!hasMoves(moves)) return;
     const documents = options.residents();
     const deps = storeRenameReferenceDeps({
-      docExtensions: localDocExtensions,
       docRegistry: storage.docRegistry,
       persistence: storage.collaborationPersistence,
       documents,
@@ -147,8 +146,8 @@ export function movedReferenceRewriter(options: {
       ...(holdDocument === undefined
         ? {}
         : {
-            rewritesPage: (name: string) => {
-              const docId = storage.docRegistry.idForName(name);
+            rewritesPage: (path: DocumentPath) => {
+              const docId = storage.docRegistry.idForPath(path);
               return docId === undefined || !holdDocument(docId);
             },
           }),

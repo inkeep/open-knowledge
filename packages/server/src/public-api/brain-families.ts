@@ -128,7 +128,6 @@ export function createBrainPublicApiFamilies(
     ...family,
     ...files,
     application,
-    docExtensions: application.docExtensions,
     documents: application.documentReadService,
     registry: application.docRegistry,
     ...(source.documentItem === undefined ? {} : { documentItem: source.documentItem }),
@@ -173,7 +172,6 @@ export function createBrainPublicApiFamilies(
       documents,
       createDocumentAccessPublicApi({
         ...family,
-        docExtensions: application.docExtensions,
         documents: application.documentReadService,
         registry: application.docRegistry,
       }),

@@ -164,7 +164,7 @@ describe('PRD-10181 page file IDs above 2^53', () => {
       { kind: 'add', relPath, absPath: join(folder, relPath), content: body },
     ]);
     await pollUntil(
-      async () => (await cloudDocumentText(server.baseUrl, relPath.replace(/\.md$/, ''))) === body,
+      async () => (await cloudDocumentText(server.baseUrl, relPath)) === body,
       20_000,
     );
   }
@@ -199,7 +199,7 @@ describe('PRD-10181 page file IDs above 2^53', () => {
     ]);
     await pollUntil(
       async () =>
-        (await cloudDocumentText(server.baseUrl, `${prefix}-b`)) ===
+        (await cloudDocumentText(server.baseUrl, `${prefix}-b.md`)) ===
         '# After\n\nedited under its new name\n',
       20_000,
     );
@@ -207,7 +207,7 @@ describe('PRD-10181 page file IDs above 2^53', () => {
     expect(counting.calls('/api/create-page')).toBe(1);
     expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/delete-path')).toBe(0);
-    expect(await listCloudDocNames(server.baseUrl)).not.toContain(`${prefix}-a`);
+    expect(await listCloudDocNames(server.baseUrl)).not.toContain(`${prefix}-a.md`);
     expect(mappedInode(prefix, `${prefix}-b.md`)).toBe(exact);
   }, 60_000);
 
@@ -231,7 +231,7 @@ describe('PRD-10181 page file IDs above 2^53', () => {
     ]);
     await pollUntil(async () => {
       const listed = await listCloudDocNames(server.baseUrl);
-      return listed.includes(`${prefix}-b`) && !listed.includes(`${prefix}-a`);
+      return listed.includes(`${prefix}-b.md`) && !listed.includes(`${prefix}-a.md`);
     }, 20_000);
 
     expect(counting.calls('/api/rename-path')).toBe(0);

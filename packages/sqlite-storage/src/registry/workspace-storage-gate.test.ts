@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { EntitlementLimitName } from '@inkeep/openknowledge-core/public-api';
 import {
   type ExecCatalogRequest,
@@ -98,17 +99,17 @@ test('while the workspace is over its limit for files an exec command that impor
   expect(registry.resolveAssetPath('img/imported.png')).toBeUndefined();
   expect(registry.resolveAssetPath('img/copy.png')).toBeUndefined();
 
-  await commitExec({ createdDocs: [{ name: 'notes', suffix: '.md' }] });
-  expect(registry.idForName('notes')).toBeDefined();
+  await commitExec({ createdDocs: [storedDocumentPath('notes.md')] });
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toBeDefined();
 });
 
 test('while the workspace is over its limit for pages an exec command that creates a page stores nothing, and a file it imports still lands', async () => {
   over.add('documentStorage');
 
-  await expect(commitExec({ createdDocs: [{ name: 'notes', suffix: '.md' }] })).rejects.toEqual(
+  await expect(commitExec({ createdDocs: [storedDocumentPath('notes.md')] })).rejects.toEqual(
     refusedFor('documentStorage'),
   );
-  expect(registry.idForName('notes')).toBeUndefined();
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toBeUndefined();
 
   await commitExec({ importedAssets: [imported('img/imported.png')] });
   expect(registry.resolveAssetPath('img/imported.png')).toBeDefined();
@@ -124,11 +125,11 @@ test('once the workspace is back within its limits the same exec changes land', 
 
   over.clear();
   await commitExec({
-    createdDocs: [{ name: 'notes', suffix: '.md' }],
+    createdDocs: [storedDocumentPath('notes.md')],
     createdAssets: [{ from: 'img/photo.png', to: 'img/copy.png' }],
     importedAssets: [imported('img/imported.png')],
   });
-  expect(registry.idForName('notes')).toBeDefined();
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toBeDefined();
   expect(registry.resolveAssetPath('img/copy.png')).toBeDefined();
   expect(registry.resolveAssetPath('img/imported.png')).toBeDefined();
 });

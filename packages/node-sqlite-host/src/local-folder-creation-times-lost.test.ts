@@ -124,7 +124,7 @@ test('on Linux, a served folder whose creation time reads as its change time onc
     kept: readFileSync(join(sandbox.folder, 'kept.md'), 'utf8'),
   }).toEqual({
     reported: [],
-    pages: expect.arrayContaining(['arrived', 'kept']),
+    pages: expect.arrayContaining(['arrived.md', 'kept.md']),
     kept: expect.stringContaining(AGENT_LINE),
   });
 });

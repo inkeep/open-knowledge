@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { acpCatalogBody } from './acp-catalog.ts';
 import { expect } from './fixtures.ts';
 import { waitForActiveProviderSynced } from './provider.ts';
+import { testDocumentPath } from './test-document-path.ts';
 
 export type HeaderPane = 'editor' | 'agents' | 'terminal';
 
@@ -103,7 +104,7 @@ export async function openWebLayout(
 ): Promise<void> {
   await stubAgentCatalog(page);
   await page.setViewportSize(viewport);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${testDocumentPath(docName)}`);
   await waitForActiveProviderSynced(page);
   await expect(headerPaneButton(page, 'agents')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
 }

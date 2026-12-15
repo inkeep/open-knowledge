@@ -64,7 +64,7 @@ export interface LinkGraphReads {
   backlinkCounts(docNames: readonly string[]): Promise<BacklinkCountsSuccess>;
   forwardLinks(
     docName: string,
-    options?: { readonly assets?: boolean },
+    options?: { readonly assets?: boolean; readonly references?: boolean },
   ): Promise<WholeList<KnownForwardLinksSuccess>>;
   graph(focus: LinkGraphFocus): Promise<KnownLinkGraphSuccess>;
   deadLinks(sourceNames: readonly string[] | undefined): Promise<WholeList<DeadLinksSuccess>>;
@@ -87,7 +87,10 @@ export interface LinkGraphIndexPort {
   ) => Promise<PathKeyed<BacklinkEntry>[]>;
   readonly getBacklinkCounts: (documentNames: readonly string[]) => Promise<Record<string, number>>;
   readonly getUnindexedDocuments: () => Promise<UnindexedDocuments>;
-  readonly getForwardLinkEntries: (documentName: string) => Promise<ForwardLinkEntry[]>;
+  readonly getForwardLinkEntries: (
+    documentName: string,
+    options?: { readonly references?: boolean },
+  ) => Promise<ForwardLinkEntry[]>;
   readonly getLinkGraphNeighborhood: (documentName: string, degrees: number) => Promise<LinkGraph>;
   readonly getLinkGraph: () => Promise<LinkGraph>;
   readonly getHubs: (limit?: number, after?: HubPosition) => Promise<HubEntry[]>;
@@ -201,6 +204,7 @@ export function createLinkGraphReads(deps: LinkGraphReadDeps): LinkGraphReads {
           path: target.page.path,
           title: target.page.title,
           anchor: entry.anchor,
+          ...(entry.references === undefined ? {} : { sourceLinks: entry.references }),
         };
       case 'folder':
         return { kind: 'folder', target: target.target, path: target.path };
@@ -333,7 +337,7 @@ export function createLinkGraphReads(deps: LinkGraphReadDeps): LinkGraphReads {
     forwardLinks: (raw, options) =>
       fromIndex(async (index) => {
         const docName = safeDocName(raw);
-        const items = (await index.getForwardLinkEntries(docName)).map(forwardRow);
+        const items = (await index.getForwardLinkEntries(docName, options)).map(forwardRow);
         if (options?.assets === false) return { items };
         const assets = await forwardAssets(index, docName);
         return { items, ...(assets === undefined ? {} : { assets }) };

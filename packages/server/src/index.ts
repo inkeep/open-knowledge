@@ -239,7 +239,7 @@ export {
   resolveCursorSpawnInvocation,
 } from './cursor-launch.ts';
 export { FILE_WATCHER_ORIGIN } from './disk-content-intake.ts';
-export { type DocExtensions, isSupportedAssetFile, isSupportedDocFile } from './doc-extensions.ts';
+export { isSupportedAssetFile, isSupportedDocFile } from './doc-extensions.ts';
 export type { MergeNoticeRecorder } from './doc-notices.ts';
 // oxlint-disable-next-line typescript/no-deprecated -- Preserve the pre-existing public package export for compatibility.
 export { encodedMarkdownDocumentBytes } from './document-size.ts';
@@ -265,7 +265,7 @@ export {
   type FileIndexEntry,
   isSelfWrite,
   lastKnownHash,
-  pathToDocName,
+  pathToDocumentPath,
   registerWrite,
   removeLastKnownHash,
   startWatcher,
@@ -482,7 +482,6 @@ export {
   type LocalAssetsOptions,
   localAssetRouteOf,
 } from './local-assets.ts';
-export { localDocExtensions } from './local-doc-extensions.ts';
 export {
   admitLocalRetireRequest,
   createLocalRetireEndpoint,
@@ -724,6 +723,7 @@ export {
   renamedDestinationNames,
 } from './resident-retirement.ts';
 export { resolvePackageVersion } from './resolve-package-version.ts';
+export { documentPathOfRoom } from './room-name.ts';
 export { isSafeDocName } from './safe-doc-name.ts';
 export {
   type SavedThemeAnswer,
@@ -925,7 +925,6 @@ export type {
   DocFolderCreateResult,
   DocMutationAttribution,
   DocMutationScope,
-  DocName,
   DocRegistry,
   DocRegistryCapabilities,
   DocRenameMapping,

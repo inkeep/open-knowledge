@@ -145,10 +145,10 @@ afterEach(() => {
 test('a page of a Brain this account is setting up opens without the server, and writing in it is noted on the record', async () => {
   const brainId = newBrain();
   const pool = pendingPool();
-  const entry = pool.open('untitled');
+  const entry = pool.open('untitled.md');
   if (entry?.kind !== 'active') throw new Error('expected an active pool entry');
 
-  await expect(syncPromise('untitled', entry.provider)).resolves.toBeUndefined();
+  await expect(syncPromise('untitled.md', entry.provider)).resolves.toBeUndefined();
   expect(recordOf(brainId)?.wroteAt).toBeNull();
   const paragraph = new Y.XmlElement('paragraph');
   paragraph.insert(0, [new Y.XmlText('Written before setup finished')]);
@@ -163,10 +163,10 @@ test('a never-synced page opens from this device while its desktop Brain is bein
   const brainId = newBrain();
   expect(recordOf(brainId)?.phase).toBe('accepted');
 
-  const entry = pendingPool().open('untitled');
+  const entry = pendingPool().open('untitled.md');
   if (entry?.kind !== 'active') throw new Error('expected an active pool entry');
 
-  await expect(syncPromise('untitled', entry.provider)).resolves.toBeUndefined();
+  await expect(syncPromise('untitled.md', entry.provider)).resolves.toBeUndefined();
 });
 
 test('a never-synced page opens its saved draft for typing after its desktop Brain is ready', async ({
@@ -175,9 +175,9 @@ test('a never-synced page opens its saved draft for typing after its desktop Bra
   vi.stubGlobal('okDesktop', { config: { cloudServer: pageCloudServer() } });
   const brainId = newBrain();
   presentPendingBrain(brainId);
-  const docName = 'saved-draft';
+  const draftPath = 'saved-draft.md';
   const savedText = 'Written on this device';
-  expect(await createPageRequest({ path: `${docName}.md` })).toEqual({ ok: true, docName });
+  expect(await createPageRequest({ path: draftPath })).toEqual({ ok: true, path: draftPath });
 
   const wire = fakeCollabSockets();
   const session = new CollaborationSession('ws://127.0.0.1:1/collab', getCollaborationLifecycle(), {
@@ -186,14 +186,14 @@ test('a never-synced page opens its saved draft for typing after its desktop Bra
   session.withdrawIdentity();
   const pool = createBrainProviderPool(session);
   owned.push({ pool, session });
-  const draft = pool.open(docName);
+  const draft = pool.open(draftPath);
   if (draft?.kind !== 'active' || draft.persistence === null)
     throw new Error('expected a draft with local persistence');
-  await syncPromise(docName, draft.provider);
+  await syncPromise(draftPath, draft.provider);
   seedFragmentParagraph(draft.provider.document, savedText);
   await draft.persistence.flushFullState();
   expect(pool.hasUnsavedWork()).toBe(true);
-  pool.close(docName);
+  pool.close(draftPath);
 
   pendingBrainRoute(
     ACCOUNT,
@@ -206,14 +206,14 @@ test('a never-synced page opens its saved draft for typing after its desktop Bra
   expect(presentedPendingBrain()).toBeNull();
   expect(recordOf(brainId)?.phase).toBe('ready');
 
-  pool.setVisibleDocNames(new Set([docName]));
-  const reopened = pool.open(docName);
+  pool.setVisibleDocNames(new Set([draftPath]));
+  const reopened = pool.open(draftPath);
   if (reopened?.kind !== 'active') throw new Error('expected an active draft');
   expect(reopened).not.toBe(draft);
   expect(reopened.hasSynced).toBe(false);
   await vi.waitFor(() => expect(wire.sockets.length).toBeGreaterThan(0));
   wire.latest().closeFromServer(1006, '');
-  await expect(syncPromise(docName, reopened.provider)).resolves.toBeUndefined();
+  await expect(syncPromise(draftPath, reopened.provider)).resolves.toBeUndefined();
 
   const editor = mountCollabEditor(reopened.provider.document, []);
   const surface = editor.view.dom;
@@ -245,9 +245,9 @@ test('a page opened by its address and first written while the Brain is set up i
   const brainId = newBrain();
   presentPendingBrain(brainId);
   const pool = pendingPool();
-  const entry = pool.open('idea');
+  const entry = pool.open('idea.md');
   if (entry?.kind !== 'active') throw new Error('expected an active pool entry');
-  await syncPromise('idea', entry.provider);
+  await syncPromise('idea.md', entry.provider);
   const changed = vi.fn();
   const unsubscribe = subscribeToDocumentsChanged(changed);
   try {
@@ -266,7 +266,7 @@ test('once the writing of a ready Brain has synced, the pages made during setup 
   presentPendingBrain(brainId);
   expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
     ok: true,
-    docName: 'untitled',
+    path: 'untitled.md',
   });
   presentPendingBrain(null);
   markPendingBrainReady(ACCOUNT, brainId);
@@ -278,7 +278,7 @@ test('once the writing of a ready Brain has synced, the pages made during setup 
         url: String(input instanceof Request ? input.url : input),
         body: typeof init?.body === 'string' ? sentFileChange(init.body) : null,
       });
-      return Response.json({ docName: 'untitled' });
+      return Response.json({ docName: 'untitled.md' });
     }),
   );
 
@@ -298,8 +298,8 @@ test('keeps a ready Brain pending until edits made during setup page creation ar
   vi.stubGlobal('okDesktop', { config: { cloudServer: pageCloudServer() } });
   const brainId = newBrain();
   presentPendingBrain(brainId);
-  const docName = 'ready-draft';
-  expect(await createPageRequest({ path: `${docName}.md` })).toEqual({ ok: true, docName });
+  const draftPath = 'ready-draft.md';
+  expect(await createPageRequest({ path: draftPath })).toEqual({ ok: true, path: draftPath });
 
   const wire = fakeCollabSockets();
   const session = new CollaborationSession('ws://127.0.0.1:1/collab', getCollaborationLifecycle(), {
@@ -308,12 +308,12 @@ test('keeps a ready Brain pending until edits made during setup page creation ar
   session.withdrawIdentity();
   const pool = createBrainProviderPool(session);
   owned.push({ pool, session });
-  pool.setVisibleDocNames(new Set([docName]));
+  pool.setVisibleDocNames(new Set([draftPath]));
 
-  const entry = pool.open(docName);
+  const entry = pool.open(draftPath);
   if (entry?.kind !== 'active' || entry.persistence === null)
     throw new Error('expected a locally saved draft');
-  await expect(syncPromise(docName, entry.provider)).resolves.toBeUndefined();
+  await expect(syncPromise(draftPath, entry.provider)).resolves.toBeUndefined();
   expect(pool.hasUnsavedWork()).toBe(false);
 
   const finishCreate = Promise.withResolvers<void>();
@@ -328,7 +328,7 @@ test('keeps a ready Brain pending until edits made during setup page creation ar
     await finishCreate.promise;
     return Response.json(
       {
-        document: documentItem(`${docName}.md`, { brainId }),
+        document: documentItem(draftPath, { brainId }),
         etag: '"sha256-0"',
         summary: null,
         warnings: [],
@@ -348,7 +348,7 @@ test('keeps a ready Brain pending until edits made during setup page creation ar
   presentPendingBrain(null);
   session.restoreIdentity();
   pool.setExpectedServerInstanceId('cloud-server');
-  await vi.waitFor(() => expect(createRequests).toEqual([{ path: `${docName}.md`, content: '' }]));
+  await vi.waitFor(() => expect(createRequests).toEqual([{ path: draftPath, content: '' }]));
   await vi.waitFor(() => expect(wire.sockets.length).toBeGreaterThan(0));
   expect(recordOf(brainId)).toMatchObject({ phase: 'ready', wroteAt: null });
 
@@ -401,7 +401,7 @@ test('keeps a ready Brain pending until edits made during setup page creation ar
   receive(MessageType.SyncStatus, (encoder) => writeVarInt(encoder, 1));
   await vi.waitFor(() => expect(recordOf(brainId)).toBeUndefined());
   expect(pool.hasUnsavedWork()).toBe(false);
-  expect(createRequests).toEqual([{ path: `${docName}.md`, content: '' }]);
+  expect(createRequests).toEqual([{ path: draftPath, content: '' }]);
 });
 
 test('a page made during setup stays in the file tree of the tab that made it while the server is still creating it', async () => {
@@ -409,7 +409,7 @@ test('a page made during setup stays in the file tree of the tab that made it wh
   presentPendingBrain(brainId);
   expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
     ok: true,
-    docName: 'untitled',
+    path: 'untitled.md',
   });
   presentPendingBrain(null);
   markPendingBrainReady(ACCOUNT, brainId);
@@ -422,7 +422,7 @@ test('a page made during setup stays in the file tree of the tab that made it wh
         createAsked = true;
         await createAnswered.promise;
       }
-      return Response.json({ docName: 'untitled' });
+      return Response.json({ docName: 'untitled.md' });
     }),
   );
   const serverListsNothing = createPublicApiClient({
@@ -456,7 +456,7 @@ test('a page made during setup stays in the file tree of the tab that made it wh
       listed.kind === 'page'
         ? listed.page.entries.map((entry) => (entry.kind === 'document' ? entry.docName : ''))
         : listed,
-    ).toEqual(['untitled']);
+    ).toEqual(['untitled.md']);
   } finally {
     createAnswered.resolve();
   }
@@ -468,13 +468,13 @@ test('a page made during setup stays in the file tree of the tab that made it wh
   presentPendingBrain(brainId);
   expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
     ok: true,
-    docName: 'untitled',
+    path: 'untitled.md',
   });
   presentPendingBrain(null);
   markPendingBrainReady(ACCOUNT, brainId);
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => Response.json({ docName: 'untitled' })),
+    vi.fn(async () => Response.json({ docName: 'untitled.md' })),
   );
   const listingAnswered = Promise.withResolvers<void>();
   let listingAsked = false;
@@ -517,7 +517,7 @@ test('a page made during setup stays in the file tree of the tab that made it wh
     listed.kind === 'page'
       ? listed.page.entries.map((entry) => (entry.kind === 'document' ? entry.docName : ''))
       : listed,
-  ).toEqual(['untitled']);
+  ).toEqual(['untitled.md']);
 });
 
 test('a page made during setup stays in the page list of the tab that made it when a listing asked before the server created it is answered after', async () => {
@@ -525,7 +525,7 @@ test('a page made during setup stays in the page list of the tab that made it wh
   presentPendingBrain(brainId);
   expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
     ok: true,
-    docName: 'untitled',
+    path: 'untitled.md',
   });
   presentPendingBrain(null);
   markPendingBrainReady(ACCOUNT, brainId);
@@ -543,7 +543,7 @@ test('a page made during setup stays in the page list of the tab that made it wh
       }
       if (url.pathname.endsWith('/api/create-page') && typeof init?.body === 'string')
         created.push(sentFileChange<{ path: string }>(init.body).path);
-      return Response.json({ docName: 'untitled' });
+      return Response.json({ docName: 'untitled.md' });
     }),
   );
 
@@ -559,7 +559,7 @@ test('a page made during setup stays in the page list of the tab that made it wh
   const { entries } = await listing;
 
   expect(entries.map((entry) => (entry.kind === 'document' ? entry.docName : ''))).toEqual([
-    'untitled',
+    'untitled.md',
   ]);
 });
 
@@ -568,7 +568,7 @@ test('a tab that made no pages during setup creates the pages another tab made b
   presentPendingBrain(brainId);
   expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
     ok: true,
-    docName: 'untitled',
+    path: 'untitled.md',
   });
   presentPendingBrain(null);
   openInAnotherTab(brainId);
@@ -582,7 +582,7 @@ test('a tab that made no pages during setup creates the pages another tab made b
         created.push(typeof init?.body === 'string' ? sentFileChange(init.body) : null);
         await createAnswered.promise;
       }
-      return Response.json({ docName: 'untitled' });
+      return Response.json({ docName: 'untitled.md' });
     }),
   );
 
@@ -601,7 +601,7 @@ test('a tab that still shows setup when the brain turns ready creates the pages 
   presentPendingBrain(brainId);
   expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
     ok: true,
-    docName: 'untitled',
+    path: 'untitled.md',
   });
   const created: unknown[] = [];
   vi.stubGlobal(
@@ -609,7 +609,7 @@ test('a tab that still shows setup when the brain turns ready creates the pages 
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input instanceof Request ? input.url : input).endsWith('/api/create-page'))
         created.push(typeof init?.body === 'string' ? sentFileChange(init.body) : null);
-      return Response.json({ docName: 'untitled' });
+      return Response.json({ docName: 'untitled.md' });
     }),
   );
   pendingPool();

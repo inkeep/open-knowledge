@@ -69,7 +69,7 @@ describe('agent-session operation lifetime', () => {
     async ({ kind, floor, advance }) => {
       const rig = await startCappedServer(floor);
       const docPrefix = `session-lifetime-${randomUUID()}`;
-      const writerDoc = `${docPrefix}/writer`;
+      const writerDoc = `${docPrefix}/writer.md`;
       const [firstDoc, nextDoc, releasedFirst, releasedNext] = [
         'first',
         'next',
@@ -146,7 +146,7 @@ describe('agent-session operation lifetime', () => {
   test('overlapping operations keep the session held until the last operation completes', async () => {
     const rig = await startCappedServer(700);
     const docPrefix = `session-overlap-${randomUUID()}`;
-    const writerDoc = `${docPrefix}/writer`;
+    const writerDoc = `${docPrefix}/writer.md`;
     const [firstDoc, nextDoc, lastDoc, afterOverlapDoc] = [
       'first',
       'next',
@@ -205,7 +205,7 @@ describe('agent-session operation lifetime', () => {
   test('a refused text patch releases its session for later idle reclamation', async () => {
     const rig = await startCappedServer(700);
     const docPrefix = `session-refusal-${randomUUID()}`;
-    const writerDoc = `${docPrefix}/writer`;
+    const writerDoc = `${docPrefix}/writer.md`;
     const [firstDoc, nextDoc] = [`${docPrefix}/first`, `${docPrefix}/next`];
     const agentId = 'refused-writer';
     const advanceClock = freezeClock();
@@ -237,7 +237,7 @@ describe('agent-session operation lifetime', () => {
   test('a write refused at capacity leaves its later session reclaimable once idle', async () => {
     const rig = await startCappedServer(700);
     const docPrefix = `session-capacity-refusal-${randomUUID()}`;
-    const writerDoc = `${docPrefix}/writer`;
+    const writerDoc = `${docPrefix}/writer.md`;
     const [firstDoc, secondDoc, releasedFirst, releasedNext] = [
       'first',
       'second',

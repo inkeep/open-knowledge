@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type DocId,
   parseDocId,
@@ -76,13 +78,12 @@ afterEach(async () => {
   db.close();
 });
 
-async function createSeeded(name: string, text: string): Promise<DocId> {
+async function createSeeded(name: DocumentPath, text: string): Promise<DocId> {
   const seed = new Y.Doc();
   seeds.push(seed);
   seed.getText('source').insert(0, text);
   const created = await storage.docRegistry.createSeeded(
     name,
-    '.md',
     attribution,
     Y.encodeStateAsUpdate(seed),
   );
@@ -139,7 +140,7 @@ function lastPos(entries: readonly BrainFeedEntry[]): number {
   return last.pos;
 }
 
-async function tombstone(name: string): Promise<string> {
+async function tombstone(name: DocumentPath): Promise<string> {
   const created = await storage.docRegistry.create(name);
   if (!created.ok) throw new Error('create failed');
   await db.transaction((tx) => {
@@ -164,7 +165,7 @@ async function expireSearchThenSubscribe(): Promise<void> {
 
 describe('verdicts', () => {
   test('a disabled feed answers resync and registers nobody', async () => {
-    await createSeeded('notes/a', 'alpha');
+    await createSeeded(storedDocumentPath('notes/a.md'), 'alpha');
     const result = await pull();
     expect(result).toMatchObject({
       verdict: 'resync',
@@ -177,8 +178,8 @@ describe('verdicts', () => {
   });
 
   test('a pull from zero registers the consumer and returns the joined catalog with mirror bodies', async () => {
-    const docId = await createSeeded('notes/a', 'alpha body');
-    await storage.docRegistry.createFolder({ name: 'archive', attribution });
+    const docId = await createSeeded(storedDocumentPath('notes/a.md'), 'alpha body');
+    await storage.docRegistry.createFolder({ path: 'archive', attribution });
     await runProjection();
     await enableAndBackfill();
     const feed = await state();
@@ -219,7 +220,7 @@ describe('verdicts', () => {
   });
 
   test('a mirror left from an earlier epoch is the stored mirror, never the live one', async () => {
-    const docId = await createSeeded('notes/a', 'alpha body');
+    const docId = await createSeeded(storedDocumentPath('notes/a.md'), 'alpha body');
     await runProjection();
     await enableAndBackfill();
     const mirrored = (
@@ -236,7 +237,8 @@ describe('verdicts', () => {
   });
 
   test('a continuing pull acknowledges the previous page and returns ok', async () => {
-    for (const name of ['a', 'b', 'c']) await storage.docRegistry.create(name);
+    for (const path of ['a.md', 'b.md', 'c.md'])
+      await storage.docRegistry.create(storedDocumentPath(path));
     await enableAndBackfill();
     const first = ok(await pull({ limit: 2 }));
     expect(first.entries).toHaveLength(2);
@@ -248,7 +250,7 @@ describe('verdicts', () => {
   });
 
   test('a changed feed id, a position past the head and an unknown consumer each answer resync', async () => {
-    await storage.docRegistry.create('a');
+    await storage.docRegistry.create(storedDocumentPath('a.md'));
     await enableAndBackfill();
     const first = ok(await pull());
     const after = lastPos(first.entries);
@@ -274,7 +276,7 @@ describe('verdicts', () => {
   });
 
   test('rotation drops the registry so a consumer of the old feed resyncs and rebuilds from zero', async () => {
-    await storage.docRegistry.create('a');
+    await storage.docRegistry.create(storedDocumentPath('a.md'));
     await enableAndBackfill();
     const first = ok(await pull());
     await db.transaction((tx) => rotateBrainFeed(tx));
@@ -288,7 +290,7 @@ describe('verdicts', () => {
   });
 
   test('a consumer that expired and then subscribed resumes while its cursor remains above the prune floor', async () => {
-    await storage.docRegistry.create('a');
+    await storage.docRegistry.create(storedDocumentPath('a.md'));
     await enableAndBackfill();
     const first = ok(await pull());
     await expireSearchThenSubscribe();
@@ -302,7 +304,7 @@ describe('verdicts', () => {
   });
 
   test('expiry drops a stale consumer without a subscription and keeps the subscribed one beside it', async () => {
-    await storage.docRegistry.create('a');
+    await storage.docRegistry.create(storedDocumentPath('a.md'));
     await enableAndBackfill();
     const first = ok(await pull());
     ok(await pull({ consumer: `${brainId}:read:1`, role: 'read' }));
@@ -313,7 +315,7 @@ describe('verdicts', () => {
   });
 
   test('a consumer that expired and then subscribed below the prune floor must rebuild', async () => {
-    await storage.docRegistry.create('a');
+    await storage.docRegistry.create(storedDocumentPath('a.md'));
     await enableAndBackfill();
     const first = ok(await pull());
     await expireSearchThenSubscribe();
@@ -327,12 +329,12 @@ describe('verdicts', () => {
   });
 
   test('a consumer pulling from below the prune floor and its own acknowledgement resyncs, and its pull from zero is exempt', async () => {
-    await storage.docRegistry.create('kept');
+    await storage.docRegistry.create(storedDocumentPath('kept.md'));
     await enableAndBackfill();
     const start = ok(await pull());
     const startPos = lastPos(start.entries);
-    await tombstone('gone-1');
-    await tombstone('gone-2');
+    await tombstone(storedDocumentPath('gone-1.md'));
+    await tombstone(storedDocumentPath('gone-2.md'));
     const caughtUp = ok(await pull({ after: startPos, feedId: start.feedId }));
     expect(caughtUp.entries.every((entry) => entry.removed)).toBe(true);
     const head = lastPos(caughtUp.entries);
@@ -355,7 +357,8 @@ describe('verdicts', () => {
 
 describe('page limits', () => {
   test('the entry limit ends a page and the next pull continues after it', async () => {
-    for (const name of ['a', 'b', 'c', 'd', 'e']) await storage.docRegistry.create(name);
+    for (const path of ['a.md', 'b.md', 'c.md', 'd.md', 'e.md'])
+      await storage.docRegistry.create(storedDocumentPath(path));
     await enableAndBackfill();
     const seen: string[] = [];
     let page = ok(await pull({ limit: 2 }));
@@ -370,9 +373,9 @@ describe('page limits', () => {
 
   test('the byte budget ends a page before a body that would overflow it and always ships the first body', async () => {
     const big = 'x'.repeat(4000);
-    await createSeeded('one', `${big}1`);
-    await createSeeded('two', `${big}2`);
-    await createSeeded('three', `${big}3`);
+    await createSeeded(storedDocumentPath('one.md'), `${big}1`);
+    await createSeeded(storedDocumentPath('two.md'), `${big}2`);
+    await createSeeded(storedDocumentPath('three.md'), `${big}3`);
     await runProjection();
     await enableAndBackfill();
 
@@ -396,7 +399,7 @@ describe('page limits', () => {
   });
 
   test('a document without a mirror at its current epoch says so', async () => {
-    const docId = await createSeeded('plain', 'body');
+    const docId = await createSeeded(storedDocumentPath('plain.md'), 'body');
     await runProjection();
     await db.query('DELETE FROM doc_md_heads WHERE doc_id = ?', [docId]);
     await enableAndBackfill();
@@ -409,8 +412,7 @@ describe('page limits', () => {
     seeds.push(seed);
     seed.getText('source').insert(0, 'first body');
     const created = await storage.docRegistry.createSeeded(
-      'lagging',
-      '.md',
+      storedDocumentPath('lagging.md'),
       attribution,
       Y.encodeStateAsUpdate(seed),
     );
@@ -457,7 +459,7 @@ describe('page limits', () => {
 
   test('a hard-deleted entity arrives as a removed entry', async () => {
     await enableAndBackfill();
-    const gone = await tombstone('gone');
+    const gone = await tombstone(storedDocumentPath('gone.md'));
     expect(ok(await pull()).entries).toEqual([
       { kind: 'doc', id: gone, pos: 2, stampedAt: expect.any(Number), removed: true },
     ]);
@@ -466,7 +468,7 @@ describe('page limits', () => {
 
 describe('links', () => {
   test('a link travels as its own symlink entry with its target, from backfill and on each change', async () => {
-    await storage.docRegistry.createFolder({ name: 'docs', attribution });
+    await storage.docRegistry.createFolder({ path: 'docs', attribution });
     const created = await storage.docRegistry.createSymlink({
       path: 'notes',
       target: 'docs',
@@ -532,7 +534,7 @@ describe('a catalog row missing a required column', () => {
   }
 
   test('a page without its current epoch fails the pull instead of arriving as removed', async () => {
-    const id = await createSeeded('page', 'body');
+    const id = await createSeeded(storedDocumentPath('page.md'), 'body');
     await enableAndBackfill();
     await loosen('docs', 'current_epoch', id);
     await expect(pull()).rejects.toThrow(`brain feed doc ${id} has no current_epoch`);
@@ -559,12 +561,12 @@ describe('a catalog row missing a required column', () => {
 
 describe('pruning', () => {
   test('with consumers, tombstones are pruned only below the lowest acknowledgement', async () => {
-    await storage.docRegistry.create('kept');
+    await storage.docRegistry.create(storedDocumentPath('kept.md'));
     await enableAndBackfill();
     const slow = ok(await pull({ consumer: 'slow' }));
     const fast = ok(await pull({ consumer: 'fast' }));
-    await tombstone('first');
-    await tombstone('second');
+    await tombstone(storedDocumentPath('first.md'));
+    await tombstone(storedDocumentPath('second.md'));
     const fastPage = ok(
       await pull({ consumer: 'fast', after: lastPos(fast.entries), feedId: fast.feedId }),
     );
@@ -583,7 +585,7 @@ describe('pruning', () => {
     subscribed: 'throughout' | 'after-expiry',
     change: () => Promise<unknown>,
   ) {
-    await storage.docRegistry.create('kept');
+    await storage.docRegistry.create(storedDocumentPath('kept.md'));
     await enableAndBackfill();
     const search = ok(await pull());
     if (subscribed === 'throughout') await subscribeSearch();
@@ -602,8 +604,8 @@ describe('pruning', () => {
 
   test('a reader passing only live changes leaves an idle subscribed consumer able to continue', async () => {
     const result = await idleSearchWhileReaderAdvances('throughout', async () => {
-      await storage.docRegistry.create('edited-1');
-      await storage.docRegistry.create('edited-2');
+      await storage.docRegistry.create(storedDocumentPath('edited-1.md'));
+      await storage.docRegistry.create(storedDocumentPath('edited-2.md'));
     });
     expect(ok(result).entries.map((entry) => entry.removed)).toEqual([false, false]);
     expect((await state()).pruneFloor).toBe(0);
@@ -611,29 +613,29 @@ describe('pruning', () => {
 
   test('an idle subscribed consumer stays registered past the expiry, so a reader passing a deletion leaves it to that consumer', async () => {
     const result = await idleSearchWhileReaderAdvances('throughout', async () => {
-      await storage.docRegistry.create('edited');
-      await tombstone('gone');
+      await storage.docRegistry.create(storedDocumentPath('edited.md'));
+      await tombstone(storedDocumentPath('gone.md'));
     });
     expect(ok(result).entries.map((entry) => entry.removed)).toEqual([false, true]);
   });
 
   test('a consumer that expired while unsubscribed rebuilds after a reader prunes a deletion it missed', async () => {
     const result = await idleSearchWhileReaderAdvances('after-expiry', async () => {
-      await storage.docRegistry.create('edited');
-      await tombstone('gone');
+      await storage.docRegistry.create(storedDocumentPath('edited.md'));
+      await tombstone(storedDocumentPath('gone.md'));
     });
     expect(result).toMatchObject({ verdict: 'resync', resyncReason: 'below-prune-floor' });
   });
 
   test('the floor stops at the last pruned tombstone, so an expired consumer past it continues', async () => {
-    await storage.docRegistry.create('kept');
+    await storage.docRegistry.create(storedDocumentPath('kept.md'));
     await enableAndBackfill();
     const search = ok(await pull());
-    await tombstone('gone');
+    await tombstone(storedDocumentPath('gone.md'));
     const throughTombstone = ok(await pull({ after: search.head, feedId: search.feedId }));
     const tombstonePos = lastPos(throughTombstone.entries);
     clock += BRAIN_FEED_CONSUMER_TTL_MS + 1;
-    await storage.docRegistry.create('edited');
+    await storage.docRegistry.create(storedDocumentPath('edited.md'));
     const reader = { consumer: `${brainId}:read:1`, role: 'read' as const };
     const readerStart = ok(await pull(reader));
     await subscribeSearch();
@@ -661,9 +663,9 @@ describe('pruning', () => {
   });
 
   test('the size read reports the rows, tombstones and consumers that pruning keeps', async () => {
-    await storage.docRegistry.create('kept');
+    await storage.docRegistry.create(storedDocumentPath('kept.md'));
     await enableAndBackfill();
-    await tombstone('gone');
+    await tombstone(storedDocumentPath('gone.md'));
     ok(await pull());
     expect(await db.transaction((tx) => readBrainFeedSize(tx))).toEqual({
       headPos: (await state()).headPos,
@@ -676,9 +678,9 @@ describe('pruning', () => {
 });
 
 test('a consumer replaying the feed with pulls converges on the live catalog and mirror versions', async () => {
-  await storage.docRegistry.createFolder({ name: 'f', attribution });
-  const kept = await createSeeded('f/kept', 'kept body');
-  const edited = await createSeeded('edited', 'first body');
+  await storage.docRegistry.createFolder({ path: 'f', attribution });
+  const kept = await createSeeded(storedDocumentPath('f/kept.md'), 'kept body');
+  const edited = await createSeeded(storedDocumentPath('edited.md'), 'first body');
   await runProjection();
   await enableAndBackfill();
   const replica = new Map<string, BrainFeedEntry>();
@@ -697,8 +699,13 @@ test('a consumer replaying the feed with pulls converges on the live catalog and
     }
   };
   await drain();
-  await tombstone('short-lived');
-  await storage.docRegistry.rename({ scope: 'doc', from: 'f/kept', to: 'moved', attribution });
+  await tombstone(storedDocumentPath('short-lived.md'));
+  await storage.docRegistry.rename({
+    scope: 'doc',
+    from: storedDocumentPath('f/kept.md'),
+    to: storedDocumentPath('moved.md'),
+    attribution,
+  });
   await storage.docRegistry.createAsset({
     folder: 'f',
     filename: 'map.png',
@@ -710,7 +717,11 @@ test('a consumer replaying the feed with pulls converges on the live catalog and
     uploadedVia: 'feed-pull-test',
     now: new Date(clock),
   });
-  await storage.docRegistry.delete({ scope: 'doc', name: 'edited', attribution });
+  await storage.docRegistry.delete({
+    scope: 'doc',
+    path: storedDocumentPath('edited.md'),
+    attribution,
+  });
   const last = await drain();
   expect(last.head).toBe((await state()).headPos);
 

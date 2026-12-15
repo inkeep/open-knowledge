@@ -4759,6 +4759,9 @@ msgstr "{fileName} tidak dapat dibuka."
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "{fileName} tidak dapat dibuka. Periksa koneksi Anda ke OpenKnowledge lalu coba lagi."
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "Tidak dapat membuka {fileName}. Ada beberapa file dengan nama ini. Sertakan ekstensi file dalam tautan."
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "{fileName} tidak dapat dibuka. Coba lagi sebentar lagi."
 
@@ -4851,9 +4854,6 @@ msgstr "Tidak dapat membaca {fileName}."
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "{fileName} tidak bisa dibaca. Mungkin ia sudah dipindahkan, dihapus, atau belum selesai diunduh. Coba tambahkan lagi."
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "Tidak dapat membaca berkas skill. Coba lagi sebentar lagi."
 
 msgid "Couldn't read the spelling languages."
 msgstr "Tidak dapat membaca bahasa pemeriksaan ejaan."
@@ -4998,6 +4998,9 @@ msgstr "Laporannya tidak bisa dikirim"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "Prompt Anda tidak bisa dikirim — silakan coba lagi."
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "Draf tidak dapat disisihkan. Coba lagi."
 
 msgid "Couldn't set up"
 msgstr "Gagal menyiapkan"
@@ -12802,6 +12805,9 @@ msgstr "Layanan"
 msgid "Sessions"
 msgstr "Sesi"
 
+msgid "Set draft aside"
+msgstr "Sisihkan draf"
+
 msgid "Set up a workspace"
 msgstr "Siapkan ruang kerja"
 
@@ -14746,6 +14752,9 @@ msgstr "Halaman tidak cocok dengan versi tersebut. Pulihkan lagi jika Anda masih
 msgid "The page link is still being prepared."
 msgstr "Tautan halaman masih disiapkan."
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "Halaman tempat berkas ini ditambahkan sudah tidak ada. Buka halaman itu lagi dan tambahkan berkasnya."
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "Halaman diterbitkan lagi sementara itu, jadi tetap tayang."
 
@@ -16072,6 +16081,9 @@ msgstr "Versi ini tidak dapat dibaca lagi."
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "Versi ini tidak bisa ditampilkan sekarang: {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "Versi ini tidak dapat membaca draf yang tersimpan. Sisihkan draf untuk melanjutkan menulis. Draf akan tetap ada di perangkat ini."
 
 msgid "This version can't save to the cloud anymore"
 msgstr "Versi ini tidak dapat lagi menyimpan ke cloud"

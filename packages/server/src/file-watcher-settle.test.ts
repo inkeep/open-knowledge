@@ -128,14 +128,14 @@ test('settle resolves only after the watcher has finished handling a deletion th
     { type: 'delete', path: left },
     { type: 'create', path: join(contentDir, '.openknowledge', fence) },
   ]);
-  await expect.poll(() => events).toEqual([{ kind: 'delete', path: left, docName: 'left' }]);
+  await expect.poll(() => events).toEqual([{ kind: 'delete', path: left, docName: 'left.md' }]);
   await new Promise<void>((flushed) => setImmediate(flushed));
 
   expect(settle.done()).toBe(false);
   handling.resolve();
   await delivered;
   await settle.promise;
-  expect(events).toEqual([{ kind: 'delete', path: left, docName: 'left' }]);
+  expect(events).toEqual([{ kind: 'delete', path: left, docName: 'left.md' }]);
   expect(fencesOnDisk()).toEqual([]);
   expect([...watcher.getAllFilesIndex()].map(([name]) => name)).toEqual([]);
 });
@@ -149,7 +149,7 @@ test('settle waits for its own fence, not for whichever batch arrives next', asy
   const [fence] = fencesOnDisk();
   await nativeSubscriptionOn(contentDir).deliver([{ type: 'delete', path: left }]);
 
-  expect(events).toEqual([{ kind: 'delete', path: left, docName: 'left' }]);
+  expect(events).toEqual([{ kind: 'delete', path: left, docName: 'left.md' }]);
   expect(settle.done()).toBe(false);
   await nativeSubscriptionOn(contentDir).deliver([
     { type: 'create', path: join(contentDir, '.openknowledge', fence) },
@@ -167,7 +167,7 @@ test('a dropped-events notice settles a fence the watcher never reported, once r
   await nativeSubscriptionOn(contentDir).deliver([], new Error(DROP_NOTICE));
   await settle.promise;
 
-  expect(events).toEqual([{ kind: 'delete', path: left, docName: 'left' }]);
+  expect(events).toEqual([{ kind: 'delete', path: left, docName: 'left.md' }]);
   expect(fencesOnDisk()).toEqual([]);
 });
 
@@ -249,7 +249,7 @@ test('a watcher that keeps handling batches is not ended by the no-progress wind
     ['first', 'second', 'third'].map((name) => ({
       kind: 'create',
       path: join(contentDir, `${name}.md`),
-      docName: name,
+      docName: `${name}.md`,
       content: `# ${name}\n`,
     })),
   );
@@ -331,12 +331,12 @@ test('with no settle pending, a batch and a dropped-events recovery are handled 
   await nativeSubscriptionOn(contentDir).deliver([], new Error(DROP_NOTICE));
 
   expect(events).toEqual([
-    { kind: 'create', path: fresh, docName: 'fresh', content: '# Fresh\n' },
-    { kind: 'create', path: start, docName: 'guides/start', content: '# Start\n' },
+    { kind: 'create', path: fresh, docName: 'fresh.md', content: '# Fresh\n' },
+    { kind: 'create', path: start, docName: 'guides/start.md', content: '# Start\n' },
     {
       kind: 'update',
       path: left,
-      docName: 'left',
+      docName: 'left.md',
       content: '# Left again\n',
       previousIndexedFields: { title: 'Left' },
     },
@@ -355,7 +355,7 @@ test('with no settle pending, a batch and a dropped-events recovery are handled 
   ]);
   expect(decisionsFor(strayName)).toEqual([{ decision: 'drop-filter-excluded', kind: 'create' }]);
   expect(indexOf(watcher)).toEqual({
-    files: ['left', 'fresh', 'guides/start'],
+    files: ['left.md', 'fresh.md', 'guides/start.md'],
     folders: ['.openknowledge', 'guides'],
   });
   expect(readdirSync(join(contentDir, '.openknowledge'))).toEqual([strayName]);
@@ -386,7 +386,7 @@ test('a settle fence reaches no consumer of .openknowledge files, while a page e
     {
       kind: 'update',
       path: page,
-      docName: 'left',
+      docName: 'left.md',
       content: '# Left, revised\n',
       previousIndexedFields: { title: 'Left' },
     },

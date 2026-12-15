@@ -25,17 +25,17 @@ const LIVE = '# Live\n\nlive body anchor\n';
 describe('restore of a version the history no longer holds', () => {
   test('a version id the history does not hold fails loudly on read and restore and leaves the document byte-identical', async () => {
     server = await createTestServer();
-    const docName = `qa045-${randomUUID().slice(0, 8)}`;
+    const docName = `qa045-${randomUUID().slice(0, 8)}.md`;
 
     await agentWriteMd(server.port, LIVE, { docName, position: 'replace' });
-    await awaitWipCommits(server, `${docName}.md`, 1);
+    await awaitWipCommits(server, docName, 1);
     const before = await pollDiskContentStable(
-      join(server.contentDir, `${docName}.md`),
+      join(server.contentDir, docName),
       (c) => c.includes('live body anchor'),
       { timeoutMs: 5000, settleMs: 200 },
     );
 
-    const hist = await fetchDocumentVersions(server.port, `${docName}.md`, { limit: 100 });
+    const hist = await fetchDocumentVersions(server.port, docName, { limit: 100 });
     const listed = ((await hist.json()) as { items: Array<{ version: string }> }).items;
     const positions = listed.map((e) => parseDocumentVersion(e.version));
     const head = positions[0];
@@ -45,7 +45,7 @@ describe('restore of a version the history no longer holds', () => {
     expect(parseDocumentVersion(gone)).toEqual({ epoch: head.epoch, seq: past });
     expect(listed.some((e) => e.version === gone)).toBe(false);
 
-    const readRes = await fetchDocumentVersion(server.port, `${docName}.md`, gone);
+    const readRes = await fetchDocumentVersion(server.port, docName, gone);
     expect(readRes.status).toBe(404);
 
     const rbRes = await restoreVersionRequest(server, { docName, version: gone });

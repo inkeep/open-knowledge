@@ -38,8 +38,8 @@ import {
 } from '@/lib/unresolved-page-address';
 import { PersonalSettingsTestProvider } from '@/test-utils/personal-settings.test-helper';
 
-function pageHash(docName: string, anchor?: string | null): string {
-  return hashFromDocPath(storedDocumentPath(`${docName}.md`), anchor);
+function pageHash(path: string, anchor?: string | null): string {
+  return hashFromDocPath(storedDocumentPath(path), anchor);
 }
 
 function AppProviders({ children }: { children: ReactNode }) {
@@ -313,7 +313,7 @@ describe('history traversal and the preview tab slot', () => {
   beforeEach(() => {
     workspace = createEmptyEditorWorkspace();
     sidebarActivation = undefined;
-    pages = new Set(['page-a', 'page-b', 'page-c']);
+    pages = new Set(['page-a.md', 'page-b.md', 'page-c.md']);
     previewTabsEnabled = true;
     window.history.replaceState(null, '', window.location.pathname);
     globalThis.fetch = vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))) as never;
@@ -333,61 +333,61 @@ describe('history traversal and the preview tab slot', () => {
     'a comment link from $from preserves sidebar activation intent after rewriting',
     async ({ automatic }) => {
       const link = hashFromThreadId('linked-comment');
-      window.history.replaceState(null, '', automatic ? link : pageHash('page-a'));
+      window.history.replaceState(null, '', automatic ? link : pageHash('page-a.md'));
       render(<App />, { wrapper: AppProviders });
       if (!automatic) {
-        await waitFor(() => expect(focusedPane().activeTabId).toBe('page-a'));
+        await waitFor(() => expect(focusedPane().activeTabId).toBe('page-a.md'));
         window.location.hash = link;
       }
 
       await waitFor(() => expect(window.location.hash).toBe('#/page-b.md'));
-      await waitFor(() => expect(focusedPane().activeTabId).toBe('page-b'));
+      await waitFor(() => expect(focusedPane().activeTabId).toBe('page-b.md'));
       expect(sidebarActivation).toBe(automatic ? 'automatic' : 'deliberate');
     },
   );
 
   test('three sidebar preview clicks keep the strip at one tab', async () => {
     const view = render(<App />, { wrapper: AppProviders });
-    for (const doc of ['page-a', 'page-b', 'page-c']) {
+    for (const doc of ['page-a.md', 'page-b.md', 'page-c.md']) {
       clickDocRow(doc, true);
       view.rerender(<App />);
     }
     await waitFor(() => expect(window.location.hash).toBe('#/page-c.md'));
 
-    expect(openTabIds()).toEqual(['page-c']);
-    expect(previewTabId()).toBe('page-c');
+    expect(openTabIds()).toEqual(['page-c.md']);
+    expect(previewTabId()).toBe('page-c.md');
   });
 
   test('back to a doc opened as a preview reuses the preview slot instead of appending', async () => {
     const view = render(<App />, { wrapper: AppProviders });
-    for (const doc of ['page-a', 'page-b', 'page-c']) {
+    for (const doc of ['page-a.md', 'page-b.md', 'page-c.md']) {
       clickDocRow(doc, true);
       view.rerender(<App />);
     }
-    expect(openTabIds()).toEqual(['page-c']);
+    expect(openTabIds()).toEqual(['page-c.md']);
 
     window.history.back();
     await waitFor(() => expect(window.location.hash).toBe('#/page-b.md'));
     view.rerender(<App />);
 
-    await waitFor(() => expect(openTabIds()).toEqual(['page-b']));
-    expect(previewTabId()).toBe('page-b');
+    await waitFor(() => expect(openTabIds()).toEqual(['page-b.md']));
+    expect(previewTabId()).toBe('page-b.md');
 
     window.history.back();
     await waitFor(() => expect(window.location.hash).toBe('#/page-a.md'));
     view.rerender(<App />);
 
-    await waitFor(() => expect(openTabIds()).toEqual(['page-a']));
-    expect(previewTabId()).toBe('page-a');
+    await waitFor(() => expect(openTabIds()).toEqual(['page-a.md']));
+    expect(previewTabId()).toBe('page-a.md');
   });
 
   test('a re-render between a traversal popstate and its hashchange reuses the preview slot', async () => {
     const view = render(<App />, { wrapper: AppProviders });
-    for (const doc of ['page-a', 'page-b', 'page-c']) {
+    for (const doc of ['page-a.md', 'page-b.md', 'page-c.md']) {
       clickDocRow(doc, true);
       view.rerender(<App />);
     }
-    expect(openTabIds()).toEqual(['page-c']);
+    expect(openTabIds()).toEqual(['page-c.md']);
 
     const rerenderMidTraversal = () => {
       window.removeEventListener('popstate', rerenderMidTraversal);
@@ -399,12 +399,12 @@ describe('history traversal and the preview tab slot', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/page-b.md'));
     view.rerender(<App />);
 
-    await waitFor(() => expect(openTabIds()).toEqual(['page-b']));
-    expect(previewTabId()).toBe('page-b');
+    await waitFor(() => expect(openTabIds()).toEqual(['page-b.md']));
+    expect(previewTabId()).toBe('page-b.md');
 
-    clickDocRow('page-c', true);
+    clickDocRow('page-c.md', true);
     view.rerender(<App />);
-    await waitFor(() => expect(openTabIds()).toEqual(['page-c']));
+    await waitFor(() => expect(openTabIds()).toEqual(['page-c.md']));
   });
 
   test('a skill preview stays one reusable tab across a click away and back', async () => {
@@ -414,9 +414,9 @@ describe('history traversal and the preview tab slot', () => {
     view.rerender(<App />);
     await waitFor(() => expect(openTabIds()).toEqual([SKILL_PREVIEW_TAB_ID]));
 
-    clickDocRow('page-a', true);
+    clickDocRow('page-a.md', true);
     view.rerender(<App />);
-    await waitFor(() => expect(openTabIds()).toEqual(['page-a']));
+    await waitFor(() => expect(openTabIds()).toEqual(['page-a.md']));
 
     window.history.back();
     await waitFor(() => expect(window.location.hash).toBe(hashFromSkillPreview(SKILL_PREVIEW)));
@@ -448,27 +448,27 @@ describe('history traversal and the preview tab slot', () => {
     previewTabsEnabled = false;
     const view = render(<App />, { wrapper: AppProviders });
 
-    clickDocRow('page-a', false);
+    clickDocRow('page-a.md', false);
     view.rerender(<App />);
-    clickDocRow('page-b', false);
+    clickDocRow('page-b.md', false);
     view.rerender(<App />);
-    expect(openTabIds()).toEqual(['page-a', 'page-b']);
+    expect(openTabIds()).toEqual(['page-a.md', 'page-b.md']);
 
     window.history.back();
     await waitFor(() => expect(window.location.hash).toBe('#/page-a.md'));
     view.rerender(<App />);
 
-    expect(openTabIds()).toEqual(['page-a', 'page-b']);
+    expect(openTabIds()).toEqual(['page-a.md', 'page-b.md']);
   });
 
   test('with preview tabs off, back to a closed doc appends instead of taking a slot', async () => {
     const view = render(<App />, { wrapper: AppProviders });
 
-    clickDocRow('page-a', true);
+    clickDocRow('page-a.md', true);
     view.rerender(<App />);
-    clickDocRow('page-b', true);
+    clickDocRow('page-b.md', true);
     view.rerender(<App />);
-    expect(openTabIds()).toEqual(['page-b']);
+    expect(openTabIds()).toEqual(['page-b.md']);
 
     previewTabsEnabled = false;
     view.rerender(<App />);
@@ -478,29 +478,29 @@ describe('history traversal and the preview tab slot', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/page-a.md'));
     view.rerender(<App />);
 
-    await waitFor(() => expect(openTabIds()).toEqual(['page-b', 'page-a']));
+    await waitFor(() => expect(openTabIds()).toEqual(['page-b.md', 'page-a.md']));
     expect(previewTabId()).toBeNull();
   });
   test('promotes preview tabs when the setting changes from enabled to disabled', async () => {
     const view = render(<App />, { wrapper: AppProviders });
-    clickDocRow('page-a', true);
+    clickDocRow('page-a.md', true);
     view.rerender(<App />);
-    await waitFor(() => expect(previewTabId()).toBe('page-a'));
+    await waitFor(() => expect(previewTabId()).toBe('page-a.md'));
 
     previewTabsEnabled = false;
     view.rerender(<App />);
     await waitFor(() => expect(previewTabId()).toBeNull());
-    expect(openTabIds()).toEqual(['page-a']);
+    expect(openTabIds()).toEqual(['page-a.md']);
   });
 
   test('opens a stored preview hash entry as a permanent tab while preview tabs are disabled', async () => {
     previewTabsEnabled = false;
     const view = render(<App />, { wrapper: AppProviders });
-    clickDocRow('page-a', false);
+    clickDocRow('page-a.md', false);
     view.rerender(<App />);
-    pushHashWithoutNavigation(pageHash('page-b'), 'preview');
+    pushHashWithoutNavigation(pageHash('page-b.md'), 'preview');
     view.rerender(<App />);
-    await waitFor(() => expect(openTabIds()).toEqual(['page-a', 'page-b']));
+    await waitFor(() => expect(openTabIds()).toEqual(['page-a.md', 'page-b.md']));
     await waitFor(() => expect(previewTabId()).toBeNull());
   });
 });
@@ -512,7 +512,7 @@ function UnresolvedAddressProbe() {
 describe('skill file addresses on the Cloud web app', () => {
   beforeEach(() => {
     workspace = createEmptyEditorWorkspace();
-    pages = new Set(['page-a']);
+    pages = new Set(['page-a.md']);
     window.history.replaceState(null, '', window.location.pathname);
     globalThis.fetch = vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))) as never;
     const marker = document.createElement('meta');
@@ -564,8 +564,8 @@ function activeDocAndView(): string {
 }
 
 describe('Skills Studio addresses', () => {
-  const SKILL = '.claude/skills/triage/SKILL';
-  const REFERENCE = '.claude/skills/triage/references/checklist';
+  const SKILL = '.claude/skills/triage/SKILL.md';
+  const REFERENCE = '.claude/skills/triage/references/checklist.md';
 
   function markCloudWeb() {
     const marker = document.createElement('meta');
@@ -591,7 +591,7 @@ describe('Skills Studio addresses', () => {
 
   beforeEach(() => {
     workspace = createEmptyEditorWorkspace();
-    pages = new Set(['page-a', SKILL, REFERENCE]);
+    pages = new Set(['page-a.md', SKILL, REFERENCE]);
     window.history.replaceState(null, '', window.location.pathname);
     globalThis.fetch = vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))) as never;
   });
@@ -631,7 +631,7 @@ describe('Skills Studio addresses', () => {
       if (cloudWeb) markCloudWeb();
       renderApp();
 
-      window.location.hash = hashFromStudioDocName('.claude/skills/missing/SKILL');
+      window.location.hash = hashFromStudioDocName('.claude/skills/missing/SKILL.md');
 
       await waitFor(() =>
         expect(screen.getByTestId('unresolved-address').textContent).toBe('not-found'),

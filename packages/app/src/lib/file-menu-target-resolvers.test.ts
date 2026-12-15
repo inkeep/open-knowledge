@@ -12,10 +12,10 @@ const WORKSPACE: Brain = {
 };
 
 describe('resolveActiveTargetAbsPath', () => {
-  test('doc scope joins contentDir + markdown relative path', () => {
+  test('doc scope joins contentDir + the document path', () => {
     expect(
       resolveActiveTargetAbsPath(
-        { kind: 'doc', target: 'specs/foo', docName: 'specs/foo' },
+        { kind: 'doc', target: 'specs/foo.md', docName: 'specs/foo.md' },
         WORKSPACE,
       ),
     ).toBe('/Users/test/project/specs/foo.md');
@@ -28,7 +28,7 @@ describe('resolveActiveTargetAbsPath', () => {
           kind: 'folder-index',
           target: 'specs',
           folderPath: 'specs',
-          docName: 'specs/index',
+          docName: 'specs/index.md',
           noteKind: 'canonical-index',
         },
         WORKSPACE,
@@ -75,9 +75,13 @@ describe('resolveActiveTargetAbsPath', () => {
 });
 
 describe('resolveActiveTargetRelativePath', () => {
-  test('doc scope returns markdown relative path', () => {
+  test('doc scope returns the document path', () => {
     expect(
-      resolveActiveTargetRelativePath({ kind: 'doc', target: 'specs/foo', docName: 'specs/foo' }),
+      resolveActiveTargetRelativePath({
+        kind: 'doc',
+        target: 'specs/foo.md',
+        docName: 'specs/foo.md',
+      }),
     ).toBe('specs/foo.md');
   });
 
@@ -87,7 +91,7 @@ describe('resolveActiveTargetRelativePath', () => {
         kind: 'folder-index',
         target: 'specs',
         folderPath: 'specs',
-        docName: 'specs/index',
+        docName: 'specs/index.md',
         noteKind: 'canonical-index',
       }),
     ).toBe('specs/index.md');
@@ -148,7 +152,7 @@ describe('buildSendToAiInputForActiveTarget', () => {
 
   test('doc + folder-index scopes return file-scoped handoff input', () => {
     const docInput = buildSendToAiInputForActiveTarget(
-      { kind: 'doc', target: 'specs/foo', docName: 'specs/foo' },
+      { kind: 'doc', target: 'specs/foo.md', docName: 'specs/foo.md' },
       WORKSPACE,
     );
     expect(docInput?.docContext?.relativePath).toBe('specs/foo.md');
@@ -159,7 +163,7 @@ describe('buildSendToAiInputForActiveTarget', () => {
         kind: 'folder-index',
         target: 'specs',
         folderPath: 'specs',
-        docName: 'specs/index',
+        docName: 'specs/index.md',
         noteKind: 'canonical-index',
       },
       WORKSPACE,
@@ -190,7 +194,7 @@ describe('buildSendToAiInputForActiveTarget', () => {
 
   test('returns null when workspace is unresolved on doc / folder scopes', () => {
     expect(
-      buildSendToAiInputForActiveTarget({ kind: 'doc', target: 'foo', docName: 'foo' }, null),
+      buildSendToAiInputForActiveTarget({ kind: 'doc', target: 'foo.md', docName: 'foo.md' }, null),
     ).toBeNull();
     expect(
       buildSendToAiInputForActiveTarget({ kind: 'folder', target: 'foo', folderPath: 'foo' }, null),

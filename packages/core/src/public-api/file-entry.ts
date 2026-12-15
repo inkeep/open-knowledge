@@ -12,8 +12,7 @@ export const FileEntryLocatorSchema = z.strictObject({
   }),
   documentId: StableDocumentIdSchema,
   docName: z.string().min(1).max(4096).meta({
-    description:
-      'Current path, including folders. Omit the extension for Markdown documents and keep it for text documents.',
+    description: 'Current path relative to the brain root, including the file extension.',
   }),
 });
 

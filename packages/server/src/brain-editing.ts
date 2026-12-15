@@ -25,6 +25,12 @@ import {
   splitDocumentHeadBom,
   stripFrontmatter,
 } from '@inkeep/openknowledge-core';
+import type { DocExtension } from '@inkeep/openknowledge-core/constants/doc-extensions';
+import {
+  type DocumentPath,
+  newPagePath,
+  storedDocumentPath,
+} from '@inkeep/openknowledge-core/document-path';
 import type { Transaction } from 'yjs';
 import { validateMermaidFences } from '#optional-services';
 import { captureEffect } from './activity-log.ts';
@@ -65,11 +71,10 @@ import type {
 } from './brain-application.ts';
 import { catalogRouteScope, createsStoredFile } from './brain-create-route.ts';
 import {
-  admittedCreateName,
-  admittedName,
-  createSuffix,
+  admittedCreatePath,
+  admittedPath,
   refuseBuiltinSkillFile,
-  storedDocName,
+  storedPath,
 } from './brain-document-name.ts';
 import {
   BrainOperationError,
@@ -103,7 +108,7 @@ import { caseClashProblem } from './case-clash-refusal.ts';
 import { isTextOnlyDoc } from './cc1-broadcast.ts';
 import { DocInConflictError } from './conflict-errors.ts';
 import type { AgentWriteContentDivergence } from './content-divergence-gate.ts';
-import { type DocExtensions, isSupportedDocFile } from './doc-extensions.ts';
+import { isSupportedDocFile } from './doc-extensions.ts';
 import { requireEffectiveDocumentAuthority } from './document-action-authority.ts';
 import type { AdmissionOwner } from './document-admission.ts';
 import { type HeldChange, hostWriteHoldDetail } from './held-save-detail.ts';
@@ -187,7 +192,7 @@ interface BrainEditFields<Kind extends BrainEditKind> {
 
 export interface BrainEdit<Kind extends BrainEditKind = BrainEditKind> {
   readonly answer: BrainEditAnswers[Kind];
-  readonly docName: string;
+  readonly docName: DocumentPath;
   readonly documentId?: string;
   readonly source: string;
   readonly heldSave?: HeldSave;
@@ -235,32 +240,34 @@ function storedProperties(fenced: string): FrontmatterMap {
 }
 
 export interface BrainResidentCapacity {
-  readonly loadingCharge: (name: string) => Promise<number | undefined>;
-  readonly reserve: (name: string, loadingBytes: number | undefined) => (() => void) | undefined;
+  readonly loadingCharge: (name: DocumentPath) => Promise<number | undefined>;
+  readonly reserve: (
+    name: DocumentPath,
+    loadingBytes: number | undefined,
+  ) => (() => void) | undefined;
   readonly reclaimUntil: (
     satisfied: () => boolean,
-    name: string,
+    name: DocumentPath,
     loadingBytes: number | undefined,
   ) => Promise<boolean>;
-  readonly refuseVersionRestore: (name: string, loadingBytes: number | undefined) => void;
+  readonly refuseVersionRestore: (name: DocumentPath, loadingBytes: number | undefined) => void;
 }
 
 export interface BrainEditingDependencies {
-  docExtensions: DocExtensions;
   readOnlySkillNames?: ReadonlySet<string>;
   prepareEdit?: <Kind extends BrainEditKind>(
     session: Awaited<ReturnType<AgentSessionManager['getSession']>>,
-    name: string,
+    name: DocumentPath,
     request: BrainEditRequest<Kind>,
   ) => Promise<{
-    embedResolver?: Parameters<typeof applyAgentMarkdownWrite>[4];
-    precomputed?: Parameters<typeof applyAgentMarkdownWrite>[5];
+    embedResolver?: Parameters<typeof applyAgentMarkdownWrite>[3];
+    precomputed?: Parameters<typeof applyAgentMarkdownWrite>[4];
   }>;
   resolveEmbed?: ((basename: string, sourcePath: string) => string | null) | undefined;
   hocuspocus: Hocuspocus;
   sessionManager: AgentSessionManager;
   documentReadService: Pick<ReturnType<typeof createDocumentReadService>, 'exists'>;
-  docRegistry: Pick<DocRegistry, 'admittedNames' | 'resolveDocSpelling' | 'idForName'> &
+  docRegistry: Pick<DocRegistry, 'admittedNames' | 'resolveDocSpelling' | 'idForPath'> &
     Partial<Pick<DocRegistry, 'resolvePath' | 'pathForId'>>;
   writeAdvisoryTargets: () => WriteAdvisoryTargets;
   agentWriteDisk?: AgentWriteDisk;
@@ -270,7 +277,7 @@ export interface BrainEditingDependencies {
   pageGrowthLimit?: number;
   writeContent: (
     session: Parameters<typeof writeBrainContent>[1],
-    documentName: string,
+    documentName: DocumentPath,
     attribution: AgentWriteAttribution,
     mutate: BrainContentWrite,
     authority?: BrainActionAuthority,
@@ -278,14 +285,14 @@ export interface BrainEditingDependencies {
     owner?: AdmissionOwner,
     liveRoute?: AgentLiveRoute,
   ) => ReturnType<typeof writeBrainContent>;
-  admitDocument?: (name: string, document: Document) => Promise<AdmissionOwner>;
+  admitDocument?: (name: DocumentPath, document: Document) => Promise<AdmissionOwner>;
   signal: NonNullable<BrainApplicationOptions['signal']>;
   workBudget?: BrainWorkBudget;
   residentCapacity: BrainResidentCapacity | undefined;
   recordAgentEffects?: boolean;
-  admitsWrite?: (document: Document, name: string) => boolean;
+  admitsWrite?: (document: Document, name: DocumentPath) => boolean;
   segmentRefusalCause?: (document: Document) => SegmentRefusalCause | undefined;
-  renamedOnDiskTo?: (name: string) => string | undefined;
+  renamedOnDiskTo?: (name: DocumentPath) => DocumentPath | undefined;
   uploadFile?: ImportedFileUpload;
   findSymlink?: SymlinkFinder;
 }
@@ -322,7 +329,7 @@ async function editBudgetedBrainDocument<Kind extends BrainEditKind>(
   request: BrainEditRequest<Kind>,
 ): Promise<BrainEdit<Kind>> {
   const budget = application.workBudget;
-  const name = admissibleName(application, request.docName ?? request.body.docName);
+  const name = admissibleTarget(application, request.docName ?? request.body.docName);
   if (!budget || name === undefined) return editAdmittedBrainDocument(application, request);
   const { documents, loadingDocuments } = application.hocuspocus;
   const cold = !documents.has(name) && !loadingDocuments.has(name);
@@ -348,7 +355,7 @@ export async function reserveBrainEditDocument(
     BrainEditingDependencies,
     'residentCapacity' | 'documentReadService' | 'hocuspocus' | 'sessionManager'
   >,
-  name: string,
+  name: DocumentPath,
   sessionKey: string,
   kind?: BrainEditRequest['kind'],
 ): Promise<() => void> {
@@ -391,19 +398,50 @@ function sessionAgentKey<Kind extends BrainEditKind>(request: BrainEditRequest<K
   return toBroadcasterKey(request.sessionId ?? request.agent.rawAgentId ?? request.actor);
 }
 
-function admissibleName(
-  application: Pick<BrainEditingDependencies, 'docRegistry' | 'docExtensions'>,
+function writeTargetPath(
+  application: Pick<
+    BrainEditingDependencies,
+    'docRegistry' | 'documentReadService' | 'readOnlySkillNames'
+  >,
+  requested: string,
+  extension: DocExtension | undefined,
+): DocumentPath {
+  const exact = storedPath(application.docRegistry, admittedPath(requested));
+  if (application.documentReadService.exists(exact)) return exact;
+  const created = storedPath(
+    application.docRegistry,
+    extension !== undefined && !isSupportedDocFile(requested)
+      ? newPagePath(admittedPath(requested), extension)
+      : admittedCreatePath(requested, readOnlySkillsOf(application)),
+  );
+  if (created !== exact && application.documentReadService.exists(created))
+    throw new BrainOperationError({
+      status: 404,
+      type: 'urn:openknowledge:error:doc-not-found',
+      title: 'Document not found.',
+      options: {
+        detail: `No document is at ${exact}. ${created} exists: address a document by its full path.`,
+      },
+    });
+  return created;
+}
+
+function admissibleTarget(
+  application: Pick<
+    BrainEditingDependencies,
+    'docRegistry' | 'documentReadService' | 'readOnlySkillNames'
+  >,
   raw: unknown,
-): string | undefined {
+): DocumentPath | undefined {
   if (typeof raw !== 'string') return undefined;
   try {
-    return storedDocName(application.docRegistry, admittedName(application.docExtensions, raw));
+    return writeTargetPath(application, raw, undefined);
   } catch {
     return undefined;
   }
 }
 
-function renamedAwayRefusal(name: string, movedTo: string): BrainOperationError {
+function renamedAwayRefusal(name: DocumentPath, movedTo: string): BrainOperationError {
   return new BrainOperationError({
     status: 409,
     type: 'urn:openknowledge:error:doc-removed',
@@ -417,7 +455,7 @@ function renamedAwayRefusal(name: string, movedTo: string): BrainOperationError 
 
 export function refuseRenamedAway(
   application: Pick<BrainEditingDependencies, 'documentReadService' | 'renamedOnDiskTo'>,
-  name: string,
+  name: DocumentPath,
 ): void {
   const movedTo = application.renamedOnDiskTo?.(name);
   if (movedTo !== undefined && application.documentReadService.exists(movedTo))
@@ -426,12 +464,11 @@ export function refuseRenamedAway(
 
 function assertCreatedOrPresent(
   application: Pick<BrainEditingDependencies, 'documentReadService'>,
-  name: string,
-  suffix: string,
+  name: DocumentPath,
   result: DocCreateResult | undefined,
 ): void {
   if (result?.ok === false && result.reason === 'case-clash')
-    throw caseClashProblem(`${name}${suffix}`, result.clashesWith);
+    throw caseClashProblem(name, result.clashesWith);
   if (result?.ok === false && result.reason === 'parent-collision') throw parentFolderCollision();
   if (result?.ok === false && result.reason === 'asset-collision')
     throw problem(409, 'name-collision', `A file named ${name} already exists.`);
@@ -448,7 +485,6 @@ function assertCreatedOrPresent(
 export async function createMissingBrainDocument(
   application: Pick<
     BrainEditingDependencies,
-    | 'docExtensions'
     | 'docRegistry'
     | 'documentReadService'
     | 'sessionManager'
@@ -456,23 +492,17 @@ export async function createMissingBrainDocument(
     | 'readOnlySkillNames'
     | 'renamedOnDiskTo'
   >,
-  requestedName: string,
   requestedPath: string,
   attribution: AgentWriteAttribution,
-): Promise<string> {
-  if (application.documentReadService.exists(requestedName)) return requestedName;
-  refuseRenamedAway(application, requestedName);
-  const name = storedDocName(
-    application.docRegistry,
-    admittedCreateName(requestedPath, readOnlySkillsOf(application)),
-  );
-  if (application.sessionManager.isClosingDocument(name)) throw documentClosingRefusal();
-  if (application.documentReadService.exists(name)) return name;
-  const suffix = createSuffix(requestedPath, name);
-  const result = await application.createDocument?.(name, suffix, attribution);
-  if (result?.ok && suffix) application.docExtensions.registerDocExtension(name, suffix);
-  assertCreatedOrPresent(application, name, suffix, result);
-  return name;
+): Promise<DocumentPath> {
+  const path = writeTargetPath(application, requestedPath, undefined);
+  if (application.documentReadService.exists(path)) return path;
+  refuseRenamedAway(application, path);
+  if (application.sessionManager.isClosingDocument(path)) throw documentClosingRefusal();
+  const result = await application.createDocument?.(path, attribution);
+  if (result?.ok) return result.path;
+  assertCreatedOrPresent(application, path, result);
+  return path;
 }
 
 async function editAdmittedBrainDocument<Kind extends BrainEditKind>(
@@ -480,7 +510,7 @@ async function editAdmittedBrainDocument<Kind extends BrainEditKind>(
   request: BrainEditRequest<Kind>,
 ): Promise<BrainEdit<Kind>> {
   let writing = false;
-  const markWriting = (name: string): void => {
+  const markWriting = (name: DocumentPath): void => {
     if (writing || !request.presence) return;
     writing = true;
     request.presence.writing(name);
@@ -495,7 +525,7 @@ async function editAdmittedBrainDocument<Kind extends BrainEditKind>(
 async function editPresentBrainDocument<Kind extends BrainEditKind>(
   application: BrainEditingDependencies,
   request: BrainEditRequest<Kind>,
-  markWriting: (name: string) => void,
+  markWriting: (name: DocumentPath) => void,
 ): Promise<BrainEdit<Kind>> {
   const { kind, body, agent, actor, summary, attribution } = request;
   const { suppliedWriterId } = agent;
@@ -513,10 +543,8 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
       : (request.wholeFileWrite ? WholeFileWriteRequestSchema : AgentWriteMdRequestSchema).parse(
           body,
         );
-  const name = storedDocName(
-    application.docRegistry,
-    admittedName(application.docExtensions, request.docName ?? input.docName ?? ''),
-  );
+  const requested = request.docName ?? input.docName ?? '';
+  let name = writeTargetPath(application, requested, input.extension);
   refuseBuiltinSkillFile(readOnlySkillsOf(application), name);
   const resourceAccess = request.resourceAccess;
   const disk = resourceAccess?.scope === 'documents' ? undefined : application.agentWriteDisk;
@@ -525,7 +553,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
         { ...resourceAccess, documentAccess: resourceAccess.documentAccess },
         request.actionAccess,
         () => ({
-          documentId: application.docRegistry.idForName(name),
+          documentId: application.docRegistry.idForPath(name),
           exists: application.documentReadService.exists(name),
         }),
         'can_edit',
@@ -544,22 +572,19 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
   if (application.sessionManager.isClosingDocument(name)) throw documentClosingRefusal();
   if (
     !frontmatter &&
-    (input.extension !== undefined || isSupportedDocFile(request.docName ?? input.docName ?? '')) &&
+    input.extension !== undefined &&
     application.documentReadService.exists(name) &&
-    !application.docExtensions.isRegisteredMarkdownDocName(name) &&
-    isTextOnlyDoc(application.docExtensions, name)
+    isTextOnlyDoc(name)
   )
     throw pageOverTextDocument(name);
   let created = false;
   if (!application.documentReadService.exists(name)) {
-    refuseSymlinkedPaths(application.findSymlink, 'edit', [
-      `${name}${input.extension ?? createSuffix(input.docName ?? '', name)}`,
-    ]);
+    refuseSymlinkedPaths(application.findSymlink, 'edit', [name]);
     if (documentAuthority && !documentAuthority.canCreate)
       throw problem(404, 'doc-not-found', 'Document not found.');
     if (
       request.documentId !== undefined &&
-      application.docRegistry.idForName(name) !== request.documentId
+      application.docRegistry.idForPath(name) !== request.documentId
     )
       throw documentClosingRefusal();
     refuseRenamedAway(application, name);
@@ -584,24 +609,19 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
             brokenLinkSuppression: null,
           }),
         ),
-        docName: created.path,
+        docName: storedDocumentPath(created.path),
         source: input.markdown,
       }));
     };
     if (
       uploadFile &&
       input.extension === undefined &&
-      createsStoredFile(
-        request.docName ?? input.docName ?? '',
-        input.markdown,
-        catalogRouteScope(application.docRegistry),
-      )
+      createsStoredFile(requested, input.markdown, catalogRouteScope(application.docRegistry))
     ) {
-      if (request.refuseStoredFile) throw storedFileRefusal(request.docName ?? name);
-      return storeFile(name);
+      if (request.refuseStoredFile) throw storedFileRefusal(requested);
+      return storeFile(admittedPath(requested));
     }
     markWriting(name);
-    const suffix = input.extension ?? createSuffix(input.docName ?? '', name);
     let seeded: { source: string; divergence: AgentWriteContentDivergence | undefined } | undefined;
     let overLine: number | undefined;
     const line = application.pageGrowthLimit;
@@ -612,7 +632,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
           'not-implemented',
           'Atomic authorized document creation is unavailable.',
         );
-      const { source, divergence } = draftSource(application, name, input, suppliedWriterId);
+      const { source, divergence } = draftSource(name, input, suppliedWriterId);
       const bytes = documentSourceBytes(source);
       if (line !== undefined && growsPastPageLine(0, bytes, line)) overLine = bytes;
       else if (authority) {
@@ -621,30 +641,23 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
       }
     }
     if (overLine !== undefined && line !== undefined) {
-      if (uploadFile && request.actionAccess && !request.refuseStoredFile)
-        return storeFile(`${name}${suffix}`);
+      if (uploadFile && request.actionAccess && !request.refuseStoredFile) return storeFile(name);
       throw problem(
         413,
         'payload-too-large',
-        `${name}${suffix} was not created: the ${pageGrowthLimitDetail(overLine, line)}`,
+        `${name} was not created: the ${pageGrowthLimitDetail(overLine, line)}`,
       );
     }
     const result = seeded
-      ? await application.createDocumentWithContent?.(
-          name,
-          suffix,
-          attribution,
-          seeded.source,
-          authority,
-        )
-      : await application.createDocument?.(name, suffix, attribution, authority);
-    if (result?.ok && suffix) application.docExtensions.registerDocExtension(name, suffix);
+      ? await application.createDocumentWithContent?.(name, attribution, seeded.source, authority)
+      : await application.createDocument?.(name, attribution, authority);
     created = result?.ok === true;
+    if (result?.ok) name = result.path;
     if (result?.ok && seeded)
       return answerCreated(application, request, disk, name, seeded.source, seeded.divergence);
-    assertCreatedOrPresent(application, name, suffix, result);
+    assertCreatedOrPresent(application, name, result);
   }
-  if (frontmatter && isTextOnlyDoc(application.docExtensions, name))
+  if (frontmatter && isTextOnlyDoc(name))
     throw problem(
       400,
       'frontmatter-edit-not-supported',
@@ -727,12 +740,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
         throw created ? refusal : (request.refusedBeforeWriting?.(refusal) ?? refusal);
       }
       if (!patch && !frontmatter)
-        agentWritePreDrain(
-          application.docExtensions,
-          session.dc.document,
-          input.markdown,
-          input.position ?? 'append',
-        );
+        agentWritePreDrain(session.dc.document, input.markdown, input.position ?? 'append');
       const append = application.writeContent(
         session,
         name,
@@ -745,7 +753,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
           disposeEffect?.();
           disposeEffect = armAgentEffect(application, request, session, document);
           const target = capture.target(session.dc.document, document);
-          writtenId ??= application.docRegistry.idForName(name);
+          writtenId ??= application.docRegistry.idForPath(name);
           if (request.documentId !== undefined && writtenId !== request.documentId)
             throw documentClosingRefusal();
           if (writtenId !== undefined)
@@ -761,7 +769,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
           const beforeBlocks = request.flash && !frontmatter ? snapshotBlocks(document) : undefined;
           if (patch) {
             const full = document.getText('source').toString();
-            const textOnly = isTextOnlyDoc(application.docExtensions, name);
+            const textOnly = isTextOnlyDoc(name);
             const bodyStart = textOnly ? 0 : stripFrontmatter(full).frontmatter.length;
             const matches = findMatches(full, patch.find, {
               from: bodyStart,
@@ -805,7 +813,6 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
               );
             }
             divergence = applyAgentMarkdownWrite(
-              application.docExtensions,
               target,
               textOnly ? next : stripFrontmatter(next).body,
               'patch',
@@ -853,7 +860,6 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
             }
           } else {
             divergence = applyAgentMarkdownWrite(
-              application.docExtensions,
               target,
               input.markdown,
               input.position ?? 'append',
@@ -892,7 +898,6 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
         capture.onCommitted,
         owner,
         agentWriteLiveRoute(
-          application.docExtensions,
           session.dc.document,
           input.markdown,
           input.position ?? 'append',
@@ -965,18 +970,16 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
 }
 
 function draftSource(
-  application: Pick<BrainEditingDependencies, 'docExtensions'>,
-  name: string,
+  name: DocumentPath,
   input: {
     readonly markdown: string;
-    readonly position?: Parameters<typeof applyAgentMarkdownWrite>[3];
+    readonly position?: Parameters<typeof applyAgentMarkdownWrite>[2];
   },
-  suppliedWriterId: Parameters<typeof applyAgentMarkdownWrite>[7],
+  suppliedWriterId: Parameters<typeof applyAgentMarkdownWrite>[6],
 ): { source: string; divergence: AgentWriteContentDivergence | undefined } {
   const draft = new Document(name);
   try {
     const divergence = applyAgentMarkdownWrite(
-      application.docExtensions,
       draft,
       input.markdown,
       input.position ?? 'append',
@@ -995,7 +998,7 @@ function answerCreated<Kind extends BrainEditKind>(
   application: BrainEditingDependencies,
   request: BrainEditRequest<Kind>,
   disk: AgentWriteDisk | undefined,
-  name: string,
+  name: DocumentPath,
   source: string,
   divergence: AgentWriteContentDivergence | undefined,
 ): Promise<BrainEdit<Kind>> {
@@ -1022,7 +1025,7 @@ function answerCreated<Kind extends BrainEditKind>(
 
 async function settledOnDisk(
   disk: AgentWriteDisk | undefined,
-  name: string,
+  name: DocumentPath,
   before: AgentWriteIntake | undefined,
   intake: boolean,
   diverged: boolean,
@@ -1032,7 +1035,7 @@ async function settledOnDisk(
 
 export async function settleHostWrite(
   disk: AgentWriteDisk,
-  name: string,
+  name: DocumentPath,
   before: AgentWriteIntake | undefined,
   intake: boolean,
   diverged: boolean,
@@ -1123,7 +1126,7 @@ async function answerCommitted<T>(answer: () => Promise<T>): Promise<T> {
 
 function recordWriteDivergence<Kind extends BrainEditKind>(
   request: BrainEditRequest<Kind>,
-  name: string,
+  name: DocumentPath,
   position: string,
   divergence: AgentWriteContentDivergence | undefined,
 ) {
@@ -1146,7 +1149,7 @@ function recordWriteDivergence<Kind extends BrainEditKind>(
 
 export async function editResponse(
   application: BrainEditingDependencies,
-  name: string,
+  name: DocumentPath,
   summary: NormalizedSummary,
   source: string,
   divergence?: AgentWriteContentDivergence,
@@ -1159,7 +1162,7 @@ export async function editResponse(
         admitted: await application.docRegistry.admittedNames(),
         targets: application.writeAdvisoryTargets(),
       };
-  const writeAdvisor = createWriteAdvisor({ docExtensions: application.docExtensions });
+  const writeAdvisor = createWriteAdvisor();
   const [render, advice] = await Promise.all([
     validateMermaidFences(source, name).catch(() => undefined),
     writeAdvisor({

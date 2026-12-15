@@ -193,7 +193,7 @@ test.each([
     setBrowserBrainId(null);
   }
   listing = pageListDouble({
-    pages: new Set(['coral-note']),
+    pages: new Set(['coral-note.md']),
     folderPaths: new Set(['coral-folder']),
   });
   const firstReply = Promise.withResolvers<void>();
@@ -204,7 +204,7 @@ test.each([
   }, brainId);
 
   const dialog = await typeInPalette('coral');
-  const file = dialog.getByTestId('command-palette-nav-file-coral-note');
+  const file = dialog.getByTestId('command-palette-nav-file-coral-note.md');
   const folder = dialog.getByTestId('command-palette-nav-folder-coral-folder');
   await expect.element(file).toBeVisible();
   await expect.element(folder).toBeVisible();
@@ -248,7 +248,7 @@ test('opens a listed non-Markdown file while content search is preparing', async
 });
 
 test('a refined query keeps its listed path and the preparing notice until an empty answer clears both', async () => {
-  listing = pageListDouble({ pages: new Set(['qzxv-note', 'qzxv-ledger']) });
+  listing = pageListDouble({ pages: new Set(['qzxv-note.md', 'qzxv-ledger.md']) });
   const queries: string[] = [];
   const refinedReply = Promise.withResolvers<Response>();
   onTestFinished(() => refinedReply.resolve(Response.json({ items: [] })));
@@ -260,8 +260,8 @@ test('a refined query keeps its listed path and the preparing notice until an em
 
   const dialog = await typeInPalette('qzxv');
   const preparing = dialog.getByText('Preparing search', { exact: true });
-  const row = dialog.getByTestId('command-palette-nav-file-qzxv-note');
-  const broadOnlyRow = dialog.getByTestId('command-palette-nav-file-qzxv-ledger');
+  const row = dialog.getByTestId('command-palette-nav-file-qzxv-note.md');
+  const broadOnlyRow = dialog.getByTestId('command-palette-nav-file-qzxv-ledger.md');
   await expect.element(preparing).toBeVisible();
   await expect.element(row).toBeVisible();
   await expect.element(broadOnlyRow).toBeVisible();

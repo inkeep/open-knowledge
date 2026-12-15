@@ -33,7 +33,7 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-05-18T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source',
+    docName: 'notes/source.mdx',
     docExt: '.mdx',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -43,7 +43,7 @@ const DOCUMENTS: FileEntry[] = [
     path: 'images/logo.png',
     assetExt: '.png',
     mediaKind: 'image',
-    referencedBy: ['notes/source'],
+    referencedBy: ['notes/source.mdx'],
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
   } as FileEntry,
@@ -173,8 +173,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source',
-      activeTarget: { kind: 'doc', target: 'notes/source', docName: 'notes/source' },
+      activeDocName: 'notes/source.mdx',
+      activeTarget: { kind: 'doc', target: 'notes/source.mdx', docName: 'notes/source.mdx' },
       closeTabs: () => {},
       closeDocument: () => {},
       isNewTabActive: false,
@@ -192,8 +192,8 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
     ...actual,
     usePageList: () =>
       pageListDouble({
-        pages: new Set(['notes/source', 'notes/added']),
-        pageExtensions: new Map([['notes/source', '.mdx']]),
+        pages: new Set(['notes/source.mdx', 'notes/added.md']),
+        pageExtensions: new Map([['notes/source.mdx', '.mdx']]),
       }),
   };
 });
@@ -433,7 +433,7 @@ describe('FileTree sidebar row drag', () => {
     });
 
     expect(dragStart).toMatchObject({
-      payload: { v: 2, kind: 'doc', docName: 'notes/source', path: 'notes/source.mdx' },
+      payload: { v: 2, kind: 'doc', path: 'notes/source.mdx' },
       effectAllowed: 'copyMove',
     });
   });
@@ -447,7 +447,7 @@ describe('FileTree sidebar row drag', () => {
     });
     expect(parseThisWindowSidebarDragPayload(dataTransfer)).toMatchObject({
       kind: 'doc',
-      docName: 'notes/source',
+      path: 'notes/source.mdx',
     });
 
     listingRevision = 2;
@@ -455,7 +455,7 @@ describe('FileTree sidebar row drag', () => {
       ...DOCUMENTS,
       {
         kind: 'document',
-        docName: 'notes/added',
+        docName: 'notes/added.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -468,7 +468,7 @@ describe('FileTree sidebar row drag', () => {
 
     expect(parseThisWindowSidebarDragPayload(dataTransfer)).toMatchObject({
       kind: 'doc',
-      docName: 'notes/source',
+      path: 'notes/source.mdx',
     });
 
     act(() => {
@@ -525,7 +525,7 @@ describe('FileTree sidebar row drag', () => {
       ...DOCUMENTS,
       {
         kind: 'document',
-        docName: 'notes/added',
+        docName: 'notes/added.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -553,7 +553,7 @@ describe('FileTree sidebar row drag', () => {
     });
 
     expect(openTargetMock).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'doc', docName: 'notes/source' }),
+      expect.objectContaining({ kind: 'doc', docName: 'notes/source.mdx' }),
       expect.anything(),
     );
   });

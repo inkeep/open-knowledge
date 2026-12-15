@@ -1,14 +1,11 @@
 import { Buffer } from 'node:buffer';
 import { describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { registeredExec } from '../mcp/brain/exec-tool.test-helper.ts';
 import { MAX_DOCUMENT_STATE_BYTES } from '../storage/document-size.ts';
 import { stagedUpdate } from './commit-staged.ts';
 import { memoryStore } from './crdt-fs.test-helper.ts';
 import { CrdtFileSystem } from './crdt-fs.ts';
-
-const docExtensions = createDocExtensions();
 
 const LIMIT = 1024;
 
@@ -67,13 +64,13 @@ describe('exec page text size', () => {
     const store = memoryStore({ 'page.md': 'previous text' }, [], { maxDocBytes: LIMIT });
     const fs = new CrdtFileSystem(store);
     for (let index = 0; index < 80; index++) {
-      store.editAfterMirror('page', (text) => {
+      store.editAfterMirror('page.md', (text) => {
         text.insert(0, 'x');
         text.delete(0, 1);
       });
     }
     const history = new Y.Doc();
-    for (const update of store.log('page')) Y.applyUpdate(history, update);
+    for (const update of store.log('page.md')) Y.applyUpdate(history, update);
     expect(Y.encodeStateAsUpdate(history).byteLength).toBeGreaterThan(LIMIT);
     history.destroy();
     const text = 'x'.repeat(LIMIT);
@@ -101,14 +98,14 @@ describe('exec page text size', () => {
     const store = memoryStore({ 'page.md': 'small' }, [], { maxDocBytes: LIMIT });
     const payload = new Y.Doc();
     payload.getMap('metadata').set('payload', 'x'.repeat(MAX_DOCUMENT_STATE_BYTES));
-    store.commit('page', Y.encodeStateAsUpdate(payload));
+    store.commit('page.md', Y.encodeStateAsUpdate(payload));
     payload.destroy();
     const fs = new CrdtFileSystem(store);
 
     await fs.writeFile('/page.md', 'changed');
     const staged = fs.stagedChanges().documents[0];
     if (!staged) throw new Error('expected the shell to stage text');
-    const outcome = await stagedUpdate(docExtensions, store.replayStoredState, staged, LIMIT);
+    const outcome = await stagedUpdate(store.replayStoredState, staged, LIMIT);
 
     expect(outcome).toMatchObject({
       refusal: {

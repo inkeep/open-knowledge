@@ -1,9 +1,9 @@
 import { type beforeSyncPayload, type Extension, OutgoingMessage } from '@hocuspocus/server';
 import { LIFECYCLE_ROOT, LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { messageYjsSyncStep1, messageYjsSyncStep2, messageYjsUpdate } from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { HocuspocusAuthRejection, LINEAGE_EPOCH_KEY } from './auth-token-schema.ts';
-import { isSystemDoc } from './cc1-broadcast.ts';
 import { refuseExpectedPage } from './expected-page-refusal.ts';
 import {
   incrementAuthDocLineageGuardError,
@@ -11,25 +11,27 @@ import {
   incrementDocLineageForeignFrame,
   incrementStaleResidentFrame,
 } from './metrics.ts';
+import { documentPathOfRoom, type Room } from './room-name.ts';
 import { setActiveSpanAttributes } from './telemetry-api.ts';
 
 export interface DocLineageGuardDeps {
   getLoadedDoc: (documentName: string) => Y.Doc | undefined;
-  getDurableEpoch?: (documentName: string) => string | undefined;
+  getDurableEpoch?: (path: DocumentPath) => string | undefined;
 }
 
 export function runDocLineageGuard(
-  documentName: string,
+  room: Room,
   claimedEpoch: string | undefined,
   deps: DocLineageGuardDeps,
 ): void {
+  const documentName = room.name;
   try {
     if (!claimedEpoch) return;
-    if (isSystemDoc(documentName)) return;
+    if (room.kind === 'system') return;
 
     const doc = deps.getLoadedDoc(documentName);
-    const currentEpoch =
-      doc === undefined ? deps.getDurableEpoch?.(documentName) : lineageOfLoadedDoc(doc)?.epoch;
+    const durableEpoch = room.kind === 'document' ? deps.getDurableEpoch?.(room.name) : undefined;
+    const currentEpoch = doc === undefined ? durableEpoch : lineageOfLoadedDoc(doc)?.epoch;
     if (currentEpoch === claimedEpoch) return;
     incrementAuthDocLineageMismatch();
     setActiveSpanAttributes({ 'auth.reason': 'doc-lineage-mismatch' });
@@ -211,7 +213,7 @@ function rejectFrame(connection: beforeSyncPayload['connection'], message: strin
 }
 
 export function createDocLineageFrameGuard(deps: {
-  lineageOf: (documentName: string, document: Y.Doc) => DocLineage | undefined;
+  lineageOf: (path: DocumentPath, document: Y.Doc) => DocLineage | undefined;
 }): Extension {
   const refusedItems = new Map<string, Y.ID[]>();
 
@@ -238,8 +240,9 @@ export function createDocLineageFrameGuard(deps: {
         return;
       }
       if (type !== messageYjsSyncStep2 && type !== messageYjsUpdate) return;
-      if (isSystemDoc(documentName)) return;
-      const lineage = deps.lineageOf(documentName, document);
+      const path = documentPathOfRoom(documentName);
+      if (path === undefined) return;
+      const lineage = deps.lineageOf(path, document);
       if (lineage === undefined) return;
       const foreign = foreignLineageItem(document, payload, lineage);
       if (foreign === undefined) return;

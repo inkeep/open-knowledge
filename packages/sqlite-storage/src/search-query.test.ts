@@ -140,12 +140,12 @@ async function admitted(paths: readonly string[]): Promise<string[]> {
 test('skill files stay out of search in root dot folders and the retired dir', async () => {
   expect(
     await admitted([
-      'notes/daily',
-      '.ok/skills/research/SKILL',
-      '.ok/skills/research/references/sources',
-      '.claude/skills/research/SKILL',
+      'notes/daily.md',
+      '.ok/skills/research/SKILL.md',
+      '.ok/skills/research/references/sources.md',
+      '.claude/skills/research/SKILL.md',
     ]),
-  ).toEqual(['notes/daily']);
+  ).toEqual(['notes/daily.md']);
 });
 
 test('templates under the config dir are searchable and every retired dir row stays hidden', async () => {

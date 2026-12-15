@@ -2,7 +2,6 @@ import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Copy, FileText, Link, Printer } from 'lucide-react';
 import { use, useId, useRef } from 'react';
-import { useOptionalPageList } from '@/components/PageListContext';
 import { useAnchoredPageActionPopup } from '@/components/page-action-interaction';
 import { ToolbarFocusContext } from '@/components/toolbar-focus-context';
 import { Button } from '@/components/ui/base-button';
@@ -22,12 +21,11 @@ import { showsSkillChrome } from '@/editor/editor-tabs';
 import { getEditorView } from '@/editor/utils/get-editor-view';
 import { useMentionName } from '@/hooks/use-mention-name';
 import { useControlPlane } from '@/lib/brain-capabilities';
-import { docNameToComposerRelativePath } from '@/lib/brain-paths';
 import { chunkLoadCopy } from '@/lib/chunk-load-copy';
 import { isChunkLoadError } from '@/lib/chunk-load-error';
 import { BRAIN_SETUP_UNAVAILABLE_MESSAGE } from '@/lib/cloud-connection-copy';
 import { copyRelativePathWithToast, copyTextWithToast } from '@/lib/copy-text-with-toast';
-import { hashFromListedDoc } from '@/lib/doc-hash';
+import { hashFromDocOrArtifactName } from '@/lib/doc-hash';
 import { copyLinkForHash } from '@/lib/document-link';
 import { usePresentedPendingBrain } from '@/lib/pending-brain-presentation';
 import type { printPageContent } from '@/lib/print-page';
@@ -121,12 +119,10 @@ function PageExportMenu({ docName, provider, printable, menu = false }: Document
   const sourceHeld = usePresentedPendingBrain() !== null;
   const heldReasonId = useId();
   const cloud = useControlPlane().kind === 'cloud';
-  const pageList = useOptionalPageList();
-  const docExt = pageList?.pageMeta.get(docName)?.docExt;
-  const linkHash = pageList === null ? null : hashFromListedDoc(pageList.documentIndex, docName);
+  const linkHash = hashFromDocOrArtifactName(docName);
   const items = (
     <>
-      {cloud && linkHash !== null ? (
+      {cloud ? (
         <DropdownMenuItem
           onClick={() => copyLinkForHash(linkHash)}
           data-testid="page-export-copy-link"
@@ -136,7 +132,7 @@ function PageExportMenu({ docName, provider, printable, menu = false }: Document
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem
-        onClick={() => copyRelativePathWithToast(docNameToComposerRelativePath(docName, docExt))}
+        onClick={() => copyRelativePathWithToast(docName)}
         data-testid="page-export-copy-relative-path"
       >
         <Copy aria-hidden="true" />

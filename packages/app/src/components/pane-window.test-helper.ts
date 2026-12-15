@@ -18,7 +18,7 @@ export function openPaneWindow(
   return openBrainWindow({
     ...options,
     viewport: options.viewport ?? { width: 1600, height: 900 },
-    documents: options.documents ?? ['note'],
+    documents: options.documents ?? ['note.md'],
     threads: [],
   });
 }

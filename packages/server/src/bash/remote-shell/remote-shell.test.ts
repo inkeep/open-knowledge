@@ -1,3 +1,5 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { BrainActionDeniedError } from '@inkeep/openknowledge-core/public-api';
 import type { LineMatcherFactory } from 'just-bash/browser';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -6,7 +8,7 @@ import { declaredActionAccess, ENTRY_ACTIONS } from '../../entry-actions.ts';
 import { testExecDeps } from '../../mcp/brain/exec-tool.test-helper.ts';
 import { recordingOperations } from '../../operation-tracing.test-helper.ts';
 import { withOperationTracing } from '../../operation-tracing.ts';
-import type { AssetStore, DocName } from '../../storage/providers.ts';
+import type { AssetStore } from '../../storage/providers.ts';
 import { memoryStore, storedFilesOf } from '../crdt-fs.test-helper.ts';
 import type { StoredFileDeps } from '../crdt-fs.ts';
 import { runExecCall } from '../exec-call.ts';
@@ -243,7 +245,7 @@ describe('a remote exec shell', () => {
             .catalogSnapshot()
             .filter((entry) => documentIds.includes(entry.id))
             .map(async (entry) => {
-              const mirrored = await store.corpus.readMirroredHead(entry.name);
+              const mirrored = await store.corpus.readMirroredHead(entry.path);
               const text = mirrored.ok ? mirrored.content.toLowerCase() : '';
               return texts.some((needle) => text.includes(needle.toLowerCase())) ? [entry.id] : [];
             }),
@@ -324,7 +326,7 @@ describe('a remote exec shell', () => {
 
   test('a rewrite on a runner of a page read at a lagging version merges with the edit made since on main', async () => {
     const store = memoryStore({ 'plan.md': 'one\ntwo\n' });
-    store.editAfterMirror('plan', (text) => text.insert(text.length, 'three from a human\n'));
+    store.editAfterMirror('plan.md', (text) => text.insert(text.length, 'three from a human\n'));
     const { shell } = wired(store);
 
     const result = await runExecCall(
@@ -335,7 +337,7 @@ describe('a remote exec shell', () => {
     if (result.kind !== 'ran') throw new Error(JSON.stringify(result));
     const [document] = result.run.changes.documents;
     expect(document).toMatchObject({ path: 'plan.md', baseVersion: { epoch: 'e1', seq: 1 } });
-    expect(store.applyToHead('plan', await store.stagedUpdateOf(document))).toBe(
+    expect(store.applyToHead('plan.md', await store.stagedUpdateOf(document))).toBe(
       'ONE\ntwo\nthree from a human\n',
     );
   });
@@ -492,7 +494,7 @@ describe('a remote exec shell', () => {
         const settling = {
           ...base,
           storesFiles: {
-            settledHead: async (name: DocName) => {
+            settledHead: async (name: DocumentPath) => {
               base.editAfterMirror(name, (text) => text.insert(text.length, 'received;'));
               return base.ledger.readStoredHead(name);
             },
@@ -568,7 +570,7 @@ describe('a remote exec shell', () => {
       connectionId: 'conn-1',
       tree: null,
     });
-    expect(deps.views.lastSeen('conn-1', 'notes' as never)).toBeDefined();
+    expect(deps.views.lastSeen('conn-1', storedDocumentPath('notes.md'))).toBeDefined();
   });
 
   test('main sends the version of its file tree, not the file list, and lists nothing when the replica serves the tree', async () => {
@@ -699,7 +701,7 @@ describe('a remote exec shell', () => {
           'Not saved: this exec stopped before it returned a result. Nothing was applied. Retry after 10 seconds. If it fails again, narrow the command to fewer files or a smaller search.',
       },
     });
-    expect(await store.ledger.readStoredHead('notes')).toMatchObject({ content: '# Notes\n' });
+    expect(await store.ledger.readStoredHead('notes.md')).toMatchObject({ content: '# Notes\n' });
   });
 
   const acrossRpc = (error: unknown): never => {
@@ -838,7 +840,7 @@ describe('a remote exec shell', () => {
         { command: 'echo x > notes.md', attribution, signal: cancel.signal },
       ),
     ).rejects.toThrow('The runner call was cancelled.');
-    expect(await store.ledger.readStoredHead('notes')).toMatchObject({ content: '# Notes\n' });
+    expect(await store.ledger.readStoredHead('notes.md')).toMatchObject({ content: '# Notes\n' });
   });
 
   test('a reply for another protocol or invocation answers busy rather than applying it', async () => {
@@ -856,7 +858,7 @@ describe('a remote exec shell', () => {
     );
     expect(result).toMatchObject({ kind: 'busy', error: { retryable: true } });
     expect(result.kind === 'busy' && result.error.message).toMatch(/Nothing was applied/);
-    expect(await store.ledger.readStoredHead('notes')).toMatchObject({ content: '# Notes\n' });
+    expect(await store.ledger.readStoredHead('notes.md')).toMatchObject({ content: '# Notes\n' });
   });
 
   test('a runner reply carries the pre-upgrade advisory spellings while the receipt main builds carries the published ones', async () => {
@@ -881,7 +883,9 @@ describe('a remote exec shell', () => {
             ...deps.commit.persistence,
             commitStagedWrites: async () => ({
               kind: 'committed',
-              committed: [{ documentName: 'notes' as DocName, version: { epoch: 'e1', seq: 2 } }],
+              committed: [
+                { documentName: storedDocumentPath('notes.md'), version: { epoch: 'e1', seq: 2 } },
+              ],
               unsettled: [],
             }),
           },
@@ -907,7 +911,7 @@ describe('a remote exec shell', () => {
     });
     if (result.kind !== 'ran') throw new Error(JSON.stringify(result));
     const [document] = result.run.changes.documents;
-    expect(store.applyToHead('notes', await store.stagedUpdateOf(document))).toBe(
+    expect(store.applyToHead('notes.md', await store.stagedUpdateOf(document))).toBe(
       '# Notes\n\nSee [gone](gone.md).\n',
     );
     expect(result.report?.advisories).toEqual([
@@ -977,7 +981,7 @@ describe('a remote exec shell', () => {
         changes: { wrote: [expect.objectContaining({ path: 'notes.md', op: 'update' })] },
       },
     });
-    const head = await store.ledger.readStoredHead('notes');
+    const head = await store.ledger.readStoredHead('notes.md');
     expect(head).toMatchObject({ ok: true, content: '# Notes\n' });
   });
 
@@ -1050,7 +1054,7 @@ describe('a remote exec shell', () => {
       ...base,
       corpus: {
         ...base.corpus,
-        statStoredHeads: async (names: readonly string[]) =>
+        statStoredHeads: async (names: readonly DocumentPath[]) =>
           new Map(
             [...(await base.corpus.statStoredHeads(names))].map(([name, stat]) => [
               name,
@@ -1061,13 +1065,13 @@ describe('a remote exec shell', () => {
     };
     let answered: unknown;
     const { shell } = wired(store, async (request, main) => {
-      answered = structuredClone(await main.stats(['notes']));
+      answered = structuredClone(await main.stats([storedDocumentPath('notes.md')]));
       return runRemoteShellRequest(request, { main, reads: readsOver(store) });
     });
     await runExecCall({ ...testExecDeps(store), shell }, { command: 'cat notes.md', attribution });
     expect(answered).toEqual([
       [
-        'notes',
+        'notes.md',
         {
           size: expect.any(Number),
           modifiedAt: expect.any(Number),

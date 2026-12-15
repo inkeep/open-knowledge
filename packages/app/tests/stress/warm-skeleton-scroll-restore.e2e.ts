@@ -67,14 +67,14 @@ test.describe('warm-skeleton rename restoration', () => {
       const r = await fetch(`${url}/api/rename-path`, {
         method: 'POST',
         headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'file', fromPath: 'tall-doc', toPath: 'tall-renamed' }),
+        body: JSON.stringify({ kind: 'file', fromPath: 'tall-doc.md', toPath: 'tall-renamed.md' }),
       });
       return { status: r.status, body: await r.json() };
     }, baseURL);
 
     expect(renameRes.status).toBe(200);
     expect(renameRes.body.renamed).toEqual([
-      { fromDocName: 'tall-doc', toDocName: 'tall-renamed' },
+      { fromPath: 'tall-doc.md', toPath: 'tall-renamed.md' },
     ]);
 
     await expect(
@@ -93,7 +93,7 @@ test.describe('warm-skeleton rename restoration', () => {
     });
 
     const newScrollContainer = page.locator(
-      '[data-ok-activity-host="tall-renamed"] [data-testid="editor-scroll-container"]',
+      '[data-ok-activity-host="tall-renamed.md"] [data-testid="editor-scroll-container"]',
     );
     await expect(newScrollContainer).toBeVisible({ timeout: 10_000 });
 

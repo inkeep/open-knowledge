@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type DocMutationAttribution,
   type LeaseHandle,
@@ -67,16 +68,16 @@ async function openPage() {
   const lease = await storage.lease.acquire();
   opened.push({ db, storage, lease });
   const persistence = storage.collaborationPersistence;
-  const created = await storage.docRegistry.create('notes');
+  const created = await storage.docRegistry.create(storedDocumentPath('notes.md'));
   if (!created.ok) throw new Error('could not create notes');
-  const epoch = storage.docRegistry.currentEpochForName('notes');
+  const epoch = storage.docRegistry.currentEpochForPath(storedDocumentPath('notes.md'));
   if (epoch === undefined) throw new Error('notes has no epoch');
   const lineage = { id: parseDocId(created.id), epoch };
   const resident = new Y.Doc();
   documents.push(resident);
   await persistence.extension.onLoadDocument?.({
     document: resident,
-    documentName: 'notes',
+    documentName: 'notes.md',
   } as unknown as LoadPayload);
   resident.getText('source').insert(0, 'kept words');
   await persistence.drain?.(5000, { stop: false });
@@ -90,7 +91,7 @@ async function openPage() {
     async erase() {
       const removed = await storage.docRegistry.delete({
         scope: 'doc',
-        name: 'notes',
+        path: storedDocumentPath('notes.md'),
         attribution: ATTRIBUTION,
         permanent: true,
       });
@@ -108,12 +109,19 @@ async function openPage() {
       documents.push(draft);
       draft.getText('source').insert(0, text);
       return persistence.commitStagedWrites?.({
-        writes: [{ documentName: 'notes', update: Y.encodeStateAsUpdate(draft) }],
+        writes: [
+          { documentName: storedDocumentPath('notes.md'), update: Y.encodeStateAsUpdate(draft) },
+        ],
         attribution: ATTRIBUTION,
         command: 'write notes',
         residentDocument: async () => resident,
         ...(by === 'lineage'
-          ? { catalog: { sql: () => undefined, lineage: new Map([['notes', lineage]]) } }
+          ? {
+              catalog: {
+                sql: () => undefined,
+                lineage: new Map([[storedDocumentPath('notes.md'), lineage]]),
+              },
+            }
           : {}),
       });
     },
@@ -125,7 +133,7 @@ async function openPage() {
       return persistence.extension.beforeSync?.({
         type: YJS_UPDATE,
         payload: Y.encodeStateAsUpdate(typist, Y.encodeStateVector(resident)),
-        documentName: 'notes',
+        documentName: 'notes.md',
         document: resident,
         context: undefined,
         connection: { readOnly: false },

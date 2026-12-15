@@ -97,7 +97,7 @@ test('activity demotion retains editor, document, undo and selection on the shar
   api,
 }) => {
   const suffix = crypto.randomUUID();
-  const names = [0, 1, 2, 3].map((index) => `demotion-${suffix}-${index}`);
+  const names = [0, 1, 2, 3].map((index) => `demotion-${suffix}-${index}.md`);
   await api.seedDocs(
     names.map((name, index) => ({
       name,
@@ -109,7 +109,7 @@ test('activity demotion retains editor, document, undo and selection on the shar
     if (new URL(socket.url()).pathname.endsWith('/collab')) sockets += 1;
   });
   await page.goto('/');
-  await openFromSidebar(page, `${names[0]}.md`);
+  await openFromSidebar(page, names[0]);
   await waitForActiveProviderSynced(page);
   await expect.poll(() => page.evaluate(() => window.__activeEditor !== null)).toBe(true);
   const selection = await page.evaluate(() => {
@@ -123,7 +123,7 @@ test('activity demotion retains editor, document, undo and selection on the shar
     return editor.state.selection.toJSON();
   });
   for (const name of names.slice(1)) {
-    await openFromSidebar(page, `${name}.md`);
+    await openFromSidebar(page, name);
     await waitForActiveProviderSynced(page);
   }
   await expect
@@ -135,7 +135,7 @@ test('activity demotion retains editor, document, undo and selection on the shar
     )
     .toBe(false);
   expect(sockets).toBe(1);
-  await openFromSidebar(page, `${names[0]}.md`);
+  await openFromSidebar(page, names[0]);
   await waitForActiveProviderSynced(page);
   await page.waitForFunction((name) => {
     const provider = window.__activeProvider;
@@ -452,7 +452,7 @@ async function openPendingFile(page: Page, api: ApiHelpers) {
     { name: 'doc-a', markdown: DOC_A },
     { name: 'doc-b', markdown: DOC_B },
   ]);
-  const connections = await gateDocumentConnections(page, 'doc-b');
+  const connections = await gateDocumentConnections(page, 'doc-b.md');
   connections.hold();
   await page.goto('/#/doc-a.md');
   await waitForActiveProviderSynced(page);
@@ -514,9 +514,9 @@ test.describe('docs-open — hybrid navigation UX', () => {
     api,
     workerServer,
   }) => {
-    const docName = `pending-handshake-${randomUUID()}`;
+    const path = `pending-handshake-${randomUUID()}.md`;
     await api.seedDocs([
-      { name: docName, markdown: '# Pending handshake document\n\nSynchronized body.' },
+      { name: path, markdown: '# Pending handshake document\n\nSynchronized body.' },
     ]);
     const sockets = new Set<Socket>();
     const pending: Socket[] = [];
@@ -575,19 +575,16 @@ test.describe('docs-open — hybrid navigation UX', () => {
       }, gateOrigin);
       await page.goto('/');
       await page.waitForFunction(() => Boolean(window.__providerPool));
-      await sidebarItem(page, `${docName}.md`).hover();
-      await page.waitForFunction(
-        (name) => Boolean(window.__providerPool?.entries.get(name)),
-        docName,
-      );
+      await sidebarItem(page, path).hover();
+      await page.waitForFunction((name) => Boolean(window.__providerPool?.entries.get(name)), path);
       const firstSocket = await page.evaluateHandle(
         (name) =>
           window.__providerPool?.entries.get(name)?.provider.configuration.websocketProvider
             .webSocket,
-        docName,
+        path,
       );
       expect(await firstSocket.evaluate((socket) => socket?.readyState)).toBe(0);
-      await openFromSidebar(page, `${docName}.md`);
+      await openFromSidebar(page, path);
       await page.waitForFunction(
         (name) =>
           performance.getEntriesByName('ok/activity/mount-list-change').some((entry) => {
@@ -596,7 +593,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
               ([key, value]: [string, string]) => key === 'active' && value === name,
             );
           }),
-        docName,
+        path,
       );
       expect(
         await firstSocket.evaluate(
@@ -850,7 +847,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
       { name: 'doc-b', markdown: DOC_B },
     ]);
 
-    const connections = await gateDocumentConnections(page, 'doc-b');
+    const connections = await gateDocumentConnections(page, 'doc-b.md');
     await page.goto('/');
     await openFromSidebar(page, 'doc-a.md');
     await waitForActiveProviderSynced(page);
@@ -880,7 +877,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
       { name: 'doc-b', markdown: DOC_B },
     ]);
 
-    const connections = await gateDocumentConnections(page, 'doc-b');
+    const connections = await gateDocumentConnections(page, 'doc-b.md');
     await page.goto('/');
     await openFromSidebar(page, 'doc-a.md');
     await waitForActiveProviderSynced(page);
@@ -904,7 +901,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
         timeout: 5_000,
         intervals: [100, 200, 400],
       })
-      .toContain('doc-a');
+      .toContain('doc-a.md');
     await expectEditorShowsHeading(page, 'Doc A Heading', 'after Go back');
   });
 
@@ -1055,7 +1052,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
       { name: 'doc-b', markdown: DOC_B },
     ]);
 
-    const connections = await gateDocumentConnections(page, 'doc-c');
+    const connections = await gateDocumentConnections(page, 'doc-c.md');
     await page.goto('/');
     await openFromSidebar(page, 'doc-a.md');
     await waitForActiveProviderSynced(page);
@@ -1126,7 +1123,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
     api,
   }) => {
     const { connections, row } = await openPendingFile(page, api);
-    const editorHost = await page.locator('[data-ok-activity-host="doc-b"]').elementHandle();
+    const editorHost = await page.locator('[data-ok-activity-host="doc-b.md"]').elementHandle();
     await page.keyboard.press('Control+Tab');
     await expect(page).toHaveURL(/#\/doc-a\.md$/);
     await expect(sidebarItem(page, 'doc-a.md')).toBeFocused();
@@ -1197,11 +1194,11 @@ test.describe('docs-open — hybrid navigation UX', () => {
 
       const errorRendered = page.waitForEvent('console', {
         predicate: (message) =>
-          message.text().startsWith('[DocumentErrorBoundary] rendered fallback for doc-b:'),
+          message.text().startsWith('[DocumentErrorBoundary] rendered fallback for doc-b.md:'),
         timeout: 10_000,
       });
       await page.evaluate((failure) => {
-        window.__test_armPendingRejection?.('doc-b', failure);
+        window.__test_armPendingRejection?.('doc-b.md', failure);
       }, kind);
       await openFromSidebar(page, 'doc-b.md');
 
@@ -1232,7 +1229,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
       { name: 'doc-b', markdown: DOC_B },
     ]);
 
-    const connections = await gateDocumentConnections(page, 'doc-b');
+    const connections = await gateDocumentConnections(page, 'doc-b.md');
     await page.goto('/');
     await openFromSidebar(page, 'doc-a.md');
     await waitForActiveProviderSynced(page);
@@ -1262,7 +1259,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
       { name: 'doc-b', markdown: DOC_B },
     ]);
 
-    const connections = await gateDocumentConnections(page, 'doc-b');
+    const connections = await gateDocumentConnections(page, 'doc-b.md');
     await page.goto('/');
     await openFromSidebar(page, 'doc-a.md');
     await waitForActiveProviderSynced(page);
@@ -1289,7 +1286,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
       { name: 'doc-b', markdown: DOC_B },
     ]);
 
-    const connections = await gateDocumentConnections(page, 'doc-b');
+    const connections = await gateDocumentConnections(page, 'doc-b.md');
     await page.goto('/');
     await openFromSidebar(page, 'doc-a.md');
     await waitForActiveProviderSynced(page);
@@ -1329,7 +1326,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
       { name: 'doc-a', markdown: DOC_A },
       { name: 'doc-b', markdown: DOC_B },
     ]);
-    const connections = await gateDocumentConnections(page, 'doc-b');
+    const connections = await gateDocumentConnections(page, 'doc-b.md');
     await page.clock.install();
     await page.goto('/');
     await openFromSidebar(page, 'doc-a.md');
@@ -1339,17 +1336,17 @@ test.describe('docs-open — hybrid navigation UX', () => {
       const modulePath = '/src/editor/sync-promise.ts';
       const sync: Pick<typeof import('../../src/editor/sync-promise'), '__syncPromiseSettled'> =
         await import(modulePath);
-      if (!sync.__syncPromiseSettled('doc-a'))
+      if (!sync.__syncPromiseSettled('doc-a.md'))
         throw new Error('Doc A synchronization not observed');
       const pool = window.__providerPool;
       if (!pool) throw new Error('provider pool not available');
       const priorSyncPending: boolean[] = [];
       const recycle = pool.recycle.bind(pool);
       pool.recycle = (docName) => {
-        if (docName === 'doc-b') priorSyncPending.push(!sync.__syncPromiseSettled(docName));
+        if (docName === 'doc-b.md') priorSyncPending.push(!sync.__syncPromiseSettled(docName));
         recycle(docName);
       };
-      return { priorSyncPending, isPending: () => !sync.__syncPromiseSettled('doc-b') };
+      return { priorSyncPending, isPending: () => !sync.__syncPromiseSettled('doc-b.md') };
     });
     connections.disconnect();
     await openFromSidebar(page, 'doc-b.md');
@@ -1421,7 +1418,7 @@ test.describe('docs-open — hybrid navigation UX', () => {
         poolSize: pool?.entries?.size ?? -1,
       };
     });
-    expect(before.activeDocName).toBe('doc-a');
+    expect(before.activeDocName).toBe('doc-a.md');
     expect(before.poolSize).toBe(1);
 
     await page.evaluate(() => {
@@ -1477,7 +1474,7 @@ test.describe('docs-open — WS-interception scenarios', () => {
           return;
         }
         const key = decoding.readVarString(decoding.createDecoder(message));
-        if (blockMode === 'close' && key.split('\0')[0] === 'doc-b') {
+        if (blockMode === 'close' && key.split('\0')[0] === 'doc-b.md') {
           const close = encoding.createEncoder();
           encoding.writeVarString(close, key);
           encoding.writeVarUint(close, 7);
@@ -1501,7 +1498,7 @@ test.describe('docs-open — WS-interception scenarios', () => {
     const errorAlert = page.locator('[data-slot="document-error-boundary"]');
     await errorAlert.waitFor({ state: 'visible', timeout: 15_000 });
     await expect(errorAlert).toContainText('Connection dropped');
-    await expect(errorAlert).toContainText('doc-b');
+    await expect(errorAlert).toContainText('doc-b.md');
   });
 
   test('QA-012: warm-recycle with hung WS → doc-b unsynced, eventually errors', async ({
@@ -1519,7 +1516,7 @@ test.describe('docs-open — WS-interception scenarios', () => {
       ws.onMessage((message) => {
         if (typeof message !== 'string' && message.length > 1) {
           const key = decoding.readVarString(decoding.createDecoder(message));
-          if (blockMode === 'hang' && key.split('\0')[0] === 'doc-b') return;
+          if (blockMode === 'hang' && key.split('\0')[0] === 'doc-b.md') return;
         }
         server.send(message);
       });
@@ -1539,18 +1536,18 @@ test.describe('docs-open — WS-interception scenarios', () => {
 
     blockMode = 'hang';
     await page.evaluate(() => {
-      window.__providerPool?.recycle('doc-b');
+      window.__providerPool?.recycle('doc-b.md');
     });
     await openFromSidebar(page, 'doc-b.md');
 
     await expect
       .poll(() => page.evaluate(() => window.__providerPool?.getActiveDocName() ?? null))
-      .toBe('doc-b');
+      .toBe('doc-b.md');
     const state = await page.evaluate(() => ({
       activeDoc: window.__providerPool?.getActiveDocName() ?? null,
       isSynced: window.__activeProvider?.isSynced ?? null,
     }));
-    expect(state.activeDoc).toBe('doc-b');
+    expect(state.activeDoc).toBe('doc-b.md');
     expect(state.isSynced).toBe(false);
   });
 
@@ -1566,7 +1563,7 @@ test.describe('docs-open — WS-interception scenarios', () => {
       ws.onMessage((message) => {
         if (typeof message !== 'string' && message.length > 1) {
           const key = decoding.readVarString(decoding.createDecoder(message));
-          if (blockMode === 'hang' && key.split('\0')[0] === 'doc-b') return;
+          if (blockMode === 'hang' && key.split('\0')[0] === 'doc-b.md') return;
         }
         server.send(message);
       });
@@ -1593,14 +1590,14 @@ test.describe('docs-open — WS-interception scenarios', () => {
 
     blockMode = 'hang';
     await page.evaluate(() => {
-      window.__providerPool?.recycle('doc-b');
+      window.__providerPool?.recycle('doc-b.md');
     });
     await openFromSidebar(page, 'doc-b.md');
 
     const errorAlert = page.locator('[data-slot="document-error-boundary"]');
     await errorAlert.waitFor({ state: 'visible', timeout: 7_000 });
     await expect(errorAlert).toContainText("Couldn't load document");
-    await expect(errorAlert).toContainText('doc-b');
+    await expect(errorAlert).toContainText('doc-b.md');
     await expect(errorAlert.getByRole('button', { name: 'Try again' })).toBeVisible();
   });
 });

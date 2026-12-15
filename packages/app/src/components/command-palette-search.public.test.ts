@@ -40,7 +40,7 @@ test('a browser window on a folder server searches through the public client wit
   const signal = new AbortController().signal;
   const result = await fetchBrainSearchEntries('note', { signal });
   expect(result.entries.map(({ path, name }) => ({ path, name }))).toEqual([
-    { path: 'notes/note', name: 'note' },
+    { path: 'notes/note.md', name: 'note.md' },
   ]);
   expect(search).toHaveBeenCalledWith(
     expect.objectContaining({ brainId: 'project-1', query: 'note' }),
@@ -120,7 +120,7 @@ test('the cloud command palette keeps the results it knows when a newer server a
 
   const result = await fetchBrainSearchEntries('note');
 
-  expect(result.entries.map((entry) => entry.path)).toEqual(['notes/note']);
+  expect(result.entries.map((entry) => entry.path)).toEqual(['notes/note.md']);
   warn.mockRestore();
 });
 

@@ -1,7 +1,7 @@
 import { textSiblingOfPage } from '@inkeep/openknowledge-core';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { FOLDER_SYNC_LIMITS, FOLDER_SYNC_PROTOCOL } from '@inkeep/openknowledge-core/public-api';
 import { AssetRenameTooManyReferencesError } from '../brain-asset-reference-rewrite.ts';
-import { splitDocFilename } from '../doc-extensions.ts';
 import type { AdmissionRefusalReason } from '../document-admission.ts';
 import type { RenameReferencePreview } from '../services/store-rename-references.ts';
 import { foldCatalogName } from '../storage/asset-naming-policy.ts';
@@ -206,9 +206,9 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
 
   const observe = <T>(read: (transaction: unknown) => T) => store.observe(read);
 
-  const readStoredHeadUnlessQuarantined = async (name: string) => {
+  const readStoredHeadUnlessQuarantined = async (path: DocumentPath) => {
     try {
-      return await persistence.readStoredHead(name);
+      return await persistence.readStoredHead(path);
     } catch (error) {
       if (error instanceof QuarantinedDocumentError) return 'quarantined' as const;
       throw error;
@@ -221,7 +221,7 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
   ): Promise<SettledDocument> => {
     const id = docId as DocId;
     const held = await host.conditional<SettledDocument>(
-      { docs: [{ id, name: registry.nameForId(id) }], deadlineMs },
+      { docs: [{ id, name: registry.pathForId(id) }], deadlineMs },
       async (owned) => {
         const witness = owned.witness(id);
         if (!witness.ok) return { kind: 'unavailable', reason: unavailableReason(witness.reason) };
@@ -240,7 +240,7 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
           if (!sameHead(witness.witness.head)) return { kind: 'unavailable', reason: 'dirty' };
           return { kind: 'document', ...read, source: resident.getText('source').toString() };
         }
-        const stored = await readStoredHeadUnlessQuarantined(observed.name);
+        const stored = await readStoredHeadUnlessQuarantined(storedDocumentPath(observed.path));
         if (stored === 'quarantined') return { kind: 'refused', docId: observed.docId };
         if (!stored.ok) return { kind: 'missing' };
         if (!sameHead(stored.version)) return { kind: 'unavailable', reason: 'unavailable' };
@@ -383,10 +383,10 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
       if (host.assetRenameReferences === undefined) return 'unsupported';
       return host.assetRenameReferences({ fromPath: read.asset.path, toPath: rename.toPath });
     }
-    const from = registry.nameForId(item.itemId as DocId);
+    const from = registry.pathForId(item.itemId as DocId);
     if (from === undefined) return 'missing';
     if (host.renameReferences === undefined) return 'unsupported';
-    return host.renameReferences({ from, to: splitDocFilename(rename.toPath).name });
+    return host.renameReferences({ from, to: storedDocumentPath(rename.toPath) });
   };
 
   const readDependencies = async (
@@ -417,13 +417,13 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
     const ids: string[] = [];
     const referrers: Referrer[] = [];
     for (const name of preview.candidates) {
-      const id = registry.idForName(name);
+      const id = registry.idForPath(name);
       if (id === undefined) return incomplete('busy');
       ids.push(id);
       const settled = await readSettledDocument(id, deadlineMs);
       if (settled.kind === 'refused') return incomplete('too_large');
       if (settled.kind !== 'document') return incomplete('busy');
-      const rewritten = preview.rewrite(settled.source, settled.observed.name);
+      const rewritten = preview.rewrite(settled.source, storedDocumentPath(settled.observed.path));
       if (rewritten.rewrites === 0) return incomplete('busy');
       referrers.push({
         item: { kind: 'document', itemId: id },

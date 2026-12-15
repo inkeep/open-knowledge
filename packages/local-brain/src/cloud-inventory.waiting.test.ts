@@ -16,6 +16,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cloudConvertWaitingFileCount } from '@inkeep/openknowledge-core/desktop-bridge';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
@@ -91,7 +93,7 @@ async function openRuntime(
 
 async function writeThroughApp(
   runtime: LocalBrainRuntime,
-  documentName: string,
+  documentName: DocumentPath,
   content: string,
 ): Promise<void> {
   const document = new Y.Doc();
@@ -132,7 +134,7 @@ async function recordEditsOnDisk(edits: Readonly<Record<string, string>>): Promi
   const runtime = await openRuntime(held);
   await runtime.files.reconcile();
   for (const [page, disk] of Object.entries(edits)) {
-    await writeThroughApp(runtime, page.replace(/\.md$/, ''), WRITTEN_IN_APP);
+    await writeThroughApp(runtime, storedDocumentPath(page), WRITTEN_IN_APP);
     await writeFile(join(folder, page), disk);
   }
   held.publication.clear();
@@ -145,8 +147,8 @@ async function recordEditsOnDisk(edits: Readonly<Record<string, string>>): Promi
 
 async function renameThroughApp(
   runtime: LocalBrainRuntime,
-  from: string,
-  to: string,
+  from: DocumentPath,
+  to: DocumentPath,
 ): Promise<void> {
   await runtime.storage.docRegistry.runExecCommit(
     async (plan) => {
@@ -158,7 +160,7 @@ async function renameThroughApp(
       origin: 'exec',
       deletedDocs: [],
       deletedFolders: [],
-      renamedDocs: [{ from, to, suffix: '.md' }],
+      renamedDocs: [{ from, to }],
       renamedFolders: [],
       createdFolders: [],
       createdDocs: [],
@@ -169,12 +171,12 @@ async function renameThroughApp(
 }
 
 async function recordHeldRename(
-  from: string,
-  to: string,
+  from: DocumentPath,
+  to: DocumentPath,
   onDisk: { readonly path: string; readonly text: string },
 ): Promise<string[]> {
   const held: Holds = {
-    publication: new Set([`${from}.md`, `${to}.md`]),
+    publication: new Set([from, to]),
     intake: new Set([onDisk.path]),
   };
   const runtime = await openRuntime(held);
@@ -735,7 +737,9 @@ test.for([
   async ({ onDisk, reason, waiting, seeds }) => {
     for (const name of ['old', 'kept']) await writeFile(join(folder, `${name}.md`), LONG(name));
     await settleOnce();
-    expect(await recordHeldRename('old', 'new', onDisk)).toContain(reason);
+    expect(
+      await recordHeldRename(storedDocumentPath('old.md'), storedDocumentPath('new.md'), onDisk),
+    ).toContain(reason);
     const saved = await savedPages();
     expect(Object.keys(saved).sort()).toEqual(['kept.md', 'new.md']);
     const disk = await folderBytes();
@@ -754,7 +758,7 @@ async function recordHeldLetterCaseRename(): Promise<void> {
   for (const name of ['old', 'kept']) await writeFile(join(folder, `${name}.md`), LONG(name));
   await settleOnce();
   expect(
-    await recordHeldRename('old', 'OLD', {
+    await recordHeldRename(storedDocumentPath('old.md'), storedDocumentPath('OLD.md'), {
       path: 'old.md',
       text: `${LONG('old')}Edited outside OpenKnowledge.\n`,
     }),
@@ -875,7 +879,7 @@ test('a held page never written to disk keeps its hold through the move instead 
   const runtime = await openRuntime(held);
   await runtime.files.reconcile();
   expect(
-    await runtime.storage.docRegistry.create('new', '.md', {
+    await runtime.storage.docRegistry.create(storedDocumentPath('new.md'), {
       actor: 'user',
       session: 'editor',
       summary: undefined,
@@ -890,7 +894,7 @@ test('a held page never written to disk keeps its hold through the move instead 
     'INSERT INTO conflict_record (workspace_id, doc_id, reason, base_text, ours_text, theirs_text) VALUES (?, ?, ?, ?, ?, ?)',
     [
       rows[0]?.workspace_id,
-      runtime.storage.docRegistry.idForName('new'),
+      runtime.storage.docRegistry.idForPath(storedDocumentPath('new.md')),
       'external-edit',
       '',
       outside,

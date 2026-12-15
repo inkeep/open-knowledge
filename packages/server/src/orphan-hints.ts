@@ -1,16 +1,23 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { OrphanHint } from '@inkeep/openknowledge-core/schemas/api';
-import { isSystemDoc } from './cc1-broadcast.ts';
+import { wikiLinkStem } from './doc-extensions.ts';
 import { findHubCandidates } from './hub-candidates.ts';
 import type { WriteAdvisoryGate } from './write-advisory-gate.ts';
 
 export interface OrphanHintSources {
-  readonly backlinks: (docName: string) => Promise<{ readonly items: readonly unknown[] }>;
-  readonly docNames: () => Iterable<string>;
+  readonly backlinks: (path: DocumentPath) => Promise<{ readonly items: readonly unknown[] }>;
+  readonly documents: () => Iterable<DocumentPath>;
   readonly gate: WriteAdvisoryGate;
 }
 
-function orphanHintFor(parentCandidates: readonly string[]): OrphanHint {
-  const wikiLinks = parentCandidates.map((candidate) => `[[${candidate}]]`).join(', ');
+export interface DocumentOrphanHint extends OrphanHint {
+  readonly parentCandidates: DocumentPath[];
+}
+
+function orphanHintFor(parentCandidates: readonly DocumentPath[]): DocumentOrphanHint {
+  const wikiLinks = parentCandidates
+    .map((candidate) => `[[${wikiLinkStem(candidate)}]]`)
+    .join(', ');
   return {
     type: 'orphan',
     parentCandidates: [...parentCandidates],
@@ -19,18 +26,15 @@ function orphanHintFor(parentCandidates: readonly string[]): OrphanHint {
 }
 
 export function computeOrphanHints(
-  docName: string,
+  path: DocumentPath,
   sources: OrphanHintSources,
-): Promise<OrphanHint[] | undefined> {
-  if (isSystemDoc(docName)) return Promise.resolve(undefined);
+): Promise<DocumentOrphanHint[] | undefined> {
   return sources.gate.runDeferringFailures(
     'orphan-hints',
     async () => {
-      const fileIndex = new Map<string, true>();
-      for (const name of sources.docNames()) fileIndex.set(name, true);
-      const candidates = findHubCandidates(docName, fileIndex);
+      const candidates = findHubCandidates(path, sources.documents());
       if (candidates.length === 0) return undefined;
-      const { items } = await sources.backlinks(docName);
+      const { items } = await sources.backlinks(path);
       return items.length > 0 ? undefined : [orphanHintFor(candidates)];
     },
     () => undefined,

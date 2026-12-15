@@ -98,16 +98,22 @@ describe('Cluster B URN tokens (US-007)', () => {
 
 describe('RenamedDocMappingSchema', () => {
   test('parses a valid mapping', () => {
-    const result = RenamedDocMappingSchema.safeParse({ fromDocName: 'a', toDocName: 'b' });
+    const result = RenamedDocMappingSchema.safeParse({
+      fromPath: 'notes/a.md',
+      toPath: 'archive/b.mdx',
+    });
     expect(result.success).toBe(true);
   });
-  test('rejects empty fromDocName', () => {
-    expect(RenamedDocMappingSchema.safeParse({ fromDocName: '', toDocName: 'b' }).success).toBe(
-      false,
-    );
+  test('rejects a mapping with only the former document name fields', () => {
+    expect(
+      RenamedDocMappingSchema.safeParse({ fromDocName: 'notes/a', toDocName: 'archive/b' }).success,
+    ).toBe(false);
   });
-  test('rejects missing toDocName', () => {
-    expect(RenamedDocMappingSchema.safeParse({ fromDocName: 'a' }).success).toBe(false);
+  test('rejects empty fromPath', () => {
+    expect(RenamedDocMappingSchema.safeParse({ fromPath: '', toPath: 'b' }).success).toBe(false);
+  });
+  test('rejects missing toPath', () => {
+    expect(RenamedDocMappingSchema.safeParse({ fromPath: 'a' }).success).toBe(false);
   });
 });
 
@@ -201,10 +207,10 @@ describe('DuplicatePathSuccessSchema', () => {
 
 describe('RenameRewrittenDocSchema', () => {
   test('parses a valid entry', () => {
-    expect(RenameRewrittenDocSchema.safeParse({ docName: 'a', rewrites: 5 }).success).toBe(true);
+    expect(RenameRewrittenDocSchema.safeParse({ path: 'a.md', rewrites: 5 }).success).toBe(true);
   });
   test('rejects negative rewrites', () => {
-    expect(RenameRewrittenDocSchema.safeParse({ docName: 'a', rewrites: -1 }).success).toBe(false);
+    expect(RenameRewrittenDocSchema.safeParse({ path: 'a.md', rewrites: -1 }).success).toBe(false);
   });
 });
 
@@ -214,7 +220,7 @@ describe('RewriteAssetLinksRequestSchema', () => {
       RewriteAssetLinksRequestSchema.safeParse({
         fromPath: 'image.png',
         toPath: 'pasted-20261005-120000.png',
-        docNames: ['notes/trip'],
+        documentPaths: ['notes/trip'],
       }).success,
     ).toBe(true);
   });
@@ -223,16 +229,19 @@ describe('RewriteAssetLinksRequestSchema', () => {
       RewriteAssetLinksRequestSchema.safeParse({
         fromPath: 'image.png',
         toPath: 'pasted-20261005-120000.png',
-        docNames: ['notes/trip'],
+        documentPaths: ['notes/trip'],
         agentId: 'uploader',
       }).success,
     ).toBe(false);
   });
   test('rejects a request naming no page, or a blank page name', () => {
-    for (const docNames of [[], ['']]) {
+    for (const documentPaths of [[], ['']]) {
       expect(
-        RewriteAssetLinksRequestSchema.safeParse({ fromPath: 'a.png', toPath: 'b.png', docNames })
-          .success,
+        RewriteAssetLinksRequestSchema.safeParse({
+          fromPath: 'a.png',
+          toPath: 'b.png',
+          documentPaths,
+        }).success,
       ).toBe(false);
     }
   });
@@ -242,11 +251,11 @@ describe('RewriteAssetLinksSuccessSchema', () => {
   test('parses rewritten pages and pages skipped for a known reason', () => {
     expect(
       RewriteAssetLinksSuccessSchema.safeParse({
-        rewrittenDocs: [{ docName: 'trip', rewrites: 2 }],
+        rewrittenDocs: [{ path: 'trip', rewrites: 2 }],
         skippedDocs: [
-          { docName: 'gone', reason: 'not_found' },
-          { docName: 'other', reason: 'not_linked' },
-          { docName: 'fixed', reason: 'already_linked' },
+          { path: 'gone', reason: 'not_found' },
+          { path: 'other', reason: 'not_linked' },
+          { path: 'fixed', reason: 'already_linked' },
         ],
       }).success,
     ).toBe(true);
@@ -255,9 +264,9 @@ describe('RewriteAssetLinksSuccessSchema', () => {
     expect(
       RewriteAssetLinksSuccessSchema.parse({
         rewrittenDocs: [],
-        skippedDocs: [{ docName: 'trip', reason: 'busy' }],
+        skippedDocs: [{ path: 'trip', reason: 'busy' }],
       }).skippedDocs,
-    ).toEqual([{ docName: 'trip', reason: 'busy' }]);
+    ).toEqual([{ path: 'trip', reason: 'busy' }]);
   });
 });
 
@@ -266,9 +275,9 @@ describe('RemoveAssetLinksSuccessSchema', () => {
     expect(
       RemoveAssetLinksSuccessSchema.parse({
         removedDocs: [],
-        skippedDocs: [{ docName: 'trip', reason: 'busy' }],
+        skippedDocs: [{ path: 'trip', reason: 'busy' }],
       }).skippedDocs,
-    ).toEqual([{ docName: 'trip', reason: 'busy' }]);
+    ).toEqual([{ path: 'trip', reason: 'busy' }]);
   });
 });
 
@@ -322,7 +331,7 @@ describe('RenamePathSuccessSchema', () => {
   test('parses a populated list', () => {
     expect(
       RenamePathSuccessSchema.safeParse({
-        renamed: [{ fromDocName: 'a', toDocName: 'b' }],
+        renamed: [{ fromPath: 'notes/a.md', toPath: 'archive/b.mdx' }],
         renamedAssets: [],
         rewrittenDocs: [],
         skippedDocs: [],
@@ -330,12 +339,34 @@ describe('RenamePathSuccessSchema', () => {
       }).success,
     ).toBe(true);
   });
+  test('requires the path of each rewritten and skipped document', () => {
+    const receipt = {
+      renamed: [{ fromPath: 'a.md', toPath: 'b.mdx' }],
+      renamedAssets: [],
+      rewrittenDocs: [{ path: 'guide.md', rewrites: 2 }],
+      skippedDocs: [{ path: 'draft.mdx', reason: 'changing' }],
+      linksNotRewritten: null,
+    };
+    expect(RenamePathSuccessSchema.parse(receipt)).toEqual(receipt);
+    expect(
+      RenamePathSuccessSchema.safeParse({
+        ...receipt,
+        rewrittenDocs: [{ docName: 'guide.md', rewrites: 2 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      RenamePathSuccessSchema.safeParse({
+        ...receipt,
+        skippedDocs: [{ docName: 'draft.mdx', reason: 'changing' }],
+      }).success,
+    ).toBe(false);
+  });
   test('parses renamed asset mappings', () => {
     expect(
       RenamePathSuccessSchema.safeParse({
         renamed: [],
         renamedAssets: [{ fromPath: 'images/a.png', toPath: 'assets/a.png' }],
-        rewrittenDocs: [{ docName: 'guide', rewrites: 2 }],
+        rewrittenDocs: [{ path: 'guide.md', rewrites: 2 }],
         skippedDocs: [],
         linksNotRewritten: null,
       }).success,
@@ -344,7 +375,10 @@ describe('RenamePathSuccessSchema', () => {
 });
 
 describe('normalizeMoveReceipt', () => {
-  const moved = { renamed: [{ fromDocName: 'a', toDocName: 'b' }], renamedAssets: [] };
+  const moved = {
+    renamed: [{ fromPath: 'notes/a.md', toPath: 'archive/b.mdx' }],
+    renamedAssets: [],
+  };
 
   test.each(['too-many-linking-pages', 'too_many_linking_pages'])(
     'publishes the document limit when replaying a move saved with %s',

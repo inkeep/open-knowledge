@@ -67,14 +67,14 @@ describe('RenderedDiffView', () => {
 
   test('a relative link resolves against the changed document, not the project root', async () => {
     setPageListCache({
-      pages: new Set(['projects/atlas/log', 'projects/atlas/launch-scope', 'launch-dev']),
+      pages: new Set(['projects/atlas/log.md', 'projects/atlas/launch-scope.md', 'launch-dev.md']),
       folderPaths: new Set(['projects', 'projects/atlas']),
       pagesBySlug: new Map(),
     });
     const pane = await mountDiff(
       'Intro.',
       'Intro.\n\nSee [scope](launch-scope.md) and [dev](launch-dev.md).',
-      'projects/atlas/log',
+      'projects/atlas/log.md',
     );
 
     const stateOf = (text: string) =>

@@ -24,7 +24,6 @@ import {
 } from '@/editor/pending-draft-moves';
 import { documentMarkdownForms } from '@/editor/recovered-edits-preservation';
 import { bytesToBase64 } from '@/lib/bytes-to-base64';
-import { filePathToDocName } from './doc-hash';
 import { downloadMarkdown } from './download-markdown';
 import {
   discardPendingBrain,
@@ -316,7 +315,7 @@ async function importWritingPage(
   markdown: string,
 ): Promise<string> {
   const bytes = new TextEncoder().encode(markdown);
-  const path = `${copy.docName}.md`;
+  const path = copy.docName;
   const digest = await sha256Hex(bytes);
   const request = JSON.stringify([brainId, copy.branch, path, digest]);
   const attempt = preparePendingBrainWrite(copy.accountId, fromBrainId, request);
@@ -325,7 +324,7 @@ async function importWritingPage(
     const current = await api.brains.documents.content.lookup({ brainId, path });
     if (current.document.path !== path || current.content !== markdown)
       throw new PendingWritingTargetOccupiedError(brainId, [copy.docName]);
-    return filePathToDocName(path);
+    return path;
   }
   const { body: imported } = await api.brains.files
     .import({
@@ -346,11 +345,11 @@ async function importWritingPage(
       throw error;
     });
   if (imported.kind === 'document') {
-    if (attempt.status === 'new') return filePathToDocName(imported.path);
+    if (attempt.status === 'new') return imported.path;
     const current = await api.brains.documents.content.get({ brainId, documentId: imported.id });
     if (current.document.id !== imported.id || current.content !== markdown)
       throw new PendingWritingTargetOccupiedError(brainId, [copy.docName]);
-    return filePathToDocName(current.document.path);
+    return current.document.path;
   }
   if (attempt.status === 'new') return imported.path;
   const current = await api.brains.assets.get({ brainId, assetId: imported.id });

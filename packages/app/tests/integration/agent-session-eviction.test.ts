@@ -1,9 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  AgentSessionManager,
-  applyAgentMarkdownWrite,
-  localDocExtensions,
-} from '@inkeep/openknowledge-server';
+import { AgentSessionManager, applyAgentMarkdownWrite } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import type { TestServer } from './test-harness';
@@ -26,17 +22,17 @@ describe('agent-session LRU eviction (real Hocuspocus + persistence)', () => {
       minEvictableIdleMs: 0,
     });
 
-    const docName = `evict-persist-${randomUUID()}`;
+    const docName = `evict-persist-${randomUUID()}.md`;
     const content = '# Evicted Doc\n\nBytes written before eviction.\n';
 
-    await createDocument(server, `${docName}.md`);
+    await createDocument(server, docName);
     const session = await manager.getSession(docName, 'agent-evict-int');
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, content, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, content, 'replace');
     }, session.origin);
 
-    for (const fill of [`evict-fill-a-${randomUUID()}`, `evict-fill-b-${randomUUID()}`]) {
-      await createDocument(server, `${fill}.md`);
+    for (const fill of [`evict-fill-a-${randomUUID()}.md`, `evict-fill-b-${randomUUID()}.md`]) {
+      await createDocument(server, fill);
       await manager.getSession(fill, 'agent-evict-int');
     }
 

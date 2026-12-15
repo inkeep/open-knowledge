@@ -19,7 +19,7 @@ import {
 import { isLinkIndexExcludedDoc } from './cc1-broadcast.ts';
 import type { ContentFilter } from './content-filter.ts';
 import { resolveDirectoryRoot } from './directory-root.ts';
-import { isSupportedDocFile, stripDocExtension } from './doc-extensions.ts';
+import { isSupportedDocFile, wikiLinkStem } from './doc-extensions.ts';
 import { instrumentIndexRebuild, instrumentIndexUpdate } from './index-telemetry.ts';
 import {
   assessLocalTargetOccurrences,
@@ -150,7 +150,7 @@ function assessmentTargetDeps(
       const filePath = resolveAssetBrainPath(assessment.occurrence.href, sourceDocName, {
         literal: false,
       });
-      if (filePath === classified.docName) files.push(filePath);
+      if (filePath === classified.docName && !isSupportedDocFile(filePath)) files.push(filePath);
     }
   }
   if (assessment.fallbackTarget !== null) docs.push(assessment.fallbackTarget);
@@ -181,12 +181,17 @@ function removeReverseEdge<K extends string>(
   if (sources.size === 0) reverse.delete(target);
 }
 
-function tolerantDependencyKeys(docName: string): string[] {
+function documentKey(spelling: string): IdentityKey<'document'> {
+  return identityKey('document', wikiLinkStem(spelling));
+}
+
+function tolerantDependencyKeys(target: string): string[] {
+  const stem = wikiLinkStem(target);
   const keys: string[] = [];
-  const slug = toWikiLinkSlug(docName);
+  const slug = toWikiLinkSlug(stem);
   if (slug) keys.push(`slug:${slug}`);
-  if (!docName.includes('/') && slug) keys.push(`basename:${slug}`);
-  keys.push(folderDependencyKey(docName));
+  if (!stem.includes('/') && slug) keys.push(`basename:${slug}`);
+  keys.push(folderDependencyKey(target));
   return keys;
 }
 
@@ -194,17 +199,18 @@ function folderDependencyKey(folderPath: string): string {
   return `folder:${identityKey('folder', folderPath)}`;
 }
 
-function documentMutationKeys(docName: string): string[] {
+function documentMutationKeys(path: string): string[] {
+  const stem = wikiLinkStem(path);
   const keys: string[] = [];
-  const slug = toWikiLinkSlug(docName);
+  const slug = toWikiLinkSlug(stem);
   if (slug) keys.push(`slug:${slug}`);
-  const leaf = docName.slice(docName.lastIndexOf('/') + 1);
+  const leaf = stem.slice(stem.lastIndexOf('/') + 1);
   const leafSlug = toWikiLinkSlug(leaf);
   if (leafSlug) keys.push(`basename:${leafSlug}`);
-  let slash = docName.indexOf('/');
+  let slash = path.indexOf('/');
   while (slash !== -1) {
-    keys.push(folderDependencyKey(docName.slice(0, slash)));
-    slash = docName.indexOf('/', slash + 1);
+    keys.push(folderDependencyKey(path.slice(0, slash)));
+    slash = path.indexOf('/', slash + 1);
   }
   return keys;
 }
@@ -348,7 +354,7 @@ export class LocalTargetIndex {
   }
 
   getDocumentDependents(docName: string): string[] {
-    const sources = new Set(this.reverseByDoc.get(identityKey('document', docName)) ?? []);
+    const sources = new Set(this.reverseByDoc.get(documentKey(docName)) ?? []);
     for (const key of documentMutationKeys(docName)) {
       for (const source of this.reverseByTolerant.get(key) ?? []) sources.add(source);
     }
@@ -373,7 +379,7 @@ export class LocalTargetIndex {
       occurrences += assessments.length;
       for (const assessment of assessments) {
         const { docs, files } = assessmentTargetDeps(assessment, source);
-        for (const doc of docs) documentTargets.add(identityKey('document', doc));
+        for (const doc of docs) documentTargets.add(documentKey(doc));
         for (const file of files) fileTargets.add(identityKey('file', file));
       }
     }
@@ -503,7 +509,7 @@ export class LocalTargetIndex {
 
     const affected = new Set<string>();
     for (const docName of changedIdentities) {
-      for (const source of this.reverseByDoc.get(identityKey('document', docName)) ?? []) {
+      for (const source of this.reverseByDoc.get(documentKey(docName)) ?? []) {
         affected.add(source);
       }
       for (const key of documentMutationKeys(docName)) {
@@ -747,7 +753,7 @@ export class LocalTargetIndex {
     const nextTolerantDeps = new Set<string>();
     for (const assessment of assessments) {
       const { docs, files } = assessmentTargetDeps(assessment, docName);
-      for (const doc of docs) nextDocKeys.add(identityKey('document', doc));
+      for (const doc of docs) nextDocKeys.add(documentKey(doc));
       for (const file of files) {
         nextFileDeps.add(file);
         nextFileKeys.add(identityKey('file', file));
@@ -799,7 +805,7 @@ export class LocalTargetIndex {
   }
 
   private reassessDocumentDependents(docName: string): number {
-    const affected = new Set(this.reverseByDoc.get(identityKey('document', docName)) ?? []);
+    const affected = new Set(this.reverseByDoc.get(documentKey(docName)) ?? []);
     for (const key of documentMutationKeys(docName)) {
       for (const source of this.reverseByTolerant.get(key) ?? []) affected.add(source);
     }
@@ -835,15 +841,18 @@ export class LocalTargetIndex {
   private async listDocsWithPaths(): Promise<Array<{ docName: string; filePath: string }>> {
     const out: Array<{ docName: string; filePath: string }> = [];
     await this.walkContentDir(this.contentDir, out);
+    const stems = new Map(out.map(({ docName }) => [docName, wikiLinkStem(docName)]));
+    const stemOf = (path: string) => stems.get(path) ?? path;
     out.sort((a, b) =>
-      a.docName === b.docName
+      stemOf(a.docName) === stemOf(b.docName)
         ? b.filePath.localeCompare(a.filePath)
-        : a.docName.localeCompare(b.docName),
+        : stemOf(a.docName).localeCompare(stemOf(b.docName)),
     );
     const seen = new Set<string>();
     return out.filter(({ docName }) => {
-      if (seen.has(docName)) return false;
-      seen.add(docName);
+      const stem = stemOf(docName);
+      if (seen.has(stem)) return false;
+      seen.add(stem);
       return true;
     });
   }
@@ -864,7 +873,7 @@ export class LocalTargetIndex {
       if (!entry.isFile() || !isSupportedDocFile(entry.name)) continue;
       const relPath = toPosix(relative(this.contentDir, fullPath));
       if (this.contentFilter?.isExcluded(relPath)) continue;
-      out.push({ docName: stripDocExtension(relPath), filePath: fullPath });
+      out.push({ docName: relPath, filePath: fullPath });
     }
   }
 }

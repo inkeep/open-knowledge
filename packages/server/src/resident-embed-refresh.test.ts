@@ -21,10 +21,7 @@ vi.mock('./server-observer-extension.ts', async (importOriginal) => {
   };
 });
 
-import { createDocExtensions } from './doc-extensions.ts';
 import type { FolderAssetNode, FolderNode } from './storage/providers.ts';
-
-const docExtensions = createDocExtensions();
 
 function stored(path: string): FolderAssetNode {
   return {
@@ -76,7 +73,7 @@ function setup(paths: string[]) {
     documents.set(name, doc);
     return doc;
   };
-  const refresh = createResidentEmbedRefresh(docExtensions, {
+  const refresh = createResidentEmbedRefresh({
     onChange: store.onChange,
     assetPaths: inventory.fileTargets,
     residentDocuments: () => documents,

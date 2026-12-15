@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { BrainTransaction } from '../db/contract.ts';
@@ -148,9 +149,13 @@ async function stepFor(docId: string) {
 
 describe('the local erase step for a page', () => {
   test('with the eraser leaves no row naming the page in any store', async () => {
-    const doc = await createSealDoc(fixture, 'notes/plan');
+    const doc = await createSealDoc(fixture, storedDocumentPath('notes/plan.md'));
     const subject = await erasedPage(fixture.db, doc.docId);
-    await fixture.registry.delete({ scope: 'doc', name: 'notes/plan', attribution });
+    await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('notes/plan.md'),
+      attribution,
+    });
     await plantLocalStores(subject);
     now += CLOUD_TRASH_LIFETIME_MS;
     const before = await leftoversNaming(fixture.db, subject);
@@ -167,9 +172,13 @@ describe('the local erase step for a page', () => {
   });
 
   test('without it the eraser leaves the local stores behind', async () => {
-    const doc = await createSealDoc(fixture, 'notes/plan');
+    const doc = await createSealDoc(fixture, storedDocumentPath('notes/plan.md'));
     const subject = await erasedPage(fixture.db, doc.docId);
-    await fixture.registry.delete({ scope: 'doc', name: 'notes/plan', attribution });
+    await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('notes/plan.md'),
+      attribution,
+    });
     await plantLocalStores(subject);
     now += CLOUD_TRASH_LIFETIME_MS;
 
@@ -181,9 +190,13 @@ describe('the local erase step for a page', () => {
   });
 
   test('is idempotent: a second run after the first finds nothing and changes nothing', async () => {
-    const doc = await createSealDoc(fixture, 'notes/plan');
+    const doc = await createSealDoc(fixture, storedDocumentPath('notes/plan.md'));
     const subject = await erasedPage(fixture.db, doc.docId);
-    await fixture.registry.delete({ scope: 'doc', name: 'notes/plan', attribution });
+    await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('notes/plan.md'),
+      attribution,
+    });
     await plantLocalStores(subject);
 
     const first = await stepFor(doc.docId);
@@ -197,10 +210,14 @@ describe('the local erase step for a page', () => {
   });
 
   test('names no removed-docs entry when another page holds the same name', async () => {
-    await createSealDoc(fixture, 'plan');
-    const deleted = await fixture.registry.delete({ scope: 'doc', name: 'plan', attribution });
+    await createSealDoc(fixture, storedDocumentPath('plan.md'));
+    const deleted = await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('plan.md'),
+      attribution,
+    });
     if (!deleted.ok || deleted.tombstone?.scope !== 'doc') throw new Error('delete failed');
-    await createSealDoc(fixture, 'plan');
+    await createSealDoc(fixture, storedDocumentPath('plan.md'));
 
     const docId = deleted.tombstone.id;
     const name = await fixture.db.transaction((tx) => removedPageEntryName(tx, docId));

@@ -1,5 +1,17 @@
 import type { BrainQueryable } from './contract.ts';
 
+export const SYMLINKS_EVENTS_AFTER_FILE_NAMES: readonly unknown[] = [
+  {
+    event_id: 'event-a',
+    doc_id: 'doc-a',
+    folder_id: null,
+    asset_id: null,
+    op: 'create',
+    from_name: null,
+    to_name: 'skills/guide.md',
+  },
+];
+
 export interface SymlinksAfterMigration {
   readonly linkedEventSymlinkIds: readonly (string | null)[];
   readonly duplicateSiblingRefusal: string | null;

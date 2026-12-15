@@ -1,3 +1,4 @@
+import { wikiLinkStem } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import {
   getWikiLinkText,
   normalizeNullableString,
@@ -27,7 +28,6 @@ import {
 import { CopyButton } from '@/components/copy/CopyButton';
 import { Spinner } from '@/components/ui/spinner';
 import { useDocumentAccess } from '@/editor/document-access';
-import { wikiTargetDocumentNames } from '@/lib/document-by-name';
 import { listWikiLinkTargetHeadings } from '@/lib/document-versions-client';
 import { useLocalSingleFileHost } from '@/lib/local-single-file-host';
 import { InteractionPropPanel } from '../../components/InteractionPropPanel';
@@ -143,7 +143,7 @@ function EditWikiLinkDialog({
   }
 
   function handlePathSuggestionSelect(suggestion: LinkPathSuggestion) {
-    setEditTarget(suggestion.path);
+    setEditTarget(suggestion.kind === 'page' ? wikiLinkStem(suggestion.path) : suggestion.path);
     setEditAnchor('');
   }
 
@@ -329,7 +329,7 @@ export function WikiLinkPropPanel({
   const readOnly = !useDocumentAccess().canEdit;
   const hold = useWriteHoldNotice('edit');
   const fileLink = useFileLinkAccess(
-    externalTarget || assetPath || !target ? null : wikiTargetDocumentNames(target),
+    externalTarget || assetPath || !target ? null : { form: 'wiki', text: target },
   );
 
   const resolvedDocPreview = useInternalDocPreview({
@@ -370,14 +370,14 @@ export function WikiLinkPropPanel({
     onClose();
   }
 
-  function updateMissingLinkTarget(docName: string) {
-    if (docName !== target) {
+  function updateMissingLinkTarget(linkText: string) {
+    if (linkText !== target) {
       const livePos = getPos();
       if (livePos == null) return;
       editor.view.dispatch(
         editor.state.tr.setNodeMarkup(livePos, undefined, {
           ...editor.state.doc.nodeAt(livePos)?.attrs,
-          target: docName,
+          target: linkText,
           alias: alias ?? label,
         }),
       );
@@ -400,9 +400,9 @@ export function WikiLinkPropPanel({
     try {
       await createPageFromSeedAndUpdate(seed, {
         addPage,
-        onCreated(docName, requestedPath) {
-          updateMissingLinkTarget(docName);
-          writeCreatedPageHash(docName, requestedPath, createStartedInScopeGeneration);
+        onCreated(path) {
+          updateMissingLinkTarget(wikiLinkStem(path));
+          writeCreatedPageHash(path, createStartedInScopeGeneration);
           onClose();
         },
       });
@@ -440,9 +440,7 @@ export function WikiLinkPropPanel({
     : isAsset && assetPath
       ? hashFromAssetPath(assetPath)
       : fileLink?.kind === 'open'
-        ? fileLink.path === null
-          ? null
-          : hashFromDocPath(fileLink.path, anchor)
+        ? hashFromDocPath(fileLink.path, anchor)
         : isResolved && linkIntent?.kind === 'navigate'
           ? toInternalHashHref({ docName: linkIntent.hashDocName, anchor })
           : isFileBesideNote

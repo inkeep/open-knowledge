@@ -62,8 +62,8 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
   return {
     ...actual,
     PageListProvider: ({ children }: { children: ReactNode }) => children,
-    usePageList: () => pageListDouble({ pages: new Set(['page-a', 'page-b']) }),
-    useOptionalPageList: () => pageListDouble({ pages: new Set(['page-a', 'page-b']) }),
+    usePageList: () => pageListDouble({ pages: new Set(['page-a.md', 'page-b.md']) }),
+    useOptionalPageList: () => pageListDouble({ pages: new Set(['page-a.md', 'page-b.md']) }),
   };
 });
 
@@ -158,8 +158,8 @@ vi.doMock('@/components/FileSidebarProvider', async (importOriginal) => {
 
 const { App } = await import('./App');
 
-const PAGE_A: DocTarget = { kind: 'doc', target: 'page-a', docName: 'page-a' };
-const PAGE_B: DocTarget = { kind: 'doc', target: 'page-b', docName: 'page-b' };
+const PAGE_A: DocTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
+const PAGE_B: DocTarget = { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' };
 
 const DIALOG_HASHES = [
   ['upload request', '#upload-request=7c9e6679-7425-40de-944b-e07fc1f90ae7'],

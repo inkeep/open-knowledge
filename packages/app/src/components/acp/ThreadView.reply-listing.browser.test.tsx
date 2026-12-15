@@ -23,7 +23,6 @@ function listingOf(...docNames: string[]): BrainListing {
       docExt: '.md',
       path: `${docName}.md`,
       isSymlink: false,
-      canonicalDocName: null,
       targetPath: null,
     })),
     truncated: false,

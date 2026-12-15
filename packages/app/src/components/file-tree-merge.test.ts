@@ -7,8 +7,8 @@ import {
 } from './file-tree-merge';
 import type { FileEntry } from './file-tree-utils';
 
-function doc(basename: string, modified = '2026-05-21T00:00:00.000Z'): FileEntry {
-  return { kind: 'document', docName: basename, size: 0, modified };
+function doc(path: string, modified = '2026-05-21T00:00:00.000Z'): FileEntry {
+  return { kind: 'document', docName: path, size: 0, modified };
 }
 
 function folder(path: string, modified = '2026-05-21T00:00:00.000Z'): FileEntry {
@@ -17,8 +17,8 @@ function folder(path: string, modified = '2026-05-21T00:00:00.000Z'): FileEntry 
 
 describe('mergeAndPruneRecentLocalAdds', () => {
   test('empty recentAdds: returns a copy of serverEntries unchanged (early return)', () => {
-    const server = [doc('a'), doc('b')];
-    const local = [doc('a'), doc('b'), doc('c')];
+    const server = [doc('a.md'), doc('b.md')];
+    const local = [doc('a.md'), doc('b.md'), doc('c.md')];
     const recentAdds = new Map<string, number>();
 
     const result = mergeAndPruneRecentLocalAdds(server, local, recentAdds);
@@ -30,8 +30,8 @@ describe('mergeAndPruneRecentLocalAdds', () => {
 
   test('server-confirmed: local entry present in server response — pruned from registry, server metadata wins', () => {
     const NOW = 1_700_000_000_000;
-    const server = [doc('a', '2026-05-21T10:00:00.000Z')];
-    const local = [doc('a', '2026-05-21T09:00:00.000Z')];
+    const server = [doc('a.md', '2026-05-21T10:00:00.000Z')];
+    const local = [doc('a.md', '2026-05-21T09:00:00.000Z')];
     const recentAdds = new Map<string, number>([['a.md', NOW]]);
 
     const result = mergeAndPruneRecentLocalAdds(server, local, recentAdds, NOW);
@@ -45,20 +45,20 @@ describe('mergeAndPruneRecentLocalAdds', () => {
 
   test('never-registered: local entry absent from both server response and registry — dropped silently', () => {
     const NOW = 1_700_000_000_000;
-    const server = [doc('a')];
-    const local = [doc('a'), doc('ghost')];
+    const server = [doc('a.md')];
+    const local = [doc('a.md'), doc('ghost.md')];
     const recentAdds = new Map<string, number>([['a.md', NOW]]);
 
     const result = mergeAndPruneRecentLocalAdds(server, local, recentAdds, NOW);
 
-    expect(result).toEqual([doc('a')]);
+    expect(result).toEqual([doc('a.md')]);
     expect(recentAdds.has('ghost.md')).toBe(false);
   });
 
   test('window-expired: addedAt older than the preserve window — pruned from registry, dropped from result', () => {
     const NOW = 1_700_000_000_000;
     const server: FileEntry[] = [];
-    const local = [doc('pending')];
+    const local = [doc('pending.md')];
     const expiredTimestamp = NOW - (STALE_REFRESH_PRESERVE_WINDOW_MS + 100);
     const recentAdds = new Map<string, number>([['pending.md', expiredTimestamp]]);
 
@@ -70,16 +70,16 @@ describe('mergeAndPruneRecentLocalAdds', () => {
 
   test('in-window-preserved: addedAt within window, missing from server — appended after server entries', () => {
     const NOW = 1_700_000_000_000;
-    const server = [doc('a'), doc('b')];
-    const local = [doc('a'), doc('b'), doc('pending')];
+    const server = [doc('a.md'), doc('b.md')];
+    const local = [doc('a.md'), doc('b.md'), doc('pending.md')];
     const recentAdds = new Map<string, number>([['pending.md', NOW]]);
 
     const result = mergeAndPruneRecentLocalAdds(server, local, recentAdds, NOW);
 
     expect(result).toHaveLength(3);
-    expect(result[0]).toEqual(doc('a'));
-    expect(result[1]).toEqual(doc('b'));
-    expect(result[2]).toEqual(doc('pending'));
+    expect(result[0]).toEqual(doc('a.md'));
+    expect(result[1]).toEqual(doc('b.md'));
+    expect(result[2]).toEqual(doc('pending.md'));
     expect(recentAdds.has('pending.md')).toBe(true);
   });
 
@@ -97,8 +97,8 @@ describe('mergeAndPruneRecentLocalAdds', () => {
 
   test('mixed: server-confirmed pruning + in-window preservation coexist in one call', () => {
     const NOW = 1_700_000_000_000;
-    const server = [doc('confirmed')];
-    const local = [doc('confirmed'), doc('still-pending')];
+    const server = [doc('confirmed.md')];
+    const local = [doc('confirmed.md'), doc('still-pending.md')];
     const recentAdds = new Map<string, number>([
       ['confirmed.md', NOW - 1000],
       ['still-pending.md', NOW - 1000],
@@ -107,8 +107,8 @@ describe('mergeAndPruneRecentLocalAdds', () => {
     const result = mergeAndPruneRecentLocalAdds(server, local, recentAdds, NOW);
 
     expect(result).toHaveLength(2);
-    expect(result[0]).toEqual(doc('confirmed'));
-    expect(result[1]).toEqual(doc('still-pending'));
+    expect(result[0]).toEqual(doc('confirmed.md'));
+    expect(result[1]).toEqual(doc('still-pending.md'));
     expect(recentAdds.has('confirmed.md')).toBe(false);
     expect(recentAdds.has('still-pending.md')).toBe(true);
   });
@@ -116,14 +116,14 @@ describe('mergeAndPruneRecentLocalAdds', () => {
   test('boundary: addedAt exactly at the preserve-window edge — preserved (strict ">", not ">=")', () => {
     const NOW = 1_700_000_000_000;
     const server: FileEntry[] = [];
-    const local = [doc('edge')];
+    const local = [doc('edge.md')];
     const recentAdds = new Map<string, number>([
       ['edge.md', NOW - STALE_REFRESH_PRESERVE_WINDOW_MS],
     ]);
 
     const result = mergeAndPruneRecentLocalAdds(server, local, recentAdds, NOW);
 
-    expect(result).toEqual([doc('edge')]);
+    expect(result).toEqual([doc('edge.md')]);
     expect(recentAdds.has('edge.md')).toBe(true);
   });
 });

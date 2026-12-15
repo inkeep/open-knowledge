@@ -101,20 +101,20 @@ test('a vetoed retirement is reported, stays unattachable and is retried by ever
   const lifetimes = server.localBrain?.storage.collaborationPersistence.residentLifetimes;
   if (registry === undefined || files === undefined || lifetimes === undefined)
     throw new Error('the store-backed host exposes no local project');
-  const originalId = registry.idForName('page');
+  const originalId = registry.idForPath('page.md');
   if (originalId === undefined) throw new Error('page has no document id');
 
-  const tab = await createTestClient(server.port, 'page', {
+  const tab = await createTestClient(server.port, 'page.md', {
     createOnStoreBacked: false,
     resetOnCleanup: false,
   });
   registerCleanup(() => tab.cleanup());
-  const resident = server.hocuspocus.documents.get('page');
+  const resident = server.hocuspocus.documents.get('page.md');
   if (resident === undefined) throw new Error('the open tab left no resident');
-  const originalLifetime = lifetimeOf(server, 'page');
+  const originalLifetime = lifetimeOf(server, 'page.md');
   expect(originalLifetime).toMatchObject({ docId: originalId });
 
-  const veto = vetoUnloads(server, 'page');
+  const veto = vetoUnloads(server, 'page.md');
   rmSync(join(server.contentDir, 'page.md'));
   const vetoed = await files.reconcile();
 
@@ -122,18 +122,18 @@ test('a vetoed retirement is reported, stays unattachable and is retried by ever
   expect(vetoed.pendingRetirements?.retired).toEqual([]);
   expect(vetoed.pendingRetirements?.blocked).toEqual([
     expect.objectContaining({
-      name: 'page',
+      name: 'page.md',
       docId: originalId,
       epoch: originalLifetime?.epoch,
       reason: 'veto',
     }),
   ]);
-  expect(attemptsOf(vetoed, 'page')).toBeGreaterThanOrEqual(1);
-  expect(registry.idForName('page')).toBeUndefined();
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
+  expect(attemptsOf(vetoed, 'page.md')).toBeGreaterThanOrEqual(1);
+  expect(registry.idForPath('page.md')).toBeUndefined();
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
   expect(resident.isDestroyed).toBe(false);
-  expect(lifetimes.binding(resident, 'page').kind).toBe('ended');
-  expect(await subscribe(server, 'page').answer).toEqual({
+  expect(lifetimes.binding(resident, 'page.md').kind).toBe('ended');
+  expect(await subscribe(server, 'page.md').answer).toEqual({
     kind: 'refused',
     reason: 'doc-deleted',
   });
@@ -141,53 +141,53 @@ test('a vetoed retirement is reported, stays unattachable and is retried by ever
   const retried = await files.reconcile();
   expect(retried.pendingRetirements?.retired).toEqual([]);
   expect(retried.pendingRetirements?.blocked).toEqual([
-    expect.objectContaining({ name: 'page', docId: originalId }),
+    expect.objectContaining({ name: 'page.md', docId: originalId }),
   ]);
-  expect(attemptsOf(retried, 'page')).toBeGreaterThan(attemptsOf(vetoed, 'page'));
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
+  expect(attemptsOf(retried, 'page.md')).toBeGreaterThan(attemptsOf(vetoed, 'page.md'));
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
 
   const retriedAgain = await files.reconcile();
   expect(retriedAgain.pendingRetirements?.retired).toEqual([]);
   expect(retriedAgain.pendingRetirements?.blocked).toEqual([
-    expect.objectContaining({ name: 'page', docId: originalId }),
+    expect.objectContaining({ name: 'page.md', docId: originalId }),
   ]);
-  expect(attemptsOf(retriedAgain, 'page')).toBeGreaterThan(attemptsOf(retried, 'page'));
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
+  expect(attemptsOf(retriedAgain, 'page.md')).toBeGreaterThan(attemptsOf(retried, 'page.md'));
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
   expect(resident.isDestroyed).toBe(false);
 
   await expect(files.flushDocuments([originalId])).rejects.toThrow(
-    /retirement is pending \(retried by the next file sync pass\): page/,
+    /retirement is pending \(retried by the next file sync pass\): page\.md/,
   );
   await expect(files.withFilesSettled(async () => 'ran')).rejects.toThrow(
-    /retirement is pending \(retried by the next file sync pass\): page/,
+    /retirement is pending \(retried by the next file sync pass\): page\.md/,
   );
 
   veto.stop();
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
   const lifted = await files.reconcile();
   expect(lifted.pendingRetirements?.blocked).toEqual([]);
-  expect(server.hocuspocus.documents.get('page')).not.toBe(resident);
+  expect(server.hocuspocus.documents.get('page.md')).not.toBe(resident);
   expect(resident.isDestroyed).toBe(true);
 
   tab.provider.destroy();
   writeFileSync(join(server.contentDir, 'page.md'), 'B\n');
   const recreated = await files.reconcile();
   expect(recreated.pendingRetirements).toEqual({ retired: [], blocked: [] });
-  const recreatedId = registry.idForName('page');
+  const recreatedId = registry.idForPath('page.md');
   if (recreatedId === undefined) throw new Error('the recreated page has no document id');
   expect(recreatedId).not.toBe(originalId);
 
-  const fresh = subscribe(server, 'page');
+  const fresh = subscribe(server, 'page.md');
   expect(await fresh.answer).toEqual({ kind: 'synced' });
   expect(fresh.doc.getText('source').toString()).toBe('B\n');
-  const page = server.hocuspocus.documents.get('page');
+  const page = server.hocuspocus.documents.get('page.md');
   expect(page).not.toBe(resident);
   expect(page?.isDestroyed).toBe(false);
-  expect(registry.idForName('page')).toBe(recreatedId);
+  expect(registry.idForPath('page.md')).toBe(recreatedId);
 
   const after = await files.reconcile();
   expect(after.pendingRetirements).toEqual({ retired: [], blocked: [] });
-  expect(server.hocuspocus.documents.get('page')).toBe(page);
+  expect(server.hocuspocus.documents.get('page.md')).toBe(page);
   expect(page?.isDestroyed).toBe(false);
   expect(page?.getMap('lifecycle').get('status')).toBeUndefined();
 });
@@ -199,54 +199,54 @@ test('a retirement vetoed every time stays reported and blocked without destruct
   const lifetimes = server.localBrain?.storage.collaborationPersistence.residentLifetimes;
   if (registry === undefined || files === undefined || lifetimes === undefined)
     throw new Error('the store-backed host exposes no local project');
-  const originalId = registry.idForName('page');
+  const originalId = registry.idForPath('page.md');
   if (originalId === undefined) throw new Error('page has no document id');
 
-  const tab = await createTestClient(server.port, 'page', {
+  const tab = await createTestClient(server.port, 'page.md', {
     createOnStoreBacked: false,
     resetOnCleanup: false,
   });
   registerCleanup(() => tab.cleanup());
-  const resident = server.hocuspocus.documents.get('page');
+  const resident = server.hocuspocus.documents.get('page.md');
   if (resident === undefined) throw new Error('the open tab left no resident');
 
-  const veto = vetoUnloads(server, 'page');
+  const veto = vetoUnloads(server, 'page.md');
   rmSync(join(server.contentDir, 'page.md'));
   const first = await files.reconcile();
   expect(veto.refusals()).toBeGreaterThanOrEqual(1);
   expect(first.pendingRetirements?.retired).toEqual([]);
   expect(first.pendingRetirements?.blocked).toEqual([
-    expect.objectContaining({ name: 'page', docId: originalId, reason: 'veto' }),
+    expect.objectContaining({ name: 'page.md', docId: originalId, reason: 'veto' }),
   ]);
-  expect(attemptsOf(first, 'page')).toBeGreaterThanOrEqual(1);
+  expect(attemptsOf(first, 'page.md')).toBeGreaterThanOrEqual(1);
 
   writeFileSync(join(server.contentDir, 'later.md'), 'later\n');
   const progressed = await files.reconcile();
   expect(progressed.namespaceChanges).toEqual([]);
-  expect(registry.idForName('later')).toEqual(expect.any(String));
+  expect(registry.idForPath('later.md')).toEqual(expect.any(String));
   expect(progressed.pendingRetirements?.retired).toEqual([]);
   expect(progressed.pendingRetirements?.blocked).toEqual([
-    expect.objectContaining({ name: 'page', docId: originalId }),
+    expect.objectContaining({ name: 'page.md', docId: originalId }),
   ]);
-  expect(attemptsOf(progressed, 'page')).toBeGreaterThan(attemptsOf(first, 'page'));
+  expect(attemptsOf(progressed, 'page.md')).toBeGreaterThan(attemptsOf(first, 'page.md'));
 
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
   expect(resident.isDestroyed).toBe(false);
   expect(resident.getConnectionsCount()).toBe(0);
-  expect(lifetimes.binding(resident, 'page').kind).toBe('ended');
-  expect(await subscribe(server, 'page').answer).toEqual({
+  expect(lifetimes.binding(resident, 'page.md').kind).toBe('ended');
+  expect(await subscribe(server, 'page.md').answer).toEqual({
     kind: 'refused',
     reason: 'doc-deleted',
   });
-  expect(await subscribe(server, 'later').answer).toEqual({ kind: 'synced' });
+  expect(await subscribe(server, 'later.md').answer).toEqual({ kind: 'synced' });
 
   const third = await files.reconcile();
   expect(third.pendingRetirements?.retired).toEqual([]);
   expect(third.pendingRetirements?.blocked).toEqual([
-    expect.objectContaining({ name: 'page', docId: originalId }),
+    expect.objectContaining({ name: 'page.md', docId: originalId }),
   ]);
-  expect(attemptsOf(third, 'page')).toBeGreaterThan(attemptsOf(progressed, 'page'));
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
+  expect(attemptsOf(third, 'page.md')).toBeGreaterThan(attemptsOf(progressed, 'page.md'));
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
   expect(resident.isDestroyed).toBe(false);
   expect(veto.refusals()).toBeGreaterThanOrEqual(2);
 });

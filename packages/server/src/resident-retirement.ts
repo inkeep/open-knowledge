@@ -1,4 +1,5 @@
 import type { Connection, Document, Hocuspocus } from '@hocuspocus/server';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { AgentSessionManager } from './agent-sessions.ts';
 import { forceUnloadCurrentDocument } from './forced-unload.ts';
 import { getLogger } from './runtime-logger.ts';
@@ -9,11 +10,11 @@ export type ResidentRetirementCause = 'veto' | 'superseded' | 'deferred';
 export type ResidentRetirementRemoval = 'renamed' | 'deleted-upstream';
 
 export interface RenameTarget {
-  readonly from: string;
-  readonly to: string;
+  readonly from: DocumentPath;
+  readonly to: DocumentPath;
 }
 
-export function renamedDestinationNames(renamed: readonly RenameTarget[]): readonly string[] {
+export function renamedDestinationNames(renamed: readonly RenameTarget[]): readonly DocumentPath[] {
   return [...new Set(renamed.filter(({ from, to }) => from !== to).map(({ to }) => to))];
 }
 

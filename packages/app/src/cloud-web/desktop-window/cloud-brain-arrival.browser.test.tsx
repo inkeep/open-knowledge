@@ -23,6 +23,7 @@ import type { LocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-sta
 import { queryClient } from '@/lib/data/query-client';
 import { SETTINGS_API_ACCOUNT } from '@/lib/data/settings-api.test-helper';
 import { answerAsAnEmptyCloudBrain } from '@/lib/desktop-cloud-host.test-helper';
+import { pageExtensionOf } from '@/lib/listed-entry';
 import { documentItem, filesAnswer } from '@/test-utils/file-items.test-helper';
 import { withCleanup } from '../../../tests/with-cleanup.test-helper';
 import { takePlaceInNavigationOrder } from '../brain-switch';
@@ -493,7 +494,7 @@ async function openDuringInitialSelection(
 ) {
   readsWithoutWaiting();
   const { userId } = SETTINGS_API_ACCOUNT;
-  const previousTab = docTabId('before-kill');
+  const previousTab = docTabId('before-kill.md');
   const restoringAttachment =
     selection === 'removed-attachment' || selection === 'remapped-document';
   const tabSession = issued(
@@ -598,12 +599,15 @@ async function openDuringInitialSelection(
         lastOpenedAt: '2026-11-17T12:00:00Z',
       }));
       endpoint.answerCloud('brains.list', () => ({ items: [], nextCursor: null }));
-      const documentNames = [selection === 'readme' ? 'README' : 'before-kill', 'plans/q4 review'];
-      if (selection === 'remapped-document') documentNames.push('settings.json');
-      const documents = documentNames.map((docName) =>
-        documentItem(docName === 'settings.json' ? docName : `${docName}.md`, {
+      const documentPaths = [
+        selection === 'readme' ? 'README.md' : 'before-kill.md',
+        'plans/q4 review.md',
+      ];
+      if (selection === 'remapped-document') documentPaths.push('settings.json');
+      const documents = documentPaths.map((path) =>
+        documentItem(path, {
           size: 1,
-          title: docName,
+          title: path.slice(0, path.length - pageExtensionOf(path).length),
         }),
       );
       endpoint.answerCloud('brains.files.list', async (request) => {
@@ -796,14 +800,14 @@ test('Back to the starting local document supersedes a pending Cloud arrival', a
   onTestFinished(() => page.viewport(width, height));
   const desktop = await openBrainWindow({
     viewport: { width: 1600, height: 900 },
-    documents: ['note', 'plan'],
-    documentText: (name) => `Text for ${name}`,
+    documents: ['note.md', 'plan.md'],
+    documentText: (path) => `Text for ${path}`,
   });
   const history = desktop.router.history;
   const first = `${history.location.pathname}#/note.md`;
   const second = `${history.location.pathname}#/plan.md`;
   await page.getByRole('treeitem', { name: 'note.md', exact: true }).click();
-  await expect.element(page.getByText('Text for note', { exact: true })).toBeVisible();
+  await expect.element(page.getByText('Text for note.md', { exact: true })).toBeVisible();
   expect(history.location.href).toBe(first);
   const firstIndex = history.location.state.__TSR_index;
   expect(firstIndex).toBe(0);
@@ -824,7 +828,7 @@ test('Back to the starting local document supersedes a pending Cloud arrival', a
     }),
   );
   pushRoute('#/plan.md');
-  await expect.element(page.getByText('Text for plan', { exact: true })).toBeVisible();
+  await expect.element(page.getByText('Text for plan.md', { exact: true })).toBeVisible();
   expect(markedAfterFragment).toBe(true);
 
   globalThis.window.history.back();

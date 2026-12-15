@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { GIT_INDEX_LOCK } from '@inkeep/openknowledge-core/git-repository';
 import { createResidentRetirementOwner } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
@@ -223,7 +224,7 @@ test('a faulting retirement holds only its own page while the pass still reconci
 
     expect(closed).toEqual(['retired']);
     expect(pass.accepted).toBe(2);
-    expect(storage.docRegistry.idForName('other')).toBeDefined();
+    expect(storage.docRegistry.idForPath(storedDocumentPath('other.md'))).toBeDefined();
     expect(pass.pendingRetirements).toEqual({
       retired: [],
       blocked: [

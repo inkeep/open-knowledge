@@ -53,8 +53,8 @@ describe('disk acknowledgements after a host restart', () => {
   it('a peer that connects after the restart learns which edits are already on disk', async () => {
     let server = await createInspectableServer();
     cleanups.push(() => server.shutdown());
-    const docName = `late-peer-${crypto.randomUUID()}`;
-    expect((await createPageRequest(server.port, { path: `${docName}.md` })).ok).toBe(true);
+    const docName = `late-peer-${crypto.randomUUID()}.md`;
+    expect((await createPageRequest(server.port, { path: docName })).ok).toBe(true);
 
     const early = await connectPeer(server.port, docName);
     const earlyEntry = early.pool.getActive();
@@ -65,7 +65,7 @@ describe('disk acknowledgements after a host restart', () => {
       position: 'replace',
     });
     await pollDiskContentStable(
-      join(server.contentDir, `${docName}.md`),
+      join(server.contentDir, docName),
       (content) => content.includes(MARKER),
       { timeoutMs: 8_000, settleMs: 400 },
     );

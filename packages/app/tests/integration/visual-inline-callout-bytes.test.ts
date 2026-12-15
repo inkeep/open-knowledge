@@ -33,8 +33,8 @@ function pageWithLinks(link: string): string {
 }
 
 async function publishClosedPage(source: string): Promise<string> {
-  const docName = `test-${crypto.randomUUID()}`;
-  await createDocument(server, `${docName}.md`);
+  const docName = `test-${crypto.randomUUID()}.md`;
+  await createDocument(server, docName);
   await agentWriteMd(server, source, { docName, position: 'replace' });
   await server.sessionManager.closeAll(docName);
   await unloadDocument(server, docName, { whenLoaded: true });

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { isManagedArtifactDocName } from '../../constants/cc1.ts';
 import { ListTotalCountSchema } from '../../public-api/list-count.ts';
 import { responseEnum } from '../../public-api/response-enum.ts';
 import { closedResponseUnion } from '../../public-api/response-union.ts';
@@ -181,9 +180,20 @@ const DocNoticeKeptBlocksSchema = z.object({
   restoredDeletedOutside: z.number().int().nonnegative(),
 });
 
-const docNoticeIdentity = {
+const recordDocNoticeIdentity = {
   id: z.string().min(1),
   docName: z.string().min(1),
+  file: z.string().min(1),
+};
+
+const DocNoticePathSchema = z.string().min(1).meta({
+  description:
+    'Full document path such as `notes/plan.mdx` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass this value unchanged when dismissing the notice.',
+});
+
+const listedDocNoticeIdentity = {
+  id: z.string().min(1),
+  path: DocNoticePathSchema,
   file: z.string().min(1),
 };
 
@@ -193,43 +203,21 @@ const docNoticeEvents = {
 };
 
 const recordDocNoticeCommon = {
-  ...docNoticeIdentity,
+  ...recordDocNoticeIdentity,
   firstAt: timestampSchema('When the first event of the notice happened.'),
   ...docNoticeEvents,
 };
 
-const createdAt = timestampSchema(
-  'When the notice was created, which is when its first event happened. Later events of the same notice keep it.',
-);
-
 const listedDocNoticeCommon = {
-  ...docNoticeIdentity,
-  createdAt,
+  ...listedDocNoticeIdentity,
+  createdAt: timestampSchema(
+    'When the notice was created, which is when its first event happened. Later events of the same notice keep it.',
+  ),
   ...docNoticeEvents,
 };
-
-const DocNoticePathSchema = z.string().min(1).meta({
-  description:
-    'Full document path, such as `notes/plan.md` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass the value unchanged when dismissing the notice.',
-});
-
-const publishedDocNoticeCommon = {
-  id: docNoticeIdentity.id,
-  path: DocNoticePathSchema,
-  file: docNoticeIdentity.file,
-  createdAt,
-  ...docNoticeEvents,
-};
-
-export function docNoticePath(notice: { readonly docName: string; readonly file: string }): string {
-  return isManagedArtifactDocName(notice.docName) ? notice.docName : notice.file;
-}
 
 function docNoticeSchema<
-  Common extends
-    | typeof recordDocNoticeCommon
-    | typeof listedDocNoticeCommon
-    | typeof publishedDocNoticeCommon,
+  Common extends typeof recordDocNoticeCommon | typeof listedDocNoticeCommon,
   Side extends z.ZodType<string>,
   Reason extends z.ZodType<string>,
   Cause extends z.ZodType<string>,
@@ -277,12 +265,16 @@ export const DocNoticeWireSchema = docNoticeSchema(
 );
 export type DocNoticeWire = z.infer<typeof DocNoticeWireSchema>;
 
-export function docNoticeFromRecord({ firstAt, ...notice }: DocNoticeRecord): DocNoticeWire {
-  return { ...notice, createdAt: firstAt };
+export function docNoticeFromRecord({
+  firstAt,
+  docName,
+  ...notice
+}: DocNoticeRecord): DocNoticeWire {
+  return { ...notice, path: docName, createdAt: firstAt };
 }
 
 const [listedBothKept, listedMovedToBackup, listedSaveHeld] = docNoticeSchema(
-  publishedDocNoticeCommon,
+  listedDocNoticeCommon,
   responseEnum(DOC_NOTICE_SIDES),
   responseEnum(DOC_NOTICE_BACKUP_REASONS),
   responseEnum(DOC_NOTICE_HOLD_CAUSES),

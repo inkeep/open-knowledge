@@ -40,14 +40,6 @@ interface PathRename {
   readonly toPath: string;
 }
 
-function draftDocName(path: string): string {
-  return path.replace(/\.md$/i, '');
-}
-
-function draftFileName(docName: string): string {
-  return `${docName}.md`;
-}
-
 function renameWaitsForSetupMessage(toPath: string): string {
   const words = brainSetupUnavailableCopy();
   return toPath.includes('/') ? t`Move to a folder. ${words}` : t`Change file type. ${words}`;
@@ -75,12 +67,11 @@ export async function renamePendingDraftPath(
           ? renameWaitsForSetupMessage(toPath)
           : refusalMessage(pendingPageRefusal(toPath, name.reason)),
     };
-  const fromDocName = draftDocName(fromPath);
   const scope = pendingDraftScope(brainId);
   if (scope === null) return { kind: 'refused', message: t`Failed to rename path` };
   const generation = getBrainScopeGeneration();
   return withPendingDrafts(scope, async (): Promise<PendingDraftRename> => {
-    const admission = await admitPendingBrainRename(brainId, fromDocName, name.docName, generation);
+    const admission = await admitPendingBrainRename(brainId, fromPath, name.docName, generation);
     switch (admission.kind) {
       case 'setup-finished':
         return { kind: 'setup-finished' };
@@ -96,13 +87,12 @@ export async function renamePendingDraftPath(
       case 'admitted':
         break;
     }
-    const mapping = { fromDocName, toDocName: name.docName };
-    const fileName = draftFileName(fromDocName);
+    const mapping = { fromPath, toPath: name.docName };
     try {
       await move(mapping);
     } catch (error) {
       if (error instanceof PendingDraftCopyKeptError) {
-        notePageChangedDuringSetup(scope.accountId, brainId, fromDocName, name.docName);
+        notePageChangedDuringSetup(scope.accountId, brainId, fromPath, name.docName);
         return {
           kind: 'renamed',
           renamed: [mapping],
@@ -111,7 +101,7 @@ export async function renamePendingDraftPath(
               message:
                 'Renamed. The old copy of {fileName} couldn\u2019t be removed from this device yet, so that name stays taken for now.',
             }),
-            { fileName: renderEntityName(fileName) },
+            { fileName: renderEntityName(fromPath) },
           ),
         };
       }
@@ -127,11 +117,11 @@ export async function renamePendingDraftPath(
             message:
               'Couldn’t rename {fileName}. It’s still saved on this device under its old name.',
           }),
-          { fileName },
+          { fileName: fromPath },
         ),
       };
     }
-    notePageChangedDuringSetup(scope.accountId, brainId, fromDocName, name.docName);
+    notePageChangedDuringSetup(scope.accountId, brainId, fromPath, name.docName);
     return { kind: 'renamed', renamed: [mapping] };
   });
 }
@@ -142,12 +132,12 @@ export async function deletePendingDraftPath(
   discard: (docName: string) => Promise<void>,
 ): Promise<PendingDraftDeletion> {
   if (target.kind !== 'file') return { kind: 'refused', message: brainSetupUnavailableCopy() };
-  const docName = draftDocName(target.path);
+  const { path } = target;
   const scope = pendingDraftScope(brainId);
   if (scope === null) return { kind: 'refused', message: t`Failed to delete path` };
   const generation = getBrainScopeGeneration();
   return withPendingDrafts(scope, async (): Promise<PendingDraftDeletion> => {
-    const admission = await admitPendingBrainDeletion(brainId, docName, generation);
+    const admission = await admitPendingBrainDeletion(brainId, path, generation);
     switch (admission.kind) {
       case 'setup-finished':
         return { kind: 'setup-finished' };
@@ -158,38 +148,37 @@ export async function deletePendingDraftPath(
       case 'admitted':
         break;
     }
-    const fileName = draftFileName(docName);
     try {
-      await discard(docName);
+      await discard(path);
     } catch (error) {
       if (error instanceof PendingDraftCopyKeptError) {
-        notePageChangedDuringSetup(scope.accountId, brainId, docName, null);
+        notePageChangedDuringSetup(scope.accountId, brainId, path, null);
         return {
           kind: 'deleted',
-          deletedDocNames: [docName],
+          deletedDocNames: [path],
           warning: renderLocalizedMessage(
             msg({
               message:
                 'Deleted. {fileName} won\u2019t reach the brain, but its copy couldn\u2019t be removed from this device yet.',
             }),
-            { fileName: renderEntityName(fileName) },
+            { fileName: renderEntityName(path) },
           ),
         };
       }
       console.warn('[pending-draft-file-ops] discarding a draft failed', {
         brainId,
-        docName,
+        path,
         error,
       });
       return {
         kind: 'refused',
         message: namedMessage(
           msg({ message: 'Couldn’t delete {fileName}. It’s still saved on this device.' }),
-          { fileName },
+          { fileName: path },
         ),
       };
     }
-    notePageChangedDuringSetup(scope.accountId, brainId, docName, null);
-    return { kind: 'deleted', deletedDocNames: [docName] };
+    notePageChangedDuringSetup(scope.accountId, brainId, path, null);
+    return { kind: 'deleted', deletedDocNames: [path] };
   });
 }

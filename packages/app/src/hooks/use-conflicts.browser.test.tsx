@@ -26,11 +26,11 @@ function issued<T>(value: T | undefined): T {
   return value;
 }
 
-function stuck(docName: string, overrides: Partial<CloudFolderStuckDoc> = {}): CloudFolderStuckDoc {
+function stuck(path: string, overrides: Partial<CloudFolderStuckDoc> = {}): CloudFolderStuckDoc {
   return {
-    incidentId: `incident-${docName}`,
-    docName,
-    relPath: `${docName}.md`,
+    incidentId: `incident-${path}`,
+    docName: path,
+    relPath: path,
     reason: 'conflict',
     owner: 'user',
     shape: 'both-modified',
@@ -153,7 +153,7 @@ describe('ConflictsProvider', () => {
     render(
       <ConflictsProvider>
         <Probe />
-        <DocProbe docName="docs/a" testId="a" />
+        <DocProbe docName="docs/a.md" testId="a" />
       </ConflictsProvider>,
     );
 
@@ -166,9 +166,9 @@ describe('ConflictsProvider', () => {
     installCloudWindow(
       Promise.resolve(
         folderState([
-          stuck('docs/a'),
-          stuck('docs/stalled', { reason: 'internal', owner: 'system', shape: null }),
-          stuck('docs/b', { since: Date.UTC(2026, 10, 4, 10, 1, 0) }),
+          stuck('docs/a.md'),
+          stuck('docs/stalled.md', { reason: 'internal', owner: 'system', shape: null }),
+          stuck('docs/b.md', { since: Date.UTC(2026, 10, 4, 10, 1, 0) }),
         ]),
       ),
     );
@@ -185,19 +185,19 @@ describe('ConflictsProvider', () => {
         file: 'docs/a.md',
         detectedAt: '2026-11-04T10:00:00.000Z',
         conflict: 'reconcile',
-        docName: 'docs/a',
+        docName: 'docs/a.md',
       },
       {
         file: 'docs/b.md',
         detectedAt: '2026-11-04T10:01:00.000Z',
         conflict: 'reconcile',
-        docName: 'docs/b',
+        docName: 'docs/b.md',
       },
     ]);
   });
 
   test('folder states that keep the same conflicts leave consumers un-re-rendered', async () => {
-    installCloudWindow(Promise.resolve(folderState([stuck('docs/a')])));
+    installCloudWindow(Promise.resolve(folderState([stuck('docs/a.md')])));
     render(
       <ConflictsProvider>
         <RenderCountProbe />
@@ -207,9 +207,9 @@ describe('ConflictsProvider', () => {
     await settle();
     const rendersAtFirstSnapshot = consumerRenders;
 
-    act(() => emitFolderState(folderState([stuck('docs/a')])));
+    act(() => emitFolderState(folderState([stuck('docs/a.md')])));
     await settle();
-    act(() => emitFolderState(folderState([stuck('docs/a')])));
+    act(() => emitFolderState(folderState([stuck('docs/a.md')])));
     await settle();
 
     expect(consumerRenders).toBe(rendersAtFirstSnapshot);
@@ -217,7 +217,7 @@ describe('ConflictsProvider', () => {
   });
 
   test('a folder state that changes a conflict re-renders consumers', async () => {
-    installCloudWindow(Promise.resolve(folderState([stuck('docs/a')])));
+    installCloudWindow(Promise.resolve(folderState([stuck('docs/a.md')])));
     render(
       <ConflictsProvider>
         <RenderCountProbe />
@@ -227,22 +227,22 @@ describe('ConflictsProvider', () => {
     await settle();
     const rendersAtFirstSnapshot = consumerRenders;
 
-    act(() => emitFolderState(folderState([stuck('docs/a', { since: Date.UTC(2026, 10, 5) })])));
+    act(() => emitFolderState(folderState([stuck('docs/a.md', { since: Date.UTC(2026, 10, 5) })])));
 
     await waitFor(() => expect(consumerRenders).toBeGreaterThan(rendersAtFirstSnapshot));
   });
 
   test('an unrelated conflict appearing leaves this entry identical to entry-keyed effects', async () => {
-    installCloudWindow(Promise.resolve(folderState([stuck('docs/a')])));
+    installCloudWindow(Promise.resolve(folderState([stuck('docs/a.md')])));
     render(
       <ConflictsProvider>
-        <EntryEffectProbe docName="docs/a" testId="a-effects" />
-        <DocProbe docName="docs/b" testId="b" />
+        <EntryEffectProbe docName="docs/a.md" testId="a-effects" />
+        <DocProbe docName="docs/b.md" testId="b" />
       </ConflictsProvider>,
     );
     await waitFor(() => expect(screen.getByTestId('a-effects').textContent).toBe('1'));
 
-    act(() => emitFolderState(folderState([stuck('docs/a'), stuck('docs/b')])));
+    act(() => emitFolderState(folderState([stuck('docs/a.md'), stuck('docs/b.md')])));
 
     await waitFor(() => expect(screen.getByTestId('b').textContent).toBe('docs/b.md'));
     expect(screen.getByTestId('a-effects').textContent).toBe('1');
@@ -254,8 +254,8 @@ describe('ConflictsProvider', () => {
     render(
       <ConflictsProvider>
         <Probe />
-        <DocProbe docName="docs/a" testId="a" />
-        <DocProbe docName="docs/b" testId="b" />
+        <DocProbe docName="docs/a.md" testId="a" />
+        <DocProbe docName="docs/b.md" testId="b" />
         <DocProbe docName={null} testId="nothing-open" />
       </ConflictsProvider>,
     );
@@ -265,7 +265,7 @@ describe('ConflictsProvider', () => {
     expect(screen.getByTestId('b').textContent).toBe('none');
     expect(screen.getByTestId('nothing-open').textContent).toBe('none');
 
-    await act(async () => answer(folderState([stuck('docs/a')])));
+    await act(async () => answer(folderState([stuck('docs/a.md')])));
 
     await waitFor(() => expect(screen.getByTestId('a').textContent).toBe('docs/a.md'));
     expect(screen.getByTestId('loading').textContent).toBe('no');
@@ -273,11 +273,11 @@ describe('ConflictsProvider', () => {
   });
 
   test('an unknown page and no page both read as no conflict', async () => {
-    installCloudWindow(Promise.resolve(folderState([stuck('docs/a')])));
+    installCloudWindow(Promise.resolve(folderState([stuck('docs/a.md')])));
     render(
       <ConflictsProvider>
-        <DocProbe docName="docs/a" testId="known" />
-        <DocProbe docName="docs/never-heard-of-it" testId="unknown" />
+        <DocProbe docName="docs/a.md" testId="known" />
+        <DocProbe docName="docs/never-heard-of-it.md" testId="unknown" />
         <DocProbe docName={null} testId="nullish" />
       </ConflictsProvider>,
     );
@@ -289,7 +289,7 @@ describe('ConflictsProvider', () => {
 
   test('useDocConflict throws when rendered outside the provider', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(() => render(<DocProbe docName="docs/a" testId="loose" />)).toThrow(
+    expect(() => render(<DocProbe docName="docs/a.md" testId="loose" />)).toThrow(
       ConflictsProviderMissingError,
     );
   });

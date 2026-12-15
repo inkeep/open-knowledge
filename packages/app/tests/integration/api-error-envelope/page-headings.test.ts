@@ -23,13 +23,13 @@ afterAll(async () => {
 
 describe('listDocumentHeadings envelope', () => {
   test('happy path answers the headings as JSON', async () => {
-    const docName = `headings-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `headings-${crypto.randomUUID().slice(0, 8)}.md`;
     await agentWriteMd(server.port, '# One\n\n## Two\n', { docName, position: 'replace' });
-    const id = await documentIdOf(server.port, `${docName}.md`);
+    const id = await documentIdOf(server.port, docName);
     await vi.waitFor(
       async () => {
         const single = await (await fetchDocument(server.port, id)).json();
-        expect(single).toMatchObject({ id, path: `${docName}.md`, title: 'One' });
+        expect(single).toMatchObject({ id, path: docName, title: 'One' });
         const res = await fetchDocumentHeadings(server.port, id);
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toMatch(/^application\/json/);

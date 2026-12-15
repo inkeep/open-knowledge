@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { TEXT_ASSET_CLASS } from '@inkeep/openknowledge-core/asset-type';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type DocId,
   getMetrics,
@@ -87,16 +89,15 @@ afterEach(async () => {
   db.close();
 });
 
-async function createPage(name: string, text: string, suffix: '.md' | '' = '.md'): Promise<DocId> {
+async function createPage(path: DocumentPath, text: string): Promise<DocId> {
   const source = new Y.Doc();
   source.getText('source').insert(0, text);
   const created = await storage.docRegistry.createSeeded(
-    name,
-    suffix,
+    path,
     attribution,
     Y.encodeStateAsUpdate(source),
   );
-  if (!created.ok) throw new Error(`creating ${name} failed: ${JSON.stringify(created)}`);
+  if (!created.ok) throw new Error(`creating ${path} failed: ${JSON.stringify(created)}`);
   sources.set(created.id, source);
   return created.id;
 }
@@ -192,7 +193,7 @@ const GUIDE = [
 ].join('\n');
 
 const TARGET_ROW = {
-  name: 'notes/target',
+  name: 'notes/target.md',
   id_key: 'notes/target',
   path_slug: 'notes-target',
   base_slug: 'target',
@@ -207,7 +208,7 @@ const TARGET_ROW = {
 const GUIDE_TABLES = {
   doc: [
     {
-      name: 'notes/guide',
+      name: 'notes/guide.md',
       id_key: 'notes/guide',
       path_slug: 'notes-guide',
       base_slug: 'guide',
@@ -222,49 +223,49 @@ const GUIDE_TABLES = {
   ],
   edge: [
     {
-      source: 'notes/guide',
-      target: 'notes/spec',
+      source: 'notes/guide.md',
+      target: 'notes/spec.md',
       target_doc: null,
       anchor: null,
       form: 'markdown',
     },
     {
-      source: 'notes/guide',
-      target: 'notes/target',
-      target_doc: 'notes/target',
+      source: 'notes/guide.md',
+      target: 'notes/target.md',
+      target_doc: 'notes/target.md',
       anchor: null,
       form: 'wiki',
     },
   ],
   ext: [
     {
-      source: 'notes/guide',
+      source: 'notes/guide.md',
       url: 'https://example.com/docs',
       label: 'docs',
     },
   ],
   dep: [
-    { key: 'f:notes/target', source: 'notes/guide' },
-    { key: 'p:notes-spec', source: 'notes/guide' },
-    { key: 'p:notes-target', source: 'notes/guide' },
-    { key: 'p:notes-target-index', source: 'notes/guide' },
-    { key: 'p:notes-target-target', source: 'notes/guide' },
-    { key: 'r:spec', source: 'notes/guide' },
-    { key: 'r:target', source: 'notes/guide' },
+    { key: 'f:notes/target', source: 'notes/guide.md' },
+    { key: 'p:notes-spec', source: 'notes/guide.md' },
+    { key: 'p:notes-target', source: 'notes/guide.md' },
+    { key: 'p:notes-target-index', source: 'notes/guide.md' },
+    { key: 'p:notes-target-target', source: 'notes/guide.md' },
+    { key: 'r:spec', source: 'notes/guide.md' },
+    { key: 'r:target', source: 'notes/guide.md' },
   ],
   tag: [
-    { tag: 'topic', doc: 'notes/guide' },
-    { tag: 'topic/sub', doc: 'notes/guide' },
+    { tag: 'topic', doc: 'notes/guide.md' },
+    { tag: 'topic/sub', doc: 'notes/guide.md' },
   ],
 };
 
 test('a page gets its catalog row when it is created and its link rows when the mirror writes it', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
 
   expect((await tables()).doc).toEqual([
     {
-      name: 'notes/guide',
+      name: 'notes/guide.md',
       id_key: 'notes/guide',
       path_slug: 'notes-guide',
       base_slug: 'guide',
@@ -283,9 +284,9 @@ test('a page gets its catalog row when it is created and its link rows when the 
 });
 
 test('a prose-only edit writes no link rows and a one-link edit writes only the changed rows', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/other', '# Other\n');
-  const guide = await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/other.md'), '# Other\n');
+  const guide = await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   const before = await tables();
   expect({ edge: before.edge, ext: before.ext, dep: before.dep, tag: before.tag }).toEqual({
@@ -304,32 +305,32 @@ test('a prose-only edit writes no link rows and a one-link edit writes only the 
   const after = await tables();
   expect(added(before.edge, after.edge)).toEqual([
     {
-      source: 'notes/guide',
-      target: 'notes/other',
-      target_doc: 'notes/other',
+      source: 'notes/guide.md',
+      target: 'notes/other.md',
+      target_doc: 'notes/other.md',
       anchor: null,
       form: 'wiki',
     },
   ]);
   expect(added(before.dep, after.dep)).toEqual([
-    { key: 'f:notes/other', source: 'notes/guide' },
-    { key: 'p:notes-other', source: 'notes/guide' },
-    { key: 'p:notes-other-index', source: 'notes/guide' },
-    { key: 'p:notes-other-other', source: 'notes/guide' },
-    { key: 'r:other', source: 'notes/guide' },
+    { key: 'f:notes/other', source: 'notes/guide.md' },
+    { key: 'p:notes-other', source: 'notes/guide.md' },
+    { key: 'p:notes-other-index', source: 'notes/guide.md' },
+    { key: 'p:notes-other-other', source: 'notes/guide.md' },
+    { key: 'r:other', source: 'notes/guide.md' },
   ]);
   expect(after.ext).toEqual(before.ext);
   expect(after.tag).toEqual(before.tag);
 });
 
 test('deleting a page removes its catalog row and every link row it wrote in the delete transaction', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
 
   const deleted = await storage.docRegistry.delete({
     scope: 'doc',
-    name: 'notes/guide',
+    path: storedDocumentPath('notes/guide.md'),
     attribution,
   });
 
@@ -338,27 +339,27 @@ test('deleting a page removes its catalog row and every link row it wrote in the
 });
 
 test('re-resolving a page after its link target is renamed keeps the rename keys its text gave it', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
 
   const renamed = await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/target',
-    to: 'archive/target',
+    from: storedDocumentPath('notes/target.md'),
+    to: storedDocumentPath('archive/target.md'),
     attribution,
   });
 
   expect(renamed.ok).toBe(true);
   expect(await rows('SELECT COUNT(*) AS queued FROM link_resolve_queue')).toEqual([{ queued: 0 }]);
-  expect(await rows("SELECT deps FROM lg_doc WHERE name = 'notes/guide'")).toEqual([
+  expect(await rows("SELECT deps FROM lg_doc WHERE name = 'notes/guide.md'")).toEqual([
     {
       deps: '["f:notes/target","p:notes-spec","p:notes-target","p:notes-target-index","p:notes-target-target","r:spec","r:target"]',
     },
   ]);
   expect(
     await rows(
-      "SELECT d.key FROM lg_dep d JOIN lg_doc s ON s.id = d.source_id WHERE s.name = 'notes/guide' ORDER BY d.key",
+      "SELECT d.key FROM lg_dep d JOIN lg_doc s ON s.id = d.source_id WHERE s.name = 'notes/guide.md' ORDER BY d.key",
     ),
   ).toEqual([
     { key: 'f:notes/target' },
@@ -371,24 +372,24 @@ test('re-resolving a page after its link target is renamed keeps the rename keys
   ]);
   expect(
     await rows(
-      "SELECT e.target, e.target_id FROM lg_edge e JOIN lg_doc s ON s.id = e.source_id WHERE s.name = 'notes/guide' ORDER BY e.target",
+      "SELECT e.target, e.target_id FROM lg_edge e JOIN lg_doc s ON s.id = e.source_id WHERE s.name = 'notes/guide.md' ORDER BY e.target",
     ),
   ).toEqual([
-    { target: 'notes/spec', target_id: null },
+    { target: 'notes/spec.md', target_id: null },
     { target: 'notes/target', target_id: null },
   ]);
 });
 
 test('a mirror write of text older than the log writes no link rows, and the write that catches up writes them', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/other', '# Other\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/other.md'), '# Other\n');
   await mirror();
-  const guide = await createPage('notes/guide', 'See [[notes/target]].\n');
+  const guide = await createPage(storedDocumentPath('notes/guide.md'), 'See [[notes/target]].\n');
   await editPage(guide, 'See [[notes/other]].\n');
   await db.query('UPDATE search_jobs SET through_seq = 1 WHERE doc_id = ?', [guide]);
   const edges = () =>
     rows(
-      "SELECT e.target FROM lg_edge e JOIN lg_doc s ON s.id = e.source_id WHERE s.name = 'notes/guide'",
+      "SELECT e.target FROM lg_edge e JOIN lg_doc s ON s.id = e.source_id WHERE s.name = 'notes/guide.md'",
     );
 
   expect(await mirror()).toEqual([0]);
@@ -399,17 +400,17 @@ test('a mirror write of text older than the log writes no link rows, and the wri
 
   await editPage(guide, 'See [[notes/other]] again.\n');
   await mirror();
-  expect(await edges()).toEqual([{ target: 'notes/other' }]);
+  expect(await edges()).toEqual([{ target: 'notes/other.md' }]);
 });
 
 test('renames, folder moves, folder deletes and restores keep catalog rows on the live names', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/deep/page', '# Page\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/deep/page.md'), '# Page\n');
 
   const renamed = await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/target',
-    to: 'notes/Renamed Target',
+    from: storedDocumentPath('notes/target.md'),
+    to: storedDocumentPath('notes/Renamed Target.md'),
     attribution,
   });
   expect(renamed.ok).toBe(true);
@@ -417,7 +418,7 @@ test('renames, folder moves, folder deletes and restores keep catalog rows on th
     await rows("SELECT name, id_key, path_slug, base_slug FROM lg_doc WHERE name LIKE 'notes/R%'"),
   ).toEqual([
     {
-      name: 'notes/Renamed Target',
+      name: 'notes/Renamed Target.md',
       id_key: 'notes/Renamed Target',
       path_slug: 'notes-renamed-target',
       base_slug: 'renamed-target',
@@ -431,40 +432,46 @@ test('renames, folder moves, folder deletes and restores keep catalog rows on th
     attribution,
   });
   expect(moved.ok).toBe(true);
-  expect(await names()).toEqual(['archive/notes/Renamed Target', 'archive/notes/deep/page']);
+  expect(await names()).toEqual(['archive/notes/Renamed Target.md', 'archive/notes/deep/page.md']);
 
   const deleted = await storage.docRegistry.delete({
     scope: 'subtree',
-    name: 'archive/notes/deep',
+    path: 'archive/notes/deep',
     attribution,
   });
   if (!deleted.ok || deleted.tombstone === undefined) throw new Error('the folder delete failed');
-  expect(await names()).toEqual(['archive/notes/Renamed Target']);
+  expect(await names()).toEqual(['archive/notes/Renamed Target.md']);
 
   const restored = await storage.docRegistry.restoreDeleted?.({
     tombstone: deleted.tombstone,
     attribution,
   });
   expect(restored?.ok).toBe(true);
-  expect(await names()).toEqual(['archive/notes/Renamed Target', 'archive/notes/deep/page']);
+  expect(await names()).toEqual(['archive/notes/Renamed Target.md', 'archive/notes/deep/page.md']);
 });
 
 test('skill pages get catalog rows and no link rows of their own', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('.claude/skills/helper/SKILL', '# Helper\n\nSee [[notes/target]].\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(
+    storedDocumentPath('.claude/skills/helper/SKILL.md'),
+    '# Helper\n\nSee [[notes/target]].\n',
+  );
   await mirror();
 
   expect(await rows('SELECT name, indexed, links FROM lg_doc ORDER BY name')).toEqual([
-    { name: '.claude/skills/helper/SKILL', indexed: 0, links: '[]' },
-    { name: 'notes/target', indexed: 1, links: '[]' },
+    { name: '.claude/skills/helper/SKILL.md', indexed: 0, links: '[]' },
+    { name: 'notes/target.md', indexed: 1, links: '[]' },
   ]);
   expect(await rows('SELECT * FROM lg_edge')).toEqual([]);
 });
 
 test('a rename rewrite writes link rows for the rewritten pages the mirror maintains and none for a skill page', async () => {
-  await createPage('notes/target', '# Target\n');
-  const skill = await createPage('.claude/skills/helper/SKILL', '# Helper\n');
-  const page = await createPage('notes/page', '# Page\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const skill = await createPage(
+    storedDocumentPath('.claude/skills/helper/SKILL.md'),
+    '# Helper\n',
+  );
+  const page = await createPage(storedDocumentPath('notes/page.md'), '# Page\n');
   await mirror();
   const epochs = await rows<{ doc_id: string; epoch: string }>(
     'SELECT doc_id, current_epoch AS epoch FROM docs',
@@ -489,37 +496,40 @@ test('a rename rewrite writes link rows for the rewritten pages the mirror maint
     await rows(
       'SELECT s.name, e.target FROM lg_edge e JOIN lg_doc s ON s.id = e.source_id ORDER BY s.name',
     ),
-  ).toEqual([{ name: 'notes/page', target: 'notes/target' }]);
+  ).toEqual([{ name: 'notes/page.md', target: 'notes/target.md' }]);
 });
 
 test('closing a rename re-resolves and dequeues the moved pages, and queues the referrers it could not write', async () => {
-  await createPage('notes/target', '# Target\n');
-  const moved = await createPage('notes/moved', 'Up to [[target]].\n');
-  const referrer = await createPage('notes/referrer', 'See [[notes/moved]].\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const moved = await createPage(storedDocumentPath('notes/moved.md'), 'Up to [[target]].\n');
+  const referrer = await createPage(
+    storedDocumentPath('notes/referrer.md'),
+    'See [[notes/moved]].\n',
+  );
   await mirror();
   await db.query(
-    "INSERT INTO link_resolve_queue (source_id, enqueued_at) SELECT id, 0 FROM lg_doc WHERE name = 'notes/moved'",
+    "INSERT INTO link_resolve_queue (source_id, enqueued_at) SELECT id, 0 FROM lg_doc WHERE name = 'notes/moved.md'",
   );
   const queued = () =>
     rows(
       'SELECT l.name FROM link_resolve_queue q JOIN lg_doc l ON l.id = q.source_id ORDER BY l.name',
     );
-  expect(await queued()).toEqual([{ name: 'notes/moved' }]);
+  expect(await queued()).toEqual([{ name: 'notes/moved.md' }]);
 
   await db.transaction((tx) =>
     writeRewrittenPageLinks(tx, { rewritten: [], moved: [moved], requeued: [referrer] }, clock),
   );
 
-  expect(await queued()).toEqual([{ name: 'notes/referrer' }]);
+  expect(await queued()).toEqual([{ name: 'notes/referrer.md' }]);
 });
 
 test('a moved page whose re-resolution throws stays queued while the rest of the rewrite commit lands', async () => {
-  await createPage('notes/target', '# Target\n');
-  const broken = await createPage('notes/broken', 'Up to [[target]].\n');
-  const healthy = await createPage('notes/healthy', 'Up to [[target]].\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const broken = await createPage(storedDocumentPath('notes/broken.md'), 'Up to [[target]].\n');
+  const healthy = await createPage(storedDocumentPath('notes/healthy.md'), 'Up to [[target]].\n');
   await mirror();
   await db.query(
-    "INSERT INTO link_resolve_queue (source_id, enqueued_at) SELECT id, 0 FROM lg_doc WHERE name IN ('notes/broken', 'notes/healthy')",
+    "INSERT INTO link_resolve_queue (source_id, enqueued_at) SELECT id, 0 FROM lg_doc WHERE name IN ('notes/broken.md', 'notes/healthy.md')",
   );
   await db.query("UPDATE lg_doc SET links = '[[0,' WHERE doc_id = ?", [broken]);
   await db.query("INSERT INTO lg_rename (rename_id, expires_at) VALUES ('rename-1', 9e15)");
@@ -536,19 +546,19 @@ test('a moved page whose re-resolution throws stays queued while the rest of the
     await rows(
       'SELECT l.name FROM link_resolve_queue q JOIN lg_doc l ON l.id = q.source_id ORDER BY l.name',
     ),
-  ).toEqual([{ name: 'notes/broken' }]);
+  ).toEqual([{ name: 'notes/broken.md' }]);
   expect(await rows('SELECT COUNT(*) AS open FROM lg_rename')).toEqual([{ open: 0 }]);
 });
 
 test('restoring a deleted page writes its link rows again from its mirrored head', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   expect(await tables()).toEqual(GUIDE_TABLES);
 
   const deleted = await storage.docRegistry.delete({
     scope: 'doc',
-    name: 'notes/guide',
+    path: storedDocumentPath('notes/guide.md'),
     attribution,
   });
   if (!deleted.ok || deleted.tombstone === undefined) throw new Error('the delete failed');
@@ -562,13 +572,13 @@ test('restoring a deleted page writes its link rows again from its mirrored head
 });
 
 test('restoring a deleted folder writes the link rows of its pages again from their mirrored heads', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
 
   const deleted = await storage.docRegistry.delete({
     scope: 'subtree',
-    name: 'notes',
+    path: 'notes',
     attribution,
   });
   if (!deleted.ok || deleted.tombstone === undefined) throw new Error('the folder delete failed');
@@ -583,8 +593,8 @@ test('restoring a deleted folder writes the link rows of its pages again from th
 });
 
 test('a text file is a link target with a catalog row and writes no link rows of its own', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide.txt', GUIDE, '');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.txt'), GUIDE);
 
   expect(await mirror()).toEqual([1, 1]);
   const written = await tables();
@@ -607,13 +617,13 @@ test('a text file is a link target with a catalog row and writes no link rows of
 });
 
 test('a markdown link to a text file resolves to that text document', async () => {
-  await createPage('notes/run.sh', 'echo hi\n', '');
-  await createPage('notes/guide', 'Run [the script](run.sh) first.\n');
+  await createPage(storedDocumentPath('notes/run.sh'), 'echo hi\n');
+  await createPage(storedDocumentPath('notes/guide.md'), 'Run [the script](run.sh) first.\n');
   await mirror();
 
   expect((await tables()).edge).toEqual([
     {
-      source: 'notes/guide',
+      source: 'notes/guide.md',
       target: 'notes/run.sh',
       target_doc: 'notes/run.sh',
       anchor: null,
@@ -623,15 +633,15 @@ test('a markdown link to a text file resolves to that text document', async () =
 });
 
 test('moving a mirrored page into a skill path leaves it unmirrored with no link rows, and moving it back writes them again', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   expect(await tables()).toEqual(GUIDE_TABLES);
 
   const intoSkill = await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/guide',
-    to: '.claude/skills/helper/SKILL',
+    from: storedDocumentPath('notes/guide.md'),
+    to: storedDocumentPath('.claude/skills/helper/SKILL.md'),
     attribution,
   });
   expect(intoSkill).toMatchObject({ ok: true });
@@ -640,7 +650,7 @@ test('moving a mirrored page into a skill path leaves it unmirrored with no link
   const asSkill = await tables();
   expect(asSkill.doc).toEqual([
     expect.objectContaining({
-      name: '.claude/skills/helper/SKILL',
+      name: '.claude/skills/helper/SKILL.md',
       indexed: 0,
       title: null,
       meta: null,
@@ -659,8 +669,8 @@ test('moving a mirrored page into a skill path leaves it unmirrored with no link
 
   const back = await storage.docRegistry.rename({
     scope: 'doc',
-    from: '.claude/skills/helper/SKILL',
-    to: 'notes/guide',
+    from: storedDocumentPath('.claude/skills/helper/SKILL.md'),
+    to: storedDocumentPath('notes/guide.md'),
     attribution,
   });
   expect(back).toMatchObject({ ok: true });
@@ -669,16 +679,15 @@ test('moving a mirrored page into a skill path leaves it unmirrored with no link
 });
 
 test('renaming a page into a text file drops its link rows and renaming it back writes them again', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   expect(await tables()).toEqual(GUIDE_TABLES);
 
   const toText = await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/guide',
-    to: 'notes/guide.txt',
-    suffix: '',
+    from: storedDocumentPath('notes/guide.md'),
+    to: storedDocumentPath('notes/guide.txt'),
     attribution,
   });
   expect(toText).toMatchObject({ ok: true });
@@ -695,9 +704,8 @@ test('renaming a page into a text file drops its link rows and renaming it back 
 
   const back = await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/guide.txt',
-    to: 'notes/guide',
-    suffix: '.md',
+    from: storedDocumentPath('notes/guide.txt'),
+    to: storedDocumentPath('notes/guide.md'),
     attribution,
   });
   expect(back).toMatchObject({ ok: true });
@@ -705,16 +713,16 @@ test('renaming a page into a text file drops its link rows and renaming it back 
 });
 
 test('a deleted page brought back over a stored file it was swapped for is cataloged with its link rows in the swap', async () => {
-  await createPage('notes/target', '# Target\n');
-  const guide = await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const guide = await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   const deleted = await storage.docRegistry.delete({
     scope: 'doc',
-    name: 'notes/guide',
+    path: storedDocumentPath('notes/guide.md'),
     attribution,
   });
   expect(deleted.ok).toBe(true);
-  expect(await names()).toEqual(['notes/target']);
+  expect(await names()).toEqual(['notes/target.md']);
 
   const stored = await storage.docRegistry.createAsset({
     folder: 'notes',
@@ -743,12 +751,12 @@ test('a deleted page brought back over a stored file it was swapped for is catal
 });
 
 test('restoring a page whose stored head fails manifest validation succeeds without link rows and names the page in a warning', async () => {
-  await createPage('notes/target', '# Target\n');
-  const guide = await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const guide = await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   const deleted = await storage.docRegistry.delete({
     scope: 'doc',
-    name: 'notes/guide',
+    path: storedDocumentPath('notes/guide.md'),
     attribution,
   });
   if (!deleted.ok || deleted.tombstone === undefined) throw new Error('the delete failed');
@@ -772,7 +780,7 @@ test('restoring a page whose stored head fails manifest validation succeeds with
 });
 
 test('a page more than 1,024 folders deep is cataloged under its live name', async () => {
-  const deep = `${Array.from({ length: 1_100 }, () => 'd').join('/')}/page`;
+  const deep = storedDocumentPath(`${Array.from({ length: 1_100 }, () => 'd').join('/')}/page.md`);
   await createPage(deep, '# Deep\n');
 
   expect(await names()).toEqual([deep]);
@@ -807,21 +815,21 @@ async function linkRowsOf(name: string) {
 }
 
 test('an edit that changes a link anchor and form and an external label, and removes a link leaves the rows a fresh write of the same text has', async () => {
-  await createPage('notes/target', '# Target\n');
-  const guide = await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const guide = await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   expect(await tables()).toEqual(GUIDE_TABLES);
 
   await editPage(guide, EDITED_GUIDE);
   await mirror();
-  await createPage('notes/fresh', EDITED_GUIDE);
+  await createPage(storedDocumentPath('notes/fresh.md'), EDITED_GUIDE);
   await mirror();
 
-  const edited = await linkRowsOf('notes/guide');
+  const edited = await linkRowsOf('notes/guide.md');
   expect(edited.edge).toEqual([
     {
-      target: 'notes/target',
-      target_doc: 'notes/target',
+      target: 'notes/target.md',
+      target_doc: 'notes/target.md',
       anchor: 'setup',
       form: 'markdown',
     },
@@ -832,16 +840,16 @@ test('an edit that changes a link anchor and form and an external label, and rem
       label: 'the documentation',
     },
   ]);
-  expect(edited).toEqual(await linkRowsOf('notes/fresh'));
+  expect(edited).toEqual(await linkRowsOf('notes/fresh.md'));
 });
 
 async function guideRow() {
-  return (await tables()).doc.find((row) => (row as { name: string }).name === 'notes/guide');
+  return (await tables()).doc.find((row) => (row as { name: string }).name === 'notes/guide.md');
 }
 
 test('a page whose stored links would exceed a Durable Object value keeps its head mirror, is marked, and returns once it shrinks', async () => {
-  await createPage('notes/target', '# Target\n');
-  const guide = await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const guide = await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   const lines = Array.from(
     { length: 24_000 },
@@ -862,7 +870,7 @@ test('a page whose stored links would exceed a Durable Object value keeps its he
   expect(await tables()).toEqual({
     doc: [
       {
-        name: 'notes/guide',
+        name: 'notes/guide.md',
         id_key: 'notes/guide',
         path_slug: 'notes-guide',
         base_slug: 'guide',
@@ -901,8 +909,8 @@ test('a page whose stored links would exceed a Durable Object value keeps its he
 });
 
 test('one external link whose URL is longer than the row limit leaves the page out of the link tables', async () => {
-  await createPage('notes/target', '# Target\n');
-  const guide = await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const guide = await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   const url = `https://example.com/${'a'.repeat(1_100_000)}`;
   const before = getMetrics().linkTablesOversizedPages;
@@ -912,7 +920,7 @@ test('one external link whose URL is longer than the row limit leaves the page o
 
   expect(getMetrics().linkTablesOversizedPages - before).toBe(1);
   expect(await guideRow()).toEqual({
-    name: 'notes/guide',
+    name: 'notes/guide.md',
     id_key: 'notes/guide',
     path_slug: 'notes-guide',
     base_slug: 'guide',
@@ -945,8 +953,8 @@ test.each([
 ])(
   'one external link with %s fits as raw text but not as the bound JSON value, so the page is left out',
   async (_label, filler, rowBytes, pageBytes) => {
-    await createPage('notes/target', '# Target\n');
-    const guide = await createPage('notes/guide', GUIDE);
+    await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+    const guide = await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
     await mirror();
     const before = getMetrics().linkTablesOversizedPages;
 
@@ -969,8 +977,8 @@ test.each([
 );
 
 test('a page whose title and metadata alone exceed the limit is left out without them', async () => {
-  await createPage('notes/target', '# Target\n');
-  const guide = await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const guide = await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
 
   await editPage(
@@ -986,8 +994,8 @@ test('a page whose title and metadata alone exceed the limit is left out without
 const NESTED_GUIDE = GUIDE.replace('tags: [topic/sub]', 'tags: [a/b/c, a/b/d]');
 
 test('a nested tag still stores every prefix once', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide', NESTED_GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.md'), NESTED_GUIDE);
   await mirror();
 
   expect(await rows('SELECT t.tag FROM lg_tag t ORDER BY t.tag')).toEqual([
@@ -999,8 +1007,8 @@ test('a nested tag still stores every prefix once', async () => {
 });
 
 test('a deep tag whose prefixes exceed the page budget leaves the page out, returns once it shrinks, and a delete removes a large prefix set', async () => {
-  await createPage('notes/target', '# Target\n');
-  const guide = await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const guide = await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   const deep = Array.from({ length: 3_000 }, (_, index) => `s${index}`).join('/');
   const before = getMetrics().linkTablesOversizedPages;
@@ -1015,7 +1023,7 @@ test('a deep tag whose prefixes exceed the page budget leaves the page out, retu
     {
       docId: guide,
       rowBytes: 33_917,
-      pageBytes: 4_200_173,
+      pageBytes: 4_200_176,
       rowLimit: 1_048_576,
       pageLimit: 4_194_304,
       links: 1,
@@ -1033,7 +1041,7 @@ test('a deep tag whose prefixes exceed the page budget leaves the page out, retu
 
   const deleted = await storage.docRegistry.delete({
     scope: 'doc',
-    name: 'notes/guide',
+    path: storedDocumentPath('notes/guide.md'),
     attribution,
   });
 
@@ -1071,11 +1079,11 @@ async function asEarlierVersion(run: () => Promise<void>): Promise<void> {
 }
 
 test('the first mirror write of a page that has no catalog row catalogs it and writes its link rows', async () => {
-  await createPage('notes/target', '# Target\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
   await asEarlierVersion(async () => {
-    await createPage('notes/guide', GUIDE);
+    await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   });
-  expect(await names()).toEqual(['notes/target']);
+  expect(await names()).toEqual(['notes/target.md']);
 
   await mirror();
 
@@ -1083,14 +1091,14 @@ test('the first mirror write of a page that has no catalog row catalogs it and w
 });
 
 test('moving a folder of mirrored pages that have no catalog row catalogs them without writing their link rows, and the next mirror write fills them in', async () => {
-  await createPage('notes/target', '# Target\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
   const created: DocId[] = [];
   await asEarlierVersion(async () => {
-    created.push(await createPage('notes/guide', GUIDE));
+    created.push(await createPage(storedDocumentPath('notes/guide.md'), GUIDE));
     clock += 60_000;
     await new HeadMirrorProjection(db).alarm();
   });
-  expect(await names()).toEqual(['notes/target']);
+  expect(await names()).toEqual(['notes/target.md']);
 
   const moved = await storage.docRegistry.rename({
     scope: 'subtree',
@@ -1101,8 +1109,10 @@ test('moving a folder of mirrored pages that have no catalog row catalogs them w
 
   expect(moved.ok).toBe(true);
   expect(
-    await rows("SELECT name, indexed, links, deps FROM lg_doc WHERE name = 'archive/notes/guide'"),
-  ).toEqual([{ name: 'archive/notes/guide', indexed: 0, links: '[]', deps: '[]' }]);
+    await rows(
+      "SELECT name, indexed, links, deps FROM lg_doc WHERE name = 'archive/notes/guide.md'",
+    ),
+  ).toEqual([{ name: 'archive/notes/guide.md', indexed: 0, links: '[]', deps: '[]' }]);
   expect(
     await rows(
       `SELECT (SELECT COUNT(*) FROM lg_edge) AS edge, (SELECT COUNT(*) FROM lg_ext) AS ext,
@@ -1116,13 +1126,13 @@ test('moving a folder of mirrored pages that have no catalog row catalogs them w
   await mirror();
 
   expect(
-    await rows("SELECT indexed, links FROM lg_doc WHERE name = 'archive/notes/guide'"),
+    await rows("SELECT indexed, links FROM lg_doc WHERE name = 'archive/notes/guide.md'"),
   ).toEqual([{ indexed: 1, links: '[[0,"notes/target",null],[2,"spec.md"]]' }]);
 });
 
 test('an edit that rewords only the sentences around links writes no link rows', async () => {
-  await createPage('notes/target', '# Target\n');
-  const guide = await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const guide = await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
 
   await editPage(
@@ -1135,8 +1145,8 @@ test('an edit that rewords only the sentences around links writes no link rows',
 });
 
 test('aborting an import with link tables on empties every link table', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   expect(await tables()).toEqual(GUIDE_TABLES);
 
@@ -1158,29 +1168,29 @@ test('a catalog row must name a document that exists', async () => {
 });
 
 test('a catalog row an earlier version left under a name another page now takes is replaced instead of failing the write', async () => {
-  await createPage('notes/target', '# Target\n');
-  await createPage('notes/guide', GUIDE);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  await createPage(storedDocumentPath('notes/guide.md'), GUIDE);
   await mirror();
   await asEarlierVersion(async () => {
     const renamed = await storage.docRegistry.rename({
       scope: 'doc',
-      from: 'notes/target',
-      to: 'notes/moved',
+      from: storedDocumentPath('notes/target.md'),
+      to: storedDocumentPath('notes/moved.md'),
       attribution,
     });
     expect(renamed.ok).toBe(true);
   });
-  expect(await names()).toEqual(['notes/guide', 'notes/target']);
+  expect(await names()).toEqual(['notes/guide.md', 'notes/target.md']);
 
-  await createPage('notes/target', '# New target\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# New target\n');
 
-  expect(await names()).toEqual(['notes/guide', 'notes/moved', 'notes/target']);
+  expect(await names()).toEqual(['notes/guide.md', 'notes/moved.md', 'notes/target.md']);
   await mirror();
   expect((await tables()).doc).toEqual([
     GUIDE_TABLES.doc[0],
     {
       ...TARGET_ROW,
-      name: 'notes/moved',
+      name: 'notes/moved.md',
       id_key: 'notes/moved',
       path_slug: 'notes-moved',
       base_slug: 'moved',

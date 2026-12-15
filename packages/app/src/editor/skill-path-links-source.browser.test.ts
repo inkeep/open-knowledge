@@ -13,7 +13,7 @@ import { publishListedDocuments } from '@/test-utils/listed-documents.test-helpe
 import { __resetPageListCacheForTests } from './page-list-cache';
 import { createSkillPathLinksSourceExtension } from './skill-path-links-source';
 
-const SKILL_DOC = '.claude/skills/foo/SKILL';
+const SKILL_DOC = '.claude/skills/foo/SKILL.md';
 
 vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
@@ -79,13 +79,13 @@ async function seedTriageSkill(): Promise<void> {
 
 describe('A skill name link in a skill document in source mode', () => {
   test.each([
-    { view: 'Studio', studio: true, hash: '#/__skills__/.claude/skills/triage/SKILL' },
+    { view: 'Studio', studio: true, hash: '#/__skills__/.claude/skills/triage/SKILL.md' },
     { view: 'plain', studio: false, hash: '#/.claude/skills/triage/SKILL.md' },
   ])(
     'followed from the $view view opens the named skill in the same view',
     async ({ studio, hash }) => {
       await seedTriageSkill();
-      publishListedDocuments({ '.claude/skills/triage/SKILL': '.claude/skills/triage/SKILL.md' });
+      publishListedDocuments(['.claude/skills/triage/SKILL.md']);
       onTestFinished(() => __resetPageListCacheForTests());
       publishStudioDocNames(new Set(studio ? [SKILL_DOC] : []));
       onTestFinished(() => publishStudioDocNames(new Set()));

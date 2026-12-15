@@ -13,12 +13,12 @@ describe('EditorTabs module', () => {
   test('tabParts is exported from @/editor/editor-tabs and parses paths correctly', async () => {
     const mod = await import('@/editor/editor-tabs');
     expect(typeof mod.tabParts).toBe('function');
-    const parts = mod.tabParts('meetings/2026/q1/notes', '.md');
+    const parts = mod.tabParts('meetings/2026/q1/notes.md', '.md');
     expect(parts.prefix).toBe('meetings/2026/q1/');
     expect(parts.baseName).toBe('notes');
     expect(parts.extension).toBe('.md');
     expect(parts.label).toBe('notes.md');
-    const rootParts = mod.tabParts('notes', '.md');
+    const rootParts = mod.tabParts('notes.md', '.md');
     expect(rootParts.prefix).toBe('');
     expect(rootParts.baseName).toBe('notes');
   });

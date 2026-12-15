@@ -124,7 +124,7 @@ test.describe('apex — backgrounded editor never linkifies', () => {
             window.__providerPool?.peek(doc)?.provider?.document?.getText('source')?.toString() ??
             ''
           ).includes('while-hidden.com'),
-        docX,
+        `${docX}.md`,
         { timeout: 10_000 },
       );
       await pageH.goto(`/#/${docX}.md`);
@@ -284,25 +284,30 @@ test.describe('apex — clipboard pre-fill under real permission denial', () => 
   });
 });
 
-for (const exactDottedIdentity of [false, true]) {
-  test(`Markdown wiki targets preserve ${exactDottedIdentity ? 'exact dotted' : 'suffix-stripped'} identity in both editor modes`, async ({
+for (const [spelling, filename] of [
+  ['beta', 'beta.md'],
+  ['beta.md', 'beta.md'],
+  ['beta.md.md', 'beta.md.md'],
+] as const) {
+  test(`Markdown wiki target ${spelling} opens the intended file in both editor modes`, async ({
     page,
     api,
   }) => {
     const folder = `wiki-suffix-${randomUUID().slice(0, 8)}`;
     const source = `${folder}/source`;
     const base = `${folder}/beta`;
-    const target = `${base}.md`;
-    const expected = exactDottedIdentity ? target : base;
+    const target = `${folder}/${spelling}`;
+    const expected = `${folder}/${filename}`;
     const marker = `Intended document ${folder}`;
     const missing = `${folder}/missing.md`;
-    const docs = [
-      { name: base, markdown: `# Beta\n\n${exactDottedIdentity ? 'Other document' : marker}\n` },
+    await api.seedDocs([
+      ...[`${base}.md`, `${base}.md.md`].map((name) => ({
+        name,
+        markdown: `# Beta\n\n${name === expected ? marker : 'Other document'}\n`,
+      })),
       { name: `${base}-md`, markdown: '# Fuzzy collision\n\nWrong destination\n' },
       { name: source, markdown: `# Source\n\n[[${target}#beta|Open target]]\n\n[[${missing}]]\n` },
-    ];
-    if (exactDottedIdentity) docs.push({ name: `${target}.md`, markdown: `# Beta\n\n${marker}\n` });
-    await api.seedDocs(docs);
+    ]);
     await page.goto(`/#/${source}.md`);
     await waitForActiveProviderSynced(page);
 
@@ -310,7 +315,7 @@ for (const exactDottedIdentity of [false, true]) {
     await expect(chip).toHaveText('Open target');
     await expect(chip).toHaveAttribute('data-resolution-state', 'resolved');
     await chip.click();
-    await expect.poll(() => new URL(page.url()).hash).toBe(`#/${expected}.md#beta`);
+    await expect.poll(() => new URL(page.url()).hash).toBe(`#/${expected}#beta`);
     await expect(page.locator(EDITOR)).toContainText(marker);
 
     await page.goto(`/#/${source}.md`);
@@ -326,7 +331,7 @@ for (const exactDottedIdentity of [false, true]) {
     await sourceLink.click({ modifiers: ['ControlOrMeta'] });
     const destination = await openedPage;
     try {
-      await expect.poll(() => new URL(destination.url()).hash).toBe(`#/${expected}.md#beta`);
+      await expect.poll(() => new URL(destination.url()).hash).toBe(`#/${expected}#beta`);
       await waitForActiveProviderSynced(destination);
       await expect(
         destination

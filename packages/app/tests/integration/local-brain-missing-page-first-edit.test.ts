@@ -43,7 +43,7 @@ async function bootLocal(): Promise<InspectableServer> {
 function registered(server: InspectableServer, docName: string): boolean {
   const brain = server.localBrain;
   if (brain === undefined) throw new Error('server booted without a local project');
-  return brain.storage.docRegistry.idForName(docName) !== undefined;
+  return brain.storage.docRegistry.idForPath(docName) !== undefined;
 }
 
 function typeKeystrokes(fragment: Y.XmlFragment, text: string): void {
@@ -106,7 +106,7 @@ describe('typing into a page that does not exist yet in a local brain', () => {
     'viewing creates nothing, and the first keystrokes create, register and persist the page',
     async () => {
       let server = await bootLocal();
-      const docName = `graph-create-${randomUUID()}`;
+      const docName = `graph-create-${randomUUID()}.md`;
       const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
       cleanups.push(() => pool.dispose());
       await seedPoolServerInstanceId(server, pool);
@@ -120,7 +120,7 @@ describe('typing into a page that does not exist yet in a local brain', () => {
         'the server to accept the viewer sync',
       );
       expect(registered(server, docName)).toBe(false);
-      expect(existsSync(join(server.contentDir, `${docName}.md`))).toBe(false);
+      expect(existsSync(join(server.contentDir, docName))).toBe(false);
 
       const document = pool.getActive()?.provider.document;
       if (!document) throw new Error('active provider missing');
@@ -136,7 +136,7 @@ describe('typing into a page that does not exist yet in a local brain', () => {
         'Created from the graph\n',
       );
       expect(registered(server, docName)).toBe(true);
-      const epoch = server.localBrain?.storage.docRegistry.currentEpochForName(docName);
+      const epoch = server.localBrain?.storage.docRegistry.currentEpochForPath(docName);
       await pollUntil(
         () => document.getMap('lifecycle').get(LINEAGE_EPOCH_KEY) === epoch,
         5_000,
@@ -167,7 +167,7 @@ describe('typing into a page that does not exist yet in a local brain', () => {
     'two editors typing into the same missing page create it once and keep both edits',
     async () => {
       const server = await bootLocal();
-      const docName = `shared-missing-${randomUUID()}`;
+      const docName = `shared-missing-${randomUUID()}.md`;
       const first = await openEditor(server, docName);
       const second = await openEditor(server, docName);
 
@@ -199,16 +199,14 @@ describe('typing into a page that does not exist yet in a local brain', () => {
     'the page creation is recorded under the writer of its first keystrokes',
     async () => {
       const server = await bootLocal();
-      const docName = `attributed-${randomUUID()}`;
+      const docName = `attributed-${randomUUID()}.md`;
       const { client } = await openEditor(server, docName);
       typeKeystrokes(client.fragment, 'Attributed first edit');
       await diskContent(server, docName, ['Attributed first edit']);
 
       const db = dbOf(server);
       const [doc] = (
-        await db.query<{ doc_id: string }>('SELECT doc_id FROM docs WHERE name = $1', [
-          `${docName}.md`,
-        ])
+        await db.query<{ doc_id: string }>('SELECT doc_id FROM docs WHERE name = $1', [docName])
       ).rows;
       if (!doc) throw new Error(`${docName} was not registered`);
       const creations = (
@@ -235,15 +233,15 @@ describe('typing into a page that does not exist yet in a local brain', () => {
     async () => {
       const server = await bootLocal();
       for (const docName of [
-        `ignored/page-${randomUUID()}`,
-        `.openknowledge/page-${randomUUID()}`,
-        `.git/page-${randomUUID()}`,
+        `ignored/page-${randomUUID()}.md`,
+        `.openknowledge/page-${randomUUID()}.md`,
+        `.git/page-${randomUUID()}.md`,
       ]) {
         const { fragment, refused } = await openEditorUntilAnswered(server, docName);
         typeKeystrokes(fragment, 'Must not become a page');
         await pollUntil(refused, 10_000, 25, `the server to refuse ${docName}`);
         expect(registered(server, docName)).toBe(false);
-        expect(existsSync(join(server.contentDir, `${docName}.md`))).toBe(false);
+        expect(existsSync(join(server.contentDir, docName))).toBe(false);
       }
     },
     TEST_TIMEOUT_MS,
@@ -253,8 +251,8 @@ describe('typing into a page that does not exist yet in a local brain', () => {
     "an editor holding another page's state cannot turn a missing page into a copy of it",
     async () => {
       const server = await bootLocal();
-      const existing = `existing-${randomUUID()}`;
-      writeFileSync(join(server.contentDir, `${existing}.md`), '# Existing page\n');
+      const existing = `existing-${randomUUID()}.md`;
+      writeFileSync(join(server.contentDir, existing), '# Existing page\n');
       const source = await openEditor(server, existing);
       await pollUntil(
         () => source.client.ytext.toString() === '# Existing page\n',
@@ -262,12 +260,12 @@ describe('typing into a page that does not exist yet in a local brain', () => {
         25,
         'the existing page to load',
       );
-      const docName = `stale-replica-${randomUUID()}`;
+      const docName = `stale-replica-${randomUUID()}.md`;
       const { client, closes } = await openEditor(server, docName);
       Y.applyUpdate(client.doc, Y.encodeStateAsUpdate(source.client.doc));
       await pollUntil(() => closes() > 0, 10_000, 25, 'the server to refuse the stale state');
       expect(registered(server, docName)).toBe(false);
-      expect(existsSync(join(server.contentDir, `${docName}.md`))).toBe(false);
+      expect(existsSync(join(server.contentDir, docName))).toBe(false);
     },
     TEST_TIMEOUT_MS,
   );
@@ -276,7 +274,7 @@ describe('typing into a page that does not exist yet in a local brain', () => {
     'an editor without edit permission cannot create the page',
     async () => {
       const server = await bootLocal();
-      const docName = `read-only-${randomUUID()}`;
+      const docName = `read-only-${randomUUID()}.md`;
       const readOnly: Extension = {
         async onAuthenticate(payload) {
           if (payload.documentName === docName) payload.connectionConfig.readOnly = true;
@@ -287,7 +285,7 @@ describe('typing into a page that does not exist yet in a local brain', () => {
       typeKeystrokes(client.fragment, 'Read-only keystrokes');
       await pollUntil(() => closes() > 0, 10_000, 25, 'the server to refuse the edit');
       expect(registered(server, docName)).toBe(false);
-      expect(existsSync(join(server.contentDir, `${docName}.md`))).toBe(false);
+      expect(existsSync(join(server.contentDir, docName))).toBe(false);
     },
     TEST_TIMEOUT_MS,
   );

@@ -1,3 +1,5 @@
+import { wikiLinkStem } from '@inkeep/openknowledge-core/constants/doc-extensions';
+
 export type LinkPathSuggestionKind = 'page' | 'folder' | 'asset';
 
 export interface LinkPathSuggestion {
@@ -22,11 +24,7 @@ interface ScoredSuggestion {
 const DEFAULT_LIMIT = 8;
 
 function normalizeInputPath(value: string): string {
-  return value
-    .trim()
-    .replace(/^\/+/, '')
-    .replace(/\.mdx?$/i, '')
-    .replace(/\/+$/g, '');
+  return value.trim().replace(/^\/+/, '').replace(/\/+$/g, '');
 }
 
 export function isSlashPathSuggestionValue(value: string): boolean {
@@ -44,8 +42,8 @@ function firstSegmentIsDot(path: string): boolean {
 
 function scorePath(path: string, query: string): number | null {
   if (!query) return 0;
-  const lowerPath = path.toLowerCase();
-  const lowerName = basename(path).toLowerCase();
+  const lowerPath = wikiLinkStem(path).toLowerCase();
+  const lowerName = basename(lowerPath);
   if (lowerPath === query) return 0;
   if (lowerName === query) return 1;
   if (lowerPath.startsWith(query)) return 2;
@@ -91,7 +89,7 @@ function collectSuggestions(options: BuildLinkPathSuggestionsOptions): LinkPathS
 export function buildLinkPathSuggestions(
   options: BuildLinkPathSuggestionsOptions,
 ): LinkPathSuggestion[] {
-  const query = normalizeInputPath(options.value).toLowerCase();
+  const query = wikiLinkStem(normalizeInputPath(options.value)).toLowerCase();
   const browsing = query === '';
 
   const scored: ScoredSuggestion[] = [];

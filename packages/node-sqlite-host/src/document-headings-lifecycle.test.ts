@@ -1,4 +1,5 @@
 import { HocuspocusProvider } from '@hocuspocus/provider';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 import { bootFolderHostRig } from './folder-host-rig.test-helper.ts';
@@ -123,9 +124,9 @@ test.each(['renamed', 'deleted-upstream'])(
     const host = await bootWithPage();
     const id = await documentIdOf(host, 'notes.md');
     const client = new Y.Doc();
-    await collaborate(host, 'notes', client);
+    await collaborate(host, 'notes.md', client);
     client.getMap('lifecycle').set('status', status);
-    await expect.poll(() => residentStatus(host, 'notes'), { timeout: 5_000 }).toBe(status);
+    await expect.poll(() => residentStatus(host, 'notes.md'), { timeout: 5_000 }).toBe(status);
 
     expect(await headings(host, id)).toEqual({
       status: 200,
@@ -154,8 +155,8 @@ test.each([
   async ({ removal, request, retiredTo }) => {
     const host = await bootWithPage();
     const id = await documentIdOf(host, 'notes.md');
-    await collaborate(host, 'notes', new Y.Doc());
-    const unload = holdUnload(host, 'notes');
+    await collaborate(host, 'notes.md', new Y.Doc());
+    const unload = holdUnload(host, 'notes.md');
 
     const answered = fetch(
       `${host.url}/v1/brains/local/documents/${encodeURIComponent(id)}${request.action}`,
@@ -169,8 +170,8 @@ test.each([
       unload.release();
       await (await answered).body?.cancel();
     });
-    await untilUnloadHeld(unload.reached, answered, 'notes');
-    expect(residentStatus(host, 'notes')).toBe(removal);
+    await untilUnloadHeld(unload.reached, answered, 'notes.md');
+    expect(residentStatus(host, 'notes.md')).toBe(removal);
 
     const held = await content(host, id);
     expect(held.status).toBe(retiredTo === null ? 404 : 200);
@@ -199,9 +200,11 @@ test.each([
 
 test('a page open in the editor but never saved is no document yet, so its path reads as not found', async () => {
   const host = await bootWithPage();
-  await collaborate(host, 'fresh', new Y.Doc());
-  expect(host.runtime.hocuspocus.documents.has('fresh')).toBe(true);
-  expect(host.localBrain.storage.docRegistry.idForName('fresh')).toBeUndefined();
+  await collaborate(host, 'fresh.md', new Y.Doc());
+  expect(host.runtime.hocuspocus.documents.has('fresh.md')).toBe(true);
+  expect(
+    host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('fresh.md')),
+  ).toBeUndefined();
 
   expect(await get(host, 'content?path=fresh.md')).toMatchObject({
     status: 404,

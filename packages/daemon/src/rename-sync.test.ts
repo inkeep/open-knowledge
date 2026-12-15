@@ -21,10 +21,10 @@ import { WriteEscapeError } from './folder-escape.ts';
 import { Materializer } from './materializer.ts';
 import {
   custodyLookup,
+  httpRenameClient,
   mappingVacated,
   type RenameFsAdapter,
   RenameSync,
-  serverDocName,
 } from './rename-sync.ts';
 
 const KEY: DocKey = { workspaceId: 'ws-1', docId: 'doc-1' };
@@ -37,19 +37,17 @@ function recordingServer() {
     client: {
       renamePath: async (from: string, to: string) => {
         calls.push({ from, to });
-        return { renamed: [{ fromDocName: from, toDocName: to }] };
+        return { renamed: [{ fromPath: from, toPath: to }] };
       },
     },
   };
 }
 
-describe('serverDocName', () => {
-  test('strips the .md and .mdx extensions the server strips, and leaves nested paths intact', () => {
-    expect(serverDocName('foo.md')).toBe('foo');
-    expect(serverDocName('readme.mdx')).toBe('readme');
-    expect(serverDocName('nested/child.md')).toBe('nested/child');
-    expect(serverDocName('no-extension')).toBe('no-extension');
+test('the rename client rejects a receipt with only the old document name fields', async () => {
+  const client = httpRenameClient('http://localhost', {
+    fetch: async () => Response.json({ renamed: [{ fromDocName: 'a', toDocName: 'b' }] }),
   });
+  await expect(client.renamePath('a.md', 'b.md')).rejects.toThrow(/fromPath/);
 });
 
 describe('RenameSync', () => {
@@ -174,7 +172,7 @@ describe('RenameSync', () => {
       2,
     );
 
-    expect(server.calls).toEqual([{ from: 'foo', to: 'renamed' }]);
+    expect(server.calls).toEqual([{ from: 'foo.md', to: 'renamed.md' }]);
     expect(custody.findMappingByPath('ws-1', 'renamed.md')?.docId).toBe('doc-1');
     expect(custody.findMappingByPath('ws-1', 'foo.md')).toBeNull();
   });

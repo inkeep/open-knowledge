@@ -1,4 +1,5 @@
 import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core/constants/document-open';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import type { FolderNode } from './storage/providers.ts';
 import {
@@ -46,7 +47,7 @@ describe('swapping a stored file for a document', () => {
   test('a stored text file listed over the document limit is refused as too large without reading its bytes', async () => {
     const swapped = await swapStoredFileForDocument(
       storedFile('fixtures.json', DOCUMENT_OPEN_BYTE_LIMIT + 1),
-      { path: 'fixtures.json', attribution: ATTRIBUTION },
+      { path: storedDocumentPath('fixtures.json'), attribution: ATTRIBUTION },
     );
 
     expect(swapped).toEqual({ ok: false, reason: 'too-large' });
@@ -54,7 +55,7 @@ describe('swapping a stored file for a document', () => {
 
   test('a stored file whose name is not a text document name is refused as ineligible without reading its bytes', async () => {
     const swapped = await swapStoredFileForDocument(storedFile('logo.png', 1024), {
-      path: 'logo.png',
+      path: storedDocumentPath('logo.png'),
       attribution: ATTRIBUTION,
     });
 

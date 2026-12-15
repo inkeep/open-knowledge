@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
@@ -73,7 +74,9 @@ async function openFolder() {
     decisions,
     read: () => readFile(join(folder, 'note.md'), 'utf8'),
     live: async () => {
-      const head = await runtime.storage.collaborationPersistence.readStoredHead('note');
+      const head = await runtime.storage.collaborationPersistence.readStoredHead(
+        storedDocumentPath('note.md'),
+      );
       return head.ok ? head.content : head;
     },
     deliverUpdate: () =>
@@ -85,13 +88,13 @@ async function openFolder() {
       >[0];
       await runtime.storage.collaborationPersistence.extension.onLoadDocument?.({
         document,
-        documentName: 'note',
+        documentName: storedDocumentPath('note.md'),
       } as unknown as LoadPayload);
       try {
         await runtime.storage.collaborationPersistence.captureAgentWrite?.({
           document,
           origin: { source: 'agent', agentId: 'wip-writer' },
-          documentName: 'note',
+          documentName: storedDocumentPath('note.md'),
           attribution: { actor: 'agent-wip-writer', session: 'test', summary: undefined },
           mutate: (doc) => {
             const text = doc.getText('source');

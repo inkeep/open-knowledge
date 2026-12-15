@@ -67,7 +67,7 @@ function bridgeEventsFor(docName: string): string[] {
 
 describe('marked inline leaf nodes through the live bridge', () => {
   test('a strong-marked wikilink keeps its mark', async () => {
-    const docName = `marked-inline-leaf-${randomUUID()}`;
+    const docName = `marked-inline-leaf-${randomUUID()}.md`;
     const state = await writeAndSettle(docName, '**[[a]]**\n');
 
     expect(state.ytext.toString()).toBe('**[[a]]**\n');
@@ -77,7 +77,7 @@ describe('marked inline leaf nodes through the live bridge', () => {
   }, 30000);
 
   test('a strong-marked inline JSX node keeps its mark', async () => {
-    const docName = `marked-inline-leaf-${randomUUID()}`;
+    const docName = `marked-inline-leaf-${randomUUID()}.md`;
     const state = await writeAndSettle(docName, '**<Icon />**\n');
 
     expect(state.ytext.toString()).toBe('**<Icon />**\n');
@@ -87,7 +87,7 @@ describe('marked inline leaf nodes through the live bridge', () => {
   }, 30000);
 
   test('marked text and an unmarked wikilink are unaffected', async () => {
-    const docName = `marked-inline-leaf-control-${randomUUID()}`;
+    const docName = `marked-inline-leaf-control-${randomUUID()}.md`;
     const state = await writeAndSettle(docName, '**bold text**\n\n[[a]]\n');
 
     expect(state.ytext.toString()).toBe('**bold text**\n\n[[a]]\n');

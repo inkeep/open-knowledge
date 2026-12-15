@@ -267,9 +267,9 @@ function shareDialog(docName: string | null) {
   );
 }
 
-function renderShare(role: FakeRole = 'owner') {
+function renderShare(role: FakeRole = 'owner', docName = 'roadmap') {
   vi.stubGlobal('fetch', vi.fn(fakeShareApi({ role, audience: 'restricted', access: [] }).fetch));
-  return render(shareDialog('roadmap'));
+  return render(shareDialog(docName));
 }
 
 function Probe({
@@ -984,7 +984,7 @@ describe('the Publish tab of a page that is not live', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     reads.page = null;
     summary.failures = 1;
-    renderShare();
+    renderShare('owner', 'roadmap.md');
     const tab = await openPublishTab();
 
     const preview = await within(tab).findByTestId('publish-preview');

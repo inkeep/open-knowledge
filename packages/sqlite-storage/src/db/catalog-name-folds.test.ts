@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test } from 'vitest';
 import { createSqliteDocRegistry } from '../registry/registry.ts';
 import { isUniqueViolationOn } from './errors.ts';
@@ -83,10 +84,10 @@ test('the registry keeps colliding names reachable by exact spelling', async () 
   const registry = await createSqliteDocRegistry({ db, brainId: BRAIN });
 
   expect(registry.list()).toHaveLength(6);
-  expect(registry.idForName(RESUME.nfc)).toBe(docs.resumeNfc);
-  expect(registry.idForName(RESUME.nfd)).toBe(docs.resumeNfd);
-  expect(registry.idForName(`${CAFE.nfc}/a`)).toBe(docs.cafeA);
-  expect(registry.idForName(`${CAFE.nfd}/b`)).toBe(docs.cafeB);
+  expect(registry.idForPath(storedDocumentPath(`${RESUME.nfc}.md`))).toBe(docs.resumeNfc);
+  expect(registry.idForPath(storedDocumentPath(`${RESUME.nfd}.md`))).toBe(docs.resumeNfd);
+  expect(registry.idForPath(storedDocumentPath(`${CAFE.nfc}/a.md`))).toBe(docs.cafeA);
+  expect(registry.idForPath(storedDocumentPath(`${CAFE.nfd}/b.md`))).toBe(docs.cafeB);
   expect(registry.foldCollisions().map((collision) => collision.ids)).toEqual(
     expect.arrayContaining([
       [folders.cafeNfc, folders.cafeNfd],
@@ -94,12 +95,15 @@ test('the registry keeps colliding names reachable by exact spelling', async () 
       [docs.kelvin, docs.kelvinSign],
     ]),
   );
-  expect(await registry.create(RESUME.mixed)).toEqual({
+  expect(await registry.create(storedDocumentPath(`${RESUME.mixed}.md`))).toEqual({
     ok: false,
     reason: 'case-clash',
     clashesWith: expect.toBeOneOf([`${RESUME.nfc}.md`, `${RESUME.nfd}.md`]),
   });
-  expect(await registry.create(`${CAFE.nfd}/c`)).toMatchObject({ ok: true, name: `${CAFE.nfd}/c` });
+  expect(await registry.create(storedDocumentPath(`${CAFE.nfd}/c.md`))).toMatchObject({
+    ok: true,
+    path: `${CAFE.nfd}/c.md`,
+  });
   expect(registry.resolveAssetPath(`${CAFE.nfd}/photo.png`)).toBeUndefined();
   expect(registry.resolveAssetPath(`${CAFE.nfc}/photo.png`)?.assetId).toBe('asset-photo');
 });

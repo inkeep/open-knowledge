@@ -1,5 +1,4 @@
 import * as z from 'zod';
-import { SUPPORTED_DOC_EXTENSIONS } from '../constants/doc-extensions.ts';
 import { isPublicApiAnswerObject } from '../public-api/answer.ts';
 import { readingOwnIdFrom } from '../public-api/own-id.ts';
 import { responseEnum } from '../public-api/response-enum.ts';
@@ -191,17 +190,16 @@ export const CommentMentionSchema = z.union([
   }),
   z.strictObject({
     kind: z.literal('file'),
-    target: identifier.meta({ description: 'Brain-relative name of the mentioned document.' }),
+    target: identifier.meta({
+      description:
+        'Path of the mentioned document relative to the brain, including its extension, such as `notes/spec.mdx`.',
+    }),
     alias: z.string().nullable().optional().meta({ description: 'Text shown for the link.' }),
     anchor: z
       .string()
       .nullable()
       .optional()
       .meta({ description: 'Heading anchor inside the document.' }),
-    extension: z
-      .enum(['.md', '.mdx'])
-      .optional()
-      .meta({ description: 'File extension written in the link.' }),
     start: mentionStart,
     end: mentionEnd,
   }),
@@ -259,7 +257,7 @@ export const CommentMessageSchema = z
         z.strictObject({
           target: identifier.meta({
             description:
-              'Original document reference from `body`, such as `notes/spec` or `notes/spec.mdx`.',
+              'Document reference as written in `body`. A Markdown link gives the path it names, such as `notes/spec.mdx`. A wiki link gives its link text, such as `notes/spec`.',
           }),
           path: z.string().nullable().meta({
             description:
@@ -412,9 +410,7 @@ export function presentCommentThread(
 }
 
 export function commentDocName({ path }: { readonly path: string | null }): string | null {
-  if (path === null) return null;
-  const extension = SUPPORTED_DOC_EXTENSIONS.find((candidate) => path.endsWith(candidate));
-  return extension === undefined ? path : path.slice(0, -extension.length);
+  return path;
 }
 
 export function commentThreadStatusOf(thread: Pick<CommentThread, 'status'>): CommentThreadStatus {

@@ -4,7 +4,6 @@ import { assetHref } from '@inkeep/openknowledge-core/utils/asset-href';
 import { Trans } from '@lingui/react/macro';
 import { ArrowLeft, FileWarning } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { docNameToTreePath } from '@/components/file-tree-adapter';
 import { LazyTextViewer } from '@/components/LazyTextViewer';
 import { useOptionalPageList } from '@/components/PageListContext';
 import { ReadOnlyEditLimitNote } from '@/components/ReadOnlyEditLimitNote';
@@ -37,14 +36,9 @@ interface LargeFileEditorStateProps {
   };
 }
 
-function refusedFilePath(
-  docName: string,
-  pageList: ReturnType<typeof useOptionalPageList>,
-): string | undefined {
+function refusedFilePath(path: string): string {
   const shown = getShownBrain();
-  if (shown?.kind === 'lone-file') return shown.fileName;
-  const docExt = pageList?.pageMeta.get(docName)?.docExt;
-  return docExt === undefined ? undefined : `${docName}${docExt}`;
+  return shown?.kind === 'lone-file' ? shown.fileName : path;
 }
 
 function openInOtherApp(filePath: string): void {
@@ -70,10 +64,7 @@ export function LargeFileEditorState({
 }: LargeFileEditorStateProps) {
   const docName = escapeNameForDisplay(storedDocName);
   const canGoBack = backNav !== undefined;
-  const pageList = useOptionalPageList();
-  const otherAppPath = hostOpensFilesInOtherApps()
-    ? refusedFilePath(storedDocName, pageList)
-    : undefined;
+  const otherAppPath = hostOpensFilesInOtherApps() ? refusedFilePath(storedDocName) : undefined;
   const backButtonRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -172,8 +163,7 @@ export function ReadOnlyLargePage({ docName, size, limit, backNav }: ReadOnlyLar
       />
     );
   }
-  const filePath = docNameToTreePath(docName, meta?.docExt);
-  const fileName = filePath.split('/').pop() ?? filePath;
+  const fileName = docName.split('/').pop() ?? docName;
   const extension = viewerExtensionOf(fileName);
   const listingPending = pageList?.loading === true && meta === undefined;
   return (
@@ -188,8 +178,8 @@ export function ReadOnlyLargePage({ docName, size, limit, backNav }: ReadOnlyLar
           <ViewerLoadingPane fileName={fileName} dataAttr="data-text-viewer" />
         ) : (
           <LazyTextViewer
-            key={filePath}
-            assetPath={filePath}
+            key={docName}
+            assetPath={docName}
             assetVersion={meta?.modified}
             liveDocName={docName}
             fileName={fileName}

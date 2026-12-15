@@ -75,24 +75,12 @@ test('a link naming a page without its extension reads only that literal path an
   expect(reads).toEqual(['notes/draft']);
 });
 
-test('a link to a Studio skill page shows its SKILL.md card', async () => {
+test('a link to a Studio skill page reads its SKILL.md once, by its full path, and shows its card', async () => {
   const reads = serveDocuments({
     '.claude/skills/triage/SKILL.md': '# Draft plan\n\nSort new bugs by severity.',
   });
-  renderWithI18n(preview('/studio/plans/~/skills/.claude/skills/triage/SKILL'));
+  renderWithI18n(preview('/studio/plans/~/skills/.claude/skills/triage/SKILL.md'));
   await expect.element(page.getByText('Draft plan', { exact: true })).toBeVisible();
   await expect.element(page.getByText('Sort new bugs by severity.')).toBeVisible();
-  expect(reads.toSorted()).toEqual([
-    '.claude/skills/triage/SKILL.md',
-    '.claude/skills/triage/SKILL.mdx',
-  ]);
-});
-
-test('a Studio address naming a page stored as mdx shows its card', async () => {
-  serveDocuments({
-    '.claude/skills/triage/references/checklist.mdx': '# Draft plan\n\nCheck the logs first.',
-  });
-  renderWithI18n(preview('/studio/plans/~/skills/.claude/skills/triage/references/checklist'));
-  await expect.element(page.getByText('Draft plan', { exact: true })).toBeVisible();
-  await expect.element(page.getByText('Check the logs first.')).toBeVisible();
+  expect(reads).toEqual(['.claude/skills/triage/SKILL.md']);
 });

@@ -1,6 +1,5 @@
 import { expect, test, vi } from 'vitest';
 import { type BrainPermissionAccess, withBrainActionScope } from '../brain-action-authority.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { declaredActionAccess, ENTRY_ACTIONS } from '../entry-actions.ts';
 import { inertExecCommit, noPageReplay } from './commit-staged.test-helper.ts';
 import {
@@ -12,15 +11,12 @@ import {
 const execAccess = (permissions: BrainPermissionAccess) =>
   declaredActionAccess(permissions, ENTRY_ACTIONS.execCommand);
 
-const docExtensions = createDocExtensions();
-
 function fixture(mutating = true) {
   const events: string[] = [];
   const unused = async (): Promise<never> => {
     throw new Error('unexpected file operation');
   };
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: { createDocument: unused, createFolder: unused, rename: unused, delete: unused },
     persistence: {
       replayStoredState: noPageReplay,

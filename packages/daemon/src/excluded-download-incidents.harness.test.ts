@@ -49,9 +49,9 @@ function fixture() {
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'excluded-download-state-')));
   const prefix = `excluded-download-${randomUUID()}`;
   const workspaceId = `ws-${prefix}`;
-  const docName = `${prefix}-target`;
-  const retainedName = `${prefix}-retained`;
-  const admittedName = `${prefix}-admitted`;
+  const docName = `${prefix}-target.md`;
+  const retainedName = `${prefix}-retained.md`;
+  const admittedName = `${prefix}-admitted.md`;
   const stopRuns: Array<() => Promise<void>> = [];
 
   onTestFinished(async () => {
@@ -61,7 +61,7 @@ function fixture() {
   });
 
   function path(name: string) {
-    return join(folder, `${name}.md`);
+    return join(folder, name);
   }
 
   function key(name: string) {
@@ -106,7 +106,7 @@ function fixture() {
         reachable: () => true,
       }).mark({
         docId: name,
-        relPath: `${name}.md`,
+        relPath: name,
         reason: 'conflict',
         owner: 'user',
         shape: 'both-modified',
@@ -157,6 +157,7 @@ function fixture() {
 
   return {
     folder,
+    prefix,
     docName,
     retainedName,
     admittedName,
@@ -178,7 +179,7 @@ function cancelDocumentReads(docName: string) {
       if (
         enabled &&
         url.pathname === '/v1/brains/local/documents/content' &&
-        url.searchParams.get('path') === `${docName}.md`
+        url.searchParams.get('path') === docName
       ) {
         return fetch(input, { ...init, signal: AbortSignal.abort() }).catch((error: unknown) => {
           if (error instanceof Error && error.name === 'AbortError') cancelledReads += 1;
@@ -211,7 +212,7 @@ async function prepare() {
   await initial.stop();
   for (const name of [rig.docName, rig.retainedName]) {
     const custody = rig.custodySnapshot(name);
-    expect(custody.mapping).toMatchObject({ relPath: `${name}.md` });
+    expect(custody.mapping).toMatchObject({ relPath: name });
     expect(custody.replica).not.toBeNull();
     expect(custody.base).not.toBeNull();
     expect(custody.pending).toEqual([]);
@@ -220,7 +221,7 @@ async function prepare() {
   }
   writeFileSync(
     join(rig.folder, '.gitignore'),
-    `/.gitignore\n${rig.docName}.md\n${rig.retainedName}.md\n`,
+    `/.gitignore\n${rig.docName}\n${rig.retainedName}\n`,
   );
   writeFileSync(rig.path(rig.retainedName), privateText);
   unlinkSync(rig.path(rig.docName));
@@ -256,8 +257,8 @@ async function assertControls(
     expect(getServerState(server, rig.docName)?.ytext.toString()).toBe(baseline);
     expect(getServerState(server, rig.retainedName)?.ytext.toString()).toBe(baseline);
   } else {
-    expect(await readServerText(server.baseUrl, `${rig.docName}.md`)).toBeNull();
-    expect(await readServerText(server.baseUrl, `${rig.retainedName}.md`)).toBeNull();
+    expect(await readServerText(server.baseUrl, rig.docName)).toBeNull();
+    expect(await readServerText(server.baseUrl, rig.retainedName)).toBeNull();
   }
   expect(getServerState(server, rig.admittedName)?.ytext.toString()).toBe(controlText);
   expect(readFileSync(rig.path(rig.retainedName), 'utf8')).toBe(privateText);
@@ -281,7 +282,7 @@ test.each(['downloaded', 'occupied'])(
 
     const expectedPublic = {
       incidentId: status.incidentId,
-      relPath: `${rig.docName}.md`,
+      relPath: rig.docName,
       reason: 'conflict',
       owner: 'user',
       shape: 'both-modified',
@@ -365,8 +366,8 @@ test.each(['complete listing', 'missing content'])(
     let deleteBeforeRead = false;
     async function deleteSources() {
       const client = serverDeleteClient(server.baseUrl);
-      await client.deletePath(`${rig.docName}.md`);
-      await client.deletePath(`${rig.retainedName}.md`);
+      await client.deletePath(rig.docName);
+      await client.deletePath(rig.retainedName);
     }
     const transport: NonNullable<SyncCoordinatorConfig['transport']> = {
       fetch: async (input, init) => {
@@ -374,7 +375,7 @@ test.each(['complete listing', 'missing content'])(
         if (
           deleteBeforeRead &&
           url.pathname === '/v1/brains/local/documents/content' &&
-          url.searchParams.get('path') === `${rig.docName}.md`
+          url.searchParams.get('path') === rig.docName
         ) {
           deleteBeforeRead = false;
           await deleteSources();
@@ -398,7 +399,7 @@ test.each(['complete listing', 'missing content'])(
       nextRetryAtMs: null,
     });
     expect(listings.flatMap((page) => page.items)).toContainEqual(
-      expect.objectContaining({ kind: 'document', path: `${rig.docName}.md` }),
+      expect.objectContaining({ kind: 'document', path: rig.docName }),
     );
     const listingStart = listings.length;
     const eventStart = restarted.events.length;
@@ -420,10 +421,10 @@ test.each(['complete listing', 'missing content'])(
     if (observation === 'complete listing') {
       const items = listings.slice(listingStart).flatMap((page) => page.items);
       expect(items).toContainEqual(
-        expect.objectContaining({ kind: 'document', path: `${rig.admittedName}.md` }),
+        expect.objectContaining({ kind: 'document', path: rig.admittedName }),
       );
-      expect(items).not.toContainEqual(expect.objectContaining({ path: `${rig.docName}.md` }));
-      expect(items).not.toContainEqual(expect.objectContaining({ path: `${rig.retainedName}.md` }));
+      expect(items).not.toContainEqual(expect.objectContaining({ path: rig.docName }));
+      expect(items).not.toContainEqual(expect.objectContaining({ path: rig.retainedName }));
       expect(missingReads).toEqual([]);
     } else {
       expect(deleteBeforeRead).toBe(false);
@@ -437,7 +438,7 @@ test.each(['complete listing', 'missing content'])(
         },
       ]);
     }
-    expect(await readServerText(server.baseUrl, `${rig.docName}.md`)).toBeNull();
+    expect(await readServerText(server.baseUrl, rig.docName)).toBeNull();
     expect(existsSync(rig.path(rig.docName))).toBe(false);
     expect(rig.custodySnapshot(rig.docName)).toEqual(custody);
     expect.soft(rig.withCustody((store) => store.readDocStatus(rig.key(rig.docName)))).toBeNull();
@@ -447,7 +448,7 @@ test.each(['complete listing', 'missing content'])(
     expect
       .soft(restarted.coordinator.history())
       .toContainEqual(
-        expect.objectContaining({ incidentId: incident.incidentId, relPath: `${rig.docName}.md` }),
+        expect.objectContaining({ incidentId: incident.incidentId, relPath: rig.docName }),
       );
     expect
       .soft(restarted.events.slice(eventStart))
@@ -522,7 +523,7 @@ test.each(['downloaded', 'occupied'])(
     expect
       .soft(restarted.coordinator.history())
       .toContainEqual(
-        expect.objectContaining({ incidentId: incident.incidentId, relPath: `${rig.docName}.md` }),
+        expect.objectContaining({ incidentId: incident.incidentId, relPath: rig.docName }),
       );
     expect
       .soft(restarted.events)
@@ -568,7 +569,7 @@ test.each([
       id: '6f0f7c2e-8c3a-4b0e-9c1d-2a6f9e7b1c3d',
       path: `${name}-link`,
       ...ROW_TIMES,
-      linkTarget: `${name}.md`,
+      linkTarget: name,
       resolved: null,
     }),
   },
@@ -581,12 +582,12 @@ test.each([
   {
     label: 'kindless',
     outcome: 'retains',
-    row: (name) => ({ path: `${name}.md`, documentType: 'markdown' }),
+    row: (name) => ({ path: name, documentType: 'markdown' }),
   },
   {
     label: 'unknown kind',
     outcome: 'retains',
-    row: (name) => ({ kind: 'unknown', path: `${name}.md`, documentType: 'markdown' }),
+    row: (name) => ({ kind: 'unknown', path: name, documentType: 'markdown' }),
   },
   {
     label: 'document without a path',
@@ -602,11 +603,6 @@ test.each([
     label: 'document with an empty path',
     outcome: 'retains',
     row: () => ({ kind: 'document', path: '', documentType: 'markdown' }),
-  },
-  {
-    label: 'Markdown document whose path has no .md or .mdx',
-    outcome: 'retains',
-    row: (name) => ({ kind: 'document', path: name, documentType: 'markdown' }),
   },
   {
     label: 'document without a path',
@@ -627,8 +623,8 @@ test.each([
     expect(custody.absence).toBeNull();
     expect(custody.conflicts).toEqual([]);
     expect(custody.quarantine).toBeNull();
-    expect(createFolderScope(rig.folder).isIgnoredByRules(`${rig.docName}.md`, 'file')).toBe(true);
-    expect(await locateDocTarget(rig.folder, `${rig.docName}.md`)).toEqual({ kind: 'absent' });
+    expect(createFolderScope(rig.folder).isIgnoredByRules(rig.docName, 'file')).toBe(true);
+    expect(await locateDocTarget(rig.folder, rig.docName)).toEqual({ kind: 'absent' });
     expect(rig.withCustody((store) => store.readDocStatus(rig.key(rig.docName)))).toBeNull();
     const fault = cancelDocumentReads(rig.docName);
     const failed = await rig.start(fault.transport);
@@ -676,14 +672,14 @@ test.each([
       owner: 'user',
       nextRetryAtMs: null,
     });
-    expect(await readServerText(server.baseUrl, `${rig.docName}.md`)).toBe(baseline);
-    expect(await readServerText(server.baseUrl, `${rig.retainedName}.md`)).toBe(baseline);
+    expect(await readServerText(server.baseUrl, rig.docName)).toBe(baseline);
+    expect(await readServerText(server.baseUrl, rig.retainedName)).toBe(baseline);
     const client = serverDeleteClient(server.baseUrl);
-    await client.deletePath(`${rig.docName}.md`);
-    await client.deletePath(`${rig.retainedName}.md`);
-    expect(await readServerText(server.baseUrl, `${rig.docName}.md`)).toBeNull();
-    expect(await readServerText(server.baseUrl, `${rig.retainedName}.md`)).toBeNull();
-    const freshName = `${rig.admittedName}-fresh`;
+    await client.deletePath(rig.docName);
+    await client.deletePath(rig.retainedName);
+    expect(await readServerText(server.baseUrl, rig.docName)).toBeNull();
+    expect(await readServerText(server.baseUrl, rig.retainedName)).toBeNull();
+    const freshName = `${rig.prefix}-admitted-fresh.md`;
     await seedCloudDocument(server, freshName, controlText);
     expect(existsSync(rig.path(freshName))).toBe(false);
     const eventStart = restarted.events.length;
@@ -696,12 +692,10 @@ test.each([
       expect(page.nextCursor).toBeNull();
       expect(body).toEqual({ ...page, items: [...page.items, injectedRow] });
       expect(page.items).toContainEqual(
-        expect.objectContaining({ kind: 'document', path: `${freshName}.md` }),
+        expect.objectContaining({ kind: 'document', path: freshName }),
       );
-      expect(page.items).not.toContainEqual(expect.objectContaining({ path: `${rig.docName}.md` }));
-      expect(page.items).not.toContainEqual(
-        expect.objectContaining({ path: `${rig.retainedName}.md` }),
-      );
+      expect(page.items).not.toContainEqual(expect.objectContaining({ path: rig.docName }));
+      expect(page.items).not.toContainEqual(expect.objectContaining({ path: rig.retainedName }));
     }
     expect(restarted.events.slice(eventStart)).toContainEqual({ kind: 'server-index', total: 2 });
 
@@ -761,7 +755,7 @@ test.each([
         );
     }
     await assertControls(rig, settled, 'deleted');
-    expect(await readServerText(server.baseUrl, `${freshName}.md`)).toBe(controlText);
+    expect(await readServerText(server.baseUrl, freshName)).toBe(controlText);
     expect(readFileSync(rig.path(freshName), 'utf8')).toBe(controlText);
     expect(existsSync(rig.path(rig.docName))).toBe(false);
     expect(rig.custodySnapshot(rig.docName)).toEqual(custody);

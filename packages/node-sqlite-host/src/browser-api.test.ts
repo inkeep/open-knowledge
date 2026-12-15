@@ -68,7 +68,7 @@ test('browser bootstrap, stored metadata and comments preserve the file principa
     const provider = new HocuspocusProvider({
       token: JSON.stringify({ clientConnectionType: 'browser' }),
       url: `${host.url.replace('http:', 'ws:')}/collab`,
-      name: 'notes',
+      name: 'notes.md',
       document,
     });
     let docId: unknown;
@@ -205,7 +205,7 @@ test('the comments tool reads each text thread’s passage from the saved docume
     const provider = new HocuspocusProvider({
       token: JSON.stringify({ clientConnectionType: 'browser' }),
       url: `${host.url.replace('http:', 'ws:')}/collab`,
-      name: 'pricing',
+      name: 'pricing.md',
       document,
     });
     try {

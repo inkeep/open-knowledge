@@ -5,13 +5,12 @@ import { requestDocPanelTab } from '@/components/doc-panel-events';
 import { requestActiveTerminalInput } from '@/components/handoff/terminal-input-events';
 import { requestTerminalLaunch } from '@/components/handoff/terminal-launch-events';
 import { requestAgentThreadLaunch } from '@/components/handoff/thread-launch-events';
-import { currentDocumentIndex } from '@/editor/page-list-cache';
 import {
   closeBrainSettingsInAddress,
   currentRoute,
   pushRouteClosingSettings,
 } from '@/lib/app-route';
-import { hashFromListedDoc, isSameHash } from '@/lib/doc-hash';
+import { hashFromDocOrArtifactName, isSameHash } from '@/lib/doc-hash';
 import { isNoteWindow } from '@/lib/note-window-mode';
 
 export function dispatchNoteWindowMainAction(
@@ -62,8 +61,7 @@ export function dispatchNoteWindowMainAction(
       }
       requestDocPanelTab('comments', target);
       if (typeof window === 'undefined' || target !== window) return;
-      const nextHash = hashFromListedDoc(currentDocumentIndex(), action.docName);
-      if (nextHash === null) return;
+      const nextHash = hashFromDocOrArtifactName(action.docName);
       if (isSameHash(currentRoute(), nextHash)) closeBrainSettingsInAddress();
       else pushRouteClosingSettings(nextHash);
       return;

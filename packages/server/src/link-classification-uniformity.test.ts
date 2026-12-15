@@ -3,9 +3,13 @@
  * the equivalent pin for *classification*.
  */
 
-import { createTargetNamespace } from '@inkeep/openknowledge-core';
+import { createTargetNamespace, wikiLinkTargetLookup } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
-import { classifyRawLinks, extractLocatedLinksFromBody } from './link-resolution.ts';
+import {
+  classifyRawLinks,
+  extractLocatedLinksFromBody,
+  resolveClassifiedLinks,
+} from './link-resolution.ts';
 import {
   assessLocalTargets,
   createTolerantDocumentResolver,
@@ -18,7 +22,7 @@ import {
   type LocalTargetOccurrence,
 } from './local-target-occurrences.ts';
 
-const SOURCE_DOC = 'all-link-types';
+const SOURCE_DOC = 'all-link-types.md';
 
 const MATRIX = [
   '---',
@@ -76,7 +80,11 @@ const MATRIX = [
   '',
 ].join('\n');
 
-const DOCUMENTS = ['all-link-types', 'targets/existing-page', 'targets/Case Sensitive'] as const;
+const DOCUMENTS = [
+  'all-link-types.md',
+  'targets/existing-page.md',
+  'targets/Case Sensitive.md',
+] as const;
 
 const FILES = ['assets/NOTICE', 'assets/existing.txt', 'assets/manual.pdf'] as const;
 
@@ -130,11 +138,7 @@ function runPlanes(): Planes {
 }
 
 function graphHasEdgeFor(href: string, graphDocumentTargets: Set<string>): boolean {
-  return (
-    graphDocumentTargets.has(href) ||
-    graphDocumentTargets.has(href.replace(/^\//, '')) ||
-    graphDocumentTargets.has(href.replace(/\.mdx?$/, ''))
-  );
+  return graphDocumentTargets.has(href) || graphDocumentTargets.has(href.replace(/^\//, ''));
 }
 
 function describeOccurrence(o: LocalTargetOccurrence): string {
@@ -187,19 +191,22 @@ describe('link classification uniformity across the document-graph and local-tar
   });
 
   test('both planes resolve a wiki target to the same identity from a nested source', () => {
-    const nestedSource = 'notes/index';
+    const nestedSource = 'notes/index.md';
     const markdown = '[[targets/existing-page]]\n\n![[targets/missing-embed]]\n';
     const inventory = buildInventory();
 
-    const planeA = new Set(
-      classifyRawLinks(extractLocatedLinksFromBody(markdown, 0), nestedSource, {
-        hasFile: () => false,
-      }).links.map((edge) => edge.target),
-    );
+    const { links } = classifyRawLinks(extractLocatedLinksFromBody(markdown, 0), nestedSource, {
+      hasFile: () => false,
+    });
+    const lookup = {
+      ...wikiLinkTargetLookup(createTargetNamespace('document', DOCUMENTS)),
+      isTextDocument: () => false,
+    };
+    const planeA = new Set(resolveClassifiedLinks(links, lookup).edges.map((edge) => edge.target));
     const planeB = assessLocalTargets(markdown, nestedSource, inventory);
 
     expect(planeB.map((a) => a.resolvedTarget)).toEqual([
-      'targets/existing-page',
+      'targets/existing-page.md',
       'targets/missing-embed',
     ]);
     for (const assessment of planeB) {
@@ -211,7 +218,7 @@ describe('link classification uniformity across the document-graph and local-tar
     const inlineOnly =
       '# Doc\n\n[a](targets/existing-page.md)\n\n[b](targets/missing-markdown.md)\n';
     expect(planeADocumentTargets(inlineOnly)).toEqual(
-      new Set(['targets/existing-page', 'targets/missing-markdown']),
+      new Set(['targets/existing-page.md', 'targets/missing-markdown.md']),
     );
   });
 

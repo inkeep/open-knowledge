@@ -11,7 +11,6 @@ import {
   loadManagedArtifactDoc,
   type ManagedArtifactCtx,
   managedArtifactAbsPath,
-  managedArtifactDocumentKinds,
   storeManagedArtifactDoc,
 } from './managed-artifact-persistence.ts';
 
@@ -36,7 +35,6 @@ export function createExternalSkillDocuments(
 ): ExternalSkillDocuments {
   const reconciledBases = new Map<string, string>();
   const ctx: ManagedArtifactCtx = {
-    documentKinds: managedArtifactDocumentKinds,
     projectDir: options.projectDir,
     ...(options.homedirOverride === undefined ? {} : { homedirOverride: options.homedirOverride }),
     lkgCache: new Map(),

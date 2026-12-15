@@ -78,7 +78,6 @@ import {
   useRegisteredAgents,
 } from '@/lib/acp/registered-agents';
 import { useAgentThreadClient } from '@/lib/acp/thread-client';
-import { docNameToComposerRelativePath } from '@/lib/brain-paths';
 import { VISIBLE_TARGETS } from '@/lib/handoff/targets';
 import { matchesKeyboardShortcut } from '@/lib/keyboard-shortcuts';
 import type { AgentSendOutcome } from '@/lib/local-diagnostics/diagnostic-entry';
@@ -104,7 +103,6 @@ import {
   subscribeComposerDraft,
 } from './composer-draft-store';
 import { nextTouchedFiles } from './composer-touched-files';
-import { usePageList } from './PageListContext';
 import { useDocumentEditorKind } from './use-document-editor-kind';
 
 function isNativeTextControl(target: EventTarget | null): boolean {
@@ -150,7 +148,6 @@ export function BottomComposer({
   const effectiveSurface: EditorSurface = surface ?? 'wysiwyg';
   const overCanvas = useDocumentEditorKind(activeDocOrNull) === 'excalidraw';
   const workspace = useBrain();
-  const { pageMeta } = usePageList();
   const {
     states,
     detects: detectsInstalledAgents,
@@ -342,10 +339,7 @@ export function BottomComposer({
   const [dismissedFiles, setDismissedFiles] = useState<ReadonlySet<string>>(() => new Set());
   const [inlineMentions, setInlineMentions] = useState<readonly string[]>([]);
 
-  const activeFilePath =
-    folderMode || docName == null
-      ? ''
-      : docNameToComposerRelativePath(docName, pageMeta.get(docName)?.docExt);
+  const activeFilePath = folderMode || docName == null ? '' : docName;
   useEffect(() => {
     if (folderMode || isEmpty) return;
     setTouchedFiles((prev) => nextTouchedFiles(prev, activeFilePath, dismissedFiles, isSeedIntact));
@@ -670,14 +664,10 @@ export function BottomComposer({
       : fileChips.includes(activeFilePath)
         ? (docName ?? null)
         : null;
-    const leadPath =
-      leadDocName !== null
-        ? docNameToComposerRelativePath(leadDocName, pageMeta.get(leadDocName)?.docExt)
-        : null;
-    const dispatchMentions = allMentions.filter((path) => path !== leadPath);
+    const dispatchMentions = allMentions.filter((path) => path !== leadDocName);
     return buildComposerHandoffInput({
       docName: leadDocName,
-      ...(leadPath !== null ? { docRelativePath: leadPath } : {}),
+      ...(leadDocName !== null ? { docRelativePath: leadDocName } : {}),
       workspace,
       instruction,
       mentions: dispatchMentions,
@@ -729,13 +719,7 @@ export function BottomComposer({
   let pinnedLabel = '';
   let pinnedPreview = '';
   if (pinnedSelection) {
-    const basename =
-      docNameToComposerRelativePath(
-        pinnedSelection.docName,
-        pageMeta.get(pinnedSelection.docName)?.docExt,
-      )
-        .split('/')
-        .pop() ?? '';
+    const basename = pinnedSelection.docName.split('/').pop() ?? '';
     pinnedLabel = selectionChipLabel(pinnedSelection, basename);
     pinnedPreview = lightRenderMarkdownPreview(pinnedSelection.markdown);
   }

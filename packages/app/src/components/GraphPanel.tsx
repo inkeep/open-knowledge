@@ -11,6 +11,7 @@ import {
 } from '@inkeep/openknowledge-core/constants/graph';
 import { knownRows } from '@inkeep/openknowledge-core/public-api';
 import type { KnownHubEntry, OrphanEntry } from '@inkeep/openknowledge-core/schemas/api';
+import { resolveName } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { hashKey, useQuery } from '@tanstack/react-query';
@@ -67,7 +68,6 @@ import {
   CreatePageFailure,
   createPageFromSeedAndUpdate,
   showCreatePageFailure,
-  whenCreatedPagePath,
 } from '@/lib/create-page';
 import { useBrainReadScope } from '@/lib/data/brain-read-scope';
 import { fullGraphReadOptions } from '@/lib/data/graph-reads';
@@ -75,14 +75,13 @@ import { queryClient } from '@/lib/data/query-client';
 import { useResourceQuery } from '@/lib/data/resource';
 import { hubs as hubsResource } from '@/lib/data/resources/hubs';
 import { orphans as orphansResource } from '@/lib/data/resources/orphans';
-import { hashFromDocPath, hashFromListedDoc } from '@/lib/doc-hash';
+import { hashFromDocOrArtifactName, hashFromDocPath } from '@/lib/doc-hash';
 import { useLinkIndexBuilding } from '@/lib/link-index-building';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
 import { isShownBrainFileAddress } from '@/lib/own-link-hand-off';
 import { useCloudOfflineRetry } from '@/lib/use-cloud-offline-retry';
 import { cn } from '@/lib/utils';
 import { useDeviceChoice } from '@/settings/root/device-choices';
-import { treeFilePathToDocName } from './file-tree-adapter';
 
 const FULLSCREEN_HUB_LIMIT = 50;
 const FULLSCREEN_ENTRY_BASE_CLASS_NAME =
@@ -112,7 +111,7 @@ interface FullscreenEntry {
 function orphanEntry(orphan: OrphanEntry): FullscreenEntry {
   return {
     key: orphan.id,
-    docName: treeFilePathToDocName(orphan.path),
+    docName: orphan.path,
     title: orphan.title,
     detail: orphan.path,
     openable: true,
@@ -135,7 +134,7 @@ function hubEntry(
   if (hub.kind === 'document')
     return {
       key: hub.id,
-      docName: treeFilePathToDocName(hub.path),
+      docName: hub.path,
       title: hub.title,
       detail: hub.path,
       openable: true,
@@ -640,6 +639,10 @@ export function GraphPanel({
         )
       : null;
   const selectedDocDisplayState = selectedNodeIntent?.displayState ?? 'doc';
+  const selectedNodeId =
+    selectedNode?.kind === 'doc' && selectedNode.linkKind === 'missing_document'
+      ? (resolveName(pages, selectedNode.docName) ?? selectedNode.id)
+      : (selectedNode?.id ?? null);
   const selectedSkill = selectedNode?.kind === 'doc' && isSkillDocName(selectedNode.docName);
 
   const focusGraphControl = () => {
@@ -709,7 +712,7 @@ export function GraphPanel({
   };
   const openFullscreenDoc = (
     docName: string,
-    hash: string | null = hashFromListedDoc(documentIndex, docName),
+    hash: string | null = hashFromDocOrArtifactName(docName),
   ) => {
     if (hash === null) return;
     if (onDestinationRequested) setPendingOpenDocName(docName);
@@ -732,7 +735,7 @@ export function GraphPanel({
         { addPage },
       )
         .then(
-          ({ docName: createdDocName, requestedPath }) => ({ createdDocName, requestedPath }),
+          ({ path }) => path,
           (err: unknown) => {
             showCreatePageFailure(err);
             if (
@@ -750,13 +753,7 @@ export function GraphPanel({
           setCreating(new Set(createInFlight.current));
         });
       if (created === null || selectionEpoch.current !== epoch) return;
-      whenCreatedPagePath(
-        created.createdDocName,
-        created.requestedPath,
-        () => selectionEpoch.current === epoch,
-        (path) =>
-          openFullscreenDoc(created.createdDocName, hashFromDocPath(path, selection.anchor)),
-      );
+      openFullscreenDoc(created, hashFromDocPath(created, selection.anchor));
       return;
     }
     openFullscreenDoc(selectedNodeIntent?.hashDocName ?? docName, hashForSelectedNode(selection));
@@ -999,7 +996,7 @@ export function GraphPanel({
         <div className="relative flex min-h-0 flex-1 flex-col">
           <GraphView
             activeDocName={activeDocName}
-            selectedNodeId={selectedNode?.id ?? null}
+            selectedNodeId={selectedNodeId}
             isExpanded={isExpanded}
             showUrlNodes={showUrlNodes}
             skillVisibility={skillVisibility}

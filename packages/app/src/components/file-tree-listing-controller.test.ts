@@ -42,7 +42,7 @@ function corpus(folderCount: number, docsPerFolder: number): Map<string, FileEnt
     for (let doc = 0; doc < docsPerFolder; doc += 1)
       add({
         kind: 'document',
-        docName: `${path}/doc-${String(doc).padStart(5, '0')}`,
+        docName: `${path}/doc-${String(doc).padStart(5, '0')}.md`,
         docExt: '.md',
         size: 1,
         modified: '',
@@ -123,9 +123,9 @@ describe('FileTreeListingController after a local removal', () => {
     return { controller, pending, reply };
   }
 
-  const document = (docName: string, docExt = '.md'): FileEntry => ({
+  const document = (path: string, docExt = '.md'): FileEntry => ({
     kind: 'document',
-    docName,
+    docName: path,
     docExt,
     size: 0,
     modified: '',
@@ -139,7 +139,7 @@ describe('FileTreeListingController after a local removal', () => {
     await settle();
     reply(0, []);
     await settle();
-    const entry = document('Untitled');
+    const entry = document('Untitled.md');
     controller.recordOptimisticAdd(entry);
     controller.setEntries([entry]);
     controller.handleFilesChanged(['']);
@@ -169,7 +169,7 @@ describe('FileTreeListingController after a local removal', () => {
 
   test('an immediate explicit recreation survives the discarded pre-delete response', async () => {
     const { controller, reply } = harness();
-    const entry = document('Untitled');
+    const entry = document('Untitled.md');
     await settle();
     reply(0, [entry]);
     await settle();
@@ -189,20 +189,25 @@ describe('FileTreeListingController after a local removal', () => {
   test('bulk folder removal revokes descendant pagination and preserves case and extension siblings', async () => {
     const { controller, pending, reply } = harness();
     await settle();
-    const retained = [folder('keep'), folder('Gone'), document('gone'), document('gone', '.mdx')];
+    const retained = [
+      folder('keep'),
+      folder('Gone'),
+      document('gone.md'),
+      document('gone.mdx', '.mdx'),
+    ];
     reply(0, [folder('gone'), ...retained]);
     await settle();
     controller.observeExpandedFolderPaths(['gone/']);
     await settle();
-    reply(1, [document('gone/one'), document('gone/two')], 'next');
+    reply(1, [document('gone/one.md'), document('gone/two.md')], 'next');
     await settle();
     controller.loadMore('gone/');
     controller.handleFilesChanged(['']);
     await settle();
     expect(pending).toHaveLength(4);
-    controller.recordOptimisticAdd(document('gone/one'));
+    controller.recordOptimisticAdd(document('gone/one.md'));
     controller.setEntries(retained);
-    reply(2, [document('gone/three')]);
+    reply(2, [document('gone/three.md')]);
     reply(3, [folder('gone'), ...retained]);
     await settle();
     expect(paths(controller)).toEqual(['Gone/', 'gone.md', 'gone.mdx', 'keep/']);
@@ -218,13 +223,13 @@ describe('FileTreeListingController after a local removal', () => {
     await settle();
     expect(pending[1]?.request.path).toBe('gone');
     controller.setEntries([]);
-    reply(1, [document('gone/old')]);
+    reply(1, [document('gone/old.md')]);
     await settle();
     reply(2, [folder('gone')]);
     await settle();
     controller.observeExpandedFolderPaths(['gone/']);
     await settle();
-    reply(3, [document('gone/new')]);
+    reply(3, [document('gone/new.md')]);
     await settle();
     expect(paths(controller)).toEqual(['gone/', 'gone/new.md']);
   });
@@ -234,7 +239,7 @@ describe('FileTreeListingController after a local removal', () => {
       Promise.withResolvers<Awaited<ReturnType<DirectoryListingSource['readRevisions']>>>();
     const directories = new Map([
       ['', [folder('gone')]],
-      ['gone', [document('gone/old')]],
+      ['gone', [document('gone/old.md')]],
     ]);
     const base = source(directories, []);
     let revisionReads = 0;
@@ -256,8 +261,8 @@ describe('FileTreeListingController after a local removal', () => {
     await settle();
     const recovery = controller.recover();
     controller.setEntries([]);
-    directories.set('gone', [document('gone/new')]);
-    controller.setEntries([folder('gone'), document('gone/new')]);
+    directories.set('gone', [document('gone/new.md')]);
+    controller.setEntries([folder('gone'), document('gone/new.md')]);
     controller.ensureDirectoriesLoaded(['gone']);
     await settle();
     revision.resolve({
@@ -276,7 +281,7 @@ describe('FileTreeListingController after a local removal', () => {
       Promise.withResolvers<Awaited<ReturnType<DirectoryListingSource['readRevisions']>>>();
     const directories = new Map([
       ['', [folder('gone'), folder('other')]],
-      ['other', [document('other/old')]],
+      ['other', [document('other/old.md')]],
     ]);
     const base = source(directories, []);
     let revisionReads = 0;
@@ -300,7 +305,7 @@ describe('FileTreeListingController after a local removal', () => {
     await settle();
     const recovery = controller.recover();
     directories.set('', [folder('other')]);
-    directories.set('other', [document('other/new')]);
+    directories.set('other', [document('other/new.md')]);
     controller.setEntries((entries) =>
       entries.filter((entry) => fileEntryToTreePath(entry) !== 'gone/'),
     );
@@ -326,19 +331,19 @@ describe('FileTreeListingController after a local removal', () => {
     await settle();
     controller.observeExpandedFolderPaths(['gone/', 'other/']);
     await settle();
-    reply(1, [document('gone/old')]);
-    reply(2, [document('other/local'), document('other/remote')]);
+    reply(1, [document('gone/old.md')]);
+    reply(2, [document('other/local.md'), document('other/remote.md')]);
     await settle();
     controller.handleFilesChanged(['']);
     await settle();
-    reply(3, [folder('other'), document('root-valid')], 'root-next');
+    reply(3, [folder('other'), document('root-valid.md')], 'root-next');
     await settle();
     expect(revisions[0]?.paths).toEqual(['gone']);
     controller.setEntries((entries) =>
       entries.filter((entry) => fileEntryToTreePath(entry) !== 'other/local.md'),
     );
     await settle();
-    reply(4, [document('other/remote')]);
+    reply(4, [document('other/remote.md')]);
     revisions[0]?.resolve({ kind: 'revisions', revisions: new Map([['gone', null]]) });
     await settle();
     expect(paths(controller)).toContain('gone/old.md');
@@ -359,14 +364,14 @@ describe('FileTreeListingController after a local removal', () => {
         ]),
       }));
       await settle();
-      reply(0, [folder('gone'), document('unrelated')]);
+      reply(0, [folder('gone'), document('unrelated.md')]);
       await settle();
       controller.observeExpandedFolderPaths(['gone/']);
       await settle();
-      reply(1, [document('gone/.old-a'), document('gone/.old-b')], 'old-0');
+      reply(1, [document('gone/.old-a.md'), document('gone/.old-b.md')], 'old-0');
       await settle();
       for (let page = 0; page < 10; page += 1) {
-        reply(page + 2, [document(`gone/.old-${page}`)], `old-${page + 1}`);
+        reply(page + 2, [document(`gone/.old-${page}.md`)], `old-${page + 1}`);
         await settle();
       }
       expect(pending.filter((item) => item.request.path === 'gone')).toHaveLength(11);
@@ -380,18 +385,22 @@ describe('FileTreeListingController after a local removal', () => {
       controller.observeExpandedFolderPaths([]);
       controller.handleFilesChanged(['']);
       await settle();
-      reply(pending.length - 1, [folder('gone'), document('unrelated')]);
+      reply(pending.length - 1, [folder('gone'), document('unrelated.md')]);
       await settle();
       controller.observeExpandedFolderPaths(['gone/']);
       await settle();
-      reply(pending.length - 1, [document('gone/.new-a'), document('gone/.new-b')], 'new-next');
+      reply(
+        pending.length - 1,
+        [document('gone/.new-a.md'), document('gone/.new-b.md')],
+        'new-next',
+      );
       await settle();
       pending
         .find((item) => item.request.cursor === 'new-next')
         ?.resolve({
           kind: 'page',
           page: {
-            entries: [document('gone/visible')],
+            entries: [document('gone/visible.md')],
             nextCursor: null,
             revision: '2',
           },
@@ -408,7 +417,7 @@ describe('FileTreeListingController after a local removal', () => {
       const { controller, pending, reply } = harness();
       const expanded = path === 'gone' ? ['gone/'] : ['gone/', `${path}/`];
       await settle();
-      reply(0, [folder('gone'), document('unrelated')]);
+      reply(0, [folder('gone'), document('unrelated.md')]);
       await settle();
       if (path !== 'gone') {
         controller.observeExpandedFolderPaths(['gone/']);
@@ -419,16 +428,16 @@ describe('FileTreeListingController after a local removal', () => {
       controller.observeExpandedFolderPaths(expanded);
       await settle();
       const first = pending.length - 1;
-      reply(first, [document(`${path}/.old-a`), document(`${path}/.old-b`)], 'old-0');
+      reply(first, [document(`${path}/.old-a.md`), document(`${path}/.old-b.md`)], 'old-0');
       await settle();
       for (let page = 0; page < 10; page += 1) {
-        reply(first + page + 1, [document(`${path}/.old-${page}`)], `old-${page + 1}`);
+        reply(first + page + 1, [document(`${path}/.old-${page}.md`)], `old-${page + 1}`);
         await settle();
       }
       expect(pending.filter((request) => request.request.path === path)).toHaveLength(11);
-      controller.setEntries([document('unrelated')]);
+      controller.setEntries([document('unrelated.md')]);
       await settle();
-      reply(pending.length - 1, [folder('gone'), document('unrelated')]);
+      reply(pending.length - 1, [folder('gone'), document('unrelated.md')]);
       await settle();
       const beforeReopen = pending.length;
       controller.observeExpandedFolderPaths(expanded);
@@ -444,7 +453,7 @@ describe('FileTreeListingController after a local removal', () => {
       const firstNew = pending.findIndex(
         (request, index) => index >= beforeReopen && request.request.path === path,
       );
-      reply(firstNew, [document(`${path}/.new-a`), document(`${path}/.new-b`)], 'new-next');
+      reply(firstNew, [document(`${path}/.new-a.md`), document(`${path}/.new-b.md`)], 'new-next');
       await settle();
       const later = pending.find(
         (request) => request.request.path === path && request.request.cursor === 'new-next',
@@ -452,7 +461,7 @@ describe('FileTreeListingController after a local removal', () => {
       later?.resolve({
         kind: 'page',
         page: {
-          entries: [document(`${path}/visible`)],
+          entries: [document(`${path}/visible.md`)],
           nextCursor: null,
           revision: '2',
         },
@@ -925,7 +934,13 @@ describe('FileTreeListingController folder look-ahead', () => {
         hasChildren: true,
       });
       byDirectory.set(`${parent}/inner`, [
-        { kind: 'document', docName: `${parent}/inner/leaf`, docExt: '.md', size: 1, modified: '' },
+        {
+          kind: 'document',
+          docName: `${parent}/inner/leaf.md`,
+          docExt: '.md',
+          size: 1,
+          modified: '',
+        },
       ]);
     }
     byDirectory
@@ -1563,9 +1578,9 @@ describe('FileTreeListingController reread', () => {
     return { controller, pending, reply };
   }
 
-  const page = (docName: string): FileEntry => ({
+  const page = (path: string): FileEntry => ({
     kind: 'document',
-    docName,
+    docName: path,
     docExt: '.md',
     size: 0,
     modified: '',
@@ -1595,7 +1610,7 @@ describe('FileTreeListingController reread', () => {
 
     expect(pending.map((entry) => entry.request.path)).toEqual(['', 'notes', 'notes']);
     expect(settled()).toBe(false);
-    reply(2, [page('notes/Ideas')]);
+    reply(2, [page('notes/Ideas.md')]);
     await settle();
     expect(settled()).toBe(true);
     expect(controller.getSnapshot().entries.map(fileEntryToTreePath)).toContain('notes/Ideas.md');
@@ -1606,12 +1621,12 @@ describe('FileTreeListingController reread', () => {
     await settle();
 
     const settled = track(controller.reread(''));
-    reply(0, [page('old')]);
+    reply(0, [page('old.md')]);
     await settle();
 
     expect(settled()).toBe(false);
     expect(pending).toHaveLength(2);
-    reply(1, [page('old'), page('Ideas')]);
+    reply(1, [page('old.md'), page('Ideas.md')]);
     await settle();
     expect(settled()).toBe(true);
   });
@@ -1638,7 +1653,7 @@ describe('FileTreeListingController reread', () => {
       revisions: new Map(paths.map((path) => [path, '1'])),
     }));
     await settle();
-    reply(0, [page('source')]);
+    reply(0, [page('source.md')]);
     await settle();
 
     const settled = track(controller.reread(''));
@@ -1651,7 +1666,7 @@ describe('FileTreeListingController reread', () => {
     await settle();
 
     expect(pending.map((entry) => entry.request.path)).toEqual(['', '', '']);
-    reply(2, [page('source')]);
+    reply(2, [page('source.md')]);
     await settle();
     expect(settled()).toBe(true);
   });

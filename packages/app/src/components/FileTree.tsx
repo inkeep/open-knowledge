@@ -1,7 +1,6 @@
 import { isDocumentOverOpenByteLimit } from '@inkeep/openknowledge-core/constants/document-open';
 import { isTextDocumentName } from '@inkeep/openknowledge-core/constants/upload';
 import type { CloudSyncedItem } from '@inkeep/openknowledge-core/desktop-bridge';
-import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   HandoffOutcome,
   HandoffTarget,
@@ -64,13 +63,10 @@ import { isReportableFileStatus } from '@/components/file-status-copy';
 import { FileStatusMenuSection } from '@/components/file-status-menu-section';
 import { FileStatusPopover } from '@/components/file-status-popover';
 import {
-  collectionTreePathOf,
   collectTreeFolderPathsFromDocuments,
   computeTreeAncestorPaths,
   computeTreeDropDestinationPath,
-  createPagePathFromTreeDestination,
   createTreePlaceholder,
-  docNameToTreePath,
   documentsToTreePaths,
   fileEntryToTreePath,
   filesFromExternalDrop,
@@ -78,15 +74,12 @@ import {
   folderPathToTreeDirectoryPath,
   isExternalFileDrag,
   namedPlaceholderDestination,
-  normalizeTreePathForKind,
   parentFolderPathForTreeItemDropTarget,
   relativePathForTreeItem,
+  stripTrailingSlash,
   treeDirectoryPathToFolderPath,
-  treeFilePathToDocName,
-  treeFilePathToDocumentDocName,
   treeItemToTarget,
   treePathSignature,
-  treePathToAppPath,
 } from '@/components/file-tree-adapter';
 import {
   anyTreePathOverlaps,
@@ -130,7 +123,6 @@ import {
   type FileTreeTarget,
   knownPathKind,
   type RenamedAssetMapping,
-  type RenamedDocExtensionMapping,
   type RenamedDocMapping,
   type RenamedFolderMapping,
   remapActiveDocName,
@@ -145,7 +137,6 @@ import {
   isAgentTreePath,
   isEditableKeyboardTarget,
   localOnlyTreePaths,
-  markdownTreeExtension,
   parseAlreadyExistsRenamePath,
   resolveDuplicableKeyboardTarget,
   resolveKeyboardDeleteTargets,
@@ -178,7 +169,6 @@ import {
 } from '@/components/file-tree-rename-chip';
 import {
   getFileExtension,
-  hasSupportedDocumentExtension,
   validateAndCoerceRenameDestination,
 } from '@/components/file-tree-rename-validation';
 import { FileTreeRowMenu } from '@/components/file-tree-row-menu';
@@ -225,7 +215,6 @@ import {
   FILE_TREE_UPLOAD_STATE_CSS,
 } from '@/components/file-tree-upload-state';
 import {
-  type DocumentEntry,
   type FileEntry,
   hasConfigPathSegment,
   isAssetEntry,
@@ -259,7 +248,6 @@ import {
 } from '@/components/use-selection-mirror';
 import { type OpenTargetOptions, useDocumentContext } from '@/editor/DocumentContext';
 import { useDocumentAccess } from '@/editor/document-access';
-import type { DocumentIndex } from '@/editor/document-index';
 import {
   assetTabId,
   docTabId,
@@ -277,7 +265,6 @@ import { uploadsWhileSettingUpMessage } from '@/editor/image-upload/upload-admis
 import { assetStillUploadingMessage } from '@/editor/image-upload/upload-failure';
 import { toastUploadFailure, uploadFailureOfFile } from '@/editor/image-upload/upload-refusal-copy';
 import { openHashHrefInNewTab } from '@/editor/internal-link-helpers';
-import { currentDocumentIndex } from '@/editor/page-list-cache';
 import { previewOpenDisposition } from '@/editor/preview-open-disposition';
 import { requestPreviewTabPromotionForTab } from '@/editor/preview-tab-promotion';
 import {
@@ -315,15 +302,12 @@ import {
   undoOrRedoFileOp,
 } from '@/lib/content-trash';
 import { copyFullPathWithToast, copyRelativePathWithToast } from '@/lib/copy-text-with-toast';
-import { createdPagePath, createPageErrorMessage, showCreatePageError } from '@/lib/create-page';
-
+import { createPageErrorMessage, showCreatePageError } from '@/lib/create-page';
 import { createPageRequest } from '@/lib/create-page-request';
-
 import {
   hashFromAssetPath,
-  hashFromDocPath,
+  hashFromDocOrArtifactName,
   hashFromFolderPath,
-  hashFromListedDoc,
   isSameHash,
   pushHashWithoutNavigation,
 } from '@/lib/doc-hash';
@@ -350,12 +334,9 @@ import {
   subscribeToFileTreeMenuActionRename,
 } from '@/lib/file-tree-menu-action-events';
 import { deepActiveElement } from '@/lib/focus-return';
-import {
-  forgetAwaitedListedAddress,
-  pushDocumentAddressOnceListed,
-} from '@/lib/followed-rename-address';
 import { isNativeImeCompositionKey } from '@/lib/ime-composition';
 import { sendFileDelete, sendKeyedFileChange } from '@/lib/keyed-file-change';
+import { isPagePath, pageExtensionOf } from '@/lib/listed-entry';
 import { readShownLocalBrainFolder } from '@/lib/local-brain-folder';
 import { messageContent, messageText, type ProseMessage } from '@/lib/named-message';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
@@ -415,6 +396,7 @@ import {
   type FolderExpansionState,
   foldersMovedBy,
   foldersStillCarried,
+  treeMovesToConfirmedPaths,
   withPendingTreeMoves,
 } from './file-tree-pending-moves';
 import {
@@ -469,22 +451,12 @@ function setExternalFileDropAffordance(
 
 function fileTreeTargetFromNavigationTarget(
   target: ResolvedNavigationTarget,
-  documents: readonly FileEntry[],
-  documentPath: 'doc-name' | 'tree-path' = 'doc-name',
 ): FileTreeTarget | null {
   if (target.kind === 'doc' || target.kind === 'folder-index') {
-    const docEntry = documents.find(
-      (entry): entry is DocumentEntry => isDocumentEntry(entry) && entry.docName === target.docName,
-    );
-    const path =
-      documentPath === 'tree-path'
-        ? docNameToTreePath(target.docName, docEntry?.docExt)
-        : target.docName;
     return {
       kind: 'file',
-      path,
-      name: path.split('/').pop() ?? path,
-      docExt: docEntry?.docExt,
+      path: target.docName,
+      name: target.docName.split('/').pop() ?? target.docName,
     };
   }
   if (target.kind === 'folder') {
@@ -673,14 +645,14 @@ function sameTreePath(left: string, right: string): boolean {
 }
 
 type PendingCreateOutcome =
-  | {
-      readonly kind: 'created';
-      readonly path: string;
-      readonly docExt: string;
-      readonly requestedPath?: DocumentPath;
-    }
+  | { readonly kind: 'created'; readonly path: string }
   | { readonly kind: 'refused' }
   | { readonly kind: 'unknown'; readonly message: string };
+
+interface TypedRenameRow {
+  readonly from: string;
+  readonly shownAt: string;
+}
 
 function assertNeverCreateOutcome(outcome: never): never {
   throw new Error(`Unhandled create outcome: ${JSON.stringify(outcome)}`);
@@ -792,14 +764,14 @@ interface FileTreeMenuProps {
   syncedFolderActive: boolean;
 }
 
-function hashForTreeTarget(target: FileTreeTarget, index: DocumentIndex): string | null {
+function hashForTreeTarget(target: FileTreeTarget): string {
   switch (target.kind) {
     case 'folder':
       return hashFromFolderPath(target.path);
     case 'asset':
       return hashFromAssetPath(target.path);
     case 'file':
-      return hashFromListedDoc(index, target.path);
+      return hashFromDocOrArtifactName(target.path);
   }
 }
 
@@ -881,10 +853,7 @@ function FileTreeMenu({
   if (isFolder) {
     handoffInput = buildFolderHandoffInput({ folderRelativePath: relativePath, workspace });
   } else if (!isAsset) {
-    handoffInput = buildHandoffInput({
-      docName: treeFilePathToDocumentDocName(item.path, documents),
-      workspace,
-    });
+    handoffInput = buildHandoffInput({ docName: item.path, workspace });
   }
   const closeForInlineSurface = () => context.close({ restoreFocus: false });
   const close = () => context.close();
@@ -1028,8 +997,7 @@ function FileTreeMenu({
           cloudWeb && daemonUpload === undefined && !link?.unsupported
             ? () => {
                 close();
-                const hash = hashForTreeTarget(target, currentDocumentIndex());
-                if (hash !== null) openHashHrefInNewTab(hash);
+                openHashHrefInNewTab(hashForTreeTarget(target));
               }
             : undefined
         }
@@ -1037,8 +1005,7 @@ function FileTreeMenu({
           cloud && daemonUpload === undefined
             ? () => {
                 close();
-                const hash = hashForTreeTarget(target, currentDocumentIndex());
-                if (hash !== null) copyLinkForHash(hash);
+                copyLinkForHash(hashForTreeTarget(target));
               }
             : undefined
         }
@@ -1299,7 +1266,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   }
   function navigateWithPulse(
     target:
-      | { kind: 'doc'; docName: string; size?: number; path?: DocumentPath; itemId?: string }
+      | { kind: 'doc'; docName: string; size?: number; itemId?: string }
       | { kind: 'folder'; folderPath: string }
       | { kind: 'asset'; assetPath: string; entries?: readonly FileEntry[] },
     openingRow?: HTMLElement,
@@ -1317,15 +1284,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           ? { fileTreeRow: openingRow }
           : {}),
       });
-      const hash =
-        target.path === undefined
-          ? hashFromListedDoc(documentIndexRef.current, target.docName)
-          : hashFromDocPath(target.path);
-      if (hash === null) pushDocumentAddressOnceListed(target.docName, previewDisposition);
-      else {
-        forgetAwaitedListedAddress();
-        pushHashWithoutNavigation(hash, previewDisposition);
-      }
+      pushHashWithoutNavigation(hashFromDocOrArtifactName(target.docName), previewDisposition);
       if (resolved.kind === 'doc') editorDocName = resolved.docName;
     } else if (target.kind === 'folder') {
       const folderPath = folderPageThroughLinks(target.folderPath, documentsRef.current);
@@ -1371,11 +1330,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     const action = resolveFileTreeSelectionAction(treePath, entries);
     if (action.kind === 'none') {
       if (action.reason === 'unsupported-link') reportUnsupportedLink();
-      else
-        console.debug(
-          '[FileTree] Dropped selection for unknown docName:',
-          treePathToAppPath(treePath),
-        );
+      else console.debug('[FileTree] Dropped selection for unknown path:', treePath);
       return 'none';
     }
     if (action.kind === 'asset') {
@@ -1405,12 +1360,10 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     }
     const row = findEntryByTreePath(treePath, entries);
     const docEntry = row && isDocumentEntry(row) ? row : undefined;
-    const docName =
-      docEntry && documentIndexRef.current.pathOf(treePath) === treePath ? treePath : action.path;
     navigateWithPulse(
       {
         kind: 'doc',
-        docName,
+        docName: action.path,
         itemId: entryIdentity(docEntry).id,
         size: docEntry?.size,
       },
@@ -1428,7 +1381,6 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   const localOnlySignature = [...localOnlyPaths].sort().join('\0');
   const rowDecorationIndex = buildRowDecorationIndex(documents);
   const rowDecorationIndexRef = useRef(rowDecorationIndex);
-  const displayedTreePathOf = collectionTreePathOf(documents);
   const offlineCandidates =
     pendingBrainId === null &&
     offlineStatus.cloud &&
@@ -1439,7 +1391,6 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           offlineStatus.availability,
           loadedDocNames(poolEntries),
           pageList,
-          displayedTreePathOf,
         )
       : NO_TREE_PATHS;
   const busyRows = new Set([
@@ -1449,17 +1400,13 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       ...computeTreeAncestorPaths(treePath),
     ]),
   ]);
-  const rowStatuses = fileStatusesByTreePath(
-    pendingUploadRows,
-    {
-      daemonStatuses: assetUploadStatuses,
-      waitingPaths: waitingUploadPaths,
-      retryingPaths: retryingUploadPaths,
-      busyPaths: busyRows,
-      offlineUnavailable: offlineCandidates,
-    },
-    displayedTreePathOf,
-  );
+  const rowStatuses = fileStatusesByTreePath(pendingUploadRows, {
+    daemonStatuses: assetUploadStatuses,
+    waitingPaths: waitingUploadPaths,
+    retryingPaths: retryingUploadPaths,
+    busyPaths: busyRows,
+    offlineUnavailable: offlineCandidates,
+  });
   const activeAncestorTreePathsRef = useRef<string[]>([]);
   const collapsedActiveAncestorsRef = useRef<Set<string>>(new Set());
   const pinnedFolderClickRef = useRef<{ event: MouseEvent; path: string } | null>(null);
@@ -1486,7 +1433,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     pendingCreateTreePaths().some(
       (treePath) =>
         treePath.endsWith('/') === (target.kind === 'folder') &&
-        treePathToAppPath(treePath) === target.path,
+        stripTrailingSlash(treePath) === target.path,
     );
   const skipNextResetSignatureRef = useRef<string | null>(null);
   const hoveredPrewarmDocRef = useRef<string | null>(null);
@@ -1959,10 +1906,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   const treePathPlace = (treePath: string): PendingTreeRemoval =>
     treePath.endsWith('/')
       ? { kind: 'folder', path: treeDirectoryPathToFolderPath(treePath) }
-      : {
-          kind: 'file',
-          path: treeFilePathToDocumentDocName(treePath, documentsBeforeRemovalsRef.current),
-        };
+      : { kind: 'file', path: treePath };
 
   const rereadParentsOf = (paths: readonly string[]) =>
     Promise.all(
@@ -2064,46 +2008,20 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     };
   }
 
-  const reconcileModelAfterExtensionlessRename = (
-    current: readonly FileEntry[],
+  const settleTypedRenameRow = (
     next: readonly FileEntry[],
+    typed: TypedRenameRow,
     renamed: readonly RenamedDocMapping[],
-    renamedAssets: readonly RenamedAssetMapping[] = [],
+    renamedAssets: readonly RenamedAssetMapping[],
   ): void => {
-    let reconciledCount = 0;
-    let lastCanonical: string | null = null;
-    for (const { fromDocName, toDocName } of renamed) {
-      const source = current.find(
-        (entry): entry is DocumentEntry => isDocumentEntry(entry) && entry.docName === fromDocName,
-      );
-      if (source == null) continue;
-      if (model.getItem(toDocName) == null) continue;
-      const destination = next.find(
-        (entry): entry is DocumentEntry => isDocumentEntry(entry) && entry.docName === toDocName,
-      );
-      const canonicalTreePath = docNameToTreePath(toDocName, destination?.docExt ?? source.docExt);
-      if (model.getItem(canonicalTreePath) == null) {
-        model.move(toDocName, canonicalTreePath);
-      }
-      lastCanonical = canonicalTreePath;
-      reconciledCount += 1;
-    }
-    for (const { toPath } of renamedAssets) {
-      const ext = getFileExtension(toPath);
-      if (ext === '') continue;
-      const extensionlessTreePath = toPath.slice(0, -ext.length);
-      if (model.getItem(extensionlessTreePath) == null) continue;
-      if (model.getItem(toPath) == null) {
-        model.move(extensionlessTreePath, toPath);
-      }
-      lastCanonical = toPath;
-      reconciledCount += 1;
-    }
-    if (reconciledCount === 0) return;
+    const confirmedPath =
+      renamed.find((entry) => entry.fromPath === typed.from)?.toPath ??
+      renamedAssets.find((entry) => entry.fromPath === typed.from)?.toPath;
+    if (confirmedPath === undefined || confirmedPath === typed.shownAt) return;
+    if (model.getItem(typed.shownAt) == null) return;
+    if (model.getItem(confirmedPath) == null) model.move(typed.shownAt, confirmedPath);
     resetModelToDocuments(next);
-    if (lastCanonical != null) {
-      model.focusPath(lastCanonical);
-    }
+    model.focusPath(confirmedPath);
   };
 
   const markNextDocumentsAsApplied = (nextDocuments: readonly FileEntry[]) => {
@@ -2259,16 +2177,13 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       const nextDocumentsForDuplicate = transformDocuments((current) =>
         applyDuplicateToDocuments(current, target, success),
       );
-      if (success.kind === 'file' && target.kind === 'file') addPage(success.path, target.docExt);
+      if (success.kind === 'file' && target.kind === 'file')
+        addPage(success.path, pageExtensionOf(success.path));
       resetModelToDocuments(nextDocumentsForDuplicate);
       markNextDocumentsAsApplied(nextDocumentsForDuplicate);
       emitDocumentsChanged(['files', 'backlinks', 'graph'], SIDEBAR_REFRESH_FOLLOWS_SERVER_SIGNAL);
       const copyTreePath =
-        success.kind === 'folder'
-          ? folderPathToTreeDirectoryPath(success.path)
-          : success.kind === 'file'
-            ? docNameToTreePath(success.path, target.docExt)
-            : success.path;
+        success.kind === 'folder' ? folderPathToTreeDirectoryPath(success.path) : success.path;
       recordFileOp({
         kind: 'create',
         label: treePathDisplayName(copyTreePath),
@@ -2342,15 +2257,15 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
 
   function recoverMarkdownRenameConflict(message: string): boolean {
     const bareDestinationPath = parseAlreadyExistsRenamePath(message);
-    if (!bareDestinationPath || markdownTreeExtension(bareDestinationPath)) return false;
+    if (!bareDestinationPath || isPagePath(bareDestinationPath)) return false;
 
     const sourceTreePath = model.getFocusedPath() ?? model.getSelectedPaths()[0] ?? null;
     if (!sourceTreePath || sourceTreePath.endsWith('/') || isAssetTreePath(sourceTreePath)) {
       return false;
     }
 
-    const sourceExtension = markdownTreeExtension(sourceTreePath);
-    if (!sourceExtension) return false;
+    const sourceExtension = pageExtensionOf(sourceTreePath);
+    if (sourceExtension === '') return false;
 
     const folderTreePath = folderPathToTreeDirectoryPath(bareDestinationPath);
     if (!folderTreePathsRef.current.includes(folderTreePath)) return false;
@@ -2648,7 +2563,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           ? active?.startsWith(`${treeDirectoryPathToFolderPath(sourceTreePath)}/`)
             ? active
             : null
-          : treeFilePathToDocumentDocName(sourceTreePath, documentsRef.current);
+          : sourceTreePath;
     if (active && fromDocName === active) return beginExplicitRenameFocus(active);
     if (!busyPlaces.othersThan(claim)) cancelRenameFocusIntent();
     return null;
@@ -2715,7 +2630,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       folderPath: string | null;
       assetPath: string | null;
     },
-    renamedDocExtensions: RenamedDocExtensionMapping[] = [],
+    typedRow: TypedRenameRow | undefined = undefined,
     resyncModel = false,
     draftsMovedOnThisDevice = false,
     renameFocusGeneration: number | null = null,
@@ -2726,9 +2641,9 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         renamedFolders.map(({ fromPath }) => fromPath),
       );
       if (scope.signal.aborted) return;
-      for (const [fromDocName, toDocName] of locations) {
-        if (toDocName === remapPathForFolderRenames(fromDocName, renamedFolders))
-          renamed.push({ fromDocName, toDocName });
+      for (const [fromPath, toPath] of locations) {
+        if (toPath === remapPathForFolderRenames(fromPath, renamedFolders))
+          renamed.push({ fromPath, toPath });
       }
     }
     const currentActiveDocName = activeBeforeRename?.docName ?? activeDocNameRef.current;
@@ -2737,8 +2652,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     for (const entry of documentsRef.current) {
       if (isDocumentEntry(entry)) {
         const assetPath = renamedAssets.find(
-          (renamedAsset) =>
-            renamedAsset.fromPath === docNameToTreePath(entry.docName, entry.docExt),
+          (renamedAsset) => renamedAsset.fromPath === entry.docName,
         )?.toPath;
         if (assetPath) docToAssetRenames.set(entry.docName, assetPath);
         continue;
@@ -2747,9 +2661,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         const docPath = renamedAssets.find(
           (renamedAsset) => renamedAsset.fromPath === entry.path,
         )?.toPath;
-        if (docPath && hasSupportedDocumentExtension(docPath)) {
-          assetToDocRenames.set(entry.path, treeFilePathToDocName(docPath));
-        }
+        if (docPath && isPagePath(docPath)) assetToDocRenames.set(entry.path, docPath);
       }
     }
     const activeDocToAssetPath = currentActiveDocName
@@ -2787,27 +2699,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         renamedAssets,
         additionalRemovedDocNames: [...docToAssetRenames.keys()],
       });
-    const renamedDocExt = new Map(
-      renamedDocExtensions.map((entry) => [entry.toDocName, entry.docExt] as const),
-    );
-    const docExtBeforeRename = new Map(
-      documentsRef.current.filter(isDocumentEntry).map((entry) => [entry.docName, entry.docExt]),
-    );
-    const renamedDocPath = new Map(
-      renamedDocExtensions.flatMap((entry) =>
-        entry.path === undefined ? [] : [[entry.toDocName, entry.path] as const],
-      ),
-    );
-    for (const entry of renamed) {
-      addPage(
-        entry.toDocName,
-        renamedDocExt.get(entry.toDocName) ?? docExtBeforeRename.get(entry.fromDocName),
-        renamedDocPath.get(entry.toDocName),
-      );
-    }
-    for (const entry of assetToDocRenames.values()) {
-      addPage(entry);
-    }
+    for (const path of [...renamed.map((entry) => entry.toPath), ...assetToDocRenames.values()])
+      addPage(path, pageExtensionOf(path));
 
     let nextDocumentsForRename: FileEntry[] | null = null;
     setDocuments((current) => {
@@ -2818,20 +2711,13 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         renamed,
         renamedFolders,
         renamedAssets,
-        renamedDocExtensions,
       ).filter((entry) => !retainedPaths.has(fileEntryToTreePath(entry)));
       const next = upsertDirectoryEntries(
         confirmed,
-        applyRenameToDocuments(
-          current,
-          renamed,
-          renamedFolders,
-          renamedAssets,
-          renamedDocExtensions,
-        ),
+        applyRenameToDocuments(current, renamed, renamedFolders, renamedAssets),
       );
       nextDocumentsForRename = next;
-      reconcileModelAfterExtensionlessRename(current, next, renamed, renamedAssets);
+      if (typedRow !== undefined) settleTypedRenameRow(next, typedRow, renamed, renamedAssets);
       if (resyncModel) resetModelToDocuments(next);
       markNextDocumentsAsApplied(next);
       return next;
@@ -2844,11 +2730,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     ) {
       navigateWithPulse({ kind: 'folder', folderPath: nextActiveFolderPath });
     } else if (nextActiveDocName && nextActiveDocName !== currentActiveDocName) {
-      navigateWithPulse({
-        kind: 'doc',
-        docName: nextActiveDocName,
-        path: renamedDocPath.get(nextActiveDocName),
-      });
+      navigateWithPulse({ kind: 'doc', docName: nextActiveDocName });
     } else if (
       nextActiveAssetPath &&
       (activeDocToAssetPath || nextActiveAssetPath !== currentActiveAssetPath)
@@ -2879,14 +2761,10 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       return { kind: 'file' as const, fromPath: from, toPath: to };
     }
     const sourceIsDocument = source !== undefined && isDocumentEntry(source);
-    if (isAssetTreePath(from) || (!sourceIsDocument && !hasSupportedDocumentExtension(to))) {
+    if (isAssetTreePath(from) || (!sourceIsDocument && !isPagePath(to))) {
       return { kind: 'asset' as const, fromPath: from, toPath: to };
     }
-    return {
-      kind: 'file' as const,
-      fromPath: treeFilePathToDocumentDocName(from, documentsRef.current),
-      toPath: to,
-    };
+    return { kind: 'file' as const, fromPath: from, toPath: to };
   };
 
   const pageToStoredFileRefusal = ({ from, to }: TreeMove): string | null => {
@@ -2898,7 +2776,11 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
 
   async function renameTreePaths(
     moves: readonly TreeMove[],
-    { claim, resyncModel = false }: { readonly claim: BusyClaim; readonly resyncModel?: boolean },
+    {
+      claim,
+      resyncModel = false,
+      shownAt,
+    }: { readonly claim: BusyClaim; readonly resyncModel?: boolean; readonly shownAt?: string },
   ): Promise<RenameTreePathsOutcome> {
     const activeBeforeRename = {
       docName: activeDocNameRef.current,
@@ -2917,7 +2799,6 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     const renamed: RenamedDocMapping[] = [];
     const renamedAssets: RenamedAssetMapping[] = [];
     const renamedFolders: RenamedFolderMapping[] = [];
-    const renamedDocExtensions: RenamedDocExtensionMapping[] = [];
     let failure: RenameTreePathsOutcome['failure'] = null;
     let draftsOnThisDevice = false;
     let renameUnconfirmed = false;
@@ -2946,9 +2827,6 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           if (draft.warning !== undefined) toast.show({ title: draft.warning, tone: 'warning' });
           draftsOnThisDevice = true;
           renamed.push(...draft.renamed);
-          renamedDocExtensions.push(
-            ...draft.renamed.map((entry) => ({ toDocName: entry.toDocName, docExt: '.md' })),
-          );
           moved.push(move);
           continue;
         }
@@ -2990,19 +2868,6 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         if (payload.kind === 'folder') {
           renamedFolders.push({ fromPath: payload.fromPath, toPath: payload.toPath });
         }
-        if (payload.kind !== 'folder') {
-          const docExt = hasSupportedDocumentExtension(move.to) ? getFileExtension(move.to) : '';
-          const onlyFileRenamed = payload.kind === 'file' && success.renamed.length === 1;
-          renamedDocExtensions.push(
-            ...success.renamed.map((entry) => ({
-              toDocName: entry.toDocName,
-              docExt,
-              path: onlyFileRenamed
-                ? createdPagePath(entry.toDocName, storedDocumentPath(move.to))
-                : undefined,
-            })),
-          );
-        }
         moved.push(move);
       }
     } catch (err) {
@@ -3017,7 +2882,11 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     const unconfirmedMove = failure?.unconfirmed === true ? moves[moved.length] : undefined;
     if (unconfirmedMove !== undefined && !signal.aborted)
       keepUnconfirmedTreeMove(pendingMoves, unconfirmedMove);
-    settlePendingTreeMoves(pendingMoves, moved, signal.aborted);
+    settlePendingTreeMoves(
+      pendingMoves,
+      treeMovesToConfirmedPaths(moved, renamed, renamedAssets),
+      signal.aborted,
+    );
     if (signal.aborted) {
       clearPendingTreeMoves(pendingMoves);
       return { moved, failure: null, brainLeft: true, unconfirmed: renameUnconfirmed };
@@ -3037,7 +2906,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         renamedFolders,
         renamedAssets,
         activeBeforeRename,
-        renamedDocExtensions,
+        shownAt === undefined || first === undefined ? undefined : { from: first.from, shownAt },
         resyncModel,
         draftsOnThisDevice,
         renameFocusGeneration,
@@ -3068,15 +2937,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     treePath: string,
     scope: BrainRequestScope,
   ): Promise<PendingCreateOutcome> {
-    const page = hasSupportedDocumentExtension(treePath);
-    const requestedPath = storedDocumentPath(
-      page ? createPagePathFromTreeDestination('file', treePath) : treePath,
-    );
-    const result = await createPageRequest({ path: requestedPath }, scope);
-    if (result.ok) {
-      const docExt = !page ? '' : treePath.toLowerCase().endsWith('.mdx') ? '.mdx' : '.md';
-      return { kind: 'created', path: result.docName, docExt, requestedPath };
-    }
+    const result = await createPageRequest({ path: treePath }, scope);
+    if (result.ok) return { kind: 'created', path: result.path };
     if (result.error.kind === 'http') {
       if (!scope.signal.aborted) showCreatePageError(result.error);
       return { kind: 'refused' };
@@ -3117,7 +2979,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       : null;
     return success === null
       ? { kind: 'unknown', message: unconfirmedCreateCopy('folder') }
-      : { kind: 'created', path: success.path, docExt: '' };
+      : { kind: 'created', path: success.path };
   }
 
   function showCreatedFolder(folderPath: string) {
@@ -3239,18 +3101,16 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     switch (outcome.kind) {
       case 'created': {
         if (pending.kind === 'file') {
-          const fromDocName = activeDocNameRef.current ?? outcome.path;
-          beginExplicitRenameFocus(fromDocName, outcome.docExt === '' ? 'text' : 'wysiwyg');
-          resolveExplicitRenameFocus([{ fromDocName, toDocName: outcome.path }]);
-          showCreatedDocument(outcome.path, outcome.docExt, outcome.requestedPath);
+          const fromPath = activeDocNameRef.current ?? outcome.path;
+          beginExplicitRenameFocus(fromPath, isPagePath(outcome.path) ? 'wysiwyg' : 'text');
+          resolveExplicitRenameFocus([{ fromPath, toPath: outcome.path }]);
+          showCreatedDocument(outcome.path);
         } else {
           showCreatedFolder(outcome.path);
         }
         pending.row.release();
         const createdTreePath =
-          pending.kind === 'file'
-            ? docNameToTreePath(outcome.path, outcome.docExt)
-            : folderPathToTreeDirectoryPath(outcome.path);
+          pending.kind === 'file' ? outcome.path : folderPathToTreeDirectoryPath(outcome.path);
         recordFileOp({
           kind: 'create',
           label: treePathDisplayName(createdTreePath),
@@ -3271,26 +3131,19 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   }
 
   function renameSourceTreePath(event: FileTreeRenameEvent): string {
-    const sourceIsAsset = !event.isFolder && isAssetTreePath(event.sourcePath);
-    return sourceIsAsset || (!event.isFolder && isTextDocumentTreePath(event.sourcePath))
-      ? event.sourcePath
-      : normalizeTreePathForKind(event.sourcePath, event.isFolder);
+    return event.isFolder ? folderPathToTreeDirectoryPath(event.sourcePath) : event.sourcePath;
   }
 
   function renameTreeMove(event: FileTreeRenameEvent): TreeMove {
-    const sourceIsAsset = !event.isFolder && isAssetTreePath(event.sourcePath);
     const requestedPath = validateAndCoerceRenameDestination(
       event.sourcePath,
       event.destinationPath,
       event.isFolder,
     ).destinationPath;
-    const documentBecomesFile =
-      !event.isFolder && !sourceIsAsset && !hasSupportedDocumentExtension(requestedPath);
-    const destinationTreePath =
-      sourceIsAsset || documentBecomesFile
-        ? requestedPath
-        : normalizeTreePathForKind(requestedPath, event.isFolder);
-    return { from: renameSourceTreePath(event), to: destinationTreePath };
+    return {
+      from: renameSourceTreePath(event),
+      to: event.isFolder ? folderPathToTreeDirectoryPath(requestedPath) : requestedPath,
+    };
   }
 
   async function renameFromTree(event: FileTreeRenameEvent, projectedDestination?: string) {
@@ -3307,10 +3160,9 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         naming,
         naming.kind === 'file'
           ? namedPlaceholderDestination(sourceTreePath, event.destinationPath)
-          : normalizeTreePathForKind(
+          : folderPathToTreeDirectoryPath(
               validateAndCoerceRenameDestination(event.sourcePath, event.destinationPath, true)
                 .destinationPath,
-              true,
             ),
       );
       return;
@@ -3324,7 +3176,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     });
     const { failure, brainLeft } = await releaseWhenSettled(
       claim,
-      renameTreePaths([move], { claim }),
+      renameTreePaths([move], { claim, shownAt: projectedDestination }),
     );
     if (brainLeft) return;
 
@@ -3357,7 +3209,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         active &&
         (isFolder
           ? active.startsWith(`${treeDirectoryPathToFolderPath(operation.sourcePath)}/`)
-          : treeFilePathToDocumentDocName(operation.sourcePath, documentsRef.current) === active)
+          : operation.sourcePath === active)
       );
     });
     const renameFocusGeneration = beginLocalRenameFocus(
@@ -3403,29 +3255,17 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         if (signal.aborted) break;
         const isFolder = operation.sourcePath.endsWith('/');
         const sourceIsAsset = !isFolder && isAssetTreePath(operation.sourcePath);
-        const sourceDocName = sourceIsAsset
-          ? null
-          : treeFilePathToDocumentDocName(operation.sourcePath, documentsRef.current);
         const payload = isFolder
           ? {
               kind: 'folder' as const,
               fromPath: treeDirectoryPathToFolderPath(operation.sourcePath),
               toPath: treeDirectoryPathToFolderPath(operation.destinationTreePath),
             }
-          : sourceIsAsset
-            ? {
-                kind: 'asset' as const,
-                fromPath: operation.sourcePath,
-                toPath: operation.destinationTreePath,
-              }
-            : {
-                kind: 'file' as const,
-                fromPath: sourceDocName ?? treeFilePathToDocName(operation.sourcePath),
-                toPath:
-                  sourceDocName && hasSupportedDocumentExtension(sourceDocName)
-                    ? operation.destinationTreePath
-                    : treeFilePathToDocName(operation.destinationTreePath),
-              };
+          : {
+              kind: sourceIsAsset ? ('asset' as const) : ('file' as const),
+              fromPath: operation.sourcePath,
+              toPath: operation.destinationTreePath,
+            };
         const identity = entryIdentity(
           findEntryByTreePath(operation.sourcePath, documentsRef.current),
         );
@@ -3497,7 +3337,11 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         from: unconfirmedOperation.sourcePath,
         to: unconfirmedOperation.destinationTreePath,
       });
-    settlePendingTreeMoves(pendingMoves, moved, signal.aborted);
+    settlePendingTreeMoves(
+      pendingMoves,
+      treeMovesToConfirmedPaths(moved, renamed, renamedAssets),
+      signal.aborted,
+    );
     if (signal.aborted) {
       clearPendingTreeMoves(pendingMoves);
       const brain = brainNameOf(requestScope.brain);
@@ -3524,7 +3368,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           renamedFolders,
           renamedAssets,
           activeBeforeRename,
-          [],
+          undefined,
           false,
           false,
           renameFocusGeneration,
@@ -3739,18 +3583,18 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     }
   }
 
-  function showCreatedDocument(docName: string, docExt: string, requestedPath?: DocumentPath) {
-    const path = requestedPath === undefined ? undefined : createdPagePath(docName, requestedPath);
+  function showCreatedDocument(path: string) {
+    const docExt = pageExtensionOf(path);
     const newFileEntry: FileEntry = {
       kind: 'document',
-      docName,
+      docName: path,
       docExt,
       modified: new Date().toISOString(),
       size: 0,
     };
-    addPage(docName, docExt, path);
+    addPage(path, docExt);
     setDocuments((current) => {
-      if (current.some((entry) => isDocumentEntry(entry) && entry.docName === docName)) {
+      if (current.some((entry) => isDocumentEntry(entry) && entry.docName === path)) {
         return current;
       }
       const next = [...current, newFileEntry];
@@ -3759,7 +3603,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       return next;
     });
     emitDocumentsChanged(['files', 'backlinks', 'graph'], SIDEBAR_REFRESH_FOLLOWS_SERVER_SIGNAL);
-    navigateWithPulse({ kind: 'doc', docName, ...(path === undefined ? {} : { path }) });
+    navigateWithPulse({ kind: 'doc', docName: path });
   }
 
   function beginCreating(kind: 'file' | 'folder', parentDir: string) {
@@ -3857,9 +3701,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   function sameSelectionTarget(renderedTreePath: string | null, selectedTreePath: string) {
     if (renderedTreePath === null) return null;
     const rendered = normalizeSelectionPath(renderedTreePath);
-    return treeFilePathToDocName(rendered) === treeFilePathToDocName(selectedTreePath)
-      ? rendered
-      : null;
+    return stripTrailingSlash(rendered) === stripTrailingSlash(selectedTreePath) ? rendered : null;
   }
 
   useLayoutEffect(() => {
@@ -3920,9 +3762,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         const selectedTreePath = normalizeSelectionPath(selected);
         const pendingExactFileSelection = pendingExactFileSelectionRef.current;
         const hasPendingExactFileSelection =
-          pendingExactFileSelection !== null &&
-          treeFilePathToDocName(pendingExactFileSelection.path) ===
-            treeFilePathToDocName(selectedTreePath);
+          pendingExactFileSelection !== null && pendingExactFileSelection.path === selectedTreePath;
         const targetTreePath = hasPendingExactFileSelection
           ? pendingExactFileSelection.path
           : selectedTreePath;
@@ -4259,7 +4099,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       successfulTargets.some((target) =>
         deleteTargetCoversPendingCreate(target, {
           kind: naming.kind,
-          createdPath: treePathToAppPath(naming.renamePath),
+          createdPath: stripTrailingSlash(naming.renamePath),
         }),
       )
     ) {
@@ -4613,18 +4453,13 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   });
 
   const trashTreeItemsForHistory = useEffectEvent(async (items: readonly TreeItem[]) => {
-    const targets = items.map((item): FileTreeTarget => {
-      const name = item.path.slice(item.path.lastIndexOf('/') + 1);
-      if (item.kind !== 'file') return { kind: item.kind, path: item.path, name };
-      const documents = documentsRef.current.filter(isDocumentEntry);
-      const entry =
-        documents.find(
-          (candidate) => `${candidate.docName}${candidate.docExt ?? ''}` === item.path,
-        ) ?? documents.find((candidate) => candidate.docName === item.path);
-      return entry === undefined
-        ? { kind: 'file', path: item.path, name }
-        : { kind: 'file', path: entry.docName, name, docExt: entry.docExt };
-    });
+    const targets = items.map(
+      (item): FileTreeTarget => ({
+        kind: item.kind,
+        path: item.path,
+        name: item.path.slice(item.path.lastIndexOf('/') + 1),
+      }),
+    );
     const { brainLeft, unconfirmed, trashed, failure } = await releaseWhenSettled(
       busyPlaces.claim(targets.map(targetTreePath)),
       deleteTargetsOnServer(targets, { permanent: false }),
@@ -4711,7 +4546,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
 
   useEffect(() => {
     return subscribeToFileTreeMenuActionDelete((target) => {
-      const fileTreeTarget = fileTreeTargetFromNavigationTarget(target, documentsRef.current);
+      const fileTreeTarget = fileTreeTargetFromNavigationTarget(target);
       if (fileTreeTarget) {
         if (!hasConfigPathSegment(fileTreeTarget.path)) {
           requestDeleteRef.current([fileTreeTarget]);
@@ -4724,7 +4559,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
 
   useEffect(() => {
     return subscribeToFileTreeMenuActionDuplicate((target) => {
-      const fileTreeTarget = fileTreeTargetFromNavigationTarget(target, documentsRef.current);
+      const fileTreeTarget = fileTreeTargetFromNavigationTarget(target);
       if (fileTreeTarget?.kind === 'asset') {
         void handleDuplicateTargetRef.current(fileTreeTarget);
         return;
@@ -4740,11 +4575,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
 
   useEffect(() => {
     return subscribeToFileTreeMenuActionRename((target, nextName) => {
-      const renameTarget = fileTreeTargetFromNavigationTarget(
-        target,
-        documentsRef.current,
-        'tree-path',
-      );
+      const renameTarget = fileTreeTargetFromNavigationTarget(target);
       if (!renameTarget) {
         warnUnsupportedMenuTarget('rename', target);
         return;
@@ -4792,18 +4623,14 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       cancelCurrentHoverPrewarm();
       return;
     }
-    const docName =
-      entry && isDocumentEntry(entry)
-        ? entry.docName
-        : treeFilePathToDocumentDocName(path, documentsRef.current);
     if (entry && isDocumentEntry(entry) && isDocumentOverOpenByteLimit(entry.size)) {
       cancelCurrentHoverPrewarm();
       return;
     }
-    if (hoveredPrewarmDocRef.current === docName) return;
+    if (hoveredPrewarmDocRef.current === path) return;
     cancelCurrentHoverPrewarm();
-    hoveredPrewarmDocRef.current = docName;
-    scheduleHoverPrewarm(docName, (nextDocName) => prewarm(nextDocName));
+    hoveredPrewarmDocRef.current = path;
+    scheduleHoverPrewarm(path, (nextPath) => prewarm(nextPath));
   }
 
   function startRenamingRow(path: string) {
@@ -4946,12 +4773,10 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       queueMicrotask(() => activateTreePath(path, documents, item));
       return;
     }
-    const docName = treeFilePathToDocumentDocName(path, documentsRef.current);
     if (model.getSelectedPaths().length !== 1) return;
-    const rowHash = hashFromListedDoc(documentIndexRef.current, docName);
-    if (rowHash !== null && isSameHash(currentRoute(), rowHash)) {
+    if (isSameHash(currentRoute(), hashFromDocOrArtifactName(path))) {
       if (filesCover) {
-        const resolved = navigationTargetForDocument(docName, undefined);
+        const resolved = navigationTargetForDocument(path, undefined);
         queueMicrotask(() =>
           notifySidebarFileSelected(resolved.kind === 'doc' ? resolved.docName : null),
         );
@@ -5298,11 +5123,7 @@ function isTargetListed(target: FileTreeTarget, entries: readonly FileEntry[]): 
 }
 
 function targetTreePath(target: FileTreeTarget): string {
-  return target.kind === 'folder'
-    ? folderPathToTreeDirectoryPath(target.path)
-    : target.kind === 'file'
-      ? docNameToTreePath(target.path, target.docExt)
-      : target.path;
+  return target.kind === 'folder' ? folderPathToTreeDirectoryPath(target.path) : target.path;
 }
 
 function findTreeItemPath(event: MouseEvent): string | null {

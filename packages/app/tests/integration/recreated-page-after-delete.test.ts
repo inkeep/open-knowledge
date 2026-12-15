@@ -57,27 +57,27 @@ async function pageState(brain: Brain, docName: string, reader: WatchedClient) {
 describe('a page recreated in the app at a path whose file was just deleted', () => {
   test('ends with the latest text on disk while an editor still holds the old page, and the old text never returns', async () => {
     const brain = await startBrain({ 'page.md': ORIGINAL }, registerCleanup);
-    const stale = await holdOldPageWithSavedEdit(brain, 'page');
+    const stale = await holdOldPageWithSavedEdit(brain, 'page.md');
 
-    unlinkSync(brain.path('page'));
-    await brain.recreate('page');
+    unlinkSync(brain.path('page.md'));
+    await brain.recreate('page.md');
     stale.doc.transact(() =>
       stale.ytext.insert(stale.ytext.length, '\nA late line from the editor on the old page.\n'),
     );
-    await brain.append('page', 'LATEST-FIRST written after the recreation.\n');
-    await brain.append('page', 'LATEST-SECOND written after the recreation.\n');
-    const reader = await brain.open('page');
+    await brain.append('page.md', 'LATEST-FIRST written after the recreation.\n');
+    await brain.append('page.md', 'LATEST-SECOND written after the recreation.\n');
+    const reader = await brain.open('page.md');
     await pollUntil(
       () =>
-        (brain.disk('page') ?? '').includes('LATEST-SECOND') &&
-        reader.ytext.toString() === brain.disk('page'),
+        (brain.disk('page.md') ?? '').includes('LATEST-SECOND') &&
+        reader.ytext.toString() === brain.disk('page.md'),
       POLL_MS,
       50,
       'the latest text to reach disk and a fresh reader',
     );
 
     await brain.fence();
-    const state = await pageState(brain, 'page', reader);
+    const state = await pageState(brain, 'page.md', reader);
     expect(state.disk).toMatch(/LATEST-FIRST[\s\S]*LATEST-SECOND/);
     expect({
       oldTextOnDisk: carriesOldText(state.disk),
@@ -102,18 +102,18 @@ describe('a page recreated in the app at a path whose file was just deleted', ()
 
   test('survives with its new content when it is created as soon as the deleted page leaves the listing', async () => {
     const brain = await startBrain({ 'page.md': ORIGINAL }, registerCleanup);
-    const old = await brain.open('page');
+    const old = await brain.open('page.md');
     await pollUntil(() => old.ytext.toString() === ORIGINAL, POLL_MS, 50, 'the old page to open');
 
-    unlinkSync(brain.path('page'));
+    unlinkSync(brain.path('page.md'));
     await pollUntil(
-      async () => !(await brain.listed('page')),
+      async () => !(await brain.listed('page.md')),
       POLL_MS,
       10,
       'the deleted page to leave the listing',
     );
-    await brain.recreate('page');
-    const fresh = await brain.open('page');
+    await brain.recreate('page.md');
+    const fresh = await brain.open('page.md');
     await pollUntil(
       () => fresh.ytext.toString() === '',
       POLL_MS,
@@ -122,7 +122,7 @@ describe('a page recreated in the app at a path whose file was just deleted', ()
     );
 
     await brain.fence();
-    expect(await pageState(brain, 'page', fresh)).toEqual({
+    expect(await pageState(brain, 'page.md', fresh)).toEqual({
       disk: '',
       stored: '',
       resident: '',
@@ -139,16 +139,16 @@ describe('a page recreated in the app at a path whose file was just deleted', ()
         { 'page.md': ORIGINAL, 'target.md': '# Target\n' },
         registerCleanup,
       );
-      const old = await brain.open('page');
+      const old = await brain.open('page.md');
       await pollUntil(() => old.ytext.toString() === ORIGINAL, POLL_MS, 50, 'the old page to open');
 
-      if (where === 'on disk') unlinkSync(brain.path('page'));
-      else await brain.deleteInApp('page');
-      await brain.recreate('page');
-      await brain.append('page', RECREATED);
-      const reader = await brain.open('page');
+      if (where === 'on disk') unlinkSync(brain.path('page.md'));
+      else await brain.deleteInApp('page.md');
+      await brain.recreate('page.md');
+      await brain.append('page.md', RECREATED);
+      const reader = await brain.open('page.md');
       await pollUntil(
-        () => brain.disk('page') === RECREATED && reader.ytext.toString() === RECREATED,
+        () => brain.disk('page.md') === RECREATED && reader.ytext.toString() === RECREATED,
         POLL_MS,
         50,
         'the written content to reach disk and a fresh reader',
@@ -165,7 +165,7 @@ describe('a page recreated in the app at a path whose file was just deleted', ()
         );
       };
       await expect.poll(links, { timeout: POLL_MS, interval: 100 }).toEqual(['resolved:target.md']);
-      expect(await pageState(brain, 'page', reader)).toEqual({
+      expect(await pageState(brain, 'page.md', reader)).toEqual({
         disk: RECREATED,
         stored: RECREATED,
         resident: RECREATED,
@@ -189,8 +189,8 @@ describe('a page deleted on disk', () => {
       const outside = realpathSync(mkdtempSync(join(tmpdir(), 'ok-outside-target-')));
       registerCleanup(() => rmSync(outside, { recursive: true, force: true }));
       writeFileSync(join(outside, 'elsewhere.md'), '# Elsewhere\n');
-      const name = 'excluded-page';
-      const brain = await startBrain({ [`${name}.md`]: ORIGINAL }, registerCleanup);
+      const name = 'excluded-page.md';
+      const brain = await startBrain({ [name]: ORIGINAL }, registerCleanup);
       await expect.poll(() => brain.listed(name), { timeout: POLL_MS }).toBe(true);
 
       unlinkSync(brain.path(name));
@@ -205,7 +205,7 @@ describe('a page deleted on disk', () => {
         writeFileSync(join(brain.contentDir, '.gitignore'), 'excluded-*.md\n');
         await pollUntil(
           async () => {
-            const probe = `excluded-probe-${crypto.randomUUID()}`;
+            const probe = `excluded-probe-${crypto.randomUUID()}.md`;
             writeFileSync(brain.path(probe), '# Probe\n');
             await brain.fence();
             return !(await brain.listed(probe));

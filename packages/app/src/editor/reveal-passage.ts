@@ -9,11 +9,10 @@ import {
   getFullPageCmEntryForDoc,
   subscribeFullPageCmViewRegistry,
 } from '@/editor/full-page-cm-views';
-import { currentDocumentIndex } from '@/editor/page-list-cache';
 import { passageTextRange } from '@/editor/passage-text-range';
 import { runScrollNavigation } from '@/editor/scroll-restore-coordination';
 import { getEditorView } from '@/editor/utils/get-editor-view';
-import { hashFromListedDoc, navigateToHash } from '@/lib/doc-hash';
+import { hashFromDocOrArtifactName, navigateToHash } from '@/lib/doc-hash';
 
 export interface PassageLocation {
   readonly docName: string;
@@ -83,9 +82,7 @@ function land(passage: PassageLocation, settleAtTop: boolean): boolean {
 
 export function revealPassage(passage: PassageLocation): void {
   if (land(passage, true)) return;
-  const hash = hashFromListedDoc(currentDocumentIndex(), passage.docName);
-  if (hash === null) return;
-  navigateToHash(hash);
+  navigateToHash(hashFromDocOrArtifactName(passage.docName));
 
   let settled = false;
   const stop = (): void => {

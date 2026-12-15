@@ -1,12 +1,11 @@
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { linkIndexKeys } from '../link-index.ts';
 import type { RenamedAssetMapping, RenamedFolderMapping } from '../rename-mappings.ts';
 import { parseDocId } from '../storage/doc-id.ts';
 import { LinkCandidatesOverCapError } from '../storage/document-corpus-read-service.ts';
 import type {
-  DocName,
   DocRenameMapping,
   DocRenameRequest,
   RenameCandidateQuery,
@@ -22,59 +21,60 @@ import {
 const attribution = { actor: 'agent-test', session: 'session', summary: undefined };
 
 const MIRRORED: Record<string, string> = {
-  'guides/cafe-notes': '# Café notes\n\n[up](../ref/unrelated.md) ![logo](img/logo.png)\n',
-  'guides/index': '# Guides\n',
-  'guides/sub/deep': 'Up to [the notes](../cafe-notes.md).\n',
-  'guides/sub/plain': 'No links at all.\n',
-  'guides/sub/crumb': 'Back [up](../), [here](./) and [home](/).\n',
-  plan: '# Plan\n',
-  'archive/plan': '# Archived plan\n',
-  roadmap: '# Roadmap\n',
-  'projects/alpha/alpha': '# Alpha\n',
-  'projects/alpha/notes': 'Back to [[alpha]].\n',
-  '.agents/skills/writer/SKILL': 'Read [[references/style]] first.\n',
-  '.agents/skills/writer/references/style': '# Style\n',
-  'ref/wiki-full': 'see [[guides/cafe-notes]]\n',
-  'ref/wiki-alias': 'see [[guides/cafe-notes|the notes]]\n',
-  'ref/wiki-md-suffix': 'see [[guides/cafe-notes.md]]\n',
-  'ref/wiki-anchor': 'see [[cafe-notes#Section]]\n',
-  'ref/wiki-basename': 'see [[cafe-notes]]\n',
-  'ref/wiki-slug': 'see [[Guides Café Notes]]\n',
-  'ref/wiki-basename-slug': 'see [[Café  Notes]]\n',
-  'ref/wiki-embed': '![[guides/cafe-notes]]\n',
-  'ref/wiki-table': '| a |\n| --- |\n| [[cafe-notes\\|x]] |\n',
-  'ref/md-relative': 'see [notes](../guides/cafe-notes.md)\n',
-  'ref/md-root': 'see [notes](/guides/cafe-notes.md)\n',
-  'ref/md-no-extension': 'see [notes](/guides/cafe-notes)\n',
-  'ref/md-angle': 'see [notes](</guides/cafe-notes.md>)\n',
-  'ref/md-reference-definition': 'see [notes][n]\n\n[n]: /guides/cafe-notes.md\n',
-  'ref/jsx-mirror': '<Mirror src="guides/cafe-notes" anchor="a" />\n',
-  'ref/folder-wiki': 'see [[guides]]\n',
-  'ref/folder-md': 'see [guides](/guides/index.md)\n',
-  'ref/folder-only': 'see [guides](/guides/)\n',
-  'ref/subfolder-only': 'see [sub](../guides/sub/)\n',
-  'ref/asset-folder-only': 'see [img](../guides/img/)\n',
-  'ref/empty-sub-only': 'see [e](../guides/empty/)\n',
-  'ref/bare-plan': 'see [[plan]]\n',
-  'ref/bare-alpha': 'see [[alpha]]\n',
-  'ref/alpha-path': 'see [[projects/alpha]]\n',
-  'ref/asset-markdown': '![logo](/guides/img/logo.png)\n',
-  'ref/asset-html': '<img src="/guides/img/logo.png" />\n',
-  'ref/asset-wiki': '![[guides/img/logo.png]]\n',
-  'ref/asset-jsx': '<WikiEmbedFile src="/guides/img/logo.png" target="/guides/img/logo.png" />\n',
-  'ref/asset-cover': '---\ncover: guides/img/logo.png\n---\n\nbody\n',
-  'ref/asset-banner': '---\nbanner: /guides/img/logo.png\n---\n\nbody\n',
-  'ref/code-example': 'literal `[[guides/cafe-notes]]`\n',
-  'ref/unrelated': 'nothing to see [[roadmap]]\n',
+  'guides/cafe-notes.md': '# Café notes\n\n[up](../ref/unrelated.md) ![logo](img/logo.png)\n',
+  'guides/index.md': '# Guides\n',
+  'guides/sub/deep.md': 'Up to [the notes](../cafe-notes.md).\n',
+  'guides/sub/plain.md': 'No links at all.\n',
+  'guides/sub/crumb.md': 'Back [up](../), [here](./) and [home](/).\n',
+  'plan.md': '# Plan\n',
+  'archive/plan.md': '# Archived plan\n',
+  'roadmap.md': '# Roadmap\n',
+  'projects/alpha/alpha.md': '# Alpha\n',
+  'projects/alpha/notes.md': 'Back to [[alpha]].\n',
+  '.agents/skills/writer/SKILL.md': 'Read [[references/style]] first.\n',
+  '.agents/skills/writer/references/style.md': '# Style\n',
+  'ref/wiki-full.md': 'see [[guides/cafe-notes]]\n',
+  'ref/wiki-alias.md': 'see [[guides/cafe-notes|the notes]]\n',
+  'ref/wiki-md-suffix.md': 'see [[guides/cafe-notes.md]]\n',
+  'ref/wiki-anchor.md': 'see [[cafe-notes#Section]]\n',
+  'ref/wiki-basename.md': 'see [[cafe-notes]]\n',
+  'ref/wiki-slug.md': 'see [[Guides Café Notes]]\n',
+  'ref/wiki-basename-slug.md': 'see [[Café  Notes]]\n',
+  'ref/wiki-embed.md': '![[guides/cafe-notes]]\n',
+  'ref/wiki-table.md': '| a |\n| --- |\n| [[cafe-notes\\|x]] |\n',
+  'ref/md-relative.md': 'see [notes](../guides/cafe-notes.md)\n',
+  'ref/md-root.md': 'see [notes](/guides/cafe-notes.md)\n',
+  'ref/md-no-extension.md': 'see [notes](/guides/cafe-notes)\n',
+  'ref/md-angle.md': 'see [notes](</guides/cafe-notes.md>)\n',
+  'ref/md-reference-definition.md': 'see [notes][n]\n\n[n]: /guides/cafe-notes.md\n',
+  'ref/jsx-mirror.md': '<Mirror src="guides/cafe-notes" anchor="a" />\n',
+  'ref/folder-wiki.md': 'see [[guides]]\n',
+  'ref/folder-md.md': 'see [guides](/guides/index.md)\n',
+  'ref/folder-only.md': 'see [guides](/guides/)\n',
+  'ref/subfolder-only.md': 'see [sub](../guides/sub/)\n',
+  'ref/asset-folder-only.md': 'see [img](../guides/img/)\n',
+  'ref/empty-sub-only.md': 'see [e](../guides/empty/)\n',
+  'ref/bare-plan.md': 'see [[plan]]\n',
+  'ref/bare-alpha.md': 'see [[alpha]]\n',
+  'ref/alpha-path.md': 'see [[projects/alpha]]\n',
+  'ref/asset-markdown.md': '![logo](/guides/img/logo.png)\n',
+  'ref/asset-html.md': '<img src="/guides/img/logo.png" />\n',
+  'ref/asset-wiki.md': '![[guides/img/logo.png]]\n',
+  'ref/asset-jsx.md':
+    '<WikiEmbedFile src="/guides/img/logo.png" target="/guides/img/logo.png" />\n',
+  'ref/asset-cover.md': '---\ncover: guides/img/logo.png\n---\n\nbody\n',
+  'ref/asset-banner.md': '---\nbanner: /guides/img/logo.png\n---\n\nbody\n',
+  'ref/code-example.md': 'literal `[[guides/cafe-notes]]`\n',
+  'ref/unrelated.md': 'nothing to see [[roadmap]]\n',
 };
 
 const LAGGING: Record<string, { readonly mirror?: string; readonly head: string }> = {
-  'ref/lagging-unmirrored': { head: 'see [[cafe-notes]] and [[alpha]]\n' },
-  'ref/lagging-stale': { mirror: 'nothing yet\n', head: 'see [notes](/guides/cafe-notes.md)\n' },
+  'ref/lagging-unmirrored.md': { head: 'see [[cafe-notes]] and [[alpha]]\n' },
+  'ref/lagging-stale.md': { mirror: 'nothing yet\n', head: 'see [notes](/guides/cafe-notes.md)\n' },
 };
 
 const RESIDENT: Record<string, string> = {
-  'ref/resident-edited': 'see [[cafe-notes]] and [[guides]] and [[alpha]]\n',
+  'ref/resident-edited.md': 'see [[cafe-notes]] and [[guides]] and [[alpha]]\n',
 };
 
 interface Scenario {
@@ -88,11 +88,11 @@ const CARRIED_LOGO = { fromPath: 'guides/img/logo.png', toPath: 'handbook/img/lo
 const SCENARIOS: readonly Scenario[] = [
   {
     title: 'a page moved to another folder and name',
-    request: { scope: 'doc', from: 'guides/cafe-notes', to: 'handbook/journal' },
+    request: { scope: 'doc', from: 'guides/cafe-notes.md', to: 'handbook/journal.md' },
   },
   {
     title: 'a page renamed in place',
-    request: { scope: 'doc', from: 'guides/cafe-notes', to: 'guides/cafe-journal' },
+    request: { scope: 'doc', from: 'guides/cafe-notes.md', to: 'guides/cafe-journal.md' },
   },
   {
     title: 'a folder moved with its carried asset',
@@ -101,19 +101,19 @@ const SCENARIOS: readonly Scenario[] = [
   },
   {
     title: 'a page whose new name takes a bare wiki link by basename',
-    request: { scope: 'doc', from: 'roadmap', to: 'a/alpha' },
+    request: { scope: 'doc', from: 'roadmap.md', to: 'a/alpha.md' },
   },
   {
     title: 'a page whose new name takes a basename and a slug link by identity',
-    request: { scope: 'doc', from: 'roadmap', to: 'cafe-notes' },
+    request: { scope: 'doc', from: 'roadmap.md', to: 'cafe-notes.md' },
   },
   {
     title: 'a folder note renamed away from index',
-    request: { scope: 'doc', from: 'guides/index', to: 'guides/overview' },
+    request: { scope: 'doc', from: 'guides/index.md', to: 'guides/overview.md' },
   },
   {
     title: 'a page renamed into a folder note that takes a folder link',
-    request: { scope: 'doc', from: 'roadmap', to: 'projects/alpha/index' },
+    request: { scope: 'doc', from: 'roadmap.md', to: 'projects/alpha/index.md' },
   },
   {
     title: 'a folder holding a leaf-named folder note moved',
@@ -121,11 +121,11 @@ const SCENARIOS: readonly Scenario[] = [
   },
   {
     title: 'a moved page with only an outbound relative link',
-    request: { scope: 'doc', from: 'guides/sub/deep', to: 'deep' },
+    request: { scope: 'doc', from: 'guides/sub/deep.md', to: 'deep.md' },
   },
   {
     title: 'a skill page moved out of its bundle',
-    request: { scope: 'doc', from: '.agents/skills/writer/SKILL', to: 'notes/writer' },
+    request: { scope: 'doc', from: '.agents/skills/writer/SKILL.md', to: 'notes/writer.md' },
   },
   {
     title: 'a lone asset moved',
@@ -169,7 +169,7 @@ function foldersOf(scenario: Scenario): RenamedFolderMapping[] {
 }
 
 function head(name: string, content: string): StoredHeadEntry {
-  return { name: name as DocName, content, changeKey: 'e1:1' };
+  return { name: name as DocumentPath, content, changeKey: 'e1:1' };
 }
 
 function fullScan(corpus: Corpus): StoredHeadEntry[] {
@@ -232,9 +232,8 @@ function deps(corpus: Corpus, fenced?: RenameCandidateReader) {
     [...corpus.resident].map(([name, content]) => [name, openDocument(content)]),
   );
   const value: StoreRenameReferenceDeps = {
-    docExtensions: createDocExtensions(),
     documents: residents,
-    documentNames: () => [...headContent.keys()],
+    documentNames: () => [...headContent.keys()].map(storedDocumentPath),
     filePaths: () => ['guides/img/logo.png'],
     textDocumentNames: () => [],
     readStoredHeads: async () => fullScan(corpus),
@@ -258,9 +257,9 @@ function deps(corpus: Corpus, fenced?: RenameCandidateReader) {
 
 function mappingsOf(renameMap: ReadonlyMap<string, string>): DocRenameMapping[] {
   return [...renameMap].map(([from, to]) => ({
-    id: parseDocId(`${from}.md`),
-    from: from as DocName,
-    to: to as DocName,
+    id: parseDocId(from),
+    from: from as DocumentPath,
+    to: to as DocumentPath,
   }));
 }
 
@@ -303,7 +302,11 @@ describe('the fenced rename candidate set matches the full scan', () => {
     const { staged } = await rewrites(scenario, true);
 
     expect(staged).toEqual(
-      expect.arrayContaining(['ref/folder-only', 'ref/subfolder-only', 'ref/asset-folder-only']),
+      expect.arrayContaining([
+        'ref/folder-only.md',
+        'ref/subfolder-only.md',
+        'ref/asset-folder-only.md',
+      ]),
     );
   });
 
@@ -311,17 +314,17 @@ describe('the fenced rename candidate set matches the full scan', () => {
     const { probe } = await rewrites(SCENARIOS[0] as Scenario, true);
 
     const read = new Set(probe?.read);
-    expect(read.has('ref/unrelated')).toBe(false);
-    expect(read.has('roadmap')).toBe(false);
-    expect(read.has('ref/wiki-slug')).toBe(true);
-    expect(read.has('ref/lagging-unmirrored')).toBe(true);
+    expect(read.has('ref/unrelated.md')).toBe(false);
+    expect(read.has('roadmap.md')).toBe(false);
+    expect(read.has('ref/wiki-slug.md')).toBe(true);
+    expect(read.has('ref/lagging-unmirrored.md')).toBe(true);
     expect(read.size).toBeLessThan(Object.keys(MIRRORED).length);
   });
 
   test.each([
-    { title: 'a plain page', from: 'guides/cafe-notes', blank: false },
-    { title: 'a folder note named index', from: 'guides/index', blank: true },
-    { title: 'a folder note named after its folder', from: 'projects/alpha/alpha', blank: true },
+    { title: 'a plain page', from: 'guides/cafe-notes.md', blank: false },
+    { title: 'a folder note named index', from: 'guides/index.md', blank: true },
+    { title: 'a folder note named after its folder', from: 'projects/alpha/alpha.md', blank: true },
   ])(
     'a rename of $title asks for pages linking by an empty key only when a breadcrumb link could resolve to it',
     async ({ from, blank }) => {
@@ -329,7 +332,11 @@ describe('the fenced rename candidate set matches the full scan', () => {
       const probe = fenceReader(corpus);
       await tallyStoreRenameReferences(
         deps(corpus, probe.reader).value,
-        { requests: [{ scope: 'doc', from: from as DocName, to: 'elsewhere/page' as DocName }] },
+        {
+          requests: [
+            { scope: 'doc', from: from as DocumentPath, to: 'elsewhere/page.md' as DocumentPath },
+          ],
+        },
         [],
         [],
       );
@@ -340,9 +347,9 @@ describe('the fenced rename candidate set matches the full scan', () => {
 
   test('the link rewrite after the catalog commit asks for the moved pages by their new names', async () => {
     const renameMap = new Map([
-      ['guides/cafe-notes', 'handbook/cafe-notes'],
-      ['guides/sub/deep', 'handbook/sub/deep'],
-      ['guides/index', 'handbook/index'],
+      ['guides/cafe-notes.md', 'handbook/cafe-notes.md'],
+      ['guides/sub/deep.md', 'handbook/sub/deep.md'],
+      ['guides/index.md', 'handbook/index.md'],
     ]);
     const corpus = renamedCorpus(renameMap);
     const probe = fenceReader(corpus);
@@ -357,7 +364,7 @@ describe('the fenced rename candidate set matches the full scan', () => {
 
     const [query] = probe.queries;
     expect(query?.movedDocs).toEqual(expect.arrayContaining([...renameMap.values()]));
-    expect(query?.movedDocs).not.toContain('guides/cafe-notes');
+    expect(query?.movedDocs).not.toContain('guides/cafe-notes.md');
     expect(query?.keys).toEqual(expect.arrayContaining(['notes', 'deep', 'guides', 'handbook']));
   });
 
@@ -371,8 +378,8 @@ describe('the fenced rename candidate set matches the full scan', () => {
         requests: [
           {
             scope: 'doc',
-            from: scenario.request.from as DocName,
-            to: scenario.request.to as DocName,
+            from: scenario.request.from as DocumentPath,
+            to: scenario.request.to as DocumentPath,
           },
         ],
       },
@@ -413,8 +420,8 @@ function budgetReader(
 
 const DOC_RENAME: DocRenameRequest = {
   scope: 'doc',
-  from: 'guides/cafe-notes' as DocName,
-  to: 'handbook/journal' as DocName,
+  from: 'guides/cafe-notes.md' as DocumentPath,
+  to: 'handbook/journal.md' as DocumentPath,
   attribution,
 };
 
@@ -494,7 +501,7 @@ describe('the fenced rename candidate budget', () => {
 
     const links = await rewriteStoreRenameReferences(
       run.value,
-      mappingsOf(new Map([['guides/cafe-notes', 'handbook/journal']])),
+      mappingsOf(new Map([['guides/cafe-notes.md', 'handbook/journal.md']])),
       [],
       [],
       attribution,
@@ -538,7 +545,7 @@ describe('the fenced rename candidate budget', () => {
 
       const links = await rewriteStoreRenameReferences(
         run.value,
-        mappingsOf(new Map([['guides/cafe-notes', 'handbook/journal']])),
+        mappingsOf(new Map([['guides/cafe-notes.md', 'handbook/journal.md']])),
         [],
         [],
         attribution,
@@ -557,7 +564,7 @@ describe('the fenced rename candidate budget', () => {
 
     const links = await rewriteStoreRenameReferences(
       run.value,
-      mappingsOf(new Map([['guides/cafe-notes', 'handbook/journal']])),
+      mappingsOf(new Map([['guides/cafe-notes.md', 'handbook/journal.md']])),
       [],
       [],
       attribution,

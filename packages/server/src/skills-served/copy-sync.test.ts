@@ -1,16 +1,16 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { skillFileDigest } from '@inkeep/openknowledge-core';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { Bash, InMemoryFs } from 'just-bash/browser';
 import { expect, test, vi } from 'vitest';
 import type { ExecCallOutcome } from '../bash/exec-call.ts';
 import type { RefusalCode } from '../bash/refusals.ts';
 import { refusalOf } from '../bash/refusals.ts';
 import { assertBrainMutationAuthority, withBrainActionScope } from '../brain-action-authority.ts';
-import { splitDocFilename } from '../doc-extensions.ts';
 import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import { parseDocId } from '../storage/doc-id.ts';
-import type { CatalogSnapshotEntry, DocName, SkillCopyPlacement } from '../storage/providers.ts';
+import type { CatalogSnapshotEntry, SkillCopyPlacement } from '../storage/providers.ts';
 import { StaleStagedWriteError } from '../storage/providers.ts';
 import { createSkillCopySync } from './copy-sync.ts';
 
@@ -30,9 +30,9 @@ async function setup(
   execute?: (
     command: string,
     bash: Bash,
-    expectedHeads: readonly { readonly name: DocName }[],
+    expectedHeads: readonly { readonly name: DocumentPath }[],
   ) => Promise<ExecCallOutcome>,
-  onRead?: (name: DocName) => void,
+  onRead?: (name: DocumentPath) => void,
   guardWrites = false,
   assetInput: Record<string, Uint8Array> = {},
   conversion?: { done: boolean; finished: number },
@@ -56,11 +56,7 @@ async function setup(
   const rows = new Map(initialRows.map((row) => [row.copyPath, row]));
   let appended: (() => void) | undefined;
   const snapshot = (): CatalogSnapshotEntry[] =>
-    [...paths].map((path) => {
-      const { name, suffix } = splitDocFilename(path);
-      return { id: parseDocId(path), name, suffix, canonicalPath: path };
-    });
-  const names = () => new Map(snapshot().map((row) => [row.name, row.canonicalPath]));
+    [...paths].map((path) => ({ id: parseDocId(path), path: storedDocumentPath(path) }));
   const open = () =>
     createSkillCopySync({
       catalogSnapshot: snapshot,
@@ -80,11 +76,10 @@ async function setup(
             },
           ],
         })),
-      nameForId: () => '.agents/skills/pdf/SKILL' as DocName,
-      readStoredHead: async (name) => {
-        onRead?.(name);
-        const path = names().get(name);
-        if (!path) return { ok: false, reason: 'not-found' };
+      pathForId: () => storedDocumentPath('.agents/skills/pdf/SKILL.md'),
+      readStoredHead: async (path) => {
+        onRead?.(path);
+        if (!paths.has(path)) return { ok: false, reason: 'not-found' };
         return {
           ok: true,
           content: await fs.readFile(`/${path}`),
@@ -413,7 +408,7 @@ test('copy refresh processes one skill before reading the next skill', async () 
     await harness.sync.settled();
     expect(events.indexOf('refresh')).toBeGreaterThanOrEqual(0);
     expect(events.indexOf('refresh')).toBeLessThan(
-      events.indexOf('read:.agents/skills/notes/SKILL'),
+      events.indexOf('read:.agents/skills/notes/SKILL.md'),
     );
     expect(await harness.read('.cursor/skills/pdf/SKILL.md')).toBe(next);
     expect(await harness.read('.cursor/skills/notes/SKILL.md')).toBe(nextNotes);
@@ -475,11 +470,11 @@ test('the one-time pass turns each recorded copy that matches its source into a 
     expect(harness.links).toEqual([
       {
         copyPath: '.claude/skills/pdf',
-        heads: ['.agents/skills/pdf/SKILL', '.claude/skills/pdf/SKILL'],
+        heads: ['.agents/skills/pdf/SKILL.md', '.claude/skills/pdf/SKILL.md'],
       },
       {
         copyPath: '.opencode/skills/pdf',
-        heads: ['.agents/skills/pdf/SKILL', '.opencode/skills/pdf/SKILL'],
+        heads: ['.agents/skills/pdf/SKILL.md', '.opencode/skills/pdf/SKILL.md'],
       },
     ]);
     expect(await harness.read('.cursor/skills/pdf/SKILL.md')).toBe(skillMd('# Edited on its own'));

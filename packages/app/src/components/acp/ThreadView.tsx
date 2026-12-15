@@ -208,8 +208,8 @@ import { useShownBrain } from '@/lib/brain-scope';
 import { useBugReport } from '@/lib/bug-report-capture';
 import {
   docNameFromHash,
+  hashFromDocOrArtifactName,
   hashFromDocPath,
-  hashFromListedDoc,
   pushPreviewHash,
 } from '@/lib/doc-hash';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
@@ -917,13 +917,9 @@ export function ThreadView({
     if (isOverlayLayerOpen()) return;
     const currentDoc = docNameFromHash(currentRoute(), followDocumentIndex);
     const decision = decideFollowNavigation(followTarget, currentDoc, followNavRef.current);
-    const hash =
-      decision.navigateTo === null
-        ? null
-        : hashFromListedDoc(followDocumentIndex, decision.navigateTo);
-    if (decision.navigateTo !== null && hash === null) return;
     followNavRef.current = decision.state;
-    if (hash !== null) pushPreviewHash(hash);
+    if (decision.navigateTo !== null)
+      pushPreviewHash(hashFromDocOrArtifactName(decision.navigateTo));
   }, [active, followingAgent, followTarget, turnActive, lastSeq, followDocumentIndex]);
 
   const followAgentOnSend = (): void => {

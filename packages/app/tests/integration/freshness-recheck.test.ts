@@ -36,8 +36,8 @@ async function openSeededDocument(
     debounce: options.debounce ?? 50,
     maxDebounce: options.maxDebounce ?? 200,
   });
-  const docName = `freshness-${randomUUID()}`;
-  const file = join(server.contentDir, `${docName}.md`);
+  const docName = `freshness-${randomUUID()}.md`;
+  const file = join(server.contentDir, docName);
   await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
   await pollUntil(
     () => existsSync(file) && readFileSync(file, 'utf-8') === SEED,
@@ -51,11 +51,11 @@ async function openSeededDocument(
   return { server, docName, file, client };
 }
 
-async function refresh(port: number, paths: string[]): Promise<Response> {
+async function refresh(port: number, docNames: string[]): Promise<Response> {
   return fetch(`http://127.0.0.1:${port}/v1/local/documents/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ paths }),
+    body: JSON.stringify({ paths: docNames }),
   });
 }
 
@@ -91,13 +91,9 @@ describe('freshness through the server', () => {
     expect(rig.client.ytext.toString()).toBe(changed);
   });
 
-  test('the refresh route skips the system document and paths outside the content tree', async () => {
+  test('the refresh route skips the system document and names outside the content tree', async () => {
     const rig = await openSeededDocument();
-    const response = await refresh(rig.server.port, [
-      '__system__',
-      '../outside.md',
-      'not-there.md',
-    ]);
+    const response = await refresh(rig.server.port, ['__system__', '../outside', 'not-there']);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ found: 0 });
   });

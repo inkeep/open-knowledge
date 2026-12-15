@@ -1,15 +1,15 @@
 import type { Document, Hocuspocus } from '@hocuspocus/server';
 import { LIFECYCLE_ROOT, LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { AgentSessionManager } from './agent-sessions.ts';
 import type { BrainActionAuthority } from './brain-action-authority.ts';
-import { acquireDocumentAdmission, documentNameKeys } from './brain-admission.ts';
+import { acquireDocumentAdmission } from './brain-admission.ts';
 import {
   type BrainDerivedViewChannel,
   type CC1SignalScope,
   directoryScopeOf,
   skillBundleScopeOf,
 } from './cc1-broadcast.ts';
-import type { DocExtensions } from './doc-extensions.ts';
 import { type DocumentAdmission, namespaceAdmissionKey } from './document-admission.ts';
 import { forceUnloadCurrentDocument } from './forced-unload.ts';
 import type { RecentlyRemovedDocs } from './recently-removed-docs.ts';
@@ -47,7 +47,6 @@ import { assertNeverResidentBinding, markResidentRemoved } from './storage/provi
 import type { SymlinkFinder } from './symlinked-path-refusal.ts';
 
 export interface BrainLifecycleOptions {
-  docExtensions: DocExtensions;
   hocuspocus: Pick<
     Hocuspocus,
     'documents' | 'closeConnections' | 'shouldUnloadDocument' | 'unloadDocument'
@@ -69,10 +68,13 @@ export interface BrainLifecycleOptions {
     | 'folderGraph'
     | 'catalogSnapshot'
     | 'pathForId'
-    | 'idForName'
+    | 'idForPath'
   >;
   recentlyRemovedDocs: RecentlyRemovedDocs | undefined;
-  closeDocuments?: (names: string[], status: 'renamed' | 'deleted-upstream') => Promise<unknown>;
+  closeDocuments?: (
+    names: DocumentPath[],
+    status: 'renamed' | 'deleted-upstream',
+  ) => Promise<unknown>;
   residentClosing?: ResidentClosing;
   signal?: (channel: BrainDerivedViewChannel, scope?: CC1SignalScope) => void;
   tallyReferences?: (
@@ -86,11 +88,11 @@ export interface BrainLifecycleOptions {
     renamedFolders: readonly RenamedFolderMapping[],
     attribution: DocMutationAttribution,
     authority: BrainActionAuthority | undefined,
-    keepOwnLinks?: ReadonlySet<string>,
+    keepOwnLinks?: ReadonlySet<DocumentPath>,
     onUncaptured?: StagedWritesCommit['onUncaptured'],
   ) => Promise<LinkRewriteReport>;
   linkRenameWindows?: LinkRenameWindows;
-  removeDerivedDocument?: (name: string) => void | Promise<void>;
+  removeDerivedDocument?: (name: DocumentPath) => void | Promise<void>;
   onDocumentsDeleted?: (deleted: readonly DocDeleteEntry[]) => Promise<void>;
   renamedAssetsForFolder?: (from: string, to: string) => readonly RenamedAssetMapping[];
   exactCreateNames?: boolean;
@@ -101,17 +103,17 @@ export interface BrainLifecycleOptions {
   admitContentPath?: ContentPathAdmission;
 }
 
+type RenameAdmissionRequest =
+  | Pick<Extract<DocRenameRequest, { scope: 'doc' }>, 'scope' | 'from' | 'to'>
+  | Pick<Extract<DocRenameRequest, { scope: 'subtree' }>, 'scope' | 'from' | 'to'>;
+
 function renameAdmissionKeys(
-  docExtensions: Pick<DocExtensions, 'canonicalDocName'>,
   admission: DocumentAdmission,
   registry: Pick<DocRegistry, 'list'>,
-  request: Pick<DocRenameRequest, 'scope' | 'from' | 'to'>,
+  request: RenameAdmissionRequest,
 ) {
   if (request.scope !== 'subtree')
-    return [
-      ...documentNameKeys(docExtensions, admission, request.from),
-      ...documentNameKeys(docExtensions, admission, request.to),
-    ];
+    return [...admission.keysForName(request.from), ...admission.keysForName(request.to)];
   const prefix = `${request.from}/`;
   return [
     ...admission.keysForSubtree(request.from),
@@ -150,7 +152,7 @@ function blockedRetirementError(
 export async function closeBrainDocuments(
   hocuspocus: BrainLifecycleOptions['hocuspocus'],
   sessions: BrainLifecycleOptions['sessionManager'],
-  names: readonly string[],
+  names: readonly DocumentPath[],
   status?: 'renamed' | 'deleted-upstream',
   closing?: ResidentClosing,
 ): Promise<void> {
@@ -205,21 +207,21 @@ export interface ResidentClosing {
 }
 
 interface ExactCloseTarget {
-  readonly name: string;
+  readonly name: DocumentPath;
   readonly owner: DocLifetime | undefined;
 }
 
 type CloseTarget =
   | {
       readonly kind: 'bound';
-      readonly name: string;
+      readonly name: DocumentPath;
       readonly document: Document;
       readonly owner: DocLifetime | undefined;
       readonly removal: ResidentRetirementRemoval | undefined;
     }
   | {
       readonly kind: 'unbound';
-      readonly name: string;
+      readonly name: DocumentPath;
       readonly document: Document;
     };
 
@@ -227,7 +229,7 @@ async function retireResidents(
   { lifetimes, retirement }: ResidentClosing,
   targets: readonly CloseTarget[],
 ): Promise<ResidentRetirementBlock[]> {
-  const names = new Set(targets.map((target) => target.name));
+  const names = new Set<string>(targets.map((target) => target.name));
   const faults: unknown[] = [];
   for (const target of targets) {
     if (target.kind === 'unbound') {
@@ -321,11 +323,11 @@ async function closeExactResidents(
 }
 
 function exactRemovals(
-  names: readonly string[],
+  names: readonly DocumentPath[],
   removed: readonly DocDeleteEntry[],
 ): ExactCloseTarget[] {
   return names.map((name) => {
-    const entry = removed.find((candidate) => candidate.name === name);
+    const entry = removed.find((candidate) => candidate.path === name);
     if (entry?.epoch === undefined)
       throw new Error(`The removal of ${name} does not carry the exact lifetime it removed`);
     return { name, owner: { docId: entry.id, epoch: entry.epoch } };
@@ -336,7 +338,7 @@ export async function closeRemovedResidents(
   hocuspocus: BrainLifecycleOptions['hocuspocus'],
   sessions: BrainLifecycleOptions['sessionManager'],
   closing: ResidentClosing,
-  names: readonly string[],
+  names: readonly DocumentPath[],
   status: 'renamed' | 'deleted-upstream',
   removed: readonly DocDeleteEntry[],
 ): Promise<void> {
@@ -353,7 +355,7 @@ export async function closeRemovedResidents(
 function isUnboundResident(
   lifetimes: ResidentCloseLifetimes,
   document: Document,
-  name: string,
+  name: DocumentPath,
 ): boolean {
   const binding = lifetimes.binding(document, name);
   switch (binding.kind) {
@@ -372,7 +374,7 @@ export async function closeUnboundResidents(
   hocuspocus: BrainLifecycleOptions['hocuspocus'],
   sessions: BrainLifecycleOptions['sessionManager'],
   closing: ResidentClosing | undefined,
-  names: readonly string[],
+  names: readonly DocumentPath[],
 ): Promise<void> {
   if (names.length === 0) return;
   if (closing === undefined) {
@@ -419,7 +421,7 @@ export function brainResidentUnload(
   hocuspocus: BrainLifecycleOptions['hocuspocus'],
   sessions: BrainLifecycleOptions['sessionManager'],
   closing?: ResidentClosing,
-): (name: string, removal?: ResidentRemoval, removed?: DocLifetime) => Promise<void> {
+): (name: DocumentPath, removal?: ResidentRemoval, removed?: DocLifetime) => Promise<void> {
   if (closing !== undefined)
     return async (name, removal, removed) => {
       if (removal !== undefined && removed === undefined)
@@ -441,24 +443,16 @@ export function brainResidentUnload(
 }
 
 export function createBrainLifecycle(options: BrainLifecycleOptions) {
-  const {
-    docExtensions,
-    docRegistry,
-    hocuspocus,
-    recentlyRemovedDocs,
-    residentClosing,
-    admission,
-  } = options;
+  const { docRegistry, hocuspocus, recentlyRemovedDocs, residentClosing, admission } = options;
   return createStoreFileOps(docRegistry, {
-    docExtensions,
     ...(admission === undefined
       ? {}
       : {
-          admitRename: (request: Pick<DocRenameRequest, 'scope' | 'from' | 'to'>) =>
+          admitRename: (request: RenameAdmissionRequest) =>
             acquireDocumentAdmission(
               admission,
               undefined,
-              renameAdmissionKeys(docExtensions, admission, docRegistry, request),
+              renameAdmissionKeys(admission, docRegistry, request),
             ),
         }),
     recentlyRemovedDocs,

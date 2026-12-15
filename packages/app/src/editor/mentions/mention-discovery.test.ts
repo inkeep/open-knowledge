@@ -78,16 +78,16 @@ describe('mention discovery', () => {
   test('brains cached titles, extensions, assets and visible non-Markdown files losslessly', () => {
     setPageListCache({
       scope: currentMentionScope(),
-      pages: new Set(['plan', 'pending-metadata']),
+      pages: new Set(['plan.mdx', 'pending-metadata.md']),
       folderPaths: new Set(['notes']),
       pagesBySlug: new Map(),
-      pageTitles: new Map([['plan', 'Project plan']]),
-      pageExtensions: new Map([['plan', '.mdx']]),
+      pageTitles: new Map([['plan.mdx', 'Project plan']]),
+      pageExtensions: new Map([['plan.mdx', '.mdx']]),
       assetPaths: new Set(['.assets/image.png']),
       filePaths: new Set(['notes/chart.mmd', '.ok/config.yml']),
     });
     expect(getCachedMentionPages()).toEqual([
-      { kind: 'page', docName: 'plan', title: 'Project plan', docExt: '.mdx', path: 'plan.mdx' },
+      { kind: 'page', docName: 'plan.mdx', title: 'Project plan' },
       { kind: 'asset', docName: '/.assets/image.png', title: 'image.png' },
       { kind: 'asset', docName: '/notes/chart.mmd', title: 'chart.mmd' },
     ]);

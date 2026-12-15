@@ -19,6 +19,7 @@ import {
   skillFileDigest,
 } from '@inkeep/openknowledge-core';
 import { decodeWholeFileUtf8 } from '@inkeep/openknowledge-core/asset-type';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CrdtFileSystem, type CrdtFileSystemDeps, type ReadBudget } from '../bash/crdt-fs.ts';
 import type { ExecCallDeps } from '../bash/exec-call.ts';
 import { RefusalLog } from '../bash/refusals.ts';
@@ -32,7 +33,6 @@ import { BUNDLE_SKILL_NAME } from '../skill-bundles.ts';
 import type {
   AssetStore,
   CatalogSnapshotEntry,
-  DocName,
   DocRegistry,
   FolderAssetNode,
   FolderNode,
@@ -107,7 +107,7 @@ interface ServedSkillFileRead {
 export interface ServedSkillBundle {
   readonly assets?: readonly ServedSkillFile[];
   readonly skill: ServedSkill;
-  readonly files: readonly { readonly path: string; readonly text: string }[];
+  readonly files: readonly { readonly path: DocumentPath; readonly text: string }[];
 }
 
 interface RevisionedSkillListing {
@@ -153,7 +153,7 @@ interface SkillFolder {
   readonly host: SkillHostId;
   readonly name: string;
   readonly path: string;
-  readonly files: string[];
+  readonly files: DocumentPath[];
   hasBinaryAsset: boolean;
   hasPendingAsset: boolean;
   readonly assets: Extract<FolderAssetNode, { readonly state?: undefined }>[];
@@ -199,11 +199,11 @@ export function skillFolders(
     return entry;
   };
   for (const entry of snapshot) {
-    if (isReservedBrainStatePath(entry.canonicalPath)) continue;
-    const folder = folderOf(entry.canonicalPath);
+    if (isReservedBrainStatePath(entry.path)) continue;
+    const folder = folderOf(entry.path);
     if (!folder) continue;
-    folder.files.push(entry.canonicalPath);
-    if (entry.name === `${folder.path}/SKILL` && entry.suffix === '.md') skills.add(folder.path);
+    folder.files.push(entry.path);
+    if (entry.path === `${folder.path}/SKILL.md`) skills.add(folder.path);
   }
   for (const node of folders) {
     for (const asset of node.assets ?? []) {
@@ -214,7 +214,7 @@ export function skillFolders(
         folder.hasPendingAsset = true;
         continue;
       }
-      if (folder.files.includes(asset.path)) continue;
+      if (folder.files.some((file) => file === asset.path)) continue;
       folder.hasBinaryAsset = true;
       folder.assets.push(asset);
     }
@@ -396,7 +396,7 @@ function textCache(capacity: number) {
 export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
   const unchanged = new Map<string, UnchangedSkill>();
   const texts = textCache(SKILL_TEXT_CACHE_UNITS);
-  const unstated: ReadonlyMap<DocName, StoredHeadStat> = new Map();
+  const unstated: ReadonlyMap<DocumentPath, StoredHeadStat> = new Map();
   const unmirrored: CrdtFileSystemDeps['corpus'] = {
     readMirroredHead: async () => ({ ok: false, reason: 'not-mirrored' }),
     statStoredHeads: (names) => store.corpus.statStoredHeads(names),
@@ -406,7 +406,7 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
   const open = () => {
     const snapshot = store.registry.catalogSnapshot();
     const folders = store.registry.folderGraph();
-    const readerAt = (stats: ReadonlyMap<DocName, StoredHeadStat> | undefined) =>
+    const readerAt = (stats: ReadonlyMap<DocumentPath, StoredHeadStat> | undefined) =>
       new CrdtFileSystem({
         registry: { catalogSnapshot: () => snapshot, folderGraph: () => folders },
         corpus: stats === undefined ? unmirrored : store.corpus,
@@ -417,20 +417,20 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
         refusals: new RefusalLog(),
         readBudget: CATALOG_READ_BUDGET,
         expectedHeads: new Map(
-          [...(stats ?? unstated)].flatMap(([name, stat]): [DocName, StoredHeadVersion][] =>
+          [...(stats ?? unstated)].flatMap(([name, stat]): [DocumentPath, StoredHeadVersion][] =>
             stat.version === undefined ? [] : [[name, stat.version]],
           ),
         ),
       });
-    const documents = new Map(snapshot.map((entry) => [entry.canonicalPath, entry]));
+    const documents = new Map(snapshot.map((entry) => [entry.path, entry]));
     return { readerAt, documents, folders: skillFolders(snapshot, folders) };
   };
   const headVersions = async (
     folders: readonly SkillFolder[],
     documents: ReadonlyMap<string, CatalogSnapshotEntry>,
-  ): Promise<ReadonlyMap<DocName, StoredHeadStat> | undefined> => {
+  ): Promise<ReadonlyMap<DocumentPath, StoredHeadStat> | undefined> => {
     const names = folders.flatMap((folder) =>
-      folder.files.flatMap((path) => documents.get(path)?.name ?? []),
+      folder.files.flatMap((path) => documents.get(path)?.path ?? []),
     );
     if (names.length === 0) return new Map();
     try {
@@ -446,16 +446,16 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
   const textKey = (
     path: string,
     documents: ReadonlyMap<string, CatalogSnapshotEntry>,
-    stats: ReadonlyMap<DocName, StoredHeadStat>,
+    stats: ReadonlyMap<DocumentPath, StoredHeadStat>,
   ): string | undefined => {
     const entry = documents.get(path);
-    const version = versionKey(entry && stats.get(entry.name)?.version);
+    const version = versionKey(entry && stats.get(entry.path)?.version);
     return entry && version && `${entry.id}@${version}`;
   };
   const fingerprintOf = (
     folder: SkillFolder,
     documents: ReadonlyMap<string, CatalogSnapshotEntry>,
-    stats: ReadonlyMap<DocName, StoredHeadStat>,
+    stats: ReadonlyMap<DocumentPath, StoredHeadStat>,
   ): string | undefined => {
     const parts: (string | boolean)[] = [JSON.stringify(folder.assets)];
     for (const path of folder.files) {
@@ -469,7 +469,7 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
     fs: CrdtFileSystem,
     path: string,
     documents: ReadonlyMap<string, CatalogSnapshotEntry>,
-    stats: ReadonlyMap<DocName, StoredHeadStat>,
+    stats: ReadonlyMap<DocumentPath, StoredHeadStat>,
   ): Promise<{ readonly text: string; readonly atHead: boolean }> => {
     const key = textKey(path, documents, stats);
     const cached = key === undefined ? undefined : texts.get(key);
@@ -488,7 +488,7 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
   const revisionOf = async (
     folders: readonly SkillFolder[],
     documents: ReadonlyMap<string, CatalogSnapshotEntry>,
-    stats: ReadonlyMap<DocName, StoredHeadStat>,
+    stats: ReadonlyMap<DocumentPath, StoredHeadStat>,
   ): Promise<string | undefined> => {
     const parts: string[] = [];
     for (const folder of [...folders].sort((a, b) => (a.path < b.path ? -1 : 1))) {
@@ -502,7 +502,7 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
     fs: CrdtFileSystem,
     folder: SkillFolder,
     documents: ReadonlyMap<string, CatalogSnapshotEntry>,
-    stats: ReadonlyMap<DocName, StoredHeadStat>,
+    stats: ReadonlyMap<DocumentPath, StoredHeadStat>,
   ): Promise<{
     readonly read: ReadSkill;
     readonly texts?: ReadonlyMap<string, string>;
@@ -528,14 +528,14 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
     return { ...fresh, atFingerprint };
   };
   const readCanonical = async (
-    readerAt: (stats: ReadonlyMap<DocName, StoredHeadStat> | undefined) => CrdtFileSystem,
+    readerAt: (stats: ReadonlyMap<DocumentPath, StoredHeadStat> | undefined) => CrdtFileSystem,
     documents: ReadonlyMap<string, CatalogSnapshotEntry>,
     folders: readonly SkillFolder[],
     names?: ReadonlySet<string>,
   ): Promise<{
     read: ReadSkill[];
     fs: CrdtFileSystem;
-    stats: ReadonlyMap<DocName, StoredHeadStat>;
+    stats: ReadonlyMap<DocumentPath, StoredHeadStat>;
     allAtFingerprint: boolean;
   }> => {
     const selected = folders.filter((folder) => names === undefined || names.has(folder.name));
@@ -609,7 +609,8 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
       const { readerAt, documents, folders } = open();
       const folder = folders.find(
         (candidate) =>
-          candidate.files.includes(path) || candidate.assets.some((asset) => asset.path === path),
+          candidate.files.some((file) => file === path) ||
+          candidate.assets.some((asset) => asset.path === path),
       );
       if (!folder) return undefined;
       const asset = folder.assets.find((asset) => asset.path === path);
@@ -668,7 +669,7 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
           allAtHead = false;
           continue;
         }
-        const files: { path: string; text: string }[] = [];
+        const files: { path: DocumentPath; text: string }[] = [];
         let gone = false;
         for (const path of folder.files) {
           const text = await textOf(contentFs, path, documents, stats).catch((error: unknown) => {
@@ -721,7 +722,7 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
       const fs = readerAt(stated);
       const stats = stated ?? unstated;
       const { read, texts: fresh } = await readUnlessUnchanged(fs, folder, documents, stats);
-      const files: { path: string; text: string }[] = [];
+      const files: { path: DocumentPath; text: string }[] = [];
       for (const path of folder.files)
         files.push({
           path,
@@ -742,7 +743,7 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
       const { readerAt, documents, folders } = open();
       const folder = folders.find((candidate) => path.startsWith(`${candidate.path}/`));
       const companion = folder?.assets.find((asset) => asset.path === path);
-      if (!folder || (!folder.files.includes(path) && !companion)) return undefined;
+      if (!folder || (!folder.files.some((file) => file === path) && !companion)) return undefined;
       const { read, fs, stats } = await readCanonical(
         readerAt,
         documents,

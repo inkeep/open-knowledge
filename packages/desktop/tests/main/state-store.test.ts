@@ -889,7 +889,7 @@ describe('state-store (doc restore entries — popped-out note windows)', () => 
   const DOC = {
     kind: 'doc' as const,
     projectPath: '/tmp/a',
-    docName: 'notes/alpha',
+    path: 'notes/alpha.md',
     bounds: FRAME,
   };
 
@@ -900,7 +900,7 @@ describe('state-store (doc restore entries — popped-out note windows)', () => 
   });
 
   test('two pop-outs of one brain get distinct keys', () => {
-    expect(windowRestoreKey(DOC)).not.toBe(windowRestoreKey({ ...DOC, docName: 'notes/beta' }));
+    expect(windowRestoreKey(DOC)).not.toBe(windowRestoreKey({ ...DOC, path: 'notes/beta.md' }));
   });
 
   test('the survivor path for a pop-out is its brain folder, not its key', () => {

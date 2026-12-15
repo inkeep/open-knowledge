@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { LINK_GRAPH_MAX_NODES } from '@inkeep/openknowledge-core/schemas/api';
 import { expect, test, vi } from 'vitest';
@@ -18,8 +19,8 @@ import {
 
 const TARGETS = 9_999;
 const SITE = 'https://example.com';
-const target = (index: number) => `t-${String(index).padStart(5, '0')}`;
-const leaf = (index: number) => `leaf-${String(index).padStart(5, '0')}`;
+const target = (index: number) => `t-${String(index).padStart(5, '0')}.md`;
+const leaf = (index: number) => `leaf-${String(index).padStart(5, '0')}.md`;
 const ID_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';
 const docIdOf = (name: string) =>
   `doc_0${[...createHash('sha256').update(name).digest().subarray(0, 25)]
@@ -30,7 +31,7 @@ const pageFact = (name: string, title: string) => ({
   title,
   meta: null,
   docId: docIdOf(name),
-  path: `${name}.md`,
+  path: name,
 });
 
 function linkCorpus(
@@ -96,19 +97,18 @@ function linkCorpus(
 
 function starCorpus() {
   const forward = new Map<string, string[]>([
-    ['hub', Array.from({ length: TARGETS }, (_, index) => target(index))],
+    ['hub.md', Array.from({ length: TARGETS }, (_, index) => target(index))],
   ]);
   for (let index = 0; index < TARGETS; index++) forward.set(target(index), [leaf(index)]);
   return linkCorpus(forward, [
-    { source: 'hub', url: SITE, label: 'Site' },
+    { source: 'hub.md', url: SITE, label: 'Site' },
     { source: target(0), url: SITE, label: 'Other' },
   ]);
 }
 
 function resolveMarkdownPath(path: string) {
   if (!path.endsWith('.md')) return { ok: false as const, reason: 'not-found' as const };
-  const name = path.slice(0, -'.md'.length);
-  return { ok: true as const, id: docIdOf(name), name };
+  return { ok: true as const, id: docIdOf(path), path: storedDocumentPath(path) };
 }
 
 const markdownPaths = new Map<string, string>();
@@ -252,7 +252,7 @@ function unserved(): never {
 
 test('a neighborhood walk stops discovering once it holds one node more than the graph cap and reads the rest in bounded chunks', async () => {
   const corpus = starCorpus();
-  const graph = await corpus.links.graph({ docName: 'hub', degrees: 2 });
+  const graph = await corpus.links.graph({ docName: 'hub.md', degrees: 2 });
   const keys = graph.nodes.map((node) => node.key);
   expect(keys.length).toBe(10_001);
   expect(new Set(keys).size).toBe(keys.length);
@@ -272,7 +272,7 @@ test('a neighborhood walk stops discovering once it holds one node more than the
     kind: 'document',
     target: target(7),
     id: docIdOf(target(7)),
-    path: `${target(7)}.md`,
+    path: target(7),
     title: target(7).toUpperCase(),
     anchor: null,
     category: null,
@@ -300,8 +300,8 @@ test('the public API marks a capped neighborhood truncated', async () => {
 });
 
 test.each([
-  { center: 'z-center', neighbors: ['a-near', 'b-near', 'c-near'] },
-  { center: 'a-center', neighbors: ['b-near', 'c-near', 'z-near'] },
+  { center: 'z-center.md', neighbors: ['a-near.md', 'b-near.md', 'c-near.md'] },
+  { center: 'a-center.md', neighbors: ['b-near.md', 'c-near.md', 'z-near.md'] },
 ])(
   'a truncated graph around $center retains its center and nearer pages',
   async ({ center, neighbors }) => {
@@ -309,7 +309,7 @@ test.each([
     const api = graphClient(linkCorpus(forward, externalLinks(neighbors, 10_200)).links);
     const graph = await api.brains.links.graph.get({
       brainId: 'local',
-      path: `${center}.md`,
+      path: center,
       degrees: 2,
     });
     expect(graph.truncated).toBe(true);
@@ -322,17 +322,17 @@ test.each([
 );
 
 test('the same corpus keeps the same capped neighborhood when storage returns ties in a different order', async () => {
-  const center = 'd-center';
-  const spokes = ['a-one', 'a-two', 'a-three'];
-  const siblings = ['b-sibling', 'c-sibling', 'e-sibling'];
+  const center = 'd-center.md';
+  const spokes = ['a-one.md', 'a-two.md', 'a-three.md'];
+  const siblings = ['b-sibling.md', 'c-sibling.md', 'e-sibling.md'];
   const forward = new Map([[center, spokes]]);
   const externals = externalLinks(spokes, LINK_GRAPH_MAX_NODES - spokes.length - 2);
-  const sharedUrl = `${SITE}/a-one/0000`;
+  const sharedUrl = `${SITE}/a-one.md/0000`;
 
   async function keptNodes(sourceOrder: readonly string[]) {
     const sources = sourceOrder.map((source) => ({ source, url: sharedUrl, label: null }));
     const api = graphClient(linkCorpus(forward, [...externals, ...sources]).links);
-    const focus = { brainId: 'local', path: `${center}.md` };
+    const focus = { brainId: 'local', path: center };
     const nearer = await api.brains.links.graph.get({ ...focus, degrees: 2 });
     expect(nearer.nodes).toHaveLength(LINK_GRAPH_MAX_NODES - 1);
     expect(nearer.truncated).toBe(false);
@@ -352,35 +352,35 @@ test('the same corpus keeps the same capped neighborhood when storage returns ti
 });
 
 test('a truncated neighborhood retains a nearer page named like a URL node', async () => {
-  const center = 'b-center';
-  const spoke = 'b-spoke';
-  const page = 'external:';
+  const center = 'b-center.md';
+  const spoke = 'b-spoke.md';
+  const page = 'external:.md';
   const forward = new Map([
     [center, [spoke, page]],
-    [spoke, Array.from({ length: LINK_GRAPH_MAX_NODES - 2 }, (_, index) => `a-${index}`)],
+    [spoke, Array.from({ length: LINK_GRAPH_MAX_NODES - 2 }, (_, index) => `a-${index}.md`)],
   ]);
   const api = graphClient(linkCorpus(forward, []).links);
   const graph = await api.brains.links.graph.get({
     brainId: 'local',
-    path: `${center}.md`,
+    path: center,
     degrees: 2,
   });
   expect(graph.truncated).toBe(true);
   expect(graph.nodes).toHaveLength(LINK_GRAPH_MAX_NODES);
   expect(graph.nodes.find(({ key }) => key === page)).toMatchObject({
     kind: 'document',
-    target: `${page}.md`,
-    path: `${page}.md`,
+    target: page,
+    path: page,
   });
   expect(graph.links).toContainEqual({ from: center, to: page });
 });
 
 test('reordering an earlier frontier across batches keeps the same capped neighborhood', async () => {
-  const center = 'hub';
+  const center = 'hub.md';
   const nearer = Array.from({ length: LINK_GRAPH_MAX_NODES - 2 }, (_, index) => target(index));
   const leaves = new Map([
-    [target(0), 'a-first-leaf'],
-    [target(nearer.length - 1), 'a-last-leaf'],
+    [target(0), 'a-first-leaf.md'],
+    [target(nearer.length - 1), 'a-last-leaf.md'],
   ]);
 
   async function keptNodes(order: readonly string[]) {
@@ -393,7 +393,7 @@ test('reordering an earlier frontier across batches keeps the same capped neighb
     const api = graphClient(linkCorpus(forward, []).links);
     const graph = await api.brains.links.graph.get({
       brainId: 'local',
-      path: `${center}.md`,
+      path: center,
       degrees: 2,
     });
     expect(graph.truncated).toBe(true);
@@ -488,8 +488,8 @@ test('a neighborhood read is not joined to an in-flight whole-graph read', async
 test('a mirrored page that cannot be read refuses forward links with a retryable 503, as the local engine does', async () => {
   const reader: LinkTablesReader = {
     forwardLinks: () => ({
-      pages: [pageFact('notes', 'Notes')],
-      answer: [{ kind: 'doc' as const, target: 'notes', anchor: null, snippet: 'See notes.' }],
+      pages: [pageFact('notes.md', 'Notes')],
+      answer: [{ kind: 'doc' as const, target: 'notes.md', anchor: null, snippet: 'See notes.' }],
     }),
     backlinks: unserved,
     backlinkCounts: unserved,
@@ -543,8 +543,8 @@ test('a mirrored page that cannot be read refuses forward links with a retryable
 
 function unindexedCorpus(unindexed: UnindexedDocuments) {
   const backlinks = () => ({
-    pages: [pageFact('notes/a', 'A')],
-    answer: [{ source: 'notes/a', anchor: null, snippet: null }],
+    pages: [pageFact('notes/a.md', 'A')],
+    answer: [{ source: 'notes/a.md', anchor: null, snippet: null }],
   });
   const reader: LinkTablesReader = {
     backlinks,
@@ -575,8 +575,8 @@ function unindexedCorpus(unindexed: UnindexedDocuments) {
 
 const parkedDocuments = (count: number) =>
   Array.from({ length: count }, (_, index) => {
-    const name = `parked-${String(index).padStart(2, '0')}`;
-    return { docId: docIdOf(name), path: `${name}.md` };
+    const name = `parked-${String(index).padStart(2, '0')}.md`;
+    return { docId: docIdOf(name), path: name };
   });
 
 test.each([
@@ -589,7 +589,7 @@ test.each([
     const api = graphClient(unindexedCorpus({ pages, total }));
     expect(await api.brains.links.backlinks.list({ brainId: 'local', path: 'notes/b.md' })).toEqual(
       {
-        items: [{ id: docIdOf('notes/a'), path: 'notes/a.md', title: 'A', anchor: null }],
+        items: [{ id: docIdOf('notes/a.md'), path: 'notes/a.md', title: 'A', anchor: null }],
         nextCursor: null,
         unindexedDocuments: pages.map(({ docId, path }) => ({ id: docId, path })),
         unindexedDocumentCount: total,
@@ -656,7 +656,7 @@ test.each([
   async ({ list, limit }) => {
     const names = Array.from(
       { length: 1_201 },
-      (_, index) => `doc-${String(index).padStart(4, '0')}`,
+      (_, index) => `doc-${String(index).padStart(4, '0')}.md`,
     );
     const unlisted = new Set(names.filter((_, index) => index % 100 === 0));
     const api = graphClient(corpusWithUnlistedRows(names, unlisted));
@@ -677,7 +677,7 @@ test.each([
       cursor = page.nextCursor ?? undefined;
     } while (cursor !== undefined);
     expect(listed).toHaveLength(1_201 - 13);
-    expect(listed.some((path) => unlisted.has(path.slice(0, -'.md'.length)))).toBe(false);
+    expect(listed.some((path) => unlisted.has(path))).toBe(false);
     expect(counts).toEqual(counts.map(() => 1_201 - 13));
   },
 );

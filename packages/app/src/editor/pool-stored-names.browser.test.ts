@@ -223,8 +223,8 @@ describe('recovered edits', () => {
     await saveRecoveredEdit({ namespace: null, storageScope: localBrain }, edit);
 
     const names = await databaseNames();
-    expect(names).toContain(`${CLOUD}:recovered-edits-v1`);
-    expect(names).toContain(`${LOCAL}:recovered-edits-v1`);
+    expect(names).toContain(`${CLOUD}:recovered-edits-v2`);
+    expect(names).toContain(`${LOCAL}:recovered-edits-v2`);
     expect(
       (await readRecoveredEdits({ namespace: null, storageScope: cloudBrain })).map(
         ({ markdown }) => markdown,

@@ -61,8 +61,8 @@ export async function openCornerWindow(options: CornerWindowOptions = {}) {
   return openBrainWindow({
     viewport: options.viewport ?? { width: 1440, height: 900 },
     documents: options.feedback
-      ? Array.from({ length: 10 }, (_, index) => `note-${index}`)
-      : ['note'],
+      ? Array.from({ length: 10 }, (_, index) => `note-${index}.md`)
+      : ['note.md'],
     threads: options.thread === undefined ? undefined : [options.thread],
     terminal: options.terminal ? terminalPaneAnswers() : undefined,
     answers: options.answers,

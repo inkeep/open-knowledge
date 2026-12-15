@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { runCleanupPass } from '../doclog/cleanup-pass.ts';
 import { erasedPage, leftoversNaming } from '../doclog/erase-leftovers.test-helper.ts';
@@ -72,9 +73,9 @@ describe('deletion with local projection bindings', () => {
     });
     open.push(fixture);
     await bind(fixture.db, fixture.brainId);
-    const doc = await createSealDoc(fixture, 'plan');
+    const doc = await createSealDoc(fixture, storedDocumentPath('plan.md'));
     await appendEdit(fixture, doc, (source) => source.getText('source').insert(0, 'plan text'));
-    await createSealDoc(fixture, 'trip/notes');
+    await createSealDoc(fixture, storedDocumentPath('trip/notes.md'));
     const folderId = (
       await fixture.db.query<{ folder_id: string }>(
         "SELECT folder_id FROM folders WHERE name = 'trip'",
@@ -82,8 +83,12 @@ describe('deletion with local projection bindings', () => {
     ).rows[0]?.folder_id;
     if (folderId === undefined) throw new Error('no trip folder');
     const page = await erasedPage(fixture.db, doc.docId);
-    await fixture.registry.delete({ scope: 'doc', name: 'plan', attribution });
-    await fixture.registry.delete({ scope: 'subtree', name: 'trip', attribution });
+    await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('plan.md'),
+      attribution,
+    });
+    await fixture.registry.delete({ scope: 'subtree', path: 'trip', attribution });
     now += CLOUD_TRASH_LIFETIME_MS;
 
     for (let round = 0; round < 20; round++) {

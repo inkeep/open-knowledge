@@ -61,11 +61,24 @@ afterEach(() => {
   localStorage.clear();
 });
 
+test('a session with extensionless names resets even when a name matches a new document path', () => {
+  localStorage.setItem(
+    'ok@local/11111111-2222-4333-8444-555555555555:editor-tabs-v2',
+    JSON.stringify(tabsOn('notes/plan.md', 'notes/other')),
+  );
+  const item = editorTabSessionItem(localBrain());
+  expect(openTabsOf(readEditorTabSession(item))).toEqual([]);
+
+  const next = tabsOn('notes/plan.md.md', 'notes/other.mdx');
+  writeEditorTabSession(item, next);
+  expect(readEditorTabSession(item)).toEqual(next);
+});
+
 test("a local brain's tabs are kept under that brain and read back, apart from another local brain", () => {
   writeEditorTabSession(editorTabSessionItem(localBrain()), tabsOn('notes/plan'));
 
   expect(Object.keys(localStorage)).toEqual([
-    'ok@local/11111111-2222-4333-8444-555555555555:editor-tabs-v2',
+    'ok@local/11111111-2222-4333-8444-555555555555:editor-tabs-v3',
   ]);
   expect(openTabsOf(readEditorTabSession(editorTabSessionItem(localBrain())))).toEqual([
     'notes/plan',
@@ -79,7 +92,7 @@ test("a Cloud brain's tabs are kept under the brain and its account, apart from 
   writeEditorTabSession(editorTabSessionItem(cloudBrain('usr_1')), tabsOn('notes/plan'));
 
   expect(Object.keys(localStorage)).toEqual([
-    'ok@https%3A%2F%2Fapp.openknowledge.com/a/usr_1/b/3f2504e0-4f89-41d3-9a0c-0305e82c3301:editor-tabs-v2',
+    'ok@https%3A%2F%2Fapp.openknowledge.com/a/usr_1/b/3f2504e0-4f89-41d3-9a0c-0305e82c3301:editor-tabs-v3',
   ]);
   expect(openTabsOf(readEditorTabSession(editorTabSessionItem(cloudBrain('usr_12'))))).toEqual([]);
   expect(openTabsOf(readEditorTabSession(editorTabSessionItem(cloudBrain('usr_1'))))).toEqual([
@@ -91,7 +104,7 @@ test("a lone file's tabs are kept under the file", () => {
   const digest = '0123456789abcdef' as LoneFileDigest;
   writeEditorTabSession(editorTabSessionItem({ per: 'lone-file', digest }), tabsOn('todo'));
 
-  expect(Object.keys(localStorage)).toEqual(['ok@file/0123456789abcdef:editor-tabs-v2']);
+  expect(Object.keys(localStorage)).toEqual(['ok@file/0123456789abcdef:editor-tabs-v3']);
 });
 
 test('with no brain shown nothing is written or read', () => {
@@ -102,7 +115,7 @@ test('with no brain shown nothing is written or read', () => {
 });
 
 test('a saved record that is not JSON reads as no tabs', () => {
-  localStorage.setItem('ok@local/11111111-2222-4333-8444-555555555555:editor-tabs-v2', '{"panes":');
+  localStorage.setItem('ok@local/11111111-2222-4333-8444-555555555555:editor-tabs-v3', '{"panes":');
 
   expect(openTabsOf(readEditorTabSession(editorTabSessionItem(localBrain())))).toEqual([]);
 });

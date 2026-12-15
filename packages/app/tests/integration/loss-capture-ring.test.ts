@@ -109,7 +109,7 @@ describe('loss-capture ring — records while local diagnostics are on', () => {
     async () => {
       const server = await createTestServer();
       owned.push({ server, dirs: [] });
-      const docName = `ring-on-${crypto.randomUUID().slice(0, 8)}`;
+      const docName = `ring-on-${crypto.randomUUID().slice(0, 8)}.md`;
       await stageGuardDefer(server, docName);
       await settleLossWrites(server.contentDir, server.configHomeDir);
 
@@ -131,7 +131,7 @@ describe('loss-capture ring — records while local diagnostics are on', () => {
         diagnosticsRecord: false,
       });
       owned.push({ server, dirs: [home] });
-      const docName = `ring-off-${crypto.randomUUID().slice(0, 8)}`;
+      const docName = `ring-off-${crypto.randomUUID().slice(0, 8)}.md`;
       await stageGuardDefer(server, docName);
       await settleLossWrites(server.contentDir, home);
 

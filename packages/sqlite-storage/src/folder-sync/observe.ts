@@ -9,13 +9,7 @@ import {
 import type { BrainTransaction } from '../db/contract.ts';
 import type { AssetDigestKind } from '../db/schema.ts';
 import { readLogHead } from '../doclog/log-state.ts';
-import {
-  docFileSuffix,
-  splitDocFileName,
-  splitPath,
-  suffixOfDocPath,
-  toDocName,
-} from '../registry/catalog/names.ts';
+import { docFileSuffix, splitDocFileName, splitPath } from '../registry/catalog/names.ts';
 
 interface DocumentRow {
   readonly doc_id: string;
@@ -80,7 +74,6 @@ export function observeFolderSyncDocument(
   ).rows[0];
   if (row === undefined) return undefined;
   const parent = folderPath(tx, brainId, row.parent_folder_id);
-  const name = joined(parent.path, splitDocFileName(row.name).leaf);
   return {
     docId: row.doc_id,
     epoch: row.current_epoch,
@@ -88,7 +81,6 @@ export function observeFolderSyncDocument(
     pathRevision: Number(row.path_revision),
     deleted: row.deleted_at !== null || !parent.live,
     parentFolderId: row.parent_folder_id,
-    name,
     path: joined(parent.path, row.name),
   };
 }
@@ -160,6 +152,21 @@ function childFolder(
   };
 }
 
+function caseSpellings(text: string): string[] {
+  return [...text].reduce<string[]>(
+    (spellings, char) =>
+      char.toLowerCase() === char.toUpperCase()
+        ? spellings.map((spelling) => spelling + char)
+        : spellings.flatMap((spelling) => [
+            spelling + char.toLowerCase(),
+            spelling + char.toUpperCase(),
+          ]),
+    [''],
+  );
+}
+
+const PAGE_FILE_FOLDS: readonly string[] = ['', ...['.md', '.mdx'].flatMap(caseSpellings)];
+
 function occupantOf(
   tx: BrainTransaction,
   brainId: string,
@@ -172,16 +179,17 @@ function occupantOf(
       occupant: { kind: 'folder', itemId: folder.folderId },
       ...(folder.contested && { contested: true }),
     };
-  const stem = toDocName(leaf);
+  const stem = splitDocFileName(leaf).leaf;
   const fold = foldCatalogName(stem);
-  const suffix = suffixOfDocPath(leaf);
+  const suffix = docFileSuffix(leaf);
   const docs = sameFold(
     tx
       .query<{ doc_id: string; name: string; name_fold: string | null }>(
         `SELECT doc_id, name, name_fold FROM docs
           WHERE brain_id = ? AND parent_folder_id IS ?
-            AND (name_fold IN (?, ?, ?) OR name_fold IS NULL) AND deleted_at IS NULL`,
-        [brainId, parentFolderId, fold, `${fold}.md`, `${fold}.mdx`],
+            AND (name_fold IN (${PAGE_FILE_FOLDS.map(() => '?').join(', ')}) OR name_fold IS NULL)
+            AND deleted_at IS NULL`,
+        [brainId, parentFolderId, ...PAGE_FILE_FOLDS.map((extension) => `${fold}${extension}`)],
       )
       .rows.map((row) => ({
         doc_id: row.doc_id,

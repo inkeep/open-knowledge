@@ -33,6 +33,7 @@ import { revealComments } from './reveal-queue';
 import { selectedSpan } from './selected-span';
 import { useSelectionComposerPosition } from './selection-composer-position';
 import { emitStartComment, subscribeStartComment } from './thread-bus';
+import { UnreadableCommentDraft } from './UnreadableCommentDraft';
 import { useCommentComposer } from './use-comment-composer';
 import { useCommentDraft, useCommentDraftScope } from './use-comment-draft';
 import { useComposerSession } from './use-composer-session';
@@ -200,7 +201,7 @@ function SelectionComposer({
       onClose();
     } catch {
       composer.dismiss();
-      setCloseFailed(true);
+      setCloseFailed(!draft.setAside);
     }
   }
 
@@ -280,7 +281,7 @@ function SelectionComposer({
   }
 
   async function post() {
-    if (hold !== null || draft.acknowledged || waitingOn === 'account') return;
+    if (hold !== null || draft.setAside || draft.acknowledged || waitingOn === 'account') return;
     const trimmed = body.trim();
     if (trimmed.length === 0) return;
     const submittedRevision = draft.revision;
@@ -347,10 +348,14 @@ function SelectionComposer({
           <Trans>Comment posted, but local recovery data could not be cleared.</Trans>
         </p>
       )}
-      {draft.error !== null && (
-        <p role="alert" className="text-xs text-destructive">
-          <Trans>Unfinished text could not be saved on this device.</Trans>
-        </p>
+      {draft.setAside ? (
+        <UnreadableCommentDraft onSetAside={draft.setAside} inputRef={inputRef} />
+      ) : (
+        draft.error !== null && (
+          <p role="alert" className="text-xs text-destructive">
+            <Trans>Unfinished text could not be saved on this device.</Trans>
+          </p>
+        )
       )}
       <CommentAccountWait wait={accountWait} />
       {!captured.text && (
@@ -363,11 +368,13 @@ function SelectionComposer({
           {hold.reason}
         </p>
       )}
-      {(draft.error !== null || failure !== null) && (
+      {((draft.error !== null && (!draft.setAside || draft.dirty)) || failure !== null) && (
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => void close()}>
-            <Trans>Retry</Trans>
-          </Button>
+          {!draft.setAside && (
+            <Button variant="outline" size="sm" onClick={() => void close()}>
+              <Trans>Retry</Trans>
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={onClose}>
             <Trans>Close without recovery</Trans>
           </Button>
@@ -438,6 +445,7 @@ function SelectionComposer({
             composer.inFlight ||
             !captured.text ||
             composer.state.kind === 'queued' ||
+            Boolean(draft.setAside) ||
             draft.acknowledged
           }
           aria-label={t`Add Comment (Enter)`}

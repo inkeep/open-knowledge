@@ -1,4 +1,3 @@
-import { DEFAULT_DOC_EXTENSION } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import { type DocumentPath, DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import {
   isSearchBudgetReason,
@@ -17,9 +16,8 @@ import {
 } from '@inkeep/openknowledge-core/search/brain-search';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
-import type { DocumentIndex } from '@/editor/document-index';
 import { callBrainApi, connectBrainApi } from '@/lib/brain-api-support';
-import { hashFromDocPath, hashFromListedDoc } from '@/lib/doc-hash';
+import { hashFromDocOrArtifactName, hashFromDocPath } from '@/lib/doc-hash';
 import { publicApiCall, warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
 import { toDate } from '@/lib/time';
 import type { PageMeta } from './PageListContext';
@@ -35,12 +33,9 @@ export interface BrainEntry {
   bodyIndexed?: boolean;
 }
 
-export function documentEntryHash(
-  entry: Pick<BrainEntry, 'path' | 'documentPath'>,
-  documentIndex: DocumentIndex,
-): string | null {
+export function documentEntryHash(entry: Pick<BrainEntry, 'path' | 'documentPath'>): string {
   return entry.documentPath === undefined
-    ? hashFromListedDoc(documentIndex, entry.path)
+    ? hashFromDocOrArtifactName(entry.path)
     : hashFromDocPath(entry.documentPath);
 }
 
@@ -267,16 +262,12 @@ function toBrainSearchEntry(answer: unknown): BrainSearchEntry | null {
   ) {
     return null;
   }
-  const path =
-    row.kind === 'document' && row.path.endsWith(DEFAULT_DOC_EXTENSION)
-      ? row.path.slice(0, -DEFAULT_DOC_EXTENSION.length)
-      : row.path;
   const kind = row.kind === 'folder' ? 'folder' : 'file';
   return {
     kind,
-    path,
+    path: row.path,
     ...(row.kind === 'document' && { documentPath: DocumentPathSchema.parse(row.path) }),
-    name: brainSearchBasename(path),
+    name: brainSearchBasename(row.path),
     ...(row.kind === 'asset' && { bodyIndexed: false }),
     ...(typeof row.title === 'string' && row.title && { title: row.title }),
     ...(typeof row.snippet === 'string' && row.snippet && { snippet: row.snippet }),

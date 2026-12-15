@@ -1,6 +1,8 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { type LocalBrainRuntime, openLocalBrainRuntime } from './runtime.ts';
@@ -15,7 +17,7 @@ afterEach(async () => {
     await rm(directory, { recursive: true, force: true });
 });
 
-async function loadResident(active: LocalBrainRuntime, name: string): Promise<Y.Doc> {
+async function loadResident(active: LocalBrainRuntime, name: DocumentPath): Promise<Y.Doc> {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
     NonNullable<typeof active.storage.collaborationPersistence.extension.onLoadDocument>
@@ -37,8 +39,8 @@ test.each([
     const stateRoot = await mkdtemp(join(tmpdir(), 'ok-resident-publish-state-'));
     directories.push(folder, stateRoot);
     await writeFile(join(folder, 'note.md'), 'first words\n');
-    const residents = new Map<string, Y.Doc>();
-    const applied: string[] = [];
+    const residents = new Map<DocumentPath, Y.Doc>();
+    const applied: DocumentPath[] = [];
     const settledWhileOpen: boolean[] = [];
     runtime = await openLocalBrainRuntime({
       folder,
@@ -61,15 +63,15 @@ test.each([
       }),
       onError: () => undefined,
     });
-    const document = await loadResident(runtime, 'note');
-    residents.set('note', document);
+    const document = await loadResident(runtime, storedDocumentPath('note.md'));
+    residents.set(storedDocumentPath('note.md'), document);
 
     await writeFile(join(folder, 'note.md'), 'second words\n');
     await runtime.files.reconcile().catch(() => undefined);
 
-    expect(applied).toEqual(['note']);
+    expect(applied).toEqual(['note.md']);
     expect(settledWhileOpen).toEqual([true]);
-    expect(residents.has('note')).toBe(!failAfterApply);
+    expect(residents.has(storedDocumentPath('note.md'))).toBe(!failAfterApply);
     document.destroy();
   },
 );

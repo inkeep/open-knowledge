@@ -784,9 +784,9 @@ function offerRecovery(id: string, docName: string, withSave: boolean) {
 }
 
 test('pages the database refused are named in the popover, each with its recovered-copy actions', async () => {
-  const roadmap = offerRecovery('r1', 'notes/roadmap', true);
-  const pricing = offerRecovery('r2', 'pricing', true);
-  show({ kind: 'save-refused', docNames: ['notes/roadmap', 'pricing'] });
+  const roadmap = offerRecovery('r1', 'notes/roadmap.md', true);
+  const pricing = offerRecovery('r2', 'pricing.md', true);
+  show({ kind: 'save-refused', docNames: ['notes/roadmap.md', 'pricing.md'] });
   expect(screen.getByRole('button', { name: "Couldn't save 2 pages" })).toBeTruthy();
   const popover = await openPopover();
   expect(
@@ -804,7 +804,10 @@ test('pages the database refused are named in the popover, each with its recover
   await userEvent.click(
     within(popover).getByRole('button', { name: 'Discard recovery copy of pricing' }),
   );
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Discard copy' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Discard the recovery copy of pricing?' })
+    .getByRole('button', { name: 'Discard copy' })
+    .click();
   expect(pricing.onDiscard).toHaveBeenCalledOnce();
 });
 
@@ -818,11 +821,11 @@ test.each([
 ] as const)(
   'a recovery copy stays reachable under its refused card while $lead.kind leads',
   async ({ lead, title, action }) => {
-    const roadmap = offerRecovery('r5', 'roadmap', true);
+    const roadmap = offerRecovery('r5', 'roadmap.md', true);
     renderWithI18n(
       <BrainSettingsOpenerContext value={vi.fn()}>
         <SyncStatusIndicator
-          issues={modelIssues([{ kind: 'save-refused', docNames: ['roadmap'] }, lead])}
+          issues={modelIssues([{ kind: 'save-refused', docNames: ['roadmap.md'] }, lead])}
           brain="cloud"
         />
       </BrainSettingsOpenerContext>,
@@ -885,14 +888,14 @@ test('a recovery copy from another brain is not offered in this one', async () =
 });
 
 test('one refused page is named in the title', () => {
-  offerRecovery('r3', 'notes/roadmap', true);
-  show({ kind: 'save-refused', docNames: ['notes/roadmap'] });
+  offerRecovery('r3', 'notes/roadmap.md', true);
+  show({ kind: 'save-refused', docNames: ['notes/roadmap.md'] });
   expect(screen.getByRole('button', { name: "Couldn't save roadmap" })).toBeTruthy();
 });
 
 test('edits refused for lack of edit access offer the edits as a download and no way to request access', async () => {
-  const roadmap = offerRecovery('r4', 'roadmap', false);
-  show({ kind: 'no-edit-access', docNames: ['roadmap'] });
+  const roadmap = offerRecovery('r4', 'roadmap.md', false);
+  show({ kind: 'no-edit-access', docNames: ['roadmap.md'] });
   const notice = await findToast("Can't save to this brain");
   await userEvent.click(within(notice).getByRole('button', { name: 'Show' }));
   const popover = await screen.findByTestId('sync-status-popover');
@@ -1816,8 +1819,8 @@ test('two dots in one window fire one toast', async () => {
 });
 
 test('Show on a refused page toast opens the dot popover with its recovery copy', async () => {
-  const pricing = offerRecovery('r7', 'pricing', true);
-  show({ kind: 'save-refused', docNames: ['pricing'] });
+  const pricing = offerRecovery('r7', 'pricing.md', true);
+  show({ kind: 'save-refused', docNames: ['pricing.md'] });
   const notice = await findToast("Couldn't save pricing");
   expect(screen.queryByTestId('sync-status-popover')).toBeNull();
   await userEvent.click(within(notice).getByRole('button', { name: 'Show' }));

@@ -215,7 +215,7 @@ async function renderComposer() {
       <TerminalLaunchProvider
         value={{ launchInTerminal: () => {}, installedClis: { claude: true } }}
       >
-        <BottomComposer docName="notes" surface="wysiwyg" />
+        <BottomComposer docName="notes.md" surface="wysiwyg" />
       </TerminalLaunchProvider>
     </TooltipProvider>,
   );

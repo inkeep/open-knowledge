@@ -70,9 +70,9 @@ test('the files listing gives each document the path of its file on disk', async
       .flatMap((entry) => (entry.kind === 'document' ? [[entry.docName, entry.path]] : []))
       .sort(),
   ).toEqual([
-    ['alias', 'alias.md'],
+    ['alias.md', 'alias.md'],
     ['pair/foo.md', 'pair/foo.md'],
     ['pair/foo.mdx', 'pair/foo.mdx'],
-    ['solo', 'solo.md'],
+    ['solo.md', 'solo.md'],
   ]);
 });

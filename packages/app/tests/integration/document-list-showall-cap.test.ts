@@ -21,7 +21,7 @@ beforeAll(async () => {
     writeFileSync(join(contentDir, name), `# File ${i}\n`);
   }
   server = await createTestServer({ contentDir, keepContentDir: false });
-  await awaitFileWatcherIndexed(server, 'file-00');
+  await awaitFileWatcherIndexed(server, 'file-00.md');
 }, HARNESS_BOOT_TIMEOUT_MS);
 
 afterAll(async () => {

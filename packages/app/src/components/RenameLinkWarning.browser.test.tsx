@@ -67,7 +67,7 @@ test('accumulated repairs update the short live summary and retain navigable det
       result: {
         renamed: [],
         renamedAssets: [],
-        skippedDocs: [{ docName: 'First referrer', reason: 'rewrite_failed' }],
+        skippedDocs: [{ path: 'First referrer.md', reason: 'rewrite_failed' }],
       },
     });
   });
@@ -83,7 +83,7 @@ test('accumulated repairs update the short live summary and retain navigable det
       result: {
         renamed: [],
         renamedAssets: [],
-        skippedDocs: [{ docName: 'Second referrer', reason: 'rewrite_failed' }],
+        skippedDocs: [{ path: 'Second referrer.mdx', reason: 'rewrite_failed' }],
       },
     });
   });
@@ -99,10 +99,10 @@ test('accumulated repairs update the short live summary and retain navigable det
   });
   expect(within(notice).getByText('Inbox/first')).toBeVisible();
   expect(within(notice).getByText('Archive/first')).toBeVisible();
-  expect(within(notice).getByText('First referrer')).toBeVisible();
+  expect(within(notice).getByText('First referrer.md')).toBeVisible();
   expect(within(notice).getByText('Inbox/second')).toBeVisible();
   expect(within(notice).getByText('Archive/second')).toBeVisible();
-  expect(within(notice).getByText('Second referrer')).toBeVisible();
+  expect(within(notice).getByText('Second referrer.mdx')).toBeVisible();
   expect(within(notice).getByText('Fix the remaining links by hand.')).toBeVisible();
   expect(status).not.toContainElement(notice);
   await userEvent.tab();

@@ -1,9 +1,11 @@
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -167,10 +169,7 @@ describe('local renames pair by identity at production watcher timing', () => {
     await coordinator.handleBatch([
       { kind: 'add', relPath, absPath: join(folder, relPath), content: body },
     ]);
-    await pollUntil(
-      async () => (await serverText(relPath.replace(/\.mdx?$/, ''))) === body,
-      20_000,
-    );
+    await pollUntil(async () => (await serverText(relPath)) === body, 20_000);
   }
 
   function fileText(relPath: string): string | null {
@@ -192,7 +191,7 @@ describe('local renames pair by identity at production watcher timing', () => {
 
   async function seedLocal(relPath: string, body: string): Promise<void> {
     writeFileSync(join(folder, relPath), body, 'utf-8');
-    await pollUntil(async () => (await serverText(relPath.replace(/\.md$/, ''))) === body, 20_000);
+    await pollUntil(async () => (await serverText(relPath)) === body, 20_000);
   }
 
   async function settled(docs: { present: readonly string[]; absent: readonly string[] }) {
@@ -215,8 +214,8 @@ describe('local renames pair by identity at production watcher timing', () => {
     counting.reset();
 
     renameSync(join(folder, `${prefix}-a.md`), join(folder, `${prefix}-b.md`));
-    await settled({ present: [`${prefix}-b`], absent: [`${prefix}-a`] });
-    await pollUntil(async () => (await serverText(`${prefix}-b`)) === body, 20_000);
+    await settled({ present: [`${prefix}-b.md`], absent: [`${prefix}-a.md`] });
+    await pollUntil(async () => (await serverText(`${prefix}-b.md`)) === body, 20_000);
 
     expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/create-page')).toBe(0);
@@ -236,15 +235,15 @@ describe('local renames pair by identity at production watcher timing', () => {
 
     renameSync(join(folder, from), join(folder, to));
     await settled({
-      present: names.map((name) => `${to}/${name}`),
-      absent: names.map((name) => `${from}/${name}`),
+      present: names.map((name) => `${to}/${name}.md`),
+      absent: names.map((name) => `${from}/${name}.md`),
     });
 
     await pollUntil(
       () =>
         cloudDocumentsMatch(
           server.baseUrl,
-          names.map((name) => [`${to}/${name}`, `# ${name}\n\nbody\n`] as const),
+          names.map((name) => [`${to}/${name}.md`, `# ${name}\n\nbody\n`] as const),
         ),
       20_000,
     );
@@ -273,7 +272,7 @@ describe('local renames pair by identity at production watcher timing', () => {
         () =>
           cloudDocumentsMatch(
             server.baseUrl,
-            names.map((name) => [name, `# ${name}\n`] as const),
+            names.map((name) => [`${name}.md`, `# ${name}\n`] as const),
           ),
         120_000,
       );
@@ -294,11 +293,13 @@ describe('local renames pair by identity at production watcher timing', () => {
       }
       for (const name of names)
         await pollUntil(
-          async () => (await serverText(`${dest}/${name}`)) === `# ${name}\n`,
+          async () => (await serverText(`${dest}/${name}.md`)) === `# ${name}\n`,
           20_000,
         );
       const listed = new Set(await listServerDocs());
-      expect(names.every((name) => !listed.has(name) && listed.has(`${dest}/${name}`))).toBe(true);
+      expect(
+        names.every((name) => !listed.has(`${name}.md`) && listed.has(`${dest}/${name}.md`)),
+      ).toBe(true);
       expect(coordinator.safetyStatus().holds.map((hold) => hold.kind)).not.toContain(
         'bulk-review-required',
       );
@@ -333,8 +334,8 @@ describe('local renames pair by identity at production watcher timing', () => {
 
       expect(counting.calls('/api/rename-path')).toBe(1);
       expect(counting.calls('/api/delete-path')).toBe(0);
-      await settled({ present: [`${prefix}-b`], absent: [`${prefix}-a`] });
-      await pollUntil(async () => (await serverText(`${prefix}-b`)) === (edit ?? body), 20_000);
+      await settled({ present: [`${prefix}-b.md`], absent: [`${prefix}-a.md`] });
+      await pollUntil(async () => (await serverText(`${prefix}-b.md`)) === (edit ?? body), 20_000);
       expect(counting.calls('/api/rename-path')).toBe(1);
       expect(counting.calls('/api/create-page')).toBe(0);
       expect(counting.calls('/api/delete-path')).toBe(0);
@@ -402,8 +403,8 @@ describe('local renames pair by identity at production watcher timing', () => {
 
       expect(counting.calls('/api/rename-path')).toBe(1);
       expect(counting.calls('/api/delete-path')).toBe(0);
-      await settled({ present: [`${prefix}-b`], absent: [`${prefix}-a`] });
-      await pollUntil(async () => (await serverText(`${prefix}-b`)) === movedBody, 20_000);
+      await settled({ present: [`${prefix}-b.md`], absent: [`${prefix}-a.md`] });
+      await pollUntil(async () => (await serverText(`${prefix}-b.md`)) === movedBody, 20_000);
       expect(counting.calls('/api/rename-path')).toBe(1);
       expect(counting.calls('/api/create-page')).toBe(0);
       expect(counting.calls('/api/delete-path')).toBe(0);
@@ -468,8 +469,8 @@ describe('local renames pair by identity at production watcher timing', () => {
 
     expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/delete-path')).toBe(0);
-    await settled({ present: [`${prefix}-b`], absent: [`${prefix}-a`] });
-    await pollUntil(async () => (await serverText(`${prefix}-b`)) === movedBody, 20_000);
+    await settled({ present: [`${prefix}-b.md`], absent: [`${prefix}-a.md`] });
+    await pollUntil(async () => (await serverText(`${prefix}-b.md`)) === movedBody, 20_000);
     expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/create-page')).toBe(0);
     expect(counting.calls('/api/delete-path')).toBe(0);
@@ -539,8 +540,8 @@ describe('local renames pair by identity at production watcher timing', () => {
 
     expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/delete-path')).toBe(0);
-    await settled({ present: [`${prefix}-b`], absent: [`${prefix}-a`] });
-    await pollUntil(async () => (await serverText(`${prefix}-b`)) === movedBody, 20_000);
+    await settled({ present: [`${prefix}-b.md`], absent: [`${prefix}-a.md`] });
+    await pollUntil(async () => (await serverText(`${prefix}-b.md`)) === movedBody, 20_000);
     expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/create-page')).toBe(0);
     expect(counting.calls('/api/delete-path')).toBe(0);
@@ -610,8 +611,8 @@ describe('local renames pair by identity at production watcher timing', () => {
     expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/create-page')).toBe(0);
     expect(counting.calls('/api/delete-path')).toBe(0);
-    await settled({ present: [`${prefix}-b`], absent: [`${prefix}-a`] });
-    await pollUntil(async () => (await serverText(`${prefix}-b`)) === movedBody, 20_000);
+    await settled({ present: [`${prefix}-b.md`], absent: [`${prefix}-a.md`] });
+    await pollUntil(async () => (await serverText(`${prefix}-b.md`)) === movedBody, 20_000);
   }, 60_000);
 
   test('an unlink-first move preserves its document (replaced again before upload settlement reads)', async () => {
@@ -696,8 +697,8 @@ describe('local renames pair by identity at production watcher timing', () => {
     expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/create-page')).toBe(0);
     expect(counting.calls('/api/delete-path')).toBe(0);
-    await settled({ present: [`${prefix}-b`], absent: [`${prefix}-a`] });
-    await pollUntil(async () => (await serverText(`${prefix}-b`)) === latestBody, 20_000);
+    await settled({ present: [`${prefix}-b.md`], absent: [`${prefix}-a.md`] });
+    await pollUntil(async () => (await serverText(`${prefix}-b.md`)) === latestBody, 20_000);
   }, 60_000);
 
   test('a move that lands before a cloud edit reaches disk keeps the cloud edit', async () => {
@@ -706,7 +707,7 @@ describe('local renames pair by identity at production watcher timing', () => {
     let heldServerChanges = 0;
     await startCoordinator(prefix, counting.transport, {
       failureInjector: (site, target) => {
-        if (site !== 'server-change' || target.docName !== `${prefix}-a`) return null;
+        if (site !== 'server-change' || target.docName !== `${prefix}-a.md`) return null;
         heldServerChanges += 1;
         return FAILURE_FIXTURES.internal();
       },
@@ -716,7 +717,7 @@ describe('local renames pair by identity at production watcher timing', () => {
     await seedLocal(`${prefix}-a.md`, body);
     counting.reset();
 
-    const client = await createTestClient(server.port, `${prefix}-a`, {
+    const client = await createTestClient(server.port, `${prefix}-a.md`, {
       skipInvariantWatcher: true,
     });
     clients.push(client);
@@ -728,10 +729,10 @@ describe('local renames pair by identity at production watcher timing', () => {
     expect(fileText(`${prefix}-a.md`)).toBe(body);
 
     renameSync(join(folder, `${prefix}-a.md`), join(folder, `${prefix}-b.md`));
-    await settled({ present: [`${prefix}-b`], absent: [`${prefix}-a`] });
+    await settled({ present: [`${prefix}-b.md`], absent: [`${prefix}-a.md`] });
     await pollUntil(() => fileText(`${prefix}-b.md`) === cloudEdit, 20_000);
 
-    expect(await serverText(`${prefix}-b`)).toBe(cloudEdit);
+    expect(await serverText(`${prefix}-b.md`)).toBe(cloudEdit);
     expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/create-page')).toBe(0);
   }, 60_000);
@@ -748,7 +749,7 @@ describe('local renames pair by identity at production watcher timing', () => {
     await coordinator.handleBatch([{ kind: 'addDir', relPath: dir, absPath: join(folder, dir) }]);
 
     expect(counting.calls('/api/create-page')).toBe(1);
-    await pollUntil(async () => (await serverText(`${dir}/note`)) === body, 20_000);
+    await pollUntil(async () => (await serverText(`${dir}/note.md`)) === body, 20_000);
     await wait(600);
     expect(counting.calls('/api/create-page')).toBe(1);
   }, 60_000);
@@ -773,7 +774,7 @@ describe('local renames pair by identity at production watcher timing', () => {
       () =>
         cloudDocumentsMatch(
           server.baseUrl,
-          names.map((name) => [`${dir}/${name}`, `# ${name}\n`] as const),
+          names.map((name) => [`${dir}/${name}.md`, `# ${name}\n`] as const),
         ),
       20_000,
     );
@@ -795,8 +796,8 @@ describe('local renames pair by identity at production watcher timing', () => {
     await coordinator.handleBatch([{ kind: 'addDir', relPath: dir, absPath: join(folder, dir) }]);
 
     const rewritten = '# Note\n\nwritten again with more bytes\n';
-    await pollUntil(async () => (await serverText(`${dir}/note`)) === rewritten, 20_000);
-    expect(await serverText(`${dir}/note`)).toBe(rewritten);
+    await pollUntil(async () => (await serverText(`${dir}/note.md`)) === rewritten, 20_000);
+    expect(await serverText(`${dir}/note.md`)).toBe(rewritten);
   }, 60_000);
 
   test('a copy then remove delivered unlink-first pairs by content, and an unrelated file of the same size is left alone', async () => {
@@ -817,10 +818,10 @@ describe('local renames pair by identity at production watcher timing', () => {
     expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/create-page')).toBe(0);
     expect(counting.calls('/api/delete-path')).toBe(0);
-    await pollUntil(async () => (await serverText(`${prefix}-b`)) === body, 20_000);
+    await pollUntil(async () => (await serverText(`${prefix}-b.md`)) === body, 20_000);
   }, 60_000);
 
-  test('an extension-only rename delivered unlink-first deletes nothing and the add adopts the document', async () => {
+  test('an extension-only rename delivered unlink-first is sent to the Cloud as one rename and deletes nothing', async () => {
     const prefix = newPrefix('mv-mdx');
     const counting = countingTransport();
     const coordinator = await startCoordinator(prefix, counting.transport, UNWATCHED);
@@ -843,13 +844,15 @@ describe('local renames pair by identity at production watcher timing', () => {
     ]);
 
     expect(counting.calls('/api/delete-path')).toBe(0);
-    expect(counting.calls('/api/rename-path')).toBe(0);
+    expect(counting.calls('/api/rename-path')).toBe(1);
     expect(counting.calls('/api/create-page')).toBe(0);
     expect(coordinator.stuckDocs()).toEqual([]);
-    expect(await serverText(`${prefix}-note`)).toBe(body);
+    await settled({ present: [`${prefix}-note.mdx`], absent: [`${prefix}-note.md`] });
+    expect(await serverText(`${prefix}-note.mdx`)).toBe(body);
+    expect(counting.calls('/api/rename-path')).toBe(1);
   }, 60_000);
 
-  test('a cloud edit reaches a file whose extension-only rename adopted the cloud page', async () => {
+  test('a cloud edit reaches a file renamed to another extension at its new path', async () => {
     const prefix = newPrefix('mv-mdx-edit');
     const coordinator = await startCoordinator(prefix, countingTransport().transport, UNWATCHED);
     const body = '# Note\n\nthe same page as MDX\n';
@@ -869,8 +872,9 @@ describe('local renames pair by identity at production watcher timing', () => {
       },
     ]);
     expect(coordinator.stuckDocs()).toEqual([]);
+    await settled({ present: [`${prefix}-note.mdx`], absent: [`${prefix}-note.md`] });
 
-    const client = await createTestClient(server.port, `${prefix}-note`, {
+    const client = await createTestClient(server.port, `${prefix}-note.mdx`, {
       skipInvariantWatcher: true,
     });
     clients.push(client);
@@ -881,18 +885,16 @@ describe('local renames pair by identity at production watcher timing', () => {
     await pollUntil(() => fileText(`${prefix}-note.mdx`) === cloudEdit, 20_000);
   }, 60_000);
 
-  test('a local create that meets a cloud page of the other extension adopts that page', async () => {
+  test('a local create that meets a cloud page of the other extension moves to its conflict copy and the cloud page keeps the name', async () => {
     const prefix = newPrefix('create-mdx');
     const counting = countingTransport();
     const coordinator = await startCoordinator(prefix, counting.transport, UNWATCHED);
     const body = '# Guide\n\nthe same page on both sides\n';
-    const cloudEdit = '# Guide\n\nthe text a collaborator wrote in the cloud\n';
     expect((await createPageRequest(server, { path: `${prefix}-guide.mdx` })).ok).toBe(true);
     expect(
       (
         await agentWriteMdRequest(server, {
-          docName: `${prefix}-guide`,
-          extension: '.mdx',
+          docName: `${prefix}-guide.mdx`,
           markdown: body,
           position: 'replace',
         })
@@ -913,18 +915,14 @@ describe('local renames pair by identity at production watcher timing', () => {
     expect(coordinator.stuckDocs()).toEqual([]);
     expect(counting.calls('/api/create-page')).toBe(1);
     expect((await listServerDocs()).filter((doc) => doc.startsWith(prefix))).toEqual([
-      `${prefix}-guide`,
+      `${prefix}-guide.mdx`,
     ]);
-
-    const client = await createTestClient(server.port, `${prefix}-guide`, {
-      skipInvariantWatcher: true,
-    });
-    clients.push(client);
-    client.doc.transact(() => {
-      client.ytext.delete(0, client.ytext.length);
-      client.ytext.insert(0, cloudEdit);
-    });
-    await pollUntil(() => fileText(`${prefix}-guide.md`) === cloudEdit, 20_000);
+    expect(existsSync(join(folder, `${prefix}-guide.md`))).toBe(false);
+    const copies = readdirSync(folder).filter((name) =>
+      name.startsWith(`${prefix}-guide.md.sync-conflict-`),
+    );
+    expect(copies).toHaveLength(1);
+    expect(fileText(copies[0] ?? '')).toBe(body);
   }, 60_000);
 
   function mappingRow(
@@ -991,7 +989,7 @@ describe('local renames pair by identity at production watcher timing', () => {
       await seedByBatch(coordinator, deleted, '# Note\n\nthe page that gets deleted\n');
       if (fromCloud) {
         const cloudEdit = '# Note\n\nthe text a collaborator wrote in the cloud\n';
-        const client = await createTestClient(server.port, `${prefix}-note`, {
+        const client = await createTestClient(server.port, `${prefix}-note.md`, {
           skipInvariantWatcher: true,
         });
         clients.push(client);
@@ -1029,8 +1027,8 @@ describe('local renames pair by identity at production watcher timing', () => {
       expect(counting.calls('/api/delete-path')).toBe(1);
       if (withAdd) expect(counting.calls('/api/create-page')).toBe(1);
       await settled({
-        present: withAdd ? [`${prefix}-unrelated`] : [],
-        absent: [`${prefix}-note`],
+        present: withAdd ? [`${prefix}-unrelated.md`] : [],
+        absent: [`${prefix}-note.md`],
       });
     },
     60_000,

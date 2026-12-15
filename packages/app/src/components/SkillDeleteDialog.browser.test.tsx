@@ -323,11 +323,14 @@ describe('a brain skill whose name a different skill in another agent folder als
     conflictHosts: ['agents'],
   });
   const tabsOfBothSkills = [
-    '.agents/skills/alpha/SKILL',
-    '.claude/skills/alpha/SKILL',
-    '.claude/skills/alpha/references/guide',
+    '.agents/skills/alpha/SKILL.md',
+    '.claude/skills/alpha/SKILL.md',
+    '.claude/skills/alpha/references/guide.md',
   ];
-  const tabsOfClaudeCopy = ['.claude/skills/alpha/SKILL', '.claude/skills/alpha/references/guide'];
+  const tabsOfClaudeCopy = [
+    '.claude/skills/alpha/SKILL.md',
+    '.claude/skills/alpha/references/guide.md',
+  ];
 
   test('Delete removes only the copy in its own folder', async () => {
     const { onDeleted } = renderDialog(claudeCopy);

@@ -13,7 +13,7 @@ import type {
 export interface DocumentSaveNoticesOptions {
   readonly hocuspocus: Pick<Hocuspocus, 'documents'>;
   readonly admission: Pick<DocumentAdmission, 'residentLineage'>;
-  readonly registry: Pick<DocRegistry, 'nameForId'>;
+  readonly registry: Pick<DocRegistry, 'pathForId'>;
   readonly persistence: Pick<CollaborationPersistence, 'onWriteRefusal' | 'segmentRefusalCause'>;
 }
 
@@ -37,7 +37,7 @@ export function createDocumentSaveNotices(
     persistence.segmentRefusalCause?.(lineage) === 'capacity';
 
   const broadcast = (lineage: DocumentLineage, notice: string): void => {
-    const name = registry.nameForId(lineage.id);
+    const name = registry.pathForId(lineage.id);
     const document = name === undefined ? undefined : hocuspocus.documents.get(name);
     const resident = document === undefined ? undefined : admission.residentLineage(document);
     if (resident?.id === lineage.id && resident.epoch === lineage.epoch)

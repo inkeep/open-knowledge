@@ -113,7 +113,7 @@ export function createSqliteBrainReadBackend(options: {
         if (folderIds.length > maxEntries) throw new BrainReadBackendLimitError(maxEntries);
         const documents = registry
           .catalogSnapshot()
-          .filter((document) => !isSystemDoc(document.name));
+          .filter((document) => !isSystemDoc(document.path));
         const folders = registry.folderGraph();
         const size =
           documents.length +
@@ -129,8 +129,8 @@ export function createSqliteBrainReadBackend(options: {
     );
 
   const admittedName = (id: DocId) => {
-    const name = registry.nameForId(id);
-    return name === undefined || isSystemDoc(name) ? undefined : name;
+    const path = registry.pathForId(id);
+    return path === undefined || isSystemDoc(path) ? undefined : path;
   };
 
   const headRows = (documentIds: readonly DocId[]) =>
@@ -177,7 +177,7 @@ export function createSqliteBrainReadBackend(options: {
         if (read.version === undefined) return { ok: false, reason: 'version-mismatch' };
         return { ok: true, content: read.content, version: read.version };
       }
-      if (registry.currentEpochForName(name) !== input.version.epoch) {
+      if (registry.currentEpochForPath(name) !== input.version.epoch) {
         return { ok: false, reason: 'version-mismatch' };
       }
       const [head] = await headRows([input.documentId]);
@@ -233,7 +233,7 @@ export function createSqliteBrainReadBackend(options: {
       if (before.revision !== input.revision) {
         return { ok: false, reason: 'revision-changed', revision: before.revision } as const;
       }
-      const admitted = new Map(before.documents.map((document) => [document.id, document.name]));
+      const admitted = new Map(before.documents.map((document) => [document.id, document.path]));
       let ids = input.documentIds.filter((id) => admitted.has(id));
       if (
         input.needles.length > 0 &&
@@ -286,7 +286,7 @@ export function brainEntriesOf(
   const entries: BrainEntry[] = documents.map((document) => ({
     kind: 'document',
     documentId: document.id,
-    path: document.canonicalPath,
+    path: document.path,
   }));
   for (const folder of folders) {
     const id = folderIds.get(folder.path);

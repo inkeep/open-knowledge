@@ -1,6 +1,5 @@
 import type { FileTree as PierreFileTreeModel } from '@pierre/trees';
 import {
-  docNameToTreePath,
   fileEntryToTreePath,
   folderPathToTreeDirectoryPath,
   treeDirectoryPathToFolderPath,
@@ -17,23 +16,26 @@ import {
   isDocumentEntry,
   isFolderEntry,
 } from '@/components/file-tree-utils';
-
-const MARKDOWN_TREE_EXTENSION_PATTERN = /\.(md|mdx)$/i;
+import { pageExtensionOf } from '@/lib/listed-entry';
 
 export function parseAlreadyExistsRenamePath(message: string): string | null {
   const match = message.match(/^"(.+)" already exists\.$/);
   return match ? match[1] : null;
 }
 
-export function markdownTreeExtension(path: string): string | null {
-  const match = path.match(MARKDOWN_TREE_EXTENSION_PATTERN);
-  return match ? match[0] : null;
-}
-
-const AGENT_FILE_NAMES = new Set(['agents', 'agent', 'claude', 'skill']);
+const AGENT_FILE_NAMES = new Set([
+  'agents',
+  'agents.md',
+  'agent',
+  'agent.md',
+  'claude',
+  'claude.md',
+  'skill',
+  'skill.md',
+]);
 
 export function isAgentTreePath(treePath: string): boolean {
-  const name = treePath.split('/').pop()?.replace(/\.md$/i, '').toLowerCase();
+  const name = treePath.split('/').pop()?.toLowerCase();
   return !!name && AGENT_FILE_NAMES.has(name);
 }
 
@@ -49,11 +51,10 @@ function treePathToTarget(treePath: string, documents: readonly FileEntry[]): Fi
 }
 
 export function alternateMarkdownTreePath(treePath: string): string | null {
-  const match = treePath.match(/\.(md|mdx)$/i);
-  if (!match) return null;
-  const ext = match[0].toLowerCase();
-  const alternateExt = ext === '.md' ? '.mdx' : '.md';
-  return `${treePath.slice(0, -match[0].length)}${alternateExt}`;
+  const extension = pageExtensionOf(treePath);
+  if (extension === '') return null;
+  const alternateExt = extension.toLowerCase() === '.md' ? '.mdx' : '.md';
+  return `${treePath.slice(0, -extension.length)}${alternateExt}`;
 }
 
 export function hasSameStemMarkdownSiblingTreePath(
@@ -221,7 +222,7 @@ export function buildRowDecorationIndex(entries: readonly FileEntry[]): RowDecor
   for (const entry of entries) {
     if (entry.link) linksByTreePath.set(fileEntryToTreePath(entry), entry.link);
     if (isDocumentEntry(entry)) {
-      const treePath = docNameToTreePath(entry.docName, entry.docExt);
+      const treePath = entry.docName;
       if (!docsByTreePath.has(treePath)) docsByTreePath.set(treePath, entry);
     } else if (isFolderEntry(entry)) {
       const directoryPath = folderPathToTreeDirectoryPath(entry.path);

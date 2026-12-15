@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Hocuspocus } from '@hocuspocus/server';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocumentCapabilityInputs } from '@inkeep/openknowledge-core/public-api/capabilities';
 import { ORPCError } from '@orpc/server';
 import { expect, onTestFinished, test } from 'vitest';
@@ -7,7 +8,6 @@ import { AgentSessionManager, DocumentClosingError } from '../agent-sessions.ts'
 import type { BrainActionAccess } from '../brain-action-authority.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { undoBrainDocument } from '../brain-undo.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { type DocId, parseDocId } from '../storage/doc-id.ts';
 import { createBrainDocumentsPublicApi } from './documents.ts';
 
@@ -33,7 +33,7 @@ const refusals: readonly Refusal[] = [
   {
     refusal: 'a closing document',
     status: 429,
-    admitDocument: () => Promise.reject(new DocumentClosingError('notes')),
+    admitDocument: () => Promise.reject(new DocumentClosingError('notes.md')),
   },
   {
     refusal: 'its authority check',
@@ -85,7 +85,7 @@ async function undoFixture({
       [...hocuspocus.documents.values()].map((doc) => hocuspocus.unloadDocument(doc)),
     );
   });
-  const session = await sessionManager.getSession('notes', 'agent-1');
+  const session = await sessionManager.getSession('notes.md', 'agent-1');
   const { document } = session.dc;
   const source = document.getText('source');
   source.insert(0, 'kept');
@@ -98,13 +98,12 @@ async function undoFixture({
     ) =>
       undoBrainDocument(
         {
-          docExtensions: localDocExtensions,
           sessionManager,
           persistence: refusing && captureUndoWrite !== undefined ? { captureUndoWrite } : {},
           docRegistry: {
             resolveDocSpelling: () => undefined,
-            idForName: (name: string) =>
-              name === 'notes' ? (refusing ? (registeredId ?? NOTES_ID) : NOTES_ID) : undefined,
+            idForPath: (name: string) =>
+              name === 'notes.md' ? (refusing ? (registeredId ?? NOTES_ID) : NOTES_ID) : undefined,
           },
           ...(refusing && admitDocument !== undefined ? { admitDocument } : {}),
         },
@@ -115,16 +114,15 @@ async function undoFixture({
       ),
   } as unknown as BrainApplication;
   const handler = createBrainDocumentsPublicApi({
-    docExtensions: localDocExtensions,
     projectId: 'local',
     documents: {
-      exists: (name) => name === 'notes',
+      exists: (name) => name === 'notes.md',
       readDoc: async () => ({ ok: false, reason: 'not-found' }),
     },
     registry: {
-      list: () => ['notes'],
-      idForName: (name) => (name === 'notes' ? NOTES_ID : undefined),
-      nameForId: (id) => (id === NOTES_ID ? 'notes' : undefined),
+      list: () => [storedDocumentPath('notes.md')],
+      idForPath: (name) => (name === 'notes.md' ? NOTES_ID : undefined),
+      pathForId: (id) => (id === NOTES_ID ? storedDocumentPath('notes.md') : undefined),
       folderGraph: () => [],
       recordedTimes: () => ({
         folders: new Map(),

@@ -156,8 +156,8 @@ describe('durable replay outbox across server-instance-mismatch', () => {
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    const docName = 'durable-doc';
-    writeFileSync(join(server.contentDir, `${docName}.md`), SEED_MD, 'utf-8');
+    const docName = 'durable-doc.md';
+    writeFileSync(join(server.contentDir, docName), SEED_MD, 'utf-8');
     pool.open(docName);
     pool.setActive(docName);
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);

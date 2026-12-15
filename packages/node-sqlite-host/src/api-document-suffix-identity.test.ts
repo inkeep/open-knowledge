@@ -31,18 +31,6 @@ afterAll(async () => {
   await rig?.close();
 });
 
-const readCases = [
-  ['x', 'x', documents['x.md']],
-  ['x.md', 'x.md', documents['x.md.md']],
-  ['x.md.md', 'x.md', documents['x.md.md']],
-  ['lone.md', 'lone.md', documents['lone.md.md']],
-  ['lone.md.md', 'lone.md', documents['lone.md.md']],
-  ['deep.md.md', 'deep.md.md', documents['deep.md.md.MDX']],
-  ['deep.md.md.MDX', 'deep.md.md', documents['deep.md.md.MDX']],
-  ['pair', 'pair', documents['pair.mdx']],
-  ['pair.mdx', 'pair', documents['pair.mdx']],
-] as const;
-
 const pathCases = [
   ['x.md', documents['x.md']],
   ['x.md.md', documents['x.md.md']],
@@ -61,7 +49,7 @@ describe('dotted document identities over real serving boundaries', () => {
       );
       expect(response.status).toBe(200);
       const body = DocumentContentSchema.parse(await response.json());
-      expect(body.document.path).toBe(`${prefix}/${path.replace(/\.MDX$/, '.mdx')}`);
+      expect(body.document.path).toBe(`${prefix}/${path}`);
       expect(body.content).toBe(content);
     },
   );
@@ -77,18 +65,27 @@ describe('dotted document identities over real serving boundaries', () => {
     },
   );
 
-  test.each(readCases)(
-    'direct connection for %s loads identity %s and its bytes',
-    async (input, name, content) => {
+  test.each(pathCases)(
+    'direct connection for the full path %s loads that document and its bytes',
+    async (path, content) => {
       const connection = await rig.host.runtime.hocuspocus.openDirectConnection(
-        `${prefix}/${input}`,
+        `${prefix}/${path}`,
       );
       try {
-        expect(connection.document?.name).toBe(`${prefix}/${name}`);
+        expect(connection.document?.name).toBe(`${prefix}/${path}`);
         expect(connection.document?.getText('source').toString()).toBe(content);
       } finally {
         await connection.disconnect();
       }
+    },
+  );
+
+  test.each(['x', 'lone.md', 'deep.md.md', 'pair', 'pair.md'])(
+    'direct connection for %s, which names no file of its own, is refused',
+    async (path) => {
+      await expect(
+        rig.host.runtime.hocuspocus.openDirectConnection(`${prefix}/${path}`),
+      ).rejects.toThrow('Document is being renamed or deleted');
     },
   );
 

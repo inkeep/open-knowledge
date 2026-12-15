@@ -52,7 +52,7 @@ async function patchDoc(
   return { status: res.status, body: (await res.json()) as WriteResponse };
 }
 
-const uniqueDoc = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+const uniqueDoc = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}.md`;
 
 const INVALID_SEQUENCE_FENCE =
   '# Doc\n\n```mermaid\nsequenceDiagram\n    A->>B: payload + nonce; cookie cleared\n```\n';
@@ -117,9 +117,9 @@ describe('advisory warnings on POST /api/frontmatter-patch', () => {
       if (getServerState(server, docName)?.ytext.toString().includes('body-v1')) break;
       await pollDelay(20);
     }
-    publication.holdIntake(`${docName}.md`);
+    publication.holdIntake(docName);
     writeFileSync(
-      join(server.contentDir, `${docName}.md`),
+      join(server.contentDir, docName),
       '---\ntitle: v1\n---\n\n# Doc\n\nbody-v2-native\n',
       'utf-8',
     );
@@ -142,9 +142,9 @@ describe('advisory co-occurrence (the unification win: no masking)', () => {
       if (getServerState(server, docName)?.ytext.toString().includes('body-v1')) break;
       await pollDelay(20);
     }
-    publication.holdIntake(`${docName}.md`);
+    publication.holdIntake(docName);
     writeFileSync(
-      join(server.contentDir, `${docName}.md`),
+      join(server.contentDir, docName),
       '# V2 NATIVE OUT-OF-BAND EDIT\n\nbody-v2-native\n',
       'utf-8',
     );
@@ -229,7 +229,7 @@ describe('broken links on the agent write path', () => {
   test('the reserved-log policy suppresses a log page broken links and leaves its siblings listed', async () => {
     const target = `rw-log-ghost-${crypto.randomUUID().slice(0, 8)}`;
     const body = `# Log\n\nSee [[${target}]].\n`;
-    const logDoc = `${uniqueDoc('rw-logdir')}/log`;
+    const logDoc = `rw-logdir-${crypto.randomUUID().slice(0, 8)}/log.md`;
 
     const suppressed = await writeMd(body, logDoc);
     expect(suppressed.status).toBe(200);

@@ -123,7 +123,7 @@ function issued<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('a fixture value was refused');
   return value;
 }
-const DOC = 'docs/notes';
+const DOC = 'docs/notes.md';
 
 const { enterBrain, switchBrainScope } = await import('@/lib/brain-scope');
 const { EditorActivityPool } = await import('./EditorActivityPool');
@@ -140,7 +140,7 @@ function stuckConflict(): CloudFolderStuckDoc {
   return {
     incidentId: 'incident-cloud-1',
     docName: DOC,
-    relPath: `${DOC}.md`,
+    relPath: DOC,
     reason: 'conflict',
     owner: 'user',
     shape: 'both-modified',
@@ -271,7 +271,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
     );
 
     const diff = await screen.findByTestId('diff-view');
-    expect(diff.textContent).toBe(`${DOC}.md`);
+    expect(diff.textContent).toBe('docs/notes.md');
     expect(screen.queryByTestId('tiptap-editor')).toBeNull();
   });
 
@@ -320,7 +320,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
     );
 
     const diff = await screen.findByTestId('diff-view');
-    expect(diff.textContent).toBe(`${DOC}.md`);
+    expect(diff.textContent).toBe('docs/notes.md');
     expect(screen.queryByTestId('document-error')).toBeNull();
   });
 
@@ -478,7 +478,7 @@ describe('ActivityEntry — a cloud window swaps from folder state', () => {
       </ConflictsProvider>,
     );
 
-    expect((await screen.findByTestId('diff-view')).textContent).toBe(`${DOC}.md`);
+    expect((await screen.findByTestId('diff-view')).textContent).toBe('docs/notes.md');
     expect(screen.queryByTestId('document-error')).toBeNull();
     expect(screen.queryByTestId('slide-deck-editor')).toBeNull();
   });
@@ -564,7 +564,7 @@ describe('ActivityEntry — a deck in a device brain window', () => {
 });
 
 describe("ActivityEntry — a skill's SKILL.md follows its tab's view", () => {
-  const SKILL_DOC = '.claude/skills/release-notes/SKILL';
+  const SKILL_DOC = '.claude/skills/release-notes/SKILL.md';
 
   beforeEach(() => {
     vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ conflicts: [] })));

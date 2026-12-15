@@ -83,6 +83,7 @@ import {
   LOOPBACK_VIA_SANDBOX_PROXY_MODES,
 } from '@inkeep/openknowledge-core/cloud-token-client';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { openKnowledgeUploadsDir } from '@inkeep/openknowledge-core/server';
 import { sessionWriterId, toBroadcasterKey } from '../agent-id.ts';
 import { validateAgentId } from '../agent-id-validation.ts';
@@ -96,7 +97,7 @@ import {
 } from '../agent-sessions.ts';
 import { REFUSAL_OUTCOMES } from '../agent-write-outcome.ts';
 import { BrainOpenRefusal } from '../brain-open-refusal.ts';
-import { isEditableTextDoc, isExcalidrawDoc, isMermaidDoc, isSystemDoc } from '../cc1-broadcast.ts';
+import { isEditableTextDoc, isExcalidrawDoc, isMermaidDoc } from '../cc1-broadcast.ts';
 import {
   CONCURRENT_OVERWRITE_REFUSED_DETAIL,
   CONCURRENT_OVERWRITE_REFUSED_TYPE,
@@ -104,7 +105,7 @@ import {
   ConcurrentOverwriteRefusedError,
   logConcurrentOverwriteRefusal,
 } from '../concurrent-overwrite-refused-error.ts';
-import type { DocExtensions } from '../doc-extensions.ts';
+import { isSupportedDocFile } from '../doc-extensions.ts';
 import { tracedMkdir, tracedWriteFile } from '../fs-traced.ts';
 import { resolveOnPath } from '../git-preflight.ts';
 import type { LocalApiDispatch } from '../http/local-api-dispatch.ts';
@@ -279,7 +280,6 @@ const RESUME_REPLAY_QUIESCENCE_MS = 300;
 const RESUME_REPLAY_MAX_WAIT_MS = 3_000;
 const RESUME_STALL_AFTER_WINDOW_MS = THREAD_REOPEN_OP_TIMEOUT_MS - DEFAULT_RETRY_REPLY_WITHIN_MS;
 const CONCURRENT_OVERWRITE_REFUSED_CODE = -32009;
-const MARKDOWN_DOC_FILE = /\.(md|mdx)$/;
 type SavedSessionSettings = Pick<ThreadInfo, 'modes' | 'configOptions'>;
 interface SessionSettings {
   readonly configOptions: Readonly<Record<string, string | boolean>>;
@@ -619,16 +619,14 @@ type AcpBrainThreadManagerOptions = AcpBrainThreadManagerFields & AcpBrainDocume
 
 interface AcpBrainThreadManagerFields {
   readonly attachmentSources: 'project';
-  readonly docExtensions: DocExtensions;
   readonly sessionManager?: AgentSessionManager;
   readonly hostFileAccess?: boolean;
   readonly resolveEmbed?: (basename: string, sourcePath: string) => string | null;
-  readonly readDocText?: (docName: string) => Promise<string | null>;
+  readonly readDocText?: (path: DocumentPath) => Promise<string | null>;
   readonly createMissingDocument?: (
-    docName: string,
-    path: string,
+    path: DocumentPath,
     writer: AcpPageWriter,
-  ) => Promise<string>;
+  ) => Promise<DocumentPath>;
 }
 
 export interface AcpPageWriter {
@@ -641,7 +639,6 @@ export interface AcpPageWriter {
 interface AcpEmbeddedThreadManagerOptions {
   readonly attachmentSources: 'embedded';
   readonly hostFileAccess: false;
-  readonly docExtensions?: never;
   readonly sessionManager?: never;
   readonly resolveEmbed?: never;
   readonly localApi?: never;
@@ -3590,7 +3587,6 @@ export class AcpThreadManager {
       this.opts.attachmentSources === 'project'
         ? {
             attachmentSources: 'project' as const,
-            docExtensions: this.opts.docExtensions,
             readDocText: this.opts.readDocText,
           }
         : { attachmentSources: 'embedded' as const };
@@ -4360,11 +4356,11 @@ export class AcpThreadManager {
       this.setPresence(record, target.docName);
       return result;
     }
-    const markdown = MARKDOWN_DOC_FILE.test(target.rel);
+    const markdown = isSupportedDocFile(target.rel);
     if (target.docName !== null && (markdown || brainOptions.writeDocument !== undefined)) {
       try {
         const docName = markdown
-          ? ((await brainOptions.createMissingDocument?.(target.docName, target.rel, {
+          ? ((await brainOptions.createMissingDocument?.(target.docName, {
               actor: `agent-${record.info.agent.id}`,
               session: record.agentSessionId,
               threadId: record.info.threadId,
@@ -4424,7 +4420,6 @@ export class AcpThreadManager {
         session.dc.document.transact(() => {
           const beforeBlocks = snapshotBlocks(session.dc.document);
           applyAgentMarkdownWrite(
-            brainOptions.docExtensions,
             session.dc.document,
             content,
             'replace',
@@ -4476,19 +4471,14 @@ export class AcpThreadManager {
 
   private confinePath(
     requestedPath: string,
-  ): Promise<{ abs: string; rel: string; docName: string | null }> {
+  ): Promise<{ abs: string; rel: string; docName: DocumentPath | null }> {
     if (this.opts.attachmentSources === 'embedded') {
       return confinePathToContentDir(this.opts.contentDir, requestedPath).then((target) => ({
         ...target,
         docName: null,
       }));
     }
-    return confineToContentDir(
-      this.opts.docExtensions,
-      this.opts.contentDir,
-      requestedPath,
-      this.opts.isExcludedPath,
-    );
+    return confineToContentDir(this.opts.contentDir, requestedPath, this.opts.isExcludedPath);
   }
 
   private mustGet(threadId: string): ThreadRecord {
@@ -4931,23 +4921,17 @@ export class AcpThreadManager {
 }
 
 export async function confineToContentDir(
-  docExtensions: DocExtensions,
   contentDir: string,
   requestedPath: string,
   isExcludedPath: (relPosix: string) => boolean,
-): Promise<{ abs: string; rel: string; docName: string | null }> {
+): Promise<{ abs: string; rel: string; docName: DocumentPath | null }> {
   const { abs, rel: relPosix } = await confinePathToContentDir(contentDir, requestedPath);
-  const mdMatch = /\.(md|mdx)$/.exec(relPosix);
-  const candidate =
-    mdMatch !== null
-      ? relPosix.slice(0, -mdMatch[0].length)
-      : isMermaidDoc(relPosix) ||
-          isExcalidrawDoc(relPosix) ||
-          isEditableTextDoc(docExtensions, relPosix)
-        ? relPosix
-        : null;
-  const docName =
-    candidate !== null && !isSystemDoc(candidate) && !isExcludedPath(relPosix) ? candidate : null;
+  const namesDocument =
+    isSupportedDocFile(relPosix) ||
+    isMermaidDoc(relPosix) ||
+    isExcalidrawDoc(relPosix) ||
+    isEditableTextDoc(relPosix);
+  const docName = namesDocument && !isExcludedPath(relPosix) ? storedDocumentPath(relPosix) : null;
   return { abs, rel: relPosix, docName };
 }
 

@@ -1,4 +1,5 @@
 import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
@@ -47,16 +48,13 @@ function folder(path: string, hasChildren = false): StoredFolderRow {
 }
 
 function page(path: string, executable = false): StoredDocumentRow {
-  const suffix = path.endsWith('.mdx') ? '.mdx' : path.endsWith('.md') ? '.md' : '';
   return {
     kind: 'document',
     id: `doc:${path}`,
     parentFolderId: parentOf(path),
-    path,
+    path: storedDocumentPath(path),
     createdAt: CREATED,
     updatedAt: CREATED,
-    docName: suffix === '' ? path : path.slice(0, -suffix.length),
-    suffix,
     executable,
   };
 }
@@ -327,11 +325,11 @@ describe('fileItemsOf', () => {
   test('a page reads its title, size and version from its stored head, and a lagging head from the page itself', async () => {
     const stats = new Map<string, StoredHeadStat>([
       [
-        'guides/setup',
+        'guides/setup.md',
         { size: 120, modifiedAt: EDITED, version: { epoch: 'e1', seq: 4 }, title: 'Setup guide' },
       ],
-      ['lagging', { size: 5, modifiedAt: EDITED, title: 'Old title', lagging: true }],
-      ['partly', { size: 8, modifiedAt: EDITED, title: 'Stored title', lagging: true }],
+      ['lagging.md', { size: 5, modifiedAt: EDITED, title: 'Old title', lagging: true }],
+      ['partly.mdx', { size: 8, modifiedAt: EDITED, title: 'Stored title', lagging: true }],
     ]);
     const items = await fileItemsOf(
       {
@@ -348,7 +346,7 @@ describe('fileItemsOf', () => {
         pageIdentityFallback: async (names) =>
           new Map(
             names.flatMap((name) =>
-              name === 'lagging' ? [[name, { title: 'Current title', size: 99 }] as const] : [],
+              name === 'lagging.md' ? [[name, { title: 'Current title', size: 99 }] as const] : [],
             ),
           ),
       },

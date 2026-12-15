@@ -1,4 +1,8 @@
-import { MarkdownManager, resolveInternalHref, sharedExtensions } from '@inkeep/openknowledge-core';
+import {
+  MarkdownManager,
+  resolveInternalHrefPath,
+  sharedExtensions,
+} from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   applyRenameMap,
@@ -215,8 +219,8 @@ describe('applyRenameMap — multi-entry rewrites', () => {
   test('rewrites Mirror src alongside wiki + markdown links in the same body', () => {
     const result = rewriteInCorpus(
       'See [[api-spec]] and [docs](./api-spec.md):\n<Mirror src="api-spec" anchor="dep" />\n',
-      'viewer-doc',
-      new Map([['api-spec', 'api-reference']]),
+      'viewer-doc.md',
+      new Map([['api-spec.md', 'api-reference.md']]),
     );
     expect(result.markdown).toBe(
       'See [[api-reference|api-spec]] and [docs](./api-reference.md):\n<Mirror src="api-reference" anchor="dep" />\n',
@@ -271,19 +275,19 @@ describe('relative Markdown page links after a rename', () => {
   test.each([
     {
       location: 'one level inside the folder',
-      source: 'Notes/Guide/Overview',
+      source: 'Notes/Guide/Overview.md',
       before: '../Guide%20Draft.md',
       after: '../Guide.md',
     },
     {
       location: 'two levels inside the folder',
-      source: 'Notes/Guide/Topics/Details',
+      source: 'Notes/Guide/Topics/Details.md',
       before: '../../Guide%20Draft.md',
       after: '../../Guide.md',
     },
     {
       location: 'outside the folder',
-      source: 'Notes/Index',
+      source: 'Notes/Index.md',
       before: 'Guide%20Draft.md',
       after: 'Guide.md',
     },
@@ -293,7 +297,7 @@ describe('relative Markdown page links after a rename', () => {
       const result = rewriteInCorpus(
         `[Guide](${before})\n`,
         source,
-        new Map([['Notes/Guide Draft', 'Notes/Guide']]),
+        new Map([['Notes/Guide Draft.md', 'Notes/Guide.md']]),
       );
 
       expect(result.markdown).toBe(`[Guide](${after})\n`);
@@ -316,7 +320,7 @@ describe('relative Markdown page links after a rename', () => {
     'keeps a trailing-slash link to a stationary dotted folder when its source moves $location',
     ({ destination }) => {
       const before = '[Guide](Guide.v1/)\n';
-      expect(resolveInternalHref('Guide.v1/', 'Draft')?.docName).toBe('Guide.v1');
+      expect(resolveInternalHrefPath('Guide.v1/', 'Draft')?.docName).toBe('Guide.v1');
       const renames = new Map([['Draft', destination]]);
       const context = createWikiRenameContext(['Draft', 'Guide.v1/Intro'], renames);
 
@@ -325,12 +329,12 @@ describe('relative Markdown page links after a rename', () => {
 
       expect(href).toBeDefined();
       expect(href).toMatch(/\/$/);
-      expect(resolveInternalHref(href ?? '', destination)?.docName).toBe('Guide.v1');
+      expect(resolveInternalHrefPath(href ?? '', destination)?.docName).toBe('Guide.v1');
     },
   );
 
   test('keeps an angle-bracket folder link with a space after its slash resolving when its source moves', () => {
-    expect(resolveInternalHref('Guide.v1/ ', 'Draft')?.docName).toBe('Guide.v1');
+    expect(resolveInternalHrefPath('Guide.v1/ ', 'Draft')?.docName).toBe('Guide.v1');
     const renames = new Map([['Draft', 'Archive/Draft']]);
     const context = createWikiRenameContext(['Draft', 'Guide.v1/Intro'], renames);
 
@@ -339,11 +343,11 @@ describe('relative Markdown page links after a rename', () => {
     const href = match?.[1] ?? match?.[2];
 
     expect(href).toBeDefined();
-    expect(resolveInternalHref(href ?? '', 'Archive/Draft')?.docName).toBe('Guide.v1');
+    expect(resolveInternalHrefPath(href ?? '', 'Archive/Draft')?.docName).toBe('Guide.v1');
   });
 
   test('keeps the .md form of an angle-bracket page link with a trailing space when its source moves', () => {
-    expect(resolveInternalHref('Notes.md ', 'Draft')?.docName).toBe('Notes');
+    expect(resolveInternalHrefPath('Notes.md ', 'Draft')?.docName).toBe('Notes.md');
     const renames = new Map([['Draft', 'Archive/Draft']]);
     const context = createWikiRenameContext(['Draft', 'Notes'], renames);
 
@@ -352,12 +356,12 @@ describe('relative Markdown page links after a rename', () => {
     const href = match?.[1] ?? match?.[2];
 
     expect(href).toBeDefined();
-    expect(resolveInternalHref(href ?? '', 'Archive/Draft')?.docName).toBe('Notes');
+    expect(resolveInternalHrefPath(href ?? '', 'Archive/Draft')?.docName).toBe('Notes.md');
     expect(href?.trim()).toMatch(/\.md$/);
   });
 
   test('keeps an incoming slash link on the renamed page when its same-named folder later moves', () => {
-    expect(resolveInternalHref('Draft/', 'hub')?.docName).toBe('Draft');
+    expect(resolveInternalHrefPath('Draft/', 'hub')?.docName).toBe('Draft');
     const pageRenames = new Map([['Draft', 'Guide']]);
     const pageRename = applyRenameMap(
       '[Guide](Draft/)\n',
@@ -365,7 +369,7 @@ describe('relative Markdown page links after a rename', () => {
       createWikiRenameContext(['Draft', 'Guide/Intro', 'hub'], pageRenames),
     );
     const renamedHref = /^\[Guide\]\((.*)\)\n$/.exec(pageRename.markdown)?.[1];
-    expect(resolveInternalHref(renamedHref ?? '', 'hub')?.docName).toBe('Guide');
+    expect(resolveInternalHrefPath(renamedHref ?? '', 'hub')?.docName).toBe('Guide');
 
     const folderRenames = new Map([['Guide/Intro', 'Manual/Intro']]);
     const folderContext = createWikiRenameContext(['Guide', 'Guide/Intro', 'hub'], folderRenames);
@@ -378,25 +382,33 @@ describe('relative Markdown page links after a rename', () => {
     );
     const movedHref = /^\[Guide\]\((.*)\)\n$/.exec(folderMove.markdown)?.[1];
 
-    expect(resolveInternalHref(movedHref ?? '', 'hub')?.docName).toBe('Guide');
+    expect(resolveInternalHrefPath(movedHref ?? '', 'hub')?.docName).toBe('Guide');
   });
 
   test('keeps an incoming slash link resolving to a page renamed to a dotted name', () => {
-    expect(resolveInternalHref('Draft/', 'hub')?.docName).toBe('Draft');
-    const result = rewriteInCorpus('[Guide](Draft/)\n', 'hub', new Map([['Draft', 'Guide.v1']]));
+    expect(resolveInternalHrefPath('Draft/', 'hub.md')?.docName).toBe('Draft');
+    const result = rewriteInCorpus(
+      '[Guide](Draft/)\n',
+      'hub.md',
+      new Map([['Draft.md', 'Guide.v1.md']]),
+    );
     const href = /^\[Guide\]\((.*)\)\n$/.exec(result.markdown)?.[1];
 
     expect(href).toBeDefined();
-    expect(resolveInternalHref(href ?? '', 'hub')?.docName).toBe('Guide.v1');
+    expect(resolveInternalHrefPath(href ?? '', 'hub.md')?.docName).toBe('Guide.v1.md');
   });
 
   test('keeps an extensionless link resolving to a page renamed to a dotted name', () => {
-    expect(resolveInternalHref('Draft', 'hub')?.docName).toBe('Draft');
-    const result = rewriteInCorpus('[Guide](Draft)\n', 'hub', new Map([['Draft', 'Guide.v1']]));
+    expect(resolveInternalHrefPath('Draft', 'hub.md')?.docName).toBe('Draft');
+    const result = rewriteInCorpus(
+      '[Guide](Draft)\n',
+      'hub.md',
+      new Map([['Draft.md', 'Guide.v1.md']]),
+    );
     const href = /^\[Guide\]\((.*)\)\n$/.exec(result.markdown)?.[1];
 
     expect(href).toBeDefined();
-    expect(resolveInternalHref(href ?? '', 'hub')?.docName).toBe('Guide.v1');
+    expect(resolveInternalHrefPath(href ?? '', 'hub.md')?.docName).toBe('Guide.v1.md');
   });
 
   test('keeps an extensionless link pointing to the page beside its namesake folder', () => {
@@ -409,11 +421,21 @@ describe('relative Markdown page links after a rename', () => {
     expect(result.markdown).toBe('[Guide](../Guide)\n');
   });
 
+  test('a link written with .md to an .mdx page names the renamed file by its real extension', () => {
+    const result = rewriteInCorpus(
+      '[Guide](Draft.md) and [bare](Draft)\n',
+      'Notes/Index.md',
+      new Map([['Notes/Draft.mdx', 'Notes/Guide.mdx']]),
+    );
+
+    expect(result.markdown).toBe('[Guide](Guide.mdx) and [bare](Guide)\n');
+  });
+
   test('keeps a nested MDX link pointing to the renamed file with its query and fragment', () => {
     const result = rewriteInCorpus(
       '[Guide](../../Draft.mdx?view=full#setup)\n',
-      'Notes/Field Guide/Topics/Details',
-      new Map([['Notes/Draft', 'Notes/Field Guide']]),
+      'Notes/Field Guide/Topics/Details.md',
+      new Map([['Notes/Draft.mdx', 'Notes/Field Guide.mdx']]),
     );
 
     expect(result.markdown).toBe('[Guide](../../Field%20Guide.mdx?view=full#setup)\n');
@@ -539,10 +561,10 @@ describe('applyRenameMap — outbound link recomputation when source doc moves',
   test('source moves AND target also renamed — both rewrites compose correctly', () => {
     const result = rewriteInCorpus(
       'See [Picasso](./picasso.md).\n',
-      'artists/some-file',
+      'artists/some-file.md',
       new Map([
-        ['artists/some-file', 'venues/some-file'],
-        ['artists/picasso', 'galleries/picasso'],
+        ['artists/some-file.md', 'venues/some-file.md'],
+        ['artists/picasso.md', 'galleries/picasso.md'],
       ]),
     );
     expect(result.markdown).toBe('See [Picasso](../galleries/picasso.md).\n');
@@ -552,8 +574,8 @@ describe('applyRenameMap — outbound link recomputation when source doc moves',
   test('moved doc with self-link resolves correctly post-move', () => {
     const result = rewriteInCorpus(
       '[self](./some-file.md)\n',
-      'artists/some-file',
-      new Map([['artists/some-file', 'venues/some-file']]),
+      'artists/some-file.md',
+      new Map([['artists/some-file.md', 'venues/some-file.md']]),
     );
     expect(result.markdown).toContain('some-file.md');
     expect(result.rewrites).toBeGreaterThan(0);
@@ -573,11 +595,11 @@ describe('applyRenameMap — outbound link recomputation when source doc moves',
 
 describe('applyRenameMap across canonically equivalent spellings', () => {
   test('an NFC markdown link to an NFD document is rewritten when that document is renamed', () => {
-    const nfd = 'people/Rene\u0301';
+    const nfd = 'people/Rene\u0301.md';
     const result = rewriteInCorpus(
       'See [R](./people/Ren\u00e9.md) and [[people/Ren\u00e9]].\n',
-      'notes',
-      new Map([[nfd, 'archive/Rene\u0301']]),
+      'notes.md',
+      new Map([[nfd, 'archive/Rene\u0301.md']]),
     );
     expect(result).toEqual({
       markdown: 'See [R](./archive/Rene%CC%81.md) and [[archive/Rene\u0301|people/Ren\u00e9]].\n',
@@ -630,12 +652,12 @@ describe("applyRenameMap — a moved page's own links in every form", () => {
     const content = '![](pic2.png) ![](./pic2.png) <img src="pic2.png" /> [s](./sib.md)\n';
     const result = applyRenameMap(
       content,
-      'c/inner',
+      'c/inner.md',
       createWikiRenameContext(
-        ['c/inner', 'c/sib'],
+        ['c/inner.md', 'c/sib.md'],
         new Map([
-          ['c/inner', 'd/inner'],
-          ['c/sib', 'd/sib'],
+          ['c/inner.md', 'd/inner.md'],
+          ['c/sib.md', 'd/sib.md'],
         ]),
       ),
       new Map([['c/pic2.png', 'd/pic2.png']]),
@@ -647,12 +669,12 @@ describe("applyRenameMap — a moved page's own links in every form", () => {
     const content = '![](<Noël.png>) ![](./Noël.png) [r](./René.md)\n';
     const result = applyRenameMap(
       content,
-      'c/inner',
+      'c/inner.md',
       createWikiRenameContext(
-        ['c/inner', 'c/René'],
+        ['c/inner.md', 'c/René.md'],
         new Map([
-          ['c/inner', 'd/inner'],
-          ['c/René', 'd/René'],
+          ['c/inner.md', 'd/inner.md'],
+          ['c/René.md', 'd/René.md'],
         ]),
       ),
       new Map([['c/Noël.png', 'd/Noël.png']]),
@@ -663,13 +685,13 @@ describe("applyRenameMap — a moved page's own links in every form", () => {
   test('a moved page follows a swap of the pages it links to', () => {
     const result = applyRenameMap(
       '[1](../x/one.md) [2](../x/two.md)\n',
-      'a/note',
+      'a/note.md',
       createWikiRenameContext(
-        ['a/note', 'x/one', 'x/two'],
+        ['a/note.md', 'x/one.md', 'x/two.md'],
         new Map([
-          ['a/note', 'b/note'],
-          ['x/one', 'x/two'],
-          ['x/two', 'x/one'],
+          ['a/note.md', 'b/note.md'],
+          ['x/one.md', 'x/two.md'],
+          ['x/two.md', 'x/one.md'],
         ]),
       ),
     );

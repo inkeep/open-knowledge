@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
@@ -63,26 +64,30 @@ const SECRET_FILES = ['.envrc', '.env', 'id_rsa', 'config/.env.local'] as const;
 describe('the registry never brings a path into the secret floor', () => {
   test('a text document is never created at a secret name, and src/env.ts is', async () => {
     for (const name of SECRET_FILES) {
-      expect(await registry.create(name, '', attribution), name).toEqual({
+      expect(await registry.create(storedDocumentPath(name), attribution), name).toEqual({
         ok: false,
         reason: 'secret-path',
       });
     }
-    expect(await registry.create('src/env.ts', '', attribution)).toMatchObject({ ok: true });
+    expect(await registry.create(storedDocumentPath('src/env.ts'), attribution)).toMatchObject({
+      ok: true,
+    });
     expect(registry.list()).toEqual(['src/env.ts']);
   });
 
   test('a page whose file name is a secret name is refused, and one that only resembles it is created', async () => {
-    expect(await registry.create('.env', '.md', attribution)).toEqual({
+    expect(await registry.create(storedDocumentPath('.env.md'), attribution)).toEqual({
       ok: false,
       reason: 'secret-path',
     });
-    expect(await registry.create('.envrc', '.md', attribution)).toMatchObject({ ok: true });
-    expect(registry.list()).toEqual(['.envrc']);
+    expect(await registry.create(storedDocumentPath('.envrc.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    expect(registry.list()).toEqual(['.envrc.md']);
   });
 
   test('a folder is never created inside a secret-bearing folder', async () => {
-    expect(await registry.createFolder({ name: 'home/.ssh', attribution })).toEqual({
+    expect(await registry.createFolder({ path: 'home/.ssh', attribution })).toEqual({
       ok: false,
       reason: 'secret-path',
     });
@@ -128,10 +133,17 @@ describe('the registry never brings a path into the secret floor', () => {
   });
 
   test('a document is never renamed onto a secret name', async () => {
-    expect(await registry.create('notes/draft', '', attribution)).toMatchObject({ ok: true });
+    expect(await registry.create(storedDocumentPath('notes/draft'), attribution)).toMatchObject({
+      ok: true,
+    });
     for (const to of SECRET_FILES) {
       expect(
-        await registry.rename({ scope: 'doc', from: 'notes/draft', to, attribution }),
+        await registry.rename({
+          scope: 'doc',
+          from: storedDocumentPath('notes/draft'),
+          to: storedDocumentPath(to),
+          attribution,
+        }),
         to,
       ).toEqual({ ok: false, reason: 'secret-path' });
     }
@@ -140,7 +152,9 @@ describe('the registry never brings a path into the secret floor', () => {
 
   test('a folder is never renamed into a secret-bearing folder or onto a secret path for a file inside it', async () => {
     await storeFile('cfg/gh/hosts.yml');
-    expect(await registry.create('keys/readme', '.md', attribution)).toMatchObject({ ok: true });
+    expect(await registry.create(storedDocumentPath('keys/readme.md'), attribution)).toMatchObject({
+      ok: true,
+    });
     expect(
       await registry.rename({ scope: 'subtree', from: 'cfg', to: '.config', attribution }),
     ).toEqual({ ok: false, reason: 'secret-path' });
@@ -148,7 +162,7 @@ describe('the registry never brings a path into the secret floor', () => {
       await registry.rename({ scope: 'subtree', from: 'keys', to: 'home/.ssh', attribution }),
     ).toEqual({ ok: false, reason: 'secret-path' });
     expect(storedFiles()).toEqual(['cfg/gh/hosts.yml']);
-    expect(registry.list()).toEqual(['keys/readme']);
+    expect(registry.list()).toEqual(['keys/readme.md']);
     expect(
       await registry.rename({ scope: 'subtree', from: 'cfg', to: 'settings', attribution }),
     ).toMatchObject({ ok: true });

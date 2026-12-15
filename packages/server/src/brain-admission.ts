@@ -1,6 +1,6 @@
 import type { Document, Hocuspocus } from '@hocuspocus/server';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { type BrainBusyError, documentSettlingRefusal } from './brain-work-budget.ts';
-import type { DocExtensions } from './doc-extensions.ts';
 import {
   type AdmissionKey,
   type AdmissionOwner,
@@ -8,7 +8,7 @@ import {
   DocumentAdmissionRefusedError,
   isDocumentSettlingLoadError,
 } from './document-admission.ts';
-import { type DocName, DocumentClosingError } from './storage/providers.ts';
+import { DocumentClosingError } from './storage/providers.ts';
 
 export function admissionRefusalOf(error: unknown): BrainBusyError | undefined {
   return error instanceof DocumentAdmissionRefusedError || isDocumentSettlingLoadError(error)
@@ -16,15 +16,8 @@ export function admissionRefusalOf(error: unknown): BrainBusyError | undefined {
     : undefined;
 }
 
-export function documentNameKeys(
-  docExtensions: Pick<DocExtensions, 'canonicalDocName'>,
-  admission: DocumentAdmission,
-  name: DocName,
-): AdmissionKey[] {
-  const canonical = docExtensions.canonicalDocName(name);
-  return canonical === name
-    ? admission.keysForName(name)
-    : [...admission.keysForName(name), ...admission.keysForName(canonical)];
+export function documentNameKeys(admission: DocumentAdmission, name: DocumentPath): AdmissionKey[] {
+  return admission.keysForName(name);
 }
 
 export async function acquireDocumentAdmission(
@@ -57,7 +50,7 @@ export async function withDocumentAdmission<T>(
 function assertLiveResident(
   admission: DocumentAdmission,
   hocuspocus: Pick<Hocuspocus, 'documents'>,
-  name: DocName,
+  name: string,
   document: Document,
 ): void {
   if (hocuspocus.documents.get(name) !== document || !admission.residentMatchesName(document, name))
@@ -67,11 +60,11 @@ function assertLiveResident(
 export async function admitResidentDocument(
   admission: DocumentAdmission,
   hocuspocus: Pick<Hocuspocus, 'documents'>,
-  name: DocName,
+  name: DocumentPath,
   document: Document,
-  retireStaleResident: (name: DocName, document: Document) => Promise<void>,
+  retireStaleResident: (name: DocumentPath, document: Document) => Promise<void>,
   owner?: AdmissionOwner,
-  ended?: (document: Document, name: DocName) => boolean,
+  ended?: (document: Document, name: DocumentPath) => boolean,
 ): Promise<AdmissionOwner> {
   const held = await acquireDocumentAdmission(
     admission,

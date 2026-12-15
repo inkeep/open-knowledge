@@ -62,10 +62,8 @@ import { Kbd } from '@/components/ui/kbd';
 import { isBlobRunnerNewTabId, useDocumentContext } from '@/editor/DocumentContext';
 import {
   brainSkillTabParts,
-  documentTabExtension,
   filterClosableTabIds,
   getDocumentTabFolderHints,
-  hidesDocumentTabExtension,
   parseEditorTabId,
   showsSkillChrome,
   tabIdForNavigationTarget,
@@ -77,6 +75,7 @@ import { useSkills } from '@/hooks/use-skills';
 import { emitCreateUntitledFile } from '@/lib/create-file-events';
 import { emitFileTreeMenuActionRename } from '@/lib/file-tree-menu-action-events';
 import { matchesKeyboardShortcut } from '@/lib/keyboard-shortcuts';
+import { pageExtensionOf } from '@/lib/listed-entry';
 import { skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
 import { openDocInNoteWindow } from '@/lib/open-note-window';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
@@ -332,7 +331,6 @@ function EditorTabContextMenu({
   closeTab,
   closeTabs,
   canPin = true,
-  docExt,
   folderPath,
   isPreview = false,
   openTabs,
@@ -350,7 +348,6 @@ function EditorTabContextMenu({
   children: ReactElement;
   canPin?: boolean;
   canSplit?: boolean;
-  docExt?: string;
   closeTab: (tabId: string) => void;
   closeTabs: (tabIds: readonly string[]) => void;
   folderPath?: string;
@@ -446,11 +443,7 @@ function EditorTabContextMenu({
             <>
               <ContextMenuSeparator />
               {target ? (
-                <EditorTabTargetMenuItems
-                  docExt={docExt}
-                  target={target}
-                  onRename={() => setRenameOpen(true)}
-                />
+                <EditorTabTargetMenuItems target={target} onRename={() => setRenameOpen(true)} />
               ) : null}
               {skillMenuItems}
             </>
@@ -614,9 +607,7 @@ function DocumentTabButton({
   activateTab,
   baseName,
   docName,
-  extension,
   folderHint,
-  hideDocExtension,
   isActive,
   isPreview,
   promoteTab,
@@ -627,9 +618,7 @@ function DocumentTabButton({
   activateTab: (tabId: string) => void;
   baseName: string;
   docName: string;
-  extension: string;
   folderHint: string | undefined;
-  hideDocExtension: boolean;
   isActive: boolean;
   isPreview: boolean;
   promoteTab: (tabId: string) => void;
@@ -670,7 +659,6 @@ function DocumentTabButton({
             >
               {baseName}
             </span>
-            {!hideDocExtension && <span className="shrink-0">{extension}</span>}
           </span>
           {folderHint !== undefined && (
             <span
@@ -697,7 +685,6 @@ interface EditorTabFrameProps {
   children: ReactNode;
   closeTab: (tabId: string) => void;
   closeTabs: (tabIds: readonly string[]) => void;
-  docExt?: string;
   dropIndicatorSide?: 'before' | 'after';
   folderPath?: string;
   forceCloseVisible: boolean;
@@ -726,7 +713,6 @@ function EditorTabFrame({
   children,
   closeTab,
   closeTabs,
-  docExt,
   dropIndicatorSide,
   folderPath,
   forceCloseVisible,
@@ -750,7 +736,6 @@ function EditorTabFrame({
   return (
     <EditorTabContextMenu
       tabId={tabId}
-      docExt={docExt}
       folderPath={folderPath}
       target={target}
       renameName={renameName}
@@ -909,8 +894,7 @@ export function EditorTabs({
     setSplitAnnouncement((current) => ({ id: current.id + 1, text }));
     onSplitComplete?.(nextPaneId, tabId);
   }
-  const { pageMeta } = usePageList();
-  const folderHints = getDocumentTabFolderHints(context.panes, pageMeta, studioDocNames);
+  const folderHints = getDocumentTabFolderHints(context.panes, studioDocNames);
   const [showTabShortcutHints, setShowTabShortcutHints] = useState(false);
   const tabScrollRef = useRef<HTMLDivElement>(null);
   const tabShortcutHintTimerRef = useRef<number | null>(null);
@@ -1505,16 +1489,14 @@ export function EditorTabs({
                 const studio = studioDocNames.has(docName);
                 const hasFileTargetActions = !showsSkillChrome(docName, studio);
                 const skill = hasFileTargetActions ? undefined : editableSkillsByTabId.get(docName);
-                const docExt = documentTabExtension(docName, pageMeta.get(docName)?.docExt);
                 const bundleFile =
                   skill || hasFileTargetActions
                     ? null
-                    : skillFileForDocName(docName, editableSkills, docExt);
-                const fileParts = tabParts(docName, docExt);
+                    : skillFileForDocName(docName, editableSkills);
+                const fileParts = tabParts(docName, pageExtensionOf(docName));
                 const parts = (studio ? brainSkillTabParts(docName) : null) ?? fileParts;
-                const { baseName, extension, label, prefix } = shownTabParts(parts);
+                const { baseName, label, prefix } = shownTabParts(parts);
                 const accessibleLabel = `${prefix}${label}`;
-                const hideDocExtension = hidesDocumentTabExtension(docExt);
                 const externalFile = parseExternalSkillDocName(docName)?.rel;
                 const folderPath = externalFile
                   ? tabParts(externalFile, '').prefix.slice(0, -1) || undefined
@@ -1530,16 +1512,13 @@ export function EditorTabs({
                     dropIndicatorSide={dropIndicatorSideForTab(tabIndex)}
                     tabId={tabId}
                     paneId={resolvedPaneId}
-                    docExt={docExt}
                     folderPath={
                       folderPath === undefined ? undefined : escapeNameForDisplay(folderPath)
                     }
                     target={
                       hasFileTargetActions ? { kind: 'doc', target: docName, docName } : undefined
                     }
-                    renameName={
-                      hasFileTargetActions ? `${parts.baseName}${parts.extension}` : undefined
-                    }
+                    renameName={hasFileTargetActions ? parts.label : undefined}
                     openTabs={visibleTabIds}
                     closeTab={closeTab}
                     closeTabs={closeVisibleTabs}
@@ -1578,9 +1557,7 @@ export function EditorTabs({
                       activateTab={activateTab}
                       baseName={baseName}
                       docName={docName}
-                      extension={extension}
                       folderHint={folderHints.get(docName)}
-                      hideDocExtension={hideDocExtension}
                       isActive={isActive}
                       isPreview={isPreview}
                       promoteTab={promoteTab}

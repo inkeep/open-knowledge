@@ -11,7 +11,7 @@ export const theCorpusReadAnswersWellFormedRowsForLiveDocuments = universalExpec
     const edit = await ctx.editDoc(doc, `# Corpus\n\nbody-${randomUUID()}\n`);
     assert.equal(edit.status, 200, `seeding the document should be 200, got ${edit.status}`);
 
-    await pollUntil(async () => (await ctx.lookupMeta(ctx.pathOf(doc))).status === 200);
+    await pollUntil(async () => (await ctx.lookupMeta(doc)).status === 200);
 
     const heads = await ctx.readStoredHeads();
 
@@ -35,7 +35,7 @@ export const theCorpusReadAnswersWellFormedRowsForLiveDocuments = universalExpec
     }
 
     for (const head of heads) {
-      const meta = await ctx.lookupMetaOfName(head.name);
+      const meta = await ctx.lookupMeta(head.name);
       assert.equal(
         meta.status,
         200,
@@ -51,7 +51,7 @@ export const readingTheCorpusMaterializesNoDocument = universalExpectation({
     const doc = await ctx.createDoc();
     assert.equal(await ctx.isDocLoaded(doc), false, 'creating a document materializes nothing');
 
-    await pollUntil(async () => (await ctx.lookupMeta(ctx.pathOf(doc))).status === 200);
+    await pollUntil(async () => (await ctx.lookupMeta(doc)).status === 200);
     assert.equal(await ctx.isDocLoaded(doc), false, 'existence settles without loading');
 
     await ctx.readStoredHeads();

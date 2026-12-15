@@ -32,8 +32,16 @@ const listBrainEntries = vi.hoisted(() =>
 );
 vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
-function filePage(docName: string, title: string) {
-  return { kind: 'document', docName, title, docExt: '.md', size: 10, modified: '2026-09-18' };
+function filePage(path: string, title: string) {
+  return {
+    kind: 'document',
+    docName: path,
+    path,
+    title,
+    docExt: '.md',
+    size: 10,
+    modified: '2026-09-18',
+  };
 }
 
 function listedFiles(...pages: ReturnType<typeof filePage>[]): BrainListing {
@@ -78,7 +86,7 @@ function mount(
     setBrowserBrainId(`0a0b0c0d-0000-4000-8000-${String(mounts).padStart(12, '0')}`);
     setCommentsAvailable(true);
   }
-  listBrainEntries.mockResolvedValue(listedFiles(filePage('plans/alex', 'Alex plan')));
+  listBrainEntries.mockResolvedValue(listedFiles(filePage('plans/alex.md', 'Alex plan')));
   vi.stubGlobal(
     'fetch',
     vi.fn(
@@ -236,7 +244,9 @@ test('refreshes a reopened picker with a newly added file', async () => {
   });
   listBrainEntries.mockImplementation(async () => {
     pagesRequest += 1;
-    return pagesRequest === 1 ? listedFiles() : listedFiles(filePage('notes/new-file', 'New file'));
+    return pagesRequest === 1
+      ? listedFiles()
+      : listedFiles(filePage('notes/new-file.md', 'New file'));
   });
   current.commands.insertContent('@');
   await screen.findByText('No matches');
@@ -262,7 +272,7 @@ test('retries a failed directory load when the picker next opens', async () => {
   listBrainEntries.mockImplementation(async () => {
     pagesRequest += 1;
     if (pagesRequest === 1) throw listingRefused('Service unavailable', 503);
-    return listedFiles(filePage('notes/recovered', 'Recovered file'));
+    return listedFiles(filePage('notes/recovered.md', 'Recovered file'));
   });
   current.commands.insertContent('@');
   await screen.findByText('Unable to load mentions');
@@ -294,16 +304,16 @@ test('shows cached files while people load and preserves keyboard selection on e
   listBrainEntries.mockReturnValue(pages.promise);
   setPageListCache({
     scope: currentMentionScope(),
-    pages: new Set(['plans/alex', 'plans/alex-second']),
+    pages: new Set(['plans/alex.mdx', 'plans/alex-second.md']),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     pageTitles: new Map([
-      ['plans/alex', 'Alex plan'],
-      ['plans/alex-second', 'Alex second'],
+      ['plans/alex.mdx', 'Alex plan'],
+      ['plans/alex-second.md', 'Alex second'],
     ]),
     pageExtensions: new Map([
-      ['plans/alex', '.mdx'],
-      ['plans/alex-second', '.md'],
+      ['plans/alex.mdx', '.mdx'],
+      ['plans/alex-second.md', '.md'],
     ]),
   });
   expect(fetch).not.toHaveBeenCalled();
@@ -356,11 +366,11 @@ test('cached file links remain selectable when live directory enrichment fails',
   listBrainEntries.mockRejectedValue(listingRefused('Service unavailable', 503));
   setPageListCache({
     scope: currentMentionScope(),
-    pages: new Set(['cached']),
+    pages: new Set(['cached.mdx']),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
-    pageTitles: new Map([['cached', 'Cached title']]),
-    pageExtensions: new Map([['cached', '.mdx']]),
+    pageTitles: new Map([['cached.mdx', 'Cached title']]),
+    pageExtensions: new Map([['cached.mdx', '.mdx']]),
   });
   current.commands.insertContent('@Ca');
   await screen.findByText('Unable to load mentions', {}, { timeout: 3_000 });
@@ -470,7 +480,7 @@ test('reopened picker immediately shows cached people while the live roster reva
 
 test('enrichment retains a selected file even when the normal result cap would remove it', async () => {
   const people = Promise.withResolvers<Response>();
-  const names = Array.from({ length: 8 }, (_, index) => `alex-${index}`);
+  const names = Array.from({ length: 8 }, (_, index) => `alex-${index}.md`);
   const current = mount(async (input) => {
     if (isPeople(input)) return people.promise;
     return new Response(JSON.stringify({}));
@@ -514,7 +524,7 @@ test('enrichment retains a selected file even when the normal result cap would r
   );
   expect(screen.getAllByRole('option')).toHaveLength(8);
   fireEvent.keyDown(current.view.dom, { key: 'Enter' });
-  expect(current.getText()).toBe('alex-7 ');
+  expect(current.getText()).toBe('alex-7.md ');
 });
 
 test('remote text does not open a local @ popup', () => {
@@ -541,7 +551,7 @@ test('late results from an older query do not replace newer matches', async () =
   setBrowserBrainId(BRAIN_A_ID);
   const first = Promise.withResolvers<BrainListing>();
   let pageRequests = 0;
-  const response = (name: string) => listedFiles(filePage(name.toLowerCase(), name));
+  const response = (name: string) => listedFiles(filePage(`${name.toLowerCase()}.md`, name));
   const current = mount(async (input: string) => {
     return new Response(JSON.stringify(isPeople(input) ? { candidates: [], people: [] } : {}), {
       status: 200,

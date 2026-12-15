@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { LOCAL_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import { type DocumentPath, LOCAL_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
 import { ManagedCopyPaths } from '@inkeep/openknowledge-daemon';
 import {
   applyCommittedPublication,
@@ -10,7 +10,6 @@ import {
   type FolderBranchCheck,
   getLogger,
   loadPrincipal,
-  localDocExtensions,
   type Principal,
   pairedStagedWritePublisher,
   type ResidentRemoval,
@@ -35,7 +34,7 @@ import { BrainSettingsCopy, isBrainSettingsFile } from './brain-settings-copy.ts
 import { LocalByteJournal } from './byte-journal.ts';
 import { type LocalBrainComments, openLocalBrainComments } from './comments.ts';
 import { diskIntakeWriter } from './disk-intake-writer.ts';
-import { importedDocNameForFile, lexicalDocClass } from './document-class.ts';
+import { documentPathOfFile, lexicalDocClass } from './document-class.ts';
 import { type LocalEraseHooks, LocalEraseRunner } from './erase-runner.ts';
 import { type BaselinePredicate, embedResolverFor } from './file-intake.ts';
 import {
@@ -65,11 +64,11 @@ import { LocalProjector, type LocalProjectorOptions } from './projector.ts';
 export type LocalBrainRuntimeOptions = OpenLocalBrainOptions & {
   readonly loadPrincipal?: never;
   readonly projectDir: string;
-  readonly resident: (name: string) => Promise<Y.Doc | undefined>;
+  readonly resident: (path: DocumentPath) => Promise<Y.Doc | undefined>;
   readonly residentDocuments?: () => ReadonlyMap<string, Y.Doc> | undefined;
-  readonly adoptHostPersistedFile?: (name: string) => Promise<boolean>;
+  readonly adoptHostPersistedFile?: (path: DocumentPath) => Promise<boolean>;
   readonly invalidateResident: (
-    name: string,
+    path: DocumentPath,
     removal?: ResidentRemoval,
     removed?: DocLifetime,
   ) => Promise<void>;
@@ -78,7 +77,7 @@ export type LocalBrainRuntimeOptions = OpenLocalBrainOptions & {
   readonly onFileSyncPass?: (pass: LocalFileSyncPass) => Promise<void> | void;
   readonly onDocumentNotice?: () => void;
   readonly onError: (error: unknown) => void;
-  readonly onDiskAck?: (name: string, stateVector: Uint8Array) => void;
+  readonly onDiskAck?: (path: DocumentPath, stateVector: Uint8Array) => void;
   readonly recordWatcherDecision?: WatcherDecisionRecorder;
   readonly onUntrackedFileChange?: (relPaths: readonly string[]) => void;
   readonly holdPublication?: LocalProjectorOptions['holdPublication'];
@@ -88,7 +87,7 @@ export type LocalBrainRuntimeOptions = OpenLocalBrainOptions & {
   readonly holdDocument?: (docId: string) => boolean;
   readonly holdUnreadableDocuments?: boolean;
   readonly observeResidentPublish?: (
-    name: string,
+    path: DocumentPath,
     document: Y.Doc,
   ) => FileIntakeDeriveLossObserver | undefined;
   readonly yieldToWrites?: () => Promise<number>;
@@ -96,7 +95,7 @@ export type LocalBrainRuntimeOptions = OpenLocalBrainOptions & {
   readonly pendingResidentRetirements?: () => PendingResidentRetirements;
   readonly gitSettleMs?: number;
   readonly trashLifetimeMs?: number;
-  readonly removedDocs?: { forget(name: string): void };
+  readonly removedDocs?: { forget(path: DocumentPath): void };
   readonly eraseHooks?: LocalEraseHooks & {
     readonly pauseAfterCatalogRestore?: () => void | Promise<void>;
   };
@@ -104,11 +103,11 @@ export type LocalBrainRuntimeOptions = OpenLocalBrainOptions & {
 } & (
     | {
         readonly residentLifetimes: true;
-        readonly invalidateUnboundResident: (name: string) => Promise<void>;
+        readonly invalidateUnboundResident: (path: DocumentPath) => Promise<void>;
       }
     | {
         readonly residentLifetimes?: undefined;
-        readonly invalidateUnboundResident?: (name: string) => Promise<void>;
+        readonly invalidateUnboundResident?: (path: DocumentPath) => Promise<void>;
       }
   );
 
@@ -232,7 +231,7 @@ export async function openLocalBrainRuntime(
       stopLinkNudges();
       assetInventory.close();
     };
-    publishStagedWrite = pairedStagedWritePublisher(localDocExtensions, assetInventory);
+    publishStagedWrite = pairedStagedWritePublisher(assetInventory);
     const gitFence = new LocalGitFence(brain.folder, {
       store: branchLockStore(activeStorage.transactCanonical, brain.bindingId),
       ...(options.gitSettleMs === undefined ? {} : { settleMs: options.gitSettleMs }),
@@ -285,7 +284,7 @@ export async function openLocalBrainRuntime(
         : (relPath, baseline, source) =>
             lexicalDocClass(relPath) === 'markdown' &&
             rule(baseline, source, {
-              documentName: importedDocNameForFile(relPath),
+              documentName: documentPathOfFile(relPath),
               parseOptions: embedResolverFor(assetInventory, relPath),
             });
     const keepsBaseline = markdownBaseline(
@@ -375,40 +374,34 @@ export async function openLocalBrainRuntime(
           );
           if (status.state !== 'settled' || status.revision?.operationId !== ticket.operationId)
             return;
-          const name = activeStorage.docRegistry.nameForId(parseDocId(ticket.docId));
-          if (name !== undefined)
-            options.onDiskAck?.(name, Y.encodeStateVectorFromUpdate(replicaUpdate));
+          const path = activeStorage.docRegistry.pathForId(parseDocId(ticket.docId));
+          if (path !== undefined)
+            options.onDiskAck?.(path, Y.encodeStateVectorFromUpdate(replicaUpdate));
         },
       }),
       publishResident: async (docId, decision) => {
         decision.kept.report();
         if (decision.kept.mergeOutcome === 'both-kept') options.onDocumentNotice?.();
-        const name = activeStorage.docRegistry.nameForId(parseDocId(docId));
-        if (name === undefined) throw new Error('Committed file no longer has a catalog name');
-        if (await options.adoptHostPersistedFile?.(name)) return;
-        const resident = await options.resident(name);
+        const path = activeStorage.docRegistry.pathForId(parseDocId(docId));
+        if (path === undefined) throw new Error('Committed file no longer has a catalog path');
+        if (await options.adoptHostPersistedFile?.(path)) return;
+        const resident = await options.resident(path);
         if (!resident) return;
-        const observer = options.observeResidentPublish?.(name, resident);
+        const observer = options.observeResidentPublish?.(path, resident);
         try {
           await activeStorage.collaborationPersistence.publishCommittedRevision(
             resident,
-            name,
+            path,
             { epoch: decision.epoch, seq: decision.seq },
             {
               ...(observer === undefined ? {} : { observe: (apply) => observer.observe(apply) }),
               applyUpdate: (document, update) =>
-                applyCommittedPublication(
-                  document,
-                  name,
-                  update,
-                  localDocExtensions,
-                  assetInventory,
-                ),
+                applyCommittedPublication(document, path, update, assetInventory),
             },
           );
         } catch (error) {
           observer?.settle();
-          await options.invalidateResident(name);
+          await options.invalidateResident(path);
           throw error;
         }
         observer?.settle();

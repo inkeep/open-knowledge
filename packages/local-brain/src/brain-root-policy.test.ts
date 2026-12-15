@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { IgnorePolicyUnavailableError } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { exportLocalBrainForCloud } from './cloud-export.ts';
@@ -57,8 +58,8 @@ async function start(): Promise<LocalBrainRuntime> {
 
 async function importBeforeExclusion(): Promise<void> {
   const active = await start();
-  expect(active.storage.docRegistry.lookupForLoad('control')).toBeDefined();
-  expect(active.storage.docRegistry.lookupForLoad('private')).toBeDefined();
+  expect(active.storage.docRegistry.lookupForLoad(storedDocumentPath('control.md'))).toBeDefined();
+  expect(active.storage.docRegistry.lookupForLoad(storedDocumentPath('private.md'))).toBeDefined();
   await active.close();
   runtime = undefined;
   await writeFile(join(brainDir, '.gitignore'), '/docs/private.md\n');
@@ -67,8 +68,10 @@ async function importBeforeExclusion(): Promise<void> {
 test('initial local import honors brain-root ignore rules above the content folder', async () => {
   await writeFile(join(brainDir, '.gitignore'), '/docs/private.md\n');
   const active = await start();
-  expect(active.storage.docRegistry.lookupForLoad('control')).toBeDefined();
-  expect(active.storage.docRegistry.lookupForLoad('private')).toBeUndefined();
+  expect(active.storage.docRegistry.lookupForLoad(storedDocumentPath('control.md'))).toBeDefined();
+  expect(
+    active.storage.docRegistry.lookupForLoad(storedDocumentPath('private.md')),
+  ).toBeUndefined();
 });
 
 test('Cloud inventory applies current brain-root rules to already imported documents', async () => {
@@ -92,7 +95,7 @@ test('Cloud export omits brain-root exclusions from its manifest and seed payloa
     include: { history: false, comments: false, attachments: false, settings: false },
   });
   expect(exported.manifest.counts.docs).toBe(1);
-  expect(exported.seeds.map((seed) => seed.docName)).toEqual(['control']);
+  expect(exported.seeds.map((seed) => seed.docName)).toEqual(['control.md']);
 });
 
 test.each(['import', 'inventory', 'export'] as const)(
@@ -105,15 +108,21 @@ test.each(['import', 'inventory', 'export'] as const)(
     contentDir = nestedContent;
     if (surface !== 'import') {
       const active = await start();
-      expect(active.storage.docRegistry.lookupForLoad('private')).toBeDefined();
+      expect(
+        active.storage.docRegistry.lookupForLoad(storedDocumentPath('private.md')),
+      ).toBeDefined();
       await active.close();
       runtime = undefined;
     }
     await writeFile(join(parent, '.gitignore'), 'docs/private.md\n');
     if (surface === 'import') {
       const active = await start();
-      expect(active.storage.docRegistry.lookupForLoad('control')).toBeDefined();
-      expect(active.storage.docRegistry.lookupForLoad('private')).toBeUndefined();
+      expect(
+        active.storage.docRegistry.lookupForLoad(storedDocumentPath('control.md')),
+      ).toBeDefined();
+      expect(
+        active.storage.docRegistry.lookupForLoad(storedDocumentPath('private.md')),
+      ).toBeUndefined();
     } else if (surface === 'inventory') {
       const inventory = await inventoryLocalBrainForCloud({
         contentDir,
@@ -131,7 +140,7 @@ test.each(['import', 'inventory', 'export'] as const)(
         include: { history: false, comments: false, attachments: false, settings: false },
       });
       expect(exported.manifest.counts.docs).toBe(1);
-      expect(exported.seeds.map((seed) => seed.docName)).toEqual(['control']);
+      expect(exported.seeds.map((seed) => seed.docName)).toEqual(['control.md']);
     }
   },
 );
@@ -143,9 +152,11 @@ test('a subfolder ignore file that cannot be read is skipped on first open while
   await writeFile(join(sub, 'secret.md'), '# Synthetic withheld content\n');
   await writeFile(join(brainDir, '.gitignore'), '/docs/sub/secret.md\n');
   const active = await start();
-  expect(active.storage.docRegistry.lookupForLoad('control')).toBeDefined();
-  expect(active.storage.docRegistry.lookupForLoad('sub/kept')).toBeDefined();
-  expect(active.storage.docRegistry.lookupForLoad('sub/secret')).toBeUndefined();
+  expect(active.storage.docRegistry.lookupForLoad(storedDocumentPath('control.md'))).toBeDefined();
+  expect(active.storage.docRegistry.lookupForLoad(storedDocumentPath('sub/kept.md'))).toBeDefined();
+  expect(
+    active.storage.docRegistry.lookupForLoad(storedDocumentPath('sub/secret.md')),
+  ).toBeUndefined();
 });
 
 test('an imported brain still reopens when a subfolder ignore file becomes unreadable', async () => {
@@ -153,13 +164,17 @@ test('an imported brain still reopens when a subfolder ignore file becomes unrea
   await mkdir(sub);
   await writeFile(join(sub, 'kept.md'), '# Synthetic kept content\n');
   const first = await start();
-  expect(first.storage.docRegistry.lookupForLoad('sub/kept')).toBeDefined();
+  expect(first.storage.docRegistry.lookupForLoad(storedDocumentPath('sub/kept.md'))).toBeDefined();
   await first.close();
   runtime = undefined;
   await mkdir(join(sub, '.gitignore'));
   const reopened = await start();
-  expect(reopened.storage.docRegistry.lookupForLoad('control')).toBeDefined();
-  expect(reopened.storage.docRegistry.lookupForLoad('sub/kept')).toBeDefined();
+  expect(
+    reopened.storage.docRegistry.lookupForLoad(storedDocumentPath('control.md')),
+  ).toBeDefined();
+  expect(
+    reopened.storage.docRegistry.lookupForLoad(storedDocumentPath('sub/kept.md')),
+  ).toBeDefined();
 });
 
 test.each(['inventory', 'export'] as const)(
@@ -169,7 +184,9 @@ test.each(['inventory', 'export'] as const)(
     await mkdir(sub);
     await writeFile(join(sub, 'kept.md'), '# Synthetic kept content\n');
     const active = await start();
-    expect(active.storage.docRegistry.lookupForLoad('sub/kept')).toBeDefined();
+    expect(
+      active.storage.docRegistry.lookupForLoad(storedDocumentPath('sub/kept.md')),
+    ).toBeDefined();
     await active.close();
     runtime = undefined;
     await mkdir(join(sub, '.gitignore'));
@@ -195,6 +212,6 @@ test.each(['inventory', 'export'] as const)(
 test('a folder symlink that points at itself does not stop the first open', async () => {
   await symlink('loop', join(contentDir, 'loop'));
   const active = await start();
-  expect(active.storage.docRegistry.lookupForLoad('control')).toBeDefined();
-  expect(active.storage.docRegistry.lookupForLoad('private')).toBeDefined();
+  expect(active.storage.docRegistry.lookupForLoad(storedDocumentPath('control.md'))).toBeDefined();
+  expect(active.storage.docRegistry.lookupForLoad(storedDocumentPath('private.md'))).toBeDefined();
 });

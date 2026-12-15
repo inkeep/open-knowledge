@@ -6,7 +6,6 @@ import {
   createTargetNamespace,
 } from '@inkeep/openknowledge-core';
 import type { ContentFilter } from './content-filter.ts';
-import { stripDocExtension } from './doc-extensions.ts';
 import {
   type AllFileEntries,
   type FolderIndexEntry,
@@ -108,7 +107,7 @@ export function localTargetInventoryFromIndexes(
 
     const canonicalPath = canonicalRelativePath(contentDir, entry.canonicalPath);
     if (canonicalPath) {
-      targets.add(entry.kind === 'markdown' ? stripDocExtension(canonicalPath) : canonicalPath);
+      targets.add(canonicalPath);
     }
   }
 

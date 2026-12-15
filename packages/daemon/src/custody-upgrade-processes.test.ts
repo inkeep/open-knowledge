@@ -71,7 +71,7 @@ test('a folder sync process killed before its upgrade commits leaves the beta da
   expect(withDatabase(path, userVersion)).toBe(26);
   CustodyStore.open(path).close();
   expect(withDatabase(path, storedRows)).toEqual(underCurrentNames(before.rows));
-  expect(withDatabase(path, userVersion)).toBe(28);
+  expect(withDatabase(path, userVersion)).toBe(29);
 });
 
 test('processes that all read a beta database version before any of them takes the write lock all succeed and upgrade it once', async () => {
@@ -90,6 +90,6 @@ test('processes that all read a beta database version before any of them takes t
     [0, null],
     [0, null],
   ]);
-  expect(withDatabase(path, userVersion)).toBe(28);
+  expect(withDatabase(path, userVersion)).toBe(29);
   expect(withDatabase(path, storedRows)).toEqual(underCurrentNames(before));
 });

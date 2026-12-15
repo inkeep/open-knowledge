@@ -61,9 +61,9 @@ test('only provider authentication resets the reopen backoff', async () => {
   const { projectId: brainId } = z
     .object({ projectId: z.string() })
     .parse(await (await cliFetch(`http://127.0.0.1:${a.port}/api/config`)).json());
-  const docName = `follow-auth-${randomUUID()}`;
-  writeFileSync(join(a.contentDir, `${docName}.md`), '# First brain\n');
-  writeFileSync(join(bBefore.contentDir, `${docName}.md`), '# Second brain\n');
+  const docName = `follow-auth-${randomUUID()}.md`;
+  writeFileSync(join(a.contentDir, docName), '# First brain\n');
+  writeFileSync(join(bBefore.contentDir, docName), '# Second brain\n');
   await bBefore.shutdown();
   session = new CollaborationSession(
     `ws://127.0.0.1:${a.port}/collab`,

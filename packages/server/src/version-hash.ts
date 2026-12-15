@@ -18,10 +18,10 @@ export class MissingDocumentIdError extends Error {
 }
 
 export function documentIdOf(
-  registry: { idForName(name: string): string | undefined },
+  registry: { idForPath(name: string): string | undefined },
   docName: string,
 ): string {
-  const id = registry.idForName(docName);
+  const id = registry.idForPath(docName);
   if (id === undefined) throw new MissingDocumentIdError(docName);
   return id;
 }

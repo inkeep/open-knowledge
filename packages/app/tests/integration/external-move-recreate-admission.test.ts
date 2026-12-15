@@ -45,11 +45,11 @@ async function watcherDispatchCount(event: string, pathSuffix: string): Promise<
 }
 
 async function watcherCreateCount(docName: string): Promise<number> {
-  return watcherDispatchCount('create', `${docName}.md`);
+  return watcherDispatchCount('create', docName);
 }
 
 async function seedFile(docName: string, content: string): Promise<string> {
-  const path = join(server.contentDir, `${docName}.md`);
+  const path = join(server.contentDir, docName);
   if (!existsSync(dirname(path))) {
     const folder = dirname(docName);
     mkdirSync(dirname(path));
@@ -100,9 +100,9 @@ async function assertAdmission(
   content: string,
   destinationPath: string,
 ): Promise<void> {
-  expect(readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8')).toBe(content);
+  expect(readFileSync(join(server.contentDir, docName), 'utf-8')).toBe(content);
   const response = await cliFetch(
-    brainApiUrl(server.baseUrl, 'documents/content', { path: `${docName}.md` }),
+    brainApiUrl(server.baseUrl, 'documents/content', { path: docName }),
     { headers: { [CONNECTION_TYPE_HEADER]: 'cli' } },
   );
   expect(response.status).toBe(200);
@@ -111,34 +111,35 @@ async function assertAdmission(
     path: document.document.path,
     content: document.content,
     movedDisk: readFileSync(destinationPath, 'utf-8'),
-  }).toEqual({ path: `${docName}.md`, content, movedDisk: ORIGINAL });
+  }).toEqual({ path: docName, content, movedDisk: ORIGINAL });
 }
 
 test('empty page creation exposes the new content and active lifecycle at a moved path', async () => {
-  const docName = `page-${randomUUID()}`;
+  const docName = `page-${randomUUID()}.md`;
   const destinationPath = await moveLoadedDocument(docName);
-  const response = await createPageRequest(server.baseUrl, { path: `${docName}.md` });
+  const response = await createPageRequest(server.baseUrl, { path: docName });
   expect(response.status).toBe(201);
-  expect(await response.json()).toMatchObject({ document: { path: `${docName}.md` } });
+  expect(await response.json()).toMatchObject({ document: { path: docName } });
   await assertAdmission(docName, '', destinationPath);
 });
 
 test('file duplication exposes copied content and active lifecycle at its reused path', async () => {
-  const source = `source-${randomUUID()}`;
+  const stem = `source-${randomUUID()}`;
+  const source = `${stem}.md`;
   await seedFile(source, COPIED);
-  const docName = `${source} copy`;
+  const docName = `${stem} copy.md`;
   const destinationPath = await moveLoadedDocument(docName);
-  const copied = await fileActionsAt(server).duplicate({ kind: 'file', path: `${source}.md` });
-  expect(copied).toMatchObject({ status: 201, body: { path: `${docName}.md` } });
+  const copied = await fileActionsAt(server).duplicate({ kind: 'file', path: source });
+  expect(copied).toMatchObject({ status: 201, body: { path: docName } });
   await assertAdmission(docName, COPIED, destinationPath);
 });
 
 test('native recreation exposes its new content and active lifecycle after watcher admission', async () => {
-  const docName = `native-${randomUUID()}`;
+  const docName = `native-${randomUUID()}.md`;
   const destinationPath = await moveLoadedDocument(docName);
   const seedCreateCount = await watcherCreateCount(docName);
   const content = '# Recreated externally\n\nContent from the new file.\n';
-  writeFileSync(join(server.contentDir, `${docName}.md`), content, {
+  writeFileSync(join(server.contentDir, docName), content, {
     encoding: 'utf-8',
     flag: 'wx',
   });

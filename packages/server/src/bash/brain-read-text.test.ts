@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
 import {
   type BrainReadServiceOptions,
@@ -31,7 +32,7 @@ function fixture(
         entries: entries.map((entry) => ({
           kind: 'document' as const,
           documentId: entry.id,
-          path: entry.canonicalPath,
+          path: entry.path,
         })),
       };
     },
@@ -39,8 +40,8 @@ function fixture(
       const entry = entries.find((entry) => entry.id === request.documentId);
       if (!entry) return { status: 'not-found' };
       const row = await (request.source === 'mirror'
-        ? store.corpus.readMirroredHead(entry.name)
-        : store.ledger.readStoredHead(entry.name));
+        ? store.corpus.readMirroredHead(entry.path)
+        : store.ledger.readStoredHead(entry.path));
       if (!row.ok)
         return { status: request.source === 'mirror' ? 'mirror-unavailable' : 'not-found' };
       if (row.version === undefined) throw new Error('fixture head has no version');
@@ -93,7 +94,9 @@ test('eight concurrent requested reads share one batch and preserve operand resu
   const f = fixture(contents);
   try {
     const rows = await Promise.all(
-      Array.from({ length: 8 }, (_, i) => f.bridge.corpus.readMirroredHead(`p${i}`)),
+      Array.from({ length: 8 }, (_, i) =>
+        f.bridge.corpus.readMirroredHead(storedDocumentPath(`p${i}.md`)),
+      ),
     );
     expect(rows).toEqual(
       Array.from({ length: 8 }, (_, i) => ({
@@ -168,7 +171,7 @@ test('a single large head operand is acquired once without a speculative batch',
 test('cancellation discards queued reads before acquisition', async () => {
   const f = fixture({ 'a.md': 'one\n' });
   try {
-    const pending = f.bridge.corpus.readMirroredHead('a');
+    const pending = f.bridge.corpus.readMirroredHead(storedDocumentPath('a.md'));
     f.controller.abort();
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(f.calls()).toBe(0);
@@ -181,14 +184,14 @@ test('cancellation discards queued reads before acquisition', async () => {
 test('coalescing preserves recent writes, expected versions, and fresh subsequent commands', async () => {
   const f = fixture({ 'a.md': 'old\n', 'b.md': 'old\n' }, true);
   try {
-    f.store.editAfterMirror('a', (text) => text.insert(text.length, 'needle a\n'));
-    f.store.editAfterMirror('b', (text) => text.insert(text.length, 'needle b\n'));
-    f.store.recordWrite('conn', 'a');
+    f.store.editAfterMirror('a.md', (text) => text.insert(text.length, 'needle a\n'));
+    f.store.editAfterMirror('b.md', (text) => text.insert(text.length, 'needle b\n'));
+    f.store.recordWrite('conn', 'a.md');
     const input = {
       store: f.bridge,
       command: 'grep -F needle a.md b.md',
       connection: { id: 'conn', views: new ConnectionViews() },
-      expectedHeads: new Map([['b', { epoch: 'e1', seq: 2 }]]),
+      expectedHeads: new Map([[storedDocumentPath('b.md'), { epoch: 'e1', seq: 2 }]]),
     };
     const first = await runBrainCommand(input);
     expect(first.exitCode).toBe(0);
@@ -197,10 +200,10 @@ test('coalescing preserves recent writes, expected versions, and fresh subsequen
       { epoch: 'e1', seq: 2 },
       { epoch: 'e1', seq: 2 },
     ]);
-    f.store.editAfterMirror('a', (text) => text.insert(text.length, 'needle newer\n'));
+    f.store.editAfterMirror('a.md', (text) => text.insert(text.length, 'needle newer\n'));
     const second = await runBrainCommand(input);
     expect(second.stdout).toContain('a.md:needle newer\n');
-    expect(second.reads?.find((row) => row.docName === 'a')?.version).toEqual({
+    expect(second.reads?.find((row) => row.docName === 'a.md')?.version).toEqual({
       epoch: 'e1',
       seq: 3,
     });
@@ -237,9 +240,9 @@ test('fifty concurrent document reads use two requests with contract-sized batch
   try {
     const rows = await Promise.all(
       Object.entries(contents).map(async ([name, content]) => {
-        const entry = f.store.registry.catalogSnapshot().find((row) => row.canonicalPath === name);
+        const entry = f.store.registry.catalogSnapshot().find((row) => row.path === name);
         if (!entry) throw new Error('Fixture document is missing');
-        const read = await f.bridge.ledger.readStoredHead(entry.name);
+        const read = await f.bridge.ledger.readStoredHead(entry.path);
         expect(read.ok && read.content).toBe(content);
         return read;
       }),
@@ -259,9 +262,9 @@ test('fifty concurrent document reads fit one byte-bounded streaming request', a
   try {
     const rows = await Promise.all(
       Object.entries(contents).map(async ([name, content]) => {
-        const entry = f.store.registry.catalogSnapshot().find((row) => row.canonicalPath === name);
+        const entry = f.store.registry.catalogSnapshot().find((row) => row.path === name);
         if (!entry) throw new Error('Fixture document is missing');
-        const read = await f.bridge.ledger.readStoredHead(entry.name);
+        const read = await f.bridge.ledger.readStoredHead(entry.path);
         expect(read.ok && read.content).toBe(content);
         return read;
       }),
@@ -283,15 +286,15 @@ test('a stream hands over each document before later documents finish', async ()
     {},
     (event) => {
       if (event.kind !== 'begin' || largeStarted) return undefined;
-      const small = f.store.registry.catalogSnapshot().find((entry) => entry.name === 'small');
+      const small = f.store.registry.catalogSnapshot().find((entry) => entry.path === 'small.md');
       if (event.documentId === small?.id) return undefined;
       largeStarted = true;
       return held;
     },
   );
   try {
-    const small = f.bridge.corpus.readMirroredHead('small');
-    const large = f.bridge.corpus.readMirroredHead('large');
+    const small = f.bridge.corpus.readMirroredHead(storedDocumentPath('small.md'));
+    const large = f.bridge.corpus.readMirroredHead(storedDocumentPath('large.md'));
     let largeDone = false;
     void large.then(() => {
       largeDone = true;
@@ -309,8 +312,8 @@ test('a stream hands over each document before later documents finish', async ()
 test('the recall budget counts a page of wide characters at two bytes each', () => {
   const recalled = recalledTexts(10);
   const version = { epoch: 'e1', seq: 1 };
-  recalled.remember('wide.md', { content: '日本語日本語', version });
-  recalled.remember('narrow.md', { content: 'abcdef', version });
-  expect(recalled.recall('wide.md', version)).toBeUndefined();
-  expect(recalled.recall('narrow.md', version)?.content).toBe('abcdef');
+  recalled.remember(storedDocumentPath('wide.md'), { content: '日本語日本語', version });
+  recalled.remember(storedDocumentPath('narrow.md'), { content: 'abcdef', version });
+  expect(recalled.recall(storedDocumentPath('wide.md'), version)).toBeUndefined();
+  expect(recalled.recall(storedDocumentPath('narrow.md'), version)?.content).toBe('abcdef');
 });

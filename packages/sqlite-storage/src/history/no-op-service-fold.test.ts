@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { WriterCredit } from '@inkeep/openknowledge-core/public-api/schemas';
 import { SERVICE_ACTOR_NAME } from '@inkeep/openknowledge-core/utils/identity';
 import {
@@ -29,7 +30,7 @@ import { encodeSqliteVersionId } from './version-id.ts';
 
 const T0 = Date.UTC(2026, 10, 9, 9, 0, 0);
 const FIVE_MINUTES = 300_000;
-const PAGE = 'page';
+const PAGE = storedDocumentPath('page.md');
 const PERSON = 'principal-person';
 
 function creditedWriter({ createdBy, actor }: WriterCredit): string | undefined {

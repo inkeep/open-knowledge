@@ -30,7 +30,7 @@ import type {
 import type { BrainStorageBundle as ProjectStorageBundle } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
 import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
 import { isRoutablePath, type StoredFileVerdict, storedFileVerdict } from './cloud-scan.ts';
-import { importedDocNameForFile, lexicalDocClass } from './document-class.ts';
+import { documentPathOfFile, lexicalDocClass } from './document-class.ts';
 import { GitTransitionDuringPass } from './git-fence.ts';
 import { admittedSiblingFiles } from './inventory.ts';
 import { noMoves, type RewriteMovedReferences } from './moved-references.ts';
@@ -634,9 +634,7 @@ export class LocalAssetLane {
 
   #documented(relPath: string): boolean {
     if (lexicalDocClass(relPath) === undefined) return false;
-    const registry = this.#options.storage.docRegistry;
-    const docId = registry.idForName(importedDocNameForFile(relPath));
-    return docId !== undefined && registry.pathForId(docId) === relPath;
+    return this.#options.storage.docRegistry.idForPath(documentPathOfFile(relPath)) !== undefined;
   }
 
   #liveAssets(): Map<string, string> {

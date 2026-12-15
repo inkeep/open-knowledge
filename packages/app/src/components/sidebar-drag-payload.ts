@@ -24,7 +24,6 @@ export function sidebarDragPayloadForTreePath(
   return {
     v: 2,
     kind: 'doc',
-    docName: action.path,
     path,
     size: entry?.size ?? pageMeta?.get(action.path)?.size ?? null,
   };

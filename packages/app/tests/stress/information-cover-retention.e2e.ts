@@ -11,7 +11,7 @@ function paneTabs(page: Page): Locator {
 async function openDocFromSidebar(page: Page, docName: string): Promise<void> {
   await page
     .locator('[data-slot="sidebar-container"]')
-    .getByRole('treeitem', { name: `${docName}.md`, exact: true })
+    .getByRole('treeitem', { name: docName, exact: true })
     .click();
   await waitForActiveProviderSynced(page);
   const tab = page.locator(
@@ -50,7 +50,7 @@ test('dismissed information covers do not accumulate while four live editors sur
 }) => {
   const runId = randomUUID().slice(0, 8);
   const docs = labels.map((label) => ({
-    name: `cover-retention-${label}-${runId}`,
+    name: `cover-retention-${label}-${runId}.md`,
     markdown: `# ${label}-${runId}\n\n${label} retained body\n`,
   }));
   const pageErrors: string[] = [];
@@ -58,7 +58,7 @@ test('dismissed information covers do not accumulate while four live editors sur
 
   await api.seedDocs(docs);
   await page.setViewportSize({ width: 2400, height: 900 });
-  await page.goto(`/#/${docs[0].name}.md`);
+  await page.goto(`/#/${docs[0].name}`);
   await waitForActiveProviderSynced(page);
   for (const doc of docs.slice(1)) {
     await page
@@ -106,7 +106,7 @@ test('dismissed information covers do not accumulate while four live editors sur
     }
 
     for (const doc of docs) {
-      const response = await page.request.get(documentContentUrl(`${doc.name}.md`), {
+      const response = await page.request.get(documentContentUrl(doc.name), {
         headers: { 'openknowledge-connection-type': 'browser' },
       });
       expect(response.ok()).toBe(true);

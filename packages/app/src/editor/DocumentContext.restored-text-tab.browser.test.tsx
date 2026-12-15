@@ -49,7 +49,8 @@ const { DocumentProvider, useDocumentContext } = await import('./DocumentContext
 const { assetTabId, docTabId } = await import('./editor-tabs');
 
 const README = 'guide/README';
-const PLAN = 'guide/plan';
+const README_PAGE = 'guide/README.md';
+const PLAN = 'guide/plan.md';
 const RAW_BRAIN_ID = 'b1058f9d-ef68-4ce4-88f1-02eab6d09ae4';
 
 function issued<T>(value: T | undefined): T {
@@ -61,18 +62,19 @@ const SERVER = issued(parseCloudServer(location.origin));
 const BRAIN_ID = issued(parseCloudBrainId(RAW_BRAIN_ID));
 
 type Listing = {
-  readmeExtension: string;
+  readme: 'text document' | 'page';
   storedReadme: boolean;
 };
 
 function Harness() {
   const ctx = useDocumentContext();
   const [listings, setListings] = useState(0);
-  const list = ({ readmeExtension, storedReadme }: Listing) => {
+  const list = ({ readme, storedReadme }: Listing) => {
+    const listedReadme = readme === 'page' ? README_PAGE : README;
     ctx.syncOpenTabsWithKnownTargets({
-      pages: new Set([README, PLAN]),
+      pages: new Set([listedReadme, PLAN]),
       pageExtensions: new Map([
-        [README, readmeExtension],
+        [listedReadme, readme === 'page' ? '.md' : ''],
         [PLAN, '.md'],
       ]),
       folderPaths: new Set(['guide']),
@@ -98,14 +100,15 @@ function Harness() {
       <output data-testid="restored">{String(ctx.tabSessionLoaded)}</output>
       <output data-testid="listings">{listings}</output>
       <Button onClick={() => open(README)}>Open README</Button>
+      <Button onClick={() => open(README_PAGE)}>Open the page README.md</Button>
       <Button onClick={() => open(PLAN)}>Open the page plan.md</Button>
-      <Button onClick={() => list({ readmeExtension: '', storedReadme: false })}>
+      <Button onClick={() => list({ readme: 'text document', storedReadme: false })}>
         List README as a text document
       </Button>
-      <Button onClick={() => list({ readmeExtension: '.md', storedReadme: false })}>
+      <Button onClick={() => list({ readme: 'page', storedReadme: false })}>
         List README.md as a page
       </Button>
-      <Button onClick={() => list({ readmeExtension: '.md', storedReadme: true })}>
+      <Button onClick={() => list({ readme: 'page', storedReadme: true })}>
         List README.md as a page beside the stored file README
       </Button>
     </>
@@ -160,7 +163,7 @@ async function reopenApp({ address }: { address: 'kept' | 'cleared' }) {
 }
 
 function saveTabSessionFromBeforeTextMarks(tabId: string) {
-  issued(localItem('editor-tabs-v2', issued(brainStorageScope()))).write(
+  issued(localItem('editor-tabs-v3', issued(brainStorageScope()))).write(
     JSON.stringify({
       updatedAt: '2026-11-16T09:00:00.000Z',
       panes: [
@@ -303,14 +306,18 @@ describe('a tab restored after the page README.md took the name README while the
   });
 
   test('stays on the page README.md it was opened on when a stored file README appears beside it', async () => {
-    await openReadmeListedAs('List README.md as a page');
-    await closeAppAfterSaving(docTabId(README));
+    await openApp();
+    await list('List README.md as a page');
+    await click('Open the page README.md');
+    await waitFor(() => expect(shown('open-tabs')).toBe(docTabId(README_PAGE)));
+    await list('List README.md as a page');
+    await closeAppAfterSaving(docTabId(README_PAGE));
 
     await reopenApp({ address: 'kept' });
     await list('List README.md as a page beside the stored file README');
 
-    expect(shown('active-target')).toBe(`doc:${README}`);
-    expect(shown('open-tabs')).toBe(docTabId(README));
+    expect(shown('active-target')).toBe(`doc:${README_PAGE}`);
+    expect(shown('open-tabs')).toBe(docTabId(README_PAGE));
   });
 });
 

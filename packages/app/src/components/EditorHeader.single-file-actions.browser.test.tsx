@@ -55,7 +55,7 @@ test('a desktop file opened on its own exports from its header and reclaims the 
   const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
   vi.stubGlobal('__OK_EDITOR_MODE__', 'source');
   onTestFinished(() => vi.unstubAllGlobals());
-  serveBrainToThePage({ documents: ['note'], WebSocket: brainDocumentSocket(markdown) });
+  serveBrainToThePage({ documents: ['note.md'], WebSocket: brainDocumentSocket(markdown) });
   await openDesktopWindow({
     windowKind: 'lone-file',
     loneFileSession: {

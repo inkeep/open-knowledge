@@ -27,7 +27,6 @@ export interface DocumentEntry {
   size: number;
   modified: string;
   isSymlink?: boolean;
-  canonicalDocName?: string | null;
   targetPath?: string | null;
   link?: FileTreeLink;
   localOnly?: never;
@@ -94,7 +93,6 @@ export function toFileEntries(entries: readonly DocumentListEntry[]): FileEntry[
           size: entry.size ?? 0,
           modified: entry.modified ?? '',
           isSymlink: entry.isSymlink,
-          canonicalDocName: entry.canonicalDocName,
           targetPath: entry.targetPath,
         });
         break;

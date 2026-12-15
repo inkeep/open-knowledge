@@ -38,8 +38,8 @@ afterAll(async () => {
 async function startCollidingCreate(excludeSuffix: boolean) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-collision-admission-folder-')));
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-collision-admission-state-')));
-  const docName = `collision-admission-${crypto.randomUUID()}`;
-  const relPath = `${docName}.md`;
+  const docName = `collision-admission-${crypto.randomUUID()}.md`;
+  const relPath = docName;
   const copyPattern = `${relPath}.sync-conflict-*`;
   const sampleCopy = `${relPath}.sync-conflict-20261022-000000-device`;
   const copies = () =>

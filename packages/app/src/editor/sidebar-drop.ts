@@ -42,10 +42,10 @@ export function sidebarDropReference(
 function existingPathReference(payload: SidebarDragPayload): ExistingPathReference | null {
   switch (payload.kind) {
     case 'doc':
-      if (LINE_ENDING.test(payload.docName)) return null;
-      return listedDocumentEditorKind(payload.docName) === 'markdown'
-        ? { kind: 'page', docName: payload.docName }
-        : { kind: 'file', path: payload.docName };
+      if (LINE_ENDING.test(payload.path)) return null;
+      return listedDocumentEditorKind(payload.path) === 'markdown'
+        ? { kind: 'page', docName: payload.path }
+        : { kind: 'file', path: payload.path };
     case 'asset':
       return LINE_ENDING.test(payload.assetPath) ? null : { kind: 'file', path: payload.assetPath };
     case 'folder':

@@ -40,7 +40,7 @@ let originalFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
   originalFetch = globalThis.fetch;
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {
@@ -77,7 +77,7 @@ function mockHistory(entries: TimelineEntry[]) {
 function renderTimeline() {
   return renderWithI18n(
     <TooltipProvider>
-      <TimelineContent docName="notes" onScreen />
+      <TimelineContent docName="notes.md" onScreen />
     </TooltipProvider>,
   );
 }
@@ -91,7 +91,7 @@ describe('TimelineContent for each brain role', () => {
     async ({ role, restores }) => {
       setBrowserBrainId('11111111-2222-4333-8444-555555555555');
       bindBrowserBrainPrincipal(brainPrincipalFor(role));
-      publishListedDocuments({ notes: 'notes.md' });
+      publishListedDocuments(['notes.md']);
       mockHistory([editEntry('a'.repeat(40), 'Alice')]);
 
       renderTimeline();
@@ -231,7 +231,7 @@ describe('TimelineContent — restoring an earlier version', () => {
     fireEvent.click(confirm);
 
     await waitFor(() => expect(rollbackBodies).toHaveLength(1));
-    expect(rollbackBodies[0]).toEqual({ docName: 'notes', version: earlierVersion });
+    expect(rollbackBodies[0]).toEqual({ docName: 'notes.md', version: earlierVersion });
   });
 
   test('dismissing the confirm returns focus to the row control that opened it', async () => {
@@ -390,7 +390,7 @@ describe('TimelineContent — the history poll never stacks', () => {
       );
       expect(JSON.parse(String(historyFailure?.[0]))).toMatchObject({
         event: 'ok-timeline-history-request-failed',
-        docName: 'notes',
+        docName: 'notes.md',
         errorStatus: 503,
       });
     } finally {
@@ -437,7 +437,7 @@ describe('TimelineContent — the history poll never stacks', () => {
       mockHistory([editEntry('a'.repeat(40), 'Alice')]);
       const panel = (onScreen: boolean) => (
         <TooltipProvider>
-          <TimelineContent docName="notes" onScreen={onScreen} />
+          <TimelineContent docName="notes.md" onScreen={onScreen} />
         </TooltipProvider>
       );
 

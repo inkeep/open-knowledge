@@ -164,7 +164,7 @@ function openTooltipText(): string | null {
 
 describe('editor tab path tooltips', () => {
   test('a same-name tab discloses its full path even when only the last folder is needed', async () => {
-    renderTabs(['docs/team/notes', 'docs/personal/notes']);
+    renderTabs(['docs/team/notes.md', 'docs/personal/notes.md']);
     const markdownTab = tabButton('docs/team/notes.md');
     expect(markdownTab.textContent).toBe('notes team');
     expect(markdownTab.getAttribute('title')).toBeNull();
@@ -183,7 +183,7 @@ describe('editor tab path tooltips', () => {
       'references/notes.md',
     ],
   ])('hovering a %s tab discloses its full path', async (_kind, tabId, expectedPath) => {
-    renderTabs(['docs/team/spec', tabId]);
+    renderTabs(['docs/team/spec.mdx', tabId]);
     const tab = tabButton(expectedPath);
     expect(tab.textContent).toBe(expectedPath);
     expect(tab.getAttribute('title')).toBeNull();
@@ -198,7 +198,7 @@ describe('editor tab path tooltips', () => {
     const name = 'Team notes';
     const longName = 'A page name much wider than the widest tab can display';
     await commands.parkPointerOutsideViewport();
-    renderTabs([`${folder}/${name}`, `personal/${name}`, `${folder}/${longName}`]);
+    renderTabs([`${folder}/${name}.md`, `personal/${name}.md`, `${folder}/${longName}.md`]);
     await document.fonts.ready;
 
     const tab = tabButton(`${folder}/${name}.md`);
@@ -216,7 +216,7 @@ describe('editor tab path tooltips', () => {
   });
 
   test('a doc at the content root still discloses its name on hover', async () => {
-    renderTabs(['readme'], [['readme', { docExt: '.txt' }]]);
+    renderTabs(['readme.txt'], [['readme.txt', { docExt: '' }]]);
     const rootTab = tabButton('readme.txt');
     expect(rootTab.textContent).toBe('readme.txt');
     expect(rootTab.getAttribute('title')).toBeNull();
@@ -227,7 +227,7 @@ describe('editor tab path tooltips', () => {
   });
 
   test('a name with a bidi override shows escaped on document, folder and asset tabs and on hover', async () => {
-    const docName = `docs/inv${RLO}fdp`;
+    const docName = `docs/inv${RLO}fdp.md`;
     renderTabs(
       [docName, folderTabId(`dir${RLO}x`), assetTabId(`img/a${RLO}gnp.exe`)],
       [[docName, { docExt: '.md' }]],
@@ -245,8 +245,11 @@ describe('editor tab path tooltips', () => {
   });
 
   test('a conflicted tab discloses its path and its conflict on hover', async () => {
-    rig.conflicted.add('docs/team/notes');
-    renderTabs(['docs/team/spec', 'docs/team/notes'], [['docs/team/notes', { docExt: '.md' }]]);
+    rig.conflicted.add('docs/team/notes.md');
+    renderTabs(
+      ['docs/team/spec.mdx', 'docs/team/notes.md'],
+      [['docs/team/notes.md', { docExt: '.md' }]],
+    );
     const conflictedTab = tabButton('docs/team/notes.md (conflict)');
     expect(conflictedTab.getAttribute('title')).toBeNull();
 
@@ -256,14 +259,17 @@ describe('editor tab path tooltips', () => {
   });
 
   test('a reorder drag suppresses the path tooltip instead of stranding it over the strip', async () => {
-    renderTabs(['docs/team/notes', 'docs/team/spec'], [['docs/team/notes', { docExt: '.md' }]]);
+    renderTabs(
+      ['docs/team/notes.md', 'docs/team/spec.mdx'],
+      [['docs/team/notes.md', { docExt: '.md' }]],
+    );
     await userEvent.hover(tabButton('docs/team/notes.md'));
     await expect.poll(openTooltipText).toBe('docs/team/notes.md');
     await userEvent.hover(screen.getByTestId('away'));
     await expect.poll(openTooltipText).toBeNull();
 
     const sortable = document.querySelector<HTMLElement>(
-      '[data-editor-tab-sortable][data-editor-tab-id="docs/team/notes"]',
+      '[data-editor-tab-sortable][data-editor-tab-id="docs/team/notes.md"]',
     );
     if (sortable === null) throw new Error('Expected sortable editor tab');
     sortable.focus();

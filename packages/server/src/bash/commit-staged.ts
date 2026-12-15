@@ -6,6 +6,7 @@ import {
   documentSourceLimitDetail,
   documentStateLimitDetail,
 } from '@inkeep/openknowledge-core/cloud-constants';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { contentAddressedAssetLeaf } from '@inkeep/openknowledge-core/uploads';
 import * as Y from 'yjs';
 import { type RawWriterId, toBroadcasterKey } from '../agent-id.ts';
@@ -18,13 +19,13 @@ import {
 } from '../brain-action-authority.ts';
 import { documentNameKeys } from '../brain-admission.ts';
 import { deriveFragmentFromYtext } from '../bridge-intake.ts';
-import { type DocumentKindFacts, isSystemDoc, isTextOnlyDoc } from '../cc1-broadcast.ts';
+import { isTextOnlyDoc } from '../cc1-broadcast.ts';
 import {
   isContentScopeRefusal,
   isLinkEscape,
   nestedBrainPathOf,
 } from '../content-scope-refusal.ts';
-import { type DocExtensions, isSupportedDocFile, splitDocFilename } from '../doc-extensions.ts';
+import { isSupportedDocFile } from '../doc-extensions.ts';
 import {
   type AdmissionKey,
   type AdmissionOwner,
@@ -53,8 +54,6 @@ import type {
   CollaborationPersistence,
   CommittedCommand,
   CommittedDocumentVersion,
-  DocFileSuffix,
-  DocName,
   ExecCatalogPlan,
   ExecCatalogRefusal,
   ExecCatalogRequest,
@@ -92,7 +91,6 @@ import type {
 import { type Refusal, type RefusalCode, refusalOf } from './refusals.ts';
 
 export interface StagedCommitDeps {
-  readonly docExtensions: StagedDocumentKinds;
   readonly fileOps: Required<
     Pick<StoreFileOps, 'createDocument' | 'createFolder' | 'rename' | 'delete'>
   > &
@@ -123,8 +121,6 @@ export interface StagedCommitDeps {
   readonly docsThroughLink?: (linkPath: string) => readonly string[];
   readonly admitContentPath?: ContentPathAdmission;
 }
-
-type StagedDocumentKinds = Pick<DocExtensions, 'canonicalDocName'> & DocumentKindFacts;
 
 const STAGED_ADMISSION_ATTEMPTS = 3;
 
@@ -189,7 +185,6 @@ async function releaseFiles(
 class StagedAdmissionSetChanged extends Error {}
 
 function stagedAdmissionKeys(
-  docExtensions: Pick<DocExtensions, 'canonicalDocName'>,
   admission: DocumentAdmission,
   changes: StagedChanges,
   renames: readonly PlannedRename[],
@@ -198,10 +193,10 @@ function stagedAdmissionKeys(
   const { catalog } = changes;
   const docNames = [
     ...changes.documents.flatMap((document) => [
-      splitDocFilename(document.path).name,
+      document.path,
       ...(document.docName === undefined ? [] : [document.docName]),
     ]),
-    ...catalog.deletedDocs.map((entry) => entry.name),
+    ...catalog.deletedDocs.map((entry) => entry.path),
     ...renames.flatMap((rename) => [rename.from, rename.to]),
     ...(expectedHeads ?? []).map((head) => head.name),
   ];
@@ -216,7 +211,7 @@ function stagedAdmissionKeys(
     ...(catalog.createdSymlinks ?? []).map((created) => created.path),
   ];
   return [
-    ...docNames.flatMap((name) => documentNameKeys(docExtensions, admission, name)),
+    ...docNames.flatMap((name) => documentNameKeys(admission, name)),
     ...[...catalog.deletedFolders, ...catalog.renamedFolders.map((rename) => rename.from)].flatMap(
       (folder) => admission.keysForSubtree(folder),
     ),
@@ -322,7 +317,6 @@ function baseRefusal(
 }
 
 export async function stagedUpdate(
-  docExtensions: DocumentKindFacts,
   replay: Required<CollaborationPersistence>['replayStoredState'],
   document: StagedDocument,
   maxDocBytes: number,
@@ -366,7 +360,7 @@ export async function stagedUpdate(
     }
     const text = doc.getText('source');
     const base = text.toString();
-    const textOnly = stagedPathIsTextOnly(docExtensions, document.path);
+    const textOnly = isTextOnlyDoc(document.path);
     const update = captureTransactionUpdate(doc, () =>
       doc.transact(() => {
         if (textOnly) applyTextOnlySource(text, base, document.text);
@@ -405,7 +399,7 @@ export interface StagedCommitRequest {
   readonly connection?: BrainConnection;
   readonly duplicateSince?: number;
   readonly expectedHeads?: readonly {
-    readonly name: DocName;
+    readonly name: DocumentPath;
     readonly version: { readonly epoch: string; readonly seq: number };
   }[];
   readonly expectedFolders?: readonly {
@@ -419,31 +413,27 @@ export type StagedCommitOutcome =
       readonly kind: 'committed';
       readonly committed: readonly CommittedDocumentVersion[];
       readonly docIds: Extract<ExecCatalogPlan, { ok: true }>['docIds'];
+      readonly createdPaths: Extract<ExecCatalogPlan, { ok: true }>['createdPaths'];
       readonly links?: LinkRewriteReport;
     }
   | { readonly kind: 'duplicate'; readonly duplicateOf: CommittedCommand }
   | { readonly kind: 'refused'; readonly refusal: Refusal };
 
 interface PlannedRename {
-  readonly from: DocName;
-  readonly fromPath: string;
-  readonly to: DocName;
-  readonly suffix: DocFileSuffix;
+  readonly from: DocumentPath;
+  readonly to: DocumentPath;
   readonly expectedId?: DocId;
 }
 
+function parkedBeside(path: DocumentPath): DocumentPath {
+  const slash = path.lastIndexOf('/');
+  return storedDocumentPath(`${path.slice(0, slash + 1)}${randomUUID()}.${path.slice(slash + 1)}`);
+}
+
 function planRenames(renames: StagedCatalog['renamedDocs']): PlannedRename[] {
-  const pending = new Map<DocName, PlannedRename>();
-  for (const { from, fromPath, to, expectedId } of renames) {
-    const { name, suffix } = splitDocFilename(to);
-    pending.set(from, {
-      from,
-      fromPath,
-      to: name,
-      suffix,
-      ...(expectedId === undefined ? {} : { expectedId }),
-    });
-  }
+  const pending = new Map<DocumentPath, PlannedRename>();
+  for (const { from, to, expectedId } of renames)
+    pending.set(from, { from, to, ...(expectedId === undefined ? {} : { expectedId }) });
   const ordered: PlannedRename[] = [];
   while (pending.size > 0) {
     const pendingRenames = [...pending.values()];
@@ -457,7 +447,7 @@ function planRenames(renames: StagedCatalog['renamedDocs']): PlannedRename[] {
     }
     const [cycleStart] = pendingRenames;
     if (!cycleStart) break;
-    const parked = `${cycleStart.from}.${randomUUID()}`;
+    const parked = parkedBeside(cycleStart.from);
     ordered.push({ ...cycleStart, to: parked });
     pending.delete(cycleStart.from);
     pending.set(parked, { ...cycleStart, from: parked });
@@ -512,22 +502,8 @@ const PLAN_REFUSALS = {
   'symlink-unsupported': 'symlink-unsupported',
 } as const satisfies Record<ExecCatalogRefusal, RefusalCode>;
 
-function stagedDocPaths(changes: StagedChanges): ReadonlyMap<string, string> {
-  const paths = new Map<string, string>();
-  for (const { name, path } of changes.catalog.deletedDocs) paths.set(name, path);
-  for (const { from, fromPath, to } of changes.catalog.renamedDocs) {
-    paths.set(from, fromPath);
-    paths.set(splitDocFilename(to).name, to);
-  }
-  for (const { path } of changes.documents) paths.set(splitDocFilename(path).name, path);
-  return paths;
-}
-
-function planRefusal(
-  plan: Extract<ExecCatalogPlan, { ok: false }>,
-  changes: StagedChanges,
-): StagedCommitOutcome {
-  const path = stagedDocPaths(changes).get(plan.subject) ?? plan.subject;
+function planRefusal(plan: Extract<ExecCatalogPlan, { ok: false }>): StagedCommitOutcome {
+  const path = plan.subject;
   if (plan.reason === 'storage-quota-exceeded') {
     const { limitBytes, usedBytes, requestedBytes } = plan;
     return refused({
@@ -556,36 +532,21 @@ function refused(refusal: Refusal): StagedCommitOutcome {
   return { kind: 'refused', refusal };
 }
 
-function stagedPathIsTextOnly(docExtensions: DocumentKindFacts, path: string): boolean {
-  const { name, suffix } = splitDocFilename(path);
-  return suffix === '' && isTextOnlyDoc(docExtensions, name);
-}
-
-function pageBecomesTextOnly(
-  docExtensions: DocumentKindFacts,
-  from: DocName,
-  toPath: string,
-): boolean {
-  return !isTextOnlyDoc(docExtensions, from) && stagedPathIsTextOnly(docExtensions, toPath);
+function pageBecomesTextOnly(from: DocumentPath, to: DocumentPath): boolean {
+  return !isTextOnlyDoc(from) && isTextOnlyDoc(to);
 }
 
 function residentsByOrigin(
-  docExtensions: DocumentKindFacts,
   residents: ResidentDocuments,
   documents: StagedChanges['documents'],
 ): ResidentDocuments {
-  const origins = new Map<DocName, DocName | undefined>(
-    documents.map(({ path, docName: origin }) => {
-      const name = splitDocFilename(path).name;
-      return [
-        name,
-        origin !== undefined && !pageBecomesTextOnly(docExtensions, origin, path)
-          ? origin
-          : undefined,
-      ];
-    }),
+  const origins = new Map<DocumentPath, DocumentPath | undefined>(
+    documents.map(({ path, docName: origin }) => [
+      path,
+      origin !== undefined && !pageBecomesTextOnly(origin, path) ? origin : undefined,
+    ]),
   );
-  const originOf = (name: DocName) => (origins.has(name) ? origins.get(name) : name);
+  const originOf = (name: DocumentPath) => (origins.has(name) ? origins.get(name) : name);
   return {
     open: async (name) => {
       const origin = originOf(name);
@@ -634,8 +595,8 @@ function pathOutsideScope(
     ...files.map(({ path }) => path),
     ...catalog.createdFolders,
     ...catalog.deletedDocs.map(({ path }) => path),
-    ...catalog.renamedDocs.flatMap(({ fromPath, to }) => [fromPath, to]),
-    ...movedDocs.flatMap(({ fromPath, to }) => [fromPath, to]),
+    ...catalog.renamedDocs.flatMap(({ from, to }) => [from, to]),
+    ...movedDocs.flatMap(({ from, to }) => [from, to]),
     ...catalog.renamedFolders.map(({ to }) => to),
     ...catalog.renamedAssets.flatMap(({ from, to }) => [from, to]),
     ...catalog.createdAssets.map(({ to }) => to),
@@ -745,19 +706,16 @@ async function commitStoredChanges(
   const mutating = stagesWrites(changes);
   const refusedInTurn = stagedRefusal(deps, request);
   if (refusedInTurn !== undefined) return refusedInTurn;
-  const residents = residentsByOrigin(deps.docExtensions, deps.residents, documents);
+  const residents = residentsByOrigin(deps.residents, documents);
   const createdDocuments = documents.filter((document) => document.docName === undefined);
-  const created = createdDocuments.map((document) => splitDocFilename(document.path));
+  const created = createdDocuments.map((document) => document.path);
   const renames = planRenames(catalog.renamedDocs);
   const moves = [
-    ...changes.movedDocs.map((move) => ({
-      from: move.from,
-      to: splitDocFilename(move.to).name,
-    })),
+    ...changes.movedDocs.map(({ from, to }) => ({ from, to })),
     ...(catalog.renamedSymlinks ?? []).flatMap(({ from, to }) =>
       (deps.docsThroughLink?.(from) ?? []).map((rest) => ({
-        from: `${from}/${rest}`,
-        to: `${to}/${rest}`,
+        from: storedDocumentPath(`${from}/${rest}`),
+        to: storedDocumentPath(`${to}/${rest}`),
       })),
     ),
   ];
@@ -778,7 +736,7 @@ async function commitStoredChanges(
       if (error instanceof LinkCandidatesOverCapError && error.retryable)
         return {
           kind: 'refused',
-          refusal: refusalOf('links-not-ready', 'rename', changes.movedDocs[0]?.fromPath ?? ''),
+          refusal: refusalOf('links-not-ready', 'rename', changes.movedDocs[0]?.from ?? ''),
         };
       throw error;
     }
@@ -788,7 +746,7 @@ async function commitStoredChanges(
     ...(request.enforceStorageQuota === true ? { enforceStorageQuota: true as const } : {}),
     ...(request.deletes === undefined ? {} : { deletes: request.deletes }),
     expectedFolders: request.expectedFolders,
-    deletedDocs: catalog.deletedDocs.map((entry) => entry.name),
+    deletedDocs: catalog.deletedDocs.map((entry) => entry.path),
     writtenDocs: documents.flatMap(({ docName, baseVersion }) =>
       docName === undefined ? [] : [{ name: docName, epoch: baseVersion.epoch }],
     ),
@@ -796,7 +754,6 @@ async function commitStoredChanges(
     renamedDocs: renames.map((rename) => ({
       from: rename.from,
       to: rename.to,
-      suffix: rename.suffix,
       ...(rename.expectedId === undefined ? {} : { expectedId: rename.expectedId }),
     })),
     createdFolders: catalog.createdFolders,
@@ -846,32 +803,29 @@ async function commitStoredChanges(
       ? {
           sessions: deps.shellSessions,
           id: toBroadcasterKey(attribution.session),
-          paths: new Map(
+          paths: new Set(
             changes.wrote
               .filter((entry) => entry.op === 'update' && entry.kind !== 'asset')
-              .map(({ path }) => [splitDocFilename(path).name, path]),
+              .map(({ path }) => path),
           ),
         }
       : undefined;
   const preparedWrites: {
-    documentName: DocName;
+    documentName: DocumentPath;
     document: StagedDocument;
     update: Uint8Array;
     writerEpoch: string | undefined;
   }[] = [];
   let encodedBytes = 0;
   for (const document of documents) {
-    const documentName = splitDocFilename(document.path).name;
+    const documentName = document.path;
     const writerEpoch =
-      writer?.paths.get(documentName) === document.path &&
+      writer?.paths.has(documentName) === true &&
       document.docName === documentName &&
-      isSupportedDocFile(document.path) &&
-      !isSystemDoc(documentName) &&
-      !isTextOnlyDoc(deps.docExtensions, documentName)
+      isSupportedDocFile(documentName)
         ? document.baseVersion.epoch
         : undefined;
     const staged = await stagedUpdate(
-      deps.docExtensions,
       (name, into, at) => persistence.replayStoredState(name, into, at),
       document,
       deps.maxDocBytes,
@@ -889,16 +843,19 @@ async function commitStoredChanges(
   const admissionKeys = () =>
     admission === undefined
       ? []
-      : stagedAdmissionKeys(deps.docExtensions, admission, changes, renames, request.expectedHeads);
-  const firstPath = stagedDocPaths(changes).values().next().value ?? '';
+      : stagedAdmissionKeys(admission, changes, renames, request.expectedHeads);
+  const firstPath =
+    catalog.deletedDocs[0]?.path ?? catalog.renamedDocs[0]?.from ?? documents[0]?.path ?? '';
   const commitAdmitted = (owner: AdmissionOwner | undefined) =>
     deps.runExecCommit(async (plan): Promise<StagedCommitOutcome> => {
       if (owner && !admissionKeys().every((key) => owner.covers(key)))
         throw new StagedAdmissionSetChanged();
-      if (!plan.ok) return planRefusal(plan, changes);
+      if (!plan.ok) return planRefusal(plan);
+      const storedPath = (path: DocumentPath) => plan.createdPaths.get(path) ?? path;
 
       const writes: StagedDocumentWrite[] = [];
-      for (const { documentName, document, update, writerEpoch } of preparedWrites) {
+      for (const { documentName: stagedPath, document, update, writerEpoch } of preparedWrites) {
+        const documentName = storedPath(stagedPath);
         const { docName } = document;
         const residentWriter =
           writerEpoch === undefined
@@ -913,11 +870,11 @@ async function commitStoredChanges(
           writes.push({ documentName, update, flash: request.flash, residentWriter });
           continue;
         }
-        const live = await residents.open(documentName);
+        const live = await residents.open(stagedPath);
         writes.push({
           documentName,
           update:
-            live && stagedPathIsTextOnly(deps.docExtensions, document.path)
+            live && isTextOnlyDoc(document.path)
               ? withClearedStaleFragment(live, update)
               : withDerivedFragment(
                   live,
@@ -929,12 +886,8 @@ async function commitStoredChanges(
       }
       const written = new Set(writes.map((write) => write.documentName));
       for (const rename of catalog.renamedDocs) {
-        const documentName = splitDocFilename(rename.to).name;
-        if (
-          written.has(documentName) ||
-          !pageBecomesTextOnly(deps.docExtensions, rename.from, rename.to)
-        )
-          continue;
+        const documentName = rename.to;
+        if (written.has(documentName) || !pageBecomesTextOnly(rename.from, rename.to)) continue;
         const staged = new Y.Doc();
         try {
           let replayed: StoredStateReplay;
@@ -1005,7 +958,7 @@ async function commitStoredChanges(
             : {
                 linkRewrite: {
                   rewritten: documents.map((document) => ({
-                    documentName: splitDocFilename(document.path).name,
+                    documentName: storedPath(document.path),
                     markdown: document.text,
                     baseVersion: document.baseVersion,
                   })),
@@ -1015,7 +968,7 @@ async function commitStoredChanges(
       } catch (error) {
         const changed =
           error instanceof StagedTargetChangedError
-            ? preparedWrites.find((write) => write.documentName === error.documentName)
+            ? preparedWrites.find((write) => storedPath(write.documentName) === error.documentName)
             : undefined;
         if (changed === undefined) throw error;
         return {
@@ -1027,14 +980,12 @@ async function commitStoredChanges(
       const { agentCreates } = deps;
       const { suppliedWriterId } = request;
       if (agentCreates !== undefined && suppliedWriterId !== undefined) {
-        const createdPages = new Set(
-          [
-            ...createdDocuments
-              .filter((document) => document.text !== '')
-              .map((document) => document.path),
-            ...(request.publishedPages ?? []),
-          ].map((path) => splitDocFilename(path).name),
-        );
+        const createdPages = new Set<string>([
+          ...createdDocuments
+            .filter((document) => document.text !== '')
+            .map((document) => storedPath(document.path)),
+          ...(request.publishedPages ?? []),
+        ]);
         for (const [name, { id }] of plan.docIds)
           if (createdPages.has(name)) agentCreates.recordAgentCreate(id, suppliedWriterId);
       }
@@ -1055,7 +1006,7 @@ async function commitStoredChanges(
               ? { from, to }
               : { from, to, id: moved.id, epoch: moved.epoch };
           }),
-          created: created.map((entry) => entry.name),
+          created: created.map(storedPath),
           changedFolders: [
             ...catalog.createdFolders,
             ...catalog.deletedFolders,
@@ -1076,7 +1027,12 @@ async function commitStoredChanges(
         });
         await unloadResidents(residents, outcome.unsettled);
       });
-      return { kind: 'committed', committed: outcome.committed, docIds: plan.docIds };
+      return {
+        kind: 'committed',
+        committed: outcome.committed,
+        docIds: plan.docIds,
+        createdPaths: plan.createdPaths,
+      };
     }, catalogRequest);
   const commitAndRelink = async (): Promise<StagedCommitOutcome> => {
     const result = await admitStagedCommit(admission, admissionKeys, commitAdmitted, firstPath);
@@ -1087,7 +1043,7 @@ async function commitStoredChanges(
       renamedAssets(),
       renamedFolders(),
       attribution,
-      new Set(documents.map((document) => splitDocFilename(document.path).name)),
+      new Set(documents.map((document) => document.path)),
       authority,
       writer &&
         ((name, document) => writer.sessions.markUncapturedWrite(name, writer.id, document)),

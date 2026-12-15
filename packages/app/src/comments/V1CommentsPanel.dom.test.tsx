@@ -539,14 +539,14 @@ describe('SQLite comments panel', () => {
 
     expect(useCommentThreads).toHaveBeenCalledWith(null);
     expect(screen.getByText('Project scope switch')).toBeTruthy();
-    expect(screen.getByText('notes/current')).toBeTruthy();
-    expect(screen.getByText('guides/other')).toBeTruthy();
+    expect(screen.getByText('notes/current.md')).toBeTruthy();
+    expect(screen.getByText('guides/other.md')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Delete thread' })).toHaveLength(1);
     await screen.findByText('“other restored passage”');
 
     fireEvent.click(screen.getByTestId('comment-thread-other'));
     expect(revealComment).toHaveBeenCalledWith({
-      docName: 'guides/other',
+      docName: 'guides/other.md',
       path: 'guides/other.md',
       quote: 'other restored passage',
       threadId: 'other',
@@ -574,7 +574,7 @@ describe('SQLite comments panel', () => {
 
     fireEvent.click(screen.getByTestId('comment-thread-other'));
     expect(revealComment).toHaveBeenCalledWith({
-      docName: 'guides/other',
+      docName: 'guides/other.md',
       path: 'guides/other.md',
       quote: 'other restored passage',
       threadId: 'other',
@@ -596,7 +596,7 @@ describe('SQLite comments panel', () => {
     };
     renderPanel({ view: 'project' });
 
-    const current = screen.getByRole('button', { name: 'notes/current' });
+    const current = screen.getByRole('button', { name: 'notes/current.md' });
     expect(current.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(current);
 

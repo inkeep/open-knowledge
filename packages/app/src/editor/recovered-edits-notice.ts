@@ -1,4 +1,5 @@
 import { documentSourceBytes } from '@inkeep/openknowledge-core/cloud-constants';
+import { textSiblingOfPage } from '@inkeep/openknowledge-core/constants/upload';
 import {
   classifyPublicApiError,
   readPublicApiRefusal,
@@ -11,6 +12,7 @@ import {
 } from '@/components/document-editor-kind';
 import { renderEntityName } from '@/components/entity-name';
 import { RecoveryVersionDetail, recoveredEditActions } from '@/components/RecoveredEditActions';
+import { pageLabelOf } from '@/lib/listed-entry';
 import { renderLocalizedMessage, renderOnLocaleChange } from '@/lib/render-localized-message';
 import { brainCapabilities, resolveStorageNamespace } from '../lib/brain-capabilities';
 import { getShownBrain, subscribeShownBrain } from '../lib/brain-scope';
@@ -125,24 +127,29 @@ function saveRetryDetail(failure: ReturnType<typeof classifyPublicApiError>): st
 
 type RecoverySaveStep = 'create' | 'receipt' | 'notify' | 'navigate' | 'remove';
 
+function pageWithTextSibling(pages: ReadonlySet<string>, textDocument: string): string | undefined {
+  for (const page of pages) if (textSiblingOfPage(page) === textDocument) return page;
+  return undefined;
+}
+
 function pageThatTookTheName(
   edit: RecoveredEdit,
   recordedKind: DocumentEditorKind | undefined,
   listing: PageListCacheSnapshot | null,
 ): string | undefined {
-  const lineageOrMergeReason =
+  const roomEnded =
     edit.reason === undefined ||
     edit.reason === 'document-changed' ||
+    edit.reason === 'document-deleted' ||
     edit.reason === 'merge-unavailable';
-  if (!lineageOrMergeReason) return undefined;
+  if (!roomEnded) return undefined;
   if (recordedKind === undefined || recordedKind === 'markdown') return undefined;
   if (listing?.storedFileReasons?.get(edit.docName) !== 'page_collision') return undefined;
-  const extension = listing.pageExtensions?.get(edit.docName);
-  return extension === undefined ? undefined : `${edit.docName}${extension}`;
+  return pageWithTextSibling(listing.pages, edit.docName);
 }
 
 function recoveredEditMessage(edit: RecoveredEdit, takenBy: string | undefined) {
-  const docName = renderEntityName(edit.docName);
+  const docName = renderEntityName(pageLabelOf(edit.docName));
   if (takenBy !== undefined) {
     const pageName = renderEntityName(takenBy);
     return renderLocalizedMessage(
@@ -275,12 +282,11 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
     let step: RecoverySaveStep = 'create';
     try {
       const saved = await saveRecoveredEditAsDocument(scope, edit);
-      const docName = saved.docName;
-      savedDocName = docName;
+      savedDocName = saved.path;
       step = 'receipt';
       let retained: boolean;
       try {
-        retained = await recordRecoveredEditSaved(scope, edit.id, docName);
+        retained = await recordRecoveredEditSaved(scope, edit.id, saved.path);
         step = 'notify';
       } finally {
         emitDocumentsChanged(['files', 'backlinks', 'graph']);

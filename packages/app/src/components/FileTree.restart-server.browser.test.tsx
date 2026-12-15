@@ -39,10 +39,10 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function docEntry(docName: string): DocumentListEntry {
+function docEntry(path: string): DocumentListEntry {
   return {
     kind: 'document',
-    docName,
+    docName: path,
     docExt: '.md',
     size: 1,
     modified: '2026-08-18T00:00:00.000Z',
@@ -358,7 +358,7 @@ describe('FileTree unreachable-server restart action', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button', { name: RESTART_LABEL })).toBeNull();
     listingFails = false;
-    listingDocuments = [docEntry('recovered')];
+    listingDocuments = [docEntry('recovered.md')];
     act(() => window.dispatchEvent(new Event('online')));
     await screen.findByTestId('fake-pierre-tree');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -389,7 +389,7 @@ describe('FileTree unreachable-server restart action', () => {
 
   test('offers the restart action alongside the header notice on a populated tree', async () => {
     installBridge();
-    listingDocuments = [docEntry('notes/a')];
+    listingDocuments = [docEntry('notes/a.md')];
     renderWithPersonalSettings(<FileTree />);
 
     await screen.findByTestId('fake-pierre-tree');
@@ -420,7 +420,7 @@ describe('FileTree unreachable-server restart action', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button', { name: RESTART_LABEL })).toBeNull();
     listingFails = false;
-    listingDocuments = [docEntry('recovered')];
+    listingDocuments = [docEntry('recovered.md')];
     act(() => window.dispatchEvent(new Event('online')));
     await screen.findByTestId('fake-pierre-tree');
     expect(screen.queryByRole('alert')).toBeNull();

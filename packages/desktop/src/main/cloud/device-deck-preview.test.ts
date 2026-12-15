@@ -244,7 +244,7 @@ test('a device deck with a refused feature gets the diagnostic code the Cloud pa
     const cloud = localSlidesFixture({ account: () => 'account-a' });
     onTestFinished(() => cloud.service.close());
     cloud.snapshot.source.content = deck.content;
-    cloud.snapshot.source.name = deck.name;
+    cloud.snapshot.source.name = `${deck.name}.md`;
     const viewerId = String(index).repeat(48);
     const documentId = await brain.documentId(`${deck.name}.md`);
     const fromCloud = await cloud.service.request(

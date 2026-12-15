@@ -176,8 +176,8 @@ function renderAppAt(hash: string) {
 }
 
 test.each([
-  ['#/notes/plan.md', 'notes/plan'],
-  ['#/guides/intro.mdx', 'guides/intro'],
+  ['#/notes/plan.md', 'notes/plan.md'],
+  ['#/guides/intro.mdx', 'guides/intro.mdx'],
 ])(
   'while the file list fails to load, the page address %s opens page %s',
   async (hash, docName) => {

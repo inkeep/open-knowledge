@@ -47,7 +47,7 @@ const SEED = '# Heading\n\n<Steps>RAWBOX-SEED-BODY</Stepz>\n\nTrailing paragraph
 
 describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', () => {
   test('a raw-box XmlFragment-first edit propagates to Y.Text but is not captured by the agent undo stack', async () => {
-    const docName = `rawbox-undo-boundary-${crypto.randomUUID()}`;
+    const docName = `rawbox-undo-boundary-${crypto.randomUUID()}.md`;
     const agentSuffix = `rb-${crypto.randomUUID().slice(0, 8)}`;
     const sm = server.sessionManager;
     const session = await agentWriteMdSession(server, SEED, {
@@ -98,7 +98,7 @@ describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', ()
   }, 30_000);
 
   test('agent-undo of a separate agent edit preserves the raw-box edit and round-trips', async () => {
-    const docName = `rawbox-undo-preserve-${crypto.randomUUID()}`;
+    const docName = `rawbox-undo-preserve-${crypto.randomUUID()}.md`;
     const agentSuffix = `rb-${crypto.randomUUID().slice(0, 8)}`;
     const sm = server.sessionManager;
     const session = await agentWriteMdSession(server, SEED, {

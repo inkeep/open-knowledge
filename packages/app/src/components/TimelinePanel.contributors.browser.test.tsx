@@ -12,7 +12,7 @@ import {
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-const DOCUMENT = 'notes';
+const DOCUMENT = 'notes.md';
 
 function person(userId: string, name: string): User {
   return { userId, name, image: null, email: `${userId}@example.com` };
@@ -103,7 +103,7 @@ function iconKindOf(line: Element): 'person' | 'agent' | 'service' | 'brand' | n
 beforeEach(() => {
   history = [SHARED, SOLO];
   vi.stubGlobal('fetch', answer);
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {

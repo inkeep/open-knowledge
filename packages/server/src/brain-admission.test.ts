@@ -1,4 +1,5 @@
 import { Document } from '@hocuspocus/server';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
 import { admissionRefusalOf, admitResidentDocument } from './brain-admission.ts';
 import { BrainBusyError } from './brain-work-budget.ts';
@@ -11,6 +12,7 @@ import {
 import { parseDocId } from './storage/doc-id.ts';
 import { DocumentClosingError } from './storage/providers.ts';
 
+const NOTES = storedDocumentPath('notes.md');
 const DOC = parseDocId('doc-notes');
 const LINEAGE = { id: DOC, epoch: 'epoch-1' };
 const ADMISSION_WAIT_MS = 1_000;
@@ -43,10 +45,10 @@ function rig() {
   const clock = manualTimers();
   const admission = new DocumentAdmission({
     registry: {
-      idForName: (name) => (name === 'notes' ? DOC : undefined),
-      nameForId: (id) => (id === DOC ? 'notes' : undefined),
-      list: () => ['notes'],
-      currentEpochForName: (name) => (name === 'notes' ? LINEAGE.epoch : undefined),
+      idForPath: (name) => (name === NOTES ? DOC : undefined),
+      pathForId: (id) => (id === DOC ? NOTES : undefined),
+      list: () => [NOTES],
+      currentEpochForPath: (name) => (name === NOTES ? LINEAGE.epoch : undefined),
     },
     persistence: {
       settleDocument: async () => true,
@@ -57,9 +59,9 @@ function rig() {
     timers: clock.timers,
     admissionWaitMs: ADMISSION_WAIT_MS,
   });
-  const document = new Document('notes');
+  const document = new Document(NOTES);
   admission.loaded(document, LINEAGE, 1);
-  const hocuspocus = { documents: new Map<string, Document>([['notes', document]]) };
+  const hocuspocus = { documents: new Map<string, Document>([[NOTES, document]]) };
   const retired: [string, Document][] = [];
   const retire = async (name: string, resident: Document) => {
     retired.push([name, resident]);
@@ -71,7 +73,7 @@ function rig() {
     hocuspocus,
     retire,
     retired,
-    keys: admission.keysForResident(document, 'notes'),
+    keys: admission.keysForResident(document, NOTES),
   };
 }
 
@@ -108,7 +110,7 @@ test('a resident whose page ended while its admission waited is refused as closi
   const admitting = admitResidentDocument(
     admission,
     hocuspocus,
-    'notes',
+    NOTES,
     document,
     retire,
     undefined,
@@ -119,9 +121,9 @@ test('a resident whose page ended while its admission waited is refused as closi
   held.release();
   await held.done;
 
-  await expect(admitting).rejects.toEqual(new DocumentClosingError('notes'));
+  await expect(admitting).rejects.toEqual(new DocumentClosingError(NOTES));
   expect(await admission.exclusive(keys, async () => 'entered')).toBe('entered');
-  expect(retired).toEqual([['notes', document]]);
+  expect(retired).toEqual([[NOTES, document]]);
 });
 
 test('a resident that left the map while its admission waited is refused as settling, not closing', async () => {
@@ -132,20 +134,20 @@ test('a resident that left the map while its admission waited is refused as sett
   const admitting = admitResidentDocument(
     admission,
     hocuspocus,
-    'notes',
+    NOTES,
     document,
     retire,
     undefined,
     () => false,
   );
   expect(await settles(admitting)).toBe(false);
-  hocuspocus.documents.delete('notes');
+  hocuspocus.documents.delete(NOTES);
   held.release();
   await held.done;
 
   await expect(admitting).rejects.toEqual(expect.any(BrainBusyError));
   await expect(admitting).rejects.toMatchObject({ reason: 'document-settling' });
-  expect(retired).toEqual([['notes', document]]);
+  expect(retired).toEqual([[NOTES, document]]);
 });
 
 test('admission contention past its bound and a recovering document both stay settling', async () => {
@@ -155,7 +157,7 @@ test('admission contention past its bound and a recovering document both stay se
   const contended = admitResidentDocument(
     admission,
     hocuspocus,
-    'notes',
+    NOTES,
     document,
     retire,
     undefined,
@@ -170,7 +172,7 @@ test('admission contention past its bound and a recovering document both stay se
   admission.failed(document, LINEAGE, 'resident-write-unsettled');
   expect(admission.isRecovering(DOC)).toBe(true);
   await expect(
-    admitResidentDocument(admission, hocuspocus, 'notes', document, retire, undefined, () => false),
+    admitResidentDocument(admission, hocuspocus, NOTES, document, retire, undefined, () => false),
   ).rejects.toMatchObject({ reason: 'document-settling' });
   expect(retired).toEqual([]);
 });
@@ -181,7 +183,7 @@ test('a current resident is admitted and holds its admission until it finishes',
   const owner = await admitResidentDocument(
     admission,
     hocuspocus,
-    'notes',
+    NOTES,
     document,
     retire,
     undefined,

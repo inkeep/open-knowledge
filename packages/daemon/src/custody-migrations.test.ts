@@ -28,7 +28,7 @@ import { CustodyStore } from './custody-store.ts';
 import type { DaemonLogger } from './logger.ts';
 
 const SILENT: DaemonLogger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
-const CURRENT_VERSION = 28;
+const CURRENT_VERSION = 29;
 const RESUME_NFC = 'notes/résumé.md'.normalize('NFC');
 const RESUME_NFD = 'notes/résumé.md'.normalize('NFD');
 
@@ -67,6 +67,89 @@ function differencesFromANewDatabase(): readonly string[] {
   CustodyStore.open(fresh, { logger: SILENT }).close();
   return schemaDifferences(withDatabase(fresh, schemaFacts), withDatabase(path, schemaFacts));
 }
+
+test('a version 28 link follows the stored spelling of its mapped page on upgrade', () => {
+  openAndClose();
+  withDatabase(path, (db) =>
+    db.exec(`
+    INSERT INTO doc_mapping (workspace_id, doc_id, rel_path, seq)
+    VALUES ('w', 'doc', 'notes/guide.MDX', 1);
+    INSERT INTO asset_link (workspace_id, rel_path_fold, rel_path, doc_name, created_at, local_fold, local_path, sha256)
+    VALUES ('w', 'a.png', 'a.png', 'notes/guide', 1, 'a.png', 'a.png', 'sha');
+    PRAGMA user_version = 28;
+  `),
+  );
+
+  openAndClose();
+  openAndClose();
+
+  expect(withDatabase(path, (db) => db.prepare('SELECT doc_name FROM asset_link').all())).toEqual([
+    { doc_name: 'notes/guide.MDX' },
+  ]);
+});
+
+test('version 28 repairs follow page IDs and keep uncertain work out of automatic edits', () => {
+  openAndClose();
+  withDatabase(path, (db) => {
+    db.exec(`INSERT INTO doc_mapping (workspace_id, doc_id, rel_path, seq)
+      VALUES ('w', 'a', 'one.md', 1), ('w', 'b', 'one.mdx', 1), ('w', 'c', 'two.md', 1),
+             ('w', 'd', 'two.md.md', 1), ('w', 'e', 'three.md', 1), ('other', 'b', 'other.md', 1)`);
+    const link = db.prepare(`INSERT INTO asset_link
+      (workspace_id, rel_path_fold, rel_path, doc_name, page_id, created_at, local_fold, local_path,
+       sha256, fix_to, fix_trigger, removing, local_inode, local_size, local_file_modified_at)
+      VALUES ('w', 'a.png', 'a.png', ?, ?, ?, 'a.png', 'a.png', ?, 'new.png', 'naming', ?, 1, 2, 3)`);
+    const sha = 'a'.repeat(64);
+    link.run('one', null, 1, sha, 0);
+    link.run('two.md', null, 2, sha, 1);
+    link.run('previous', 'b', 3, sha, 0);
+    link.run('two', 'd', 4, sha, 1);
+    link.run('three.md', null, 5, sha, 0);
+    link.run('three', null, 6, sha, 0);
+    link.run('missing', null, 7, sha, 0);
+    link.run('unknown.md', 'missing-id', 8, sha, 1);
+    db.exec('PRAGMA user_version = 28');
+  });
+
+  openAndClose();
+  const store = open();
+  try {
+    const { assets } = store;
+    const fold = 'a.png' as PathFold;
+    expect(assets.pendingLinkFixes('w').map((link) => link.docName)).toEqual([
+      'one.mdx',
+      'three.md',
+    ]);
+    expect(assets.pendingLinkRemovals('w').map((link) => link.docName)).toEqual(['two.md.md']);
+    expect(assets.unresolvedLinks('other')).toEqual([]);
+    const held = assets.unresolvedLinks('w');
+    expect(held).toHaveLength(5);
+    expect(held.filter((link) => link.removing)).toHaveLength(2);
+    expect(assets.links('w')).toHaveLength(3);
+    expect(assets.linksOf('w', fold)).toHaveLength(3);
+    expect(assets.linksAt('w', fold)).toHaveLength(3);
+    expect(assets.linksInLineage('w')).toHaveLength(3);
+    assets.cancelLinkFixes('w', fold);
+    assets.forgetLinkHints('w', fold);
+    expect(assets.idleLinks('w', 100)).toHaveLength(2);
+  } finally {
+    store.close();
+  }
+
+  expect(
+    withDatabase(path, (db) =>
+      db
+        .prepare(`SELECT doc_name, fix_to, removing, local_inode FROM asset_link
+      WHERE doc_name GLOB '//unresolved/*' ORDER BY created_at`)
+        .all(),
+    ),
+  ).toEqual([
+    { doc_name: '//unresolved/one', fix_to: 'new.png', removing: 0, local_inode: 1 },
+    { doc_name: '//unresolved/two.md', fix_to: 'new.png', removing: 1, local_inode: 1 },
+    { doc_name: '//unresolved/three', fix_to: 'new.png', removing: 0, local_inode: 1 },
+    { doc_name: '//unresolved/missing', fix_to: 'new.png', removing: 0, local_inode: 1 },
+    { doc_name: '//unresolved/unknown.md', fix_to: 'new.png', removing: 1, local_inode: 1 },
+  ]);
+});
 
 describe('a new folder', () => {
   test.each([
@@ -137,7 +220,7 @@ describe.each(BETA_FIXTURES)('a folder synced by the beta that wrote $fixture', 
     ['in the database', writeCustody],
     ['only in the write-ahead log', writeCustodyWithRowsOnlyInTheLog],
   ])(
-    'keeps every row and value stored %s and ends with the schema of a new database',
+    'keeps every row stored %s under current names and ends with the schema of a new database',
     (_, write) => {
       write(path, fixtureSql(fixture));
       const before = withDatabase(join(dir, 'before.db'), (db) => {
@@ -207,7 +290,7 @@ describe.each(BETA_FIXTURES)('a folder synced by the beta that wrote $fixture', 
 
   test.each([
     ['its first change', /^ALTER TABLE/],
-    ['its last change', /TO recorded_at$/],
+    ['the last column rename', /TO recorded_at$/],
     ['recording the new version', /^PRAGMA user_version/],
     ['committing', /^COMMIT$/],
   ])(
@@ -233,7 +316,7 @@ describe.each(BETA_FIXTURES)('a folder synced by the beta that wrote $fixture', 
 
       expect(refusalOf(openAndClose)).toMatchObject({
         name: 'CustodyMigrationError',
-        version: CURRENT_VERSION,
+        version: 28,
         cause: full,
       });
 
@@ -336,11 +419,11 @@ describe('a database this build cannot use', () => {
   test('a database written by a newer build is refused with its bytes unchanged', () => {
     for (const write of [writeCustody, writeCustodyWithRowsOnlyInTheLog]) {
       const newer = join(dir, `${write.name}.db`);
-      write(newer, `${fixtureSql('custody-v27-upgraded')} PRAGMA user_version = 29;`);
+      write(newer, `${fixtureSql('custody-v27-upgraded')} PRAGMA user_version = 30;`);
       const before = storedBytes(newer);
 
       expect(refusalOf(() => CustodyStore.open(newer, { logger: SILENT }))).toEqual(
-        new CustodyTooNewError(29, CURRENT_VERSION),
+        new CustodyTooNewError(30, CURRENT_VERSION),
       );
 
       expect(storedBytes(newer)).toEqual(before);

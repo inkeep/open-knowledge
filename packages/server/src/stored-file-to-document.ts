@@ -1,6 +1,7 @@
 import { decodeWholeFileUtf8 } from '@inkeep/openknowledge-core/asset-type';
 import { documentSourceBytes } from '@inkeep/openknowledge-core/cloud-constants';
 import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core/constants/document-open';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   isDocumentName,
   NAME_ONLY_SCOPE,
@@ -24,7 +25,7 @@ import { storedObjectBytes } from './storage/stored-object-bytes.ts';
 
 export interface StoredFileToDocumentRequest {
   readonly authority?: BrainActionAuthority;
-  readonly path: string;
+  readonly path: DocumentPath;
   readonly heldText?: string;
   readonly restores?: DocId;
   readonly attribution: DocMutationAttribution;

@@ -1,17 +1,14 @@
 import { EditorView } from '@codemirror/view';
-import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { Editor } from '@tiptap/core';
 import { afterEach, describe, expect, test } from 'vitest';
 import { registerEditor, unregisterEditor } from '@/editor/active-editor';
-import { documentIndexOf } from '@/editor/document-index';
 import { sharedExtensions } from '@/editor/extensions/shared';
 import { fullPageCmCommands } from '@/editor/full-page-cm-commands';
 import { registerFullPageCmView, unregisterFullPageCmView } from '@/editor/full-page-cm-views';
-import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
 import { __resetScrollRestoreCoordination } from '@/editor/scroll-restore-coordination';
 import { revealPassage } from './reveal-passage';
 
-const DOC = 'guides/setup';
+const DOC = 'guides/setup.md';
 const SOURCE = '# Setup\n\nInstall the CLI.\nRun the build.\n\nDone.\n';
 
 const views: EditorView[] = [];
@@ -33,7 +30,6 @@ function selected(view: EditorView): string {
 }
 
 afterEach(() => {
-  __resetPageListCacheForTests();
   for (const editor of richEditors.splice(0)) {
     unregisterEditor(DOC, editor);
     editor.destroy();
@@ -90,12 +86,6 @@ describe('jumping to a passage card in source mode', () => {
   });
 
   test('a card from a document that is not open opens it and lands once it shows', () => {
-    setPageListCache({
-      pages: new Set([DOC]),
-      folderPaths: new Set(),
-      pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(new Map([[DOC, storedDocumentPath('guides/setup.md')]]), true),
-    });
     revealPassage({
       docName: DOC,
       selection: { kind: 'lines', startLine: 6, endLine: 6 },

@@ -93,9 +93,9 @@ test('command palette lists the pages that mention the picked person, not a name
   await expect(badge).toContainText(alex.displayName);
   await expect(input).toHaveValue('');
 
-  const result = page.getByTestId(`command-palette-mention-doc-${alexPage}`);
+  const result = page.getByTestId(`command-palette-mention-doc-${alexPage}.md`);
   await expect(result).toBeVisible();
-  await expect(page.getByTestId(`command-palette-mention-doc-${otherPage}`)).toHaveCount(0);
+  await expect(page.getByTestId(`command-palette-mention-doc-${otherPage}.md`)).toHaveCount(0);
   await expect(page.locator('[data-testid^="command-palette-mention-doc-"]')).toHaveCount(7);
 
   await input.press('Backspace');
@@ -104,7 +104,7 @@ test('command palette lists the pages that mention the picked person, not a name
   await input.press('ControlOrMeta+z');
   await expect(badge).toContainText(alex.displayName);
   await expect(result).toBeVisible();
-  await expect(page.getByTestId(`command-palette-mention-doc-${otherPage}`)).toHaveCount(0);
+  await expect(page.getByTestId(`command-palette-mention-doc-${otherPage}.md`)).toHaveCount(0);
 
   await input.fill('no-such-page');
   await expect(badge).toContainText(alex.displayName);

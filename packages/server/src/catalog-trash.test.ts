@@ -1,4 +1,5 @@
 import type { TrashEntry } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { publicApiContract } from '@inkeep/openknowledge-core/public-api';
 import { BrainActionDeniedError } from '@inkeep/openknowledge-core/public-api/brain-action-denied';
 import type { BrainActionPermission } from '@inkeep/openknowledge-core/public-api/brain-permissions';
@@ -283,8 +284,8 @@ describe('Cloud trash operations', () => {
             restoredPath: 'trip-1',
             entry,
             restoredDocs: [
-              { id: 'd2' as never, name: 'trip-1/zeta' },
-              { id: 'd1' as never, name: 'trip-1/alpha' },
+              { id: 'd2' as never, path: storedDocumentPath('trip-1/zeta.md') },
+              { id: 'd1' as never, path: storedDocumentPath('trip-1/alpha.md') },
             ],
           };
         },

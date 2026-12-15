@@ -754,7 +754,7 @@ const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
       const result = await invoke('ok:cloud:dispatch', {
         kind: 'folder-retry-doc',
         brainUrl: input.projectUrl,
-        docName: input.docName,
+        path: input.docName,
       });
       if (result.kind !== 'folder-retry-doc') {
         throw new Error(`ok:cloud:dispatch: expected folder-retry-doc, got ${result.kind}`);
@@ -765,7 +765,7 @@ const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
       const result = await invoke('ok:cloud:dispatch', {
         kind: 'folder-repair-doc',
         brainUrl: input.projectUrl,
-        docName: input.docName,
+        path: input.docName,
       });
       if (result.kind !== 'folder-repair-doc') {
         throw new Error(`ok:cloud:dispatch: expected folder-repair-doc, got ${result.kind}`);
@@ -781,7 +781,7 @@ const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
       const result = await invoke('ok:cloud:dispatch', {
         kind: 'folder-resolve-doc',
         brainUrl: input.projectUrl,
-        docName: input.docName,
+        path: input.docName,
         resolution: input.resolution,
         revision: input.revision,
       });
@@ -794,7 +794,7 @@ const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
       const result = await invoke('ok:cloud:dispatch', {
         kind: 'folder-conflict-content',
         brainUrl: input.projectUrl,
-        docName: input.docName,
+        path: input.docName,
       });
       if (result.kind !== 'folder-conflict-content') {
         throw new Error(`ok:cloud:dispatch: expected folder-conflict-content, got ${result.kind}`);

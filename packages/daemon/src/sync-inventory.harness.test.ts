@@ -138,21 +138,21 @@ describe('R8b the periodic local inventory is the backstop for missed watcher ev
 
   test('a file the watcher never reported is picked up within one interval', async () => {
     const prefix = newPrefix('missed-add');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const body = '# Missed\n\nthe watcher batch never flushed\n';
     await startCoordinator(prefix);
 
-    writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+    writeFileSync(join(folder, doc), body, 'utf-8');
     await pollUntil(() => serverText(doc) === body, 20_000);
     expect(serverText(doc)).toBe(body);
   }, 60_000);
 
   test('an unchanged folder is stat-only: the inventory reads nothing', async () => {
     const prefix = newPrefix('quiet');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     await startCoordinator(prefix);
 
-    writeFileSync(join(folder, `${doc}.md`), '# Quiet\n\nbody\n', 'utf-8');
+    writeFileSync(join(folder, doc), '# Quiet\n\nbody\n', 'utf-8');
     await pollUntil(() => serverText(doc) !== null, 20_000);
     await settleQuiet();
 
@@ -161,34 +161,34 @@ describe('R8b the periodic local inventory is the backstop for missed watcher ev
 
   test('a touch reads once, refreshes the stat hints and then goes quiet again', async () => {
     const prefix = newPrefix('touched');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const body = '# Touched\n\nbody\n';
     await startCoordinator(prefix);
 
-    writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+    writeFileSync(join(folder, doc), body, 'utf-8');
     await pollUntil(() => serverText(doc) === body, 20_000);
     await settleQuiet();
 
     const later = new Date(Date.now() + 5_000);
-    utimesSync(join(folder, `${doc}.md`), later, later);
+    utimesSync(join(folder, doc), later, later);
     await pollUntil(() => inventoryReads().some((reads) => reads > 0), 10_000);
 
     await settleQuiet();
     expect(inventoryReads().every((reads) => reads === 0)).toBe(true);
     expect(serverText(doc)).toBe(body);
-    expect(readFileSync(join(folder, `${doc}.md`), 'utf-8')).toBe(body);
+    expect(readFileSync(join(folder, doc), 'utf-8')).toBe(body);
   }, 60_000);
 
   test('a bound page rewritten as non-UTF-8 counts as a refused page, not as an unreadable file', async () => {
     const prefix = newPrefix('not-utf8');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const body = '# Latin\n\nbody\n';
     await startCoordinator(prefix);
 
-    writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+    writeFileSync(join(folder, doc), body, 'utf-8');
     await pollUntil(() => serverText(doc) === body, 20_000);
     exporter.reset();
-    writeFileSync(join(folder, `${doc}.md`), Uint8Array.from([0x23, 0x20, 0xe9, 0x0a]));
+    writeFileSync(join(folder, doc), Uint8Array.from([0x23, 0x20, 0xe9, 0x0a]));
 
     await pollUntil(
       () => inventoryAttribute('inventory.not_utf8').some((count) => count > 0),
@@ -200,23 +200,23 @@ describe('R8b the periodic local inventory is the backstop for missed watcher ev
 
   test('a file removed while the watcher is quiet is deleted in the cloud too', async () => {
     const prefix = newPrefix('missed-unlink');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const body = '# Removed\n\nbody\n';
     await startCoordinator(prefix);
 
-    writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+    writeFileSync(join(folder, doc), body, 'utf-8');
     await pollUntil(() => serverText(doc) === body, 20_000);
     await wait(400);
 
-    rmSync(join(folder, `${doc}.md`));
+    rmSync(join(folder, doc));
     await pollUntil(async () => !(await listCloudDocNames(server.baseUrl)).includes(doc), 20_000);
-    expect(existsSync(join(folder, `${doc}.md`))).toBe(false);
+    expect(existsSync(join(folder, doc))).toBe(false);
   }, 60_000);
 
   test('an unreadable file is isolated: the pass continues and the cloud copy is not deleted', async () => {
     const prefix = newPrefix('unreadable');
-    const locked = `${prefix}-locked`;
-    const healthy = `${prefix}-healthy`;
+    const locked = `${prefix}-locked.md`;
+    const healthy = `${prefix}-healthy.md`;
     const body = '# Locked\n\nbody\n';
     const editedBody = '# Locked\n\nedited but unreadable\n';
     const healthyBody = '# Healthy\n\nbody\n';
@@ -237,8 +237,8 @@ describe('R8b the periodic local inventory is the backstop for missed watcher ev
       failureInjector: (site, target) => {
         if (editAtInventory && site === 'inventory' && target.docName === null) {
           editAtInventory = false;
-          writeFileSync(join(folder, `${locked}.md`), editedBody, 'utf-8');
-          writeFileSync(join(folder, `${healthy}.md`), healthyBody, 'utf-8');
+          writeFileSync(join(folder, locked), editedBody, 'utf-8');
+          writeFileSync(join(folder, healthy), healthyBody, 'utf-8');
         }
         return locking && site === 'inventory' && target.docName === locked
           ? FAILURE_FIXTURES.permission()
@@ -247,7 +247,7 @@ describe('R8b the periodic local inventory is the backstop for missed watcher ev
     });
     await coordinator.initialScanSettled;
 
-    writeFileSync(join(folder, `${locked}.md`), body, 'utf-8');
+    writeFileSync(join(folder, locked), body, 'utf-8');
     await pollUntil(() => seedAcked && serverText(locked) === body, 20_000);
     exporter.reset();
 
@@ -265,13 +265,13 @@ describe('R8b the periodic local inventory is the backstop for missed watcher ev
     });
     expect(serverText(healthy)).toBe(healthyBody);
     expect(serverText(locked)).toBe(editedBody);
-    expect(existsSync(join(folder, `${locked}.md`))).toBe(true);
+    expect(existsSync(join(folder, locked))).toBe(true);
   }, 60_000);
 
   test('a directory the walk cannot list never becomes a cloud deletion', async () => {
     const prefix = newPrefix('unlistable');
-    const doc = `${prefix}-note`;
-    const relPath = join('nested', `${doc}.md`);
+    const doc = `${prefix}-note.md`;
+    const relPath = join('nested', doc);
     const body = '# Nested\n\nbody\n';
     let blocking = false;
     await startCoordinator(prefix, {
@@ -297,7 +297,7 @@ describe('R8b the periodic local inventory is the backstop for missed watcher ev
   test('a file past the per-tick read cap is still reached, pass after pass', async () => {
     const prefix = newPrefix('fairness');
     const stuckPrefix = `${prefix}-aaa`;
-    const target = `${prefix}-zzz-target`;
+    const target = `${prefix}-zzz-target.md`;
     const body = '# Target\n\nthe file behind fifty unresolved ones\n';
     await startCoordinator(prefix, {
       failureInjector: (site, target) =>
@@ -307,10 +307,10 @@ describe('R8b the periodic local inventory is the backstop for missed watcher ev
     });
 
     for (let index = 0; index < INVENTORY_MAX_READS_PER_TICK; index++) {
-      const name = `${stuckPrefix}-${String(index).padStart(3, '0')}`;
-      writeFileSync(join(folder, `${name}.md`), `# Stuck ${index}\n\nbody\n`, 'utf-8');
+      const name = `${stuckPrefix}-${String(index).padStart(3, '0')}.md`;
+      writeFileSync(join(folder, name), `# Stuck ${index}\n\nbody\n`, 'utf-8');
     }
-    writeFileSync(join(folder, `${target}.md`), body, 'utf-8');
+    writeFileSync(join(folder, target), body, 'utf-8');
 
     await pollUntil(() => serverText(target) === body, 30_000);
     expect(serverText(target)).toBe(body);
@@ -336,8 +336,8 @@ describe('R8b the periodic local inventory is the backstop for missed watcher ev
     });
 
     for (let index = 0; index < INVENTORY_MAX_READS_PER_TICK + overflow; index++) {
-      const name = `${prefix}-${String(index).padStart(3, '0')}`;
-      writeFileSync(join(folder, `${name}.md`), `# Locked ${index}\n\nbody\n`, 'utf-8');
+      const name = `${prefix}-${String(index).padStart(3, '0')}.md`;
+      writeFileSync(join(folder, name), `# Locked ${index}\n\nbody\n`, 'utf-8');
     }
 
     await pollUntil(() => busiestPass > 0, 20_000);
@@ -348,11 +348,11 @@ describe('R8b the periodic local inventory is the backstop for missed watcher ev
 
   test('rescan runs the inventory on demand', async () => {
     const prefix = newPrefix('rescan');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const body = '# Rescan\n\nbody\n';
     const coordinator = await startCoordinator(prefix);
 
-    writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+    writeFileSync(join(folder, doc), body, 'utf-8');
     await coordinator.rescan();
     await pollUntil(() => serverText(doc) === body, 20_000);
     expect(serverText(doc)).toBe(body);

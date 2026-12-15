@@ -424,7 +424,6 @@ export {
   skillScopeNameOf,
   splitSkillHostQualifier,
   storedFilePathOfSession,
-  stripMdExt,
 } from './constants/cc1.ts';
 export {
   APP_HEADER_HEIGHT,
@@ -1592,7 +1591,6 @@ export {
   docNoticeFromRecord,
   docNoticeFromStoredSpelling,
   docNoticeInCurrentSpelling,
-  docNoticePath,
   type EmptyRequest,
   EmptyRequestSchema,
   FILE_OP_CAPABILITY_KEYS,
@@ -2474,7 +2472,7 @@ export {
   encodeHrefPath,
   encodeHrefPathSegment,
   type ResolvedInternalHref,
-  resolveInternalHref,
+  resolveInternalHrefPath,
 } from './utils/resolve-internal-href.ts';
 export { retryAfterMs } from './utils/retry-after.ts';
 export { sanitizeFolderName } from './utils/sanitize-folder-name.ts';

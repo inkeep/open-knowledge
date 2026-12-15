@@ -7,7 +7,7 @@ import {
   createPageErrorMessage,
   createPageFromSeedAndUpdate,
   createPagePathFromSeed,
-  nextUntitledDocName,
+  nextUntitledPagePath,
   openCreatedPage,
 } from './create-page';
 import { forgetAwaitedListedAddress } from './followed-rename-address';
@@ -63,31 +63,41 @@ describe('createPagePathFromSeed', () => {
   });
 });
 
-describe('nextUntitledDocName', () => {
-  it('starts at bare "untitled" at the content root', () => {
-    expect(nextUntitledDocName('', new Set())).toBe('untitled');
+describe('nextUntitledPagePath', () => {
+  it('starts at untitled.md at the content root', () => {
+    expect(nextUntitledPagePath('', new Set())).toBe('untitled.md');
   });
 
   it('prefixes the directory', () => {
-    expect(nextUntitledDocName('notes/daily', new Set())).toBe('notes/daily/untitled');
+    expect(nextUntitledPagePath('notes/daily', new Set())).toBe('notes/daily/untitled.md');
   });
 
-  it('skips taken names, numbering from 2', () => {
-    expect(nextUntitledDocName('', new Set(['untitled']))).toBe('untitled-2');
-    expect(nextUntitledDocName('', new Set(['untitled', 'untitled-2']))).toBe('untitled-3');
+  it('skips taken paths, numbering from 2', () => {
+    expect(nextUntitledPagePath('', new Set(['untitled.md']))).toBe('untitled-2.md');
+    expect(nextUntitledPagePath('', new Set(['untitled.md', 'untitled-2.md']))).toBe(
+      'untitled-3.md',
+    );
   });
 
   it('fills the first gap rather than appending past the highest', () => {
-    expect(nextUntitledDocName('', new Set(['untitled', 'untitled-3']))).toBe('untitled-2');
+    expect(nextUntitledPagePath('', new Set(['untitled.md', 'untitled-3.md']))).toBe(
+      'untitled-2.md',
+    );
   });
 
   it('scopes taken-ness to the directory', () => {
-    expect(nextUntitledDocName('notes', new Set(['untitled']))).toBe('notes/untitled');
+    expect(nextUntitledPagePath('notes', new Set(['untitled.md']))).toBe('notes/untitled.md');
   });
 
-  it('counts a name that differs only by letter case as taken, as the server does', () => {
-    expect(nextUntitledDocName('', new Set(['Untitled']))).toBe('untitled-2');
-    expect(nextUntitledDocName('Notes', new Set(['notes/UNTITLED']))).toBe('Notes/untitled-2');
+  it('counts a page that differs only by letter case as taken, as the server does', () => {
+    expect(nextUntitledPagePath('', new Set(['Untitled.md']))).toBe('untitled-2.md');
+    expect(nextUntitledPagePath('Notes', new Set(['notes/UNTITLED.md']))).toBe(
+      'Notes/untitled-2.md',
+    );
+  });
+
+  it('counts a page with the other page extension as taken, since the server refuses the pair', () => {
+    expect(nextUntitledPagePath('', new Set(['untitled.mdx']))).toBe('untitled-2.md');
   });
 });
 
@@ -101,18 +111,13 @@ describe('openCreatedPage', () => {
     else (globalThis as { window?: unknown }).window = realWindow;
   });
 
-  function harness(docName: string, requestedPath: string): string {
+  function harness(path: string): string {
     const stub = {
       location: { hash: '' },
       dispatchEvent: () => true,
     };
     (globalThis as { window?: unknown }).window = stub;
-    openCreatedPage(
-      docName,
-      storedDocumentPath(requestedPath),
-      () => {},
-      getBrainScopeGeneration(),
-    );
+    openCreatedPage(storedDocumentPath(path), () => {}, getBrainScopeGeneration());
     return stub.location.hash;
   }
 
@@ -127,79 +132,32 @@ describe('openCreatedPage', () => {
       },
     };
     openCreatedPage(
-      'server/Chosen Name',
       storedDocumentPath('server/Chosen Name.mdx'),
-      (docName, _docExt, path) => {
-        effects.push(['add', docName, path, location.hash]);
+      (path) => {
+        effects.push(['add', path, location.hash]);
       },
       getBrainScopeGeneration(),
     );
     expect(effects).toEqual([
-      ['add', 'server/Chosen Name', 'server/Chosen Name.mdx', '#/server/Chosen%20Name.mdx'],
+      ['add', 'server/Chosen Name.mdx', '#/server/Chosen%20Name.mdx'],
       ['openknowledge:documents-changed', { channels: ['files', 'backlinks', 'graph'] }],
     ]);
   });
 
-  it('opens the created page at the file path its create named', () => {
-    expect(harness('My Notes', 'My Notes.md')).toBe('#/My%20Notes.md');
-    expect(harness('notes/draft', 'notes/draft.mdx')).toBe('#/notes/draft.mdx');
-    expect(harness('board.excalidraw', 'board.excalidraw')).toBe('#/board.excalidraw');
+  it('opens the created page at its path', () => {
+    expect(harness('My Notes.md')).toBe('#/My%20Notes.md');
+    expect(harness('notes/draft.mdx')).toBe('#/notes/draft.mdx');
+    expect(harness('board.excalidraw')).toBe('#/board.excalidraw');
   });
 
   it('encodes a name containing a route metacharacter so the new page opens', () => {
-    expect(harness('# 2 - Tokens', '# 2 - Tokens.md')).toBe('#/%23%202%20-%20Tokens.md');
-    expect(harness('What now?', 'What now?.md')).toBe('#/What%20now%3F.md');
+    expect(harness('# 2 - Tokens.md')).toBe('#/%23%202%20-%20Tokens.md');
+    expect(harness('What now?.md')).toBe('#/What%20now%3F.md');
   });
 
   it('keeps the slash a route separator for a nested name', () => {
-    expect(harness('My Notes/# 2 - Tokens', 'My Notes/# 2 - Tokens.md')).toBe(
-      '#/My%20Notes/%23%202%20-%20Tokens.md',
-    );
+    expect(harness('My Notes/# 2 - Tokens.md')).toBe('#/My%20Notes/%23%202%20-%20Tokens.md');
   });
-
-  it('leaves the address alone and still adds the page when the server chose a name the path does not give', () => {
-    const added: unknown[] = [];
-    const location = { hash: '#/original.md' };
-    (globalThis as { window?: unknown }).window = {
-      location,
-      dispatchEvent: () => true,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    };
-    openCreatedPage(
-      'server/Chosen Name',
-      storedDocumentPath('asked/for.md'),
-      (docName, _docExt, path) => added.push([docName, path]),
-      getBrainScopeGeneration(),
-    );
-    expect(location.hash).toBe('#/original.md');
-    expect(added).toEqual([['server/Chosen Name', undefined]]);
-  });
-
-  it.each([
-    ['Plan', 'Plan.MDX'],
-    ['notes/Plan', 'notes/Plan.Md'],
-  ])(
-    'leaves the address alone for %s when the request spells the page suffix in a case the server does not store',
-    (docName, requestedPath) => {
-      const added: unknown[] = [];
-      const location = { hash: '#/original.md' };
-      (globalThis as { window?: unknown }).window = {
-        location,
-        dispatchEvent: () => true,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      };
-      openCreatedPage(
-        docName,
-        storedDocumentPath(requestedPath),
-        (name, _docExt, path) => added.push([name, path]),
-        getBrainScopeGeneration(),
-      );
-      expect(location.hash).toBe('#/original.md');
-      expect(added).toEqual([[docName, undefined]]);
-    },
-  );
 });
 
 describe('createPageFromSeedAndUpdate', () => {
@@ -220,20 +178,20 @@ describe('createPageFromSeedAndUpdate', () => {
     });
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json({ docName: 'server/name' })),
+      vi.fn(async () => Response.json({ docName: 'server/name.md' })),
     );
     const result = await createPageFromSeedAndUpdate(
       { initialDir: '/notes/', suggestedName: 'new' },
       {
-        addPage: (name) => calls.push(['add', name]),
-        onCreated: (name, requestedPath) => calls.push(['created', name, requestedPath]),
+        addPage: (path) => calls.push(['add', path]),
+        onCreated: (path) => calls.push(['created', path]),
       },
     );
-    expect(result).toEqual({ docName: 'server/name', requestedPath: 'notes/new.md' });
+    expect(result).toEqual({ path: 'server/name.md' });
     expect(calls).toEqual([
-      ['add', 'server/name'],
+      ['add', 'server/name.md'],
       { channels: ['files', 'backlinks', 'graph'] },
-      ['created', 'server/name', 'notes/new.md'],
+      ['created', 'server/name.md'],
     ]);
     expect(location.hash).toBe('#/original');
     expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/create-page', {

@@ -12,6 +12,7 @@ import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { sharedExtensions } from '../editor/extensions/shared';
 import { listCommentOutbox, openCommentDraftSession } from './comment-draft-repository';
+import { storeUnreadableDraft } from './stored-comment-draft.test-helper';
 import { useCommentDraftScope } from './use-comment-draft';
 import { V1CommentSelectionAffordance } from './V1CommentSelectionAffordance';
 import { V1CommentAnchorLayer } from './v1-anchor-decorations';
@@ -146,12 +147,37 @@ function editBeforePassage(editor: Editor, text: string): void {
   });
 }
 
-async function queuedComments() {
+async function draftSession() {
   const { result } = renderHook(() => useCommentDraftScope());
   const scope = result.current;
   if (scope === null) throw new Error('The comment draft scope did not resolve');
-  return listCommentOutbox(await openCommentDraftSession(scope));
+  return openCommentDraftSession(scope);
 }
+
+async function queuedComments() {
+  return listCommentOutbox(await draftSession());
+}
+
+test('setting aside an unreadable selection draft returns focus to its composer', async () => {
+  setBrowserBrainId(crypto.randomUUID());
+  const editor = documentWithComments();
+  const from = TEXT.indexOf(PASSAGE) + 1;
+  const to = from + PASSAGE.length;
+  await storeUnreadableDraft(await draftSession(), {
+    kind: 'text',
+    id: JSON.stringify(['text', DOC_ID, from, to, PASSAGE]),
+    docId: DOC_ID,
+  });
+  editor.commands.setTextSelection({ from, to });
+  editor.view.focus();
+  const modifier = isMacOS() ? 'Meta' : 'Control';
+  await userEvent.keyboard(`{${modifier}>}{Shift>}m{/Shift}{/${modifier}}`);
+  const action = await screen.findByRole('button', { name: 'Set draft aside' });
+  act(() => action.focus());
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(action.isConnected).toBe(false));
+  await expect.element(page.getByRole('textbox', { name: 'Add a comment' })).toHaveFocus();
+});
 
 test('a new comment keeps its passage highlighted and anchored through later edits until its thread lists', async () => {
   const editor = documentWithComments();

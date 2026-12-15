@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { LeaseHandle } from '@inkeep/openknowledge-server/storage-runtime';
 import { expect } from 'vitest';
 import { ARCHIVE_OFF } from '../archive/archive-mode.ts';
@@ -44,15 +45,11 @@ export async function buildLinkedImportSource(): Promise<LinkedImportSource> {
   let lease: LeaseHandle | undefined = await storage.lease.acquire();
   try {
     const registry = storage.docRegistry;
-    for (const [name, ext] of [
-      ['docs/a', '.md'],
-      ['docs/pick.txt', ''],
-      ['.agents/skills/s/SKILL', '.md'],
-    ] as const) {
-      const created = await registry.create(name, ext, attribution);
-      if (!created.ok) throw new Error(`fixture create of ${name} failed`);
+    for (const path of ['docs/a.md', 'docs/pick.txt', '.agents/skills/s/SKILL.md']) {
+      const created = await registry.create(storedDocumentPath(path), attribution);
+      if (!created.ok) throw new Error(`fixture create of ${path} failed`);
     }
-    const folder = await registry.createFolder({ name: '.claude', attribution });
+    const folder = await registry.createFolder({ path: '.claude', attribution });
     if (!folder.ok) throw new Error('fixture folder failed');
     const links = [
       ['notes', 'docs', 'folder'],

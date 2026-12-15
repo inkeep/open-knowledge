@@ -14,8 +14,8 @@ afterAll(async () => {
 
 describe('US-008: per-session UndoManager integration', () => {
   test('S1.um.undo() reverts only S1 write — S2 write preserved', async () => {
-    const docName = `test-um-s1s2-${crypto.randomUUID()}`;
-    await createDocument(server, `${docName}.md`, '');
+    const docName = `test-um-s1s2-${crypto.randomUUID()}.md`;
+    await createDocument(server, docName, '');
     const sessionManager = server.sessionManager;
 
     const s1 = await sessionManager.getSession(docName, 'agent-s1');
@@ -45,8 +45,8 @@ describe('US-008: per-session UndoManager integration', () => {
   });
 
   test('one transact() on [Y.Text + flashMap] = one undo step', async () => {
-    const docName = `test-um-atomic-${crypto.randomUUID()}`;
-    await createDocument(server, `${docName}.md`, '');
+    const docName = `test-um-atomic-${crypto.randomUUID()}.md`;
+    await createDocument(server, docName, '');
     const sessionManager = server.sessionManager;
 
     const session = await sessionManager.getSession(docName, 'agent-atomic');
@@ -69,8 +69,8 @@ describe('US-008: per-session UndoManager integration', () => {
   });
 
   test('closeSession() destroys the UM — no longer tracks new writes', async () => {
-    const docName = `test-um-destroy-${crypto.randomUUID()}`;
-    await createDocument(server, `${docName}.md`, '');
+    const docName = `test-um-destroy-${crypto.randomUUID()}.md`;
+    await createDocument(server, docName, '');
     const sessionManager = server.sessionManager;
 
     const session = await sessionManager.getSession(docName, 'agent-destroy');

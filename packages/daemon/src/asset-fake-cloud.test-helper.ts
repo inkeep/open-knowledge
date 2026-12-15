@@ -620,14 +620,18 @@ export class FakeCloud implements AssetHttp {
     this.linkRewriteTimes.push(Date.now());
     const scripted = this.#rewriteAnswers.shift();
     if (scripted !== undefined) return scripted;
-    if (!RewriteAssetLinksRequestSchema.safeParse({ fromPath, toPath, docNames }).success)
+    if (
+      !RewriteAssetLinksRequestSchema.safeParse({ fromPath, toPath, documentPaths: docNames })
+        .success
+    )
       return { kind: 'refused' };
     const rewritten: string[] = [];
     const skipped: RewriteAssetLinksSkippedDoc[] = [];
     for (const docName of [...new Set(docNames)].sort()) {
       const links = this.pages.get(docName);
-      if (links === undefined) skipped.push({ docName, reason: 'not_found' });
-      else if (this.conflictedPages.has(docName)) skipped.push({ docName, reason: 'conflict' });
+      if (links === undefined) skipped.push({ path: docName, reason: 'not_found' });
+      else if (this.conflictedPages.has(docName))
+        skipped.push({ path: docName, reason: 'conflict' });
       else if (links.includes(fromPath)) {
         this.pages.set(
           docName,
@@ -636,7 +640,7 @@ export class FakeCloud implements AssetHttp {
         rewritten.push(docName);
       } else {
         skipped.push({
-          docName,
+          path: docName,
           reason: links.includes(toPath) ? 'already_linked' : 'not_linked',
         });
       }
@@ -652,21 +656,22 @@ export class FakeCloud implements AssetHttp {
     this.linkRemovals.push({ paths: [...paths], docNames: [...docNames] });
     const scripted = this.#removalAnswers.shift();
     if (scripted !== undefined) return scripted;
-    if (!RemoveAssetLinksRequestSchema.safeParse({ paths, docNames }).success)
+    if (!RemoveAssetLinksRequestSchema.safeParse({ paths, documentPaths: docNames }).success)
       return { kind: 'refused' };
     const removed: string[] = [];
     const skipped: RewriteAssetLinksSkippedDoc[] = [];
     for (const docName of [...new Set(docNames)].sort()) {
       const links = this.pages.get(docName);
-      if (links === undefined) skipped.push({ docName, reason: 'not_found' });
-      else if (this.conflictedPages.has(docName)) skipped.push({ docName, reason: 'conflict' });
+      if (links === undefined) skipped.push({ path: docName, reason: 'not_found' });
+      else if (this.conflictedPages.has(docName))
+        skipped.push({ path: docName, reason: 'conflict' });
       else if (links.some((link) => paths.includes(link as RelPath))) {
         this.pages.set(
           docName,
           links.filter((link) => !paths.includes(link as RelPath)),
         );
         removed.push(docName);
-      } else skipped.push({ docName, reason: 'not_linked' });
+      } else skipped.push({ path: docName, reason: 'not_linked' });
     }
     return { kind: 'answered', removed, skipped };
   }

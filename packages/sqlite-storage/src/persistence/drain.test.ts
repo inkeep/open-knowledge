@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type DocId,
-  type DocName,
   StagedPublicationUnsettledError,
   StagedTargetChangedError,
   type StagedWritesCommit,
@@ -89,10 +90,10 @@ function retryingPersistence(
   };
 }
 
-async function createdSegment(name: string): Promise<Segment> {
+async function createdSegment(name: DocumentPath): Promise<Segment> {
   const created = await registry.create(name);
   if (!created.ok) throw new Error(`create ${name} failed: ${created.reason}`);
-  const epoch = registry.currentEpochForName(name as DocName);
+  const epoch = registry.currentEpochForPath(name);
   if (epoch === undefined) throw new Error(`no epoch for ${name}`);
   return { docId: created.id, epoch };
 }
@@ -126,7 +127,7 @@ test('a partial editor settlement survives a refused shell append and replays un
   onTestFinished,
 }) => {
   const { appender, persistence } = retryingPersistence({}, () => undefined);
-  const name = 'publication';
+  const name = storedDocumentPath('publication.md');
   const { docId, epoch } = await createdSegment(name);
   await appendTo(appender, { docId, epoch }, 'Base.\n');
   const resident = new Y.Doc();
@@ -137,12 +138,12 @@ test('a partial editor settlement survives a refused shell append and replays un
   });
   const load = persistence.extension.onLoadDocument;
   if (!load) throw new Error('the SQLite load extension is missing');
-  await load({ document: resident, documentName: name } as Parameters<typeof load>[0]);
+  await load({ document: resident, documentName: name } as unknown as Parameters<typeof load>[0]);
   Y.applyUpdate(staged, Y.encodeStateAsUpdate(resident));
   const source = staged.getText('source');
   source.insert(source.length, '\nShell.\n');
   const editorFailure = new Error('editor settlement failed after updating source');
-  const uncaptured: { name: string; source: string | undefined }[] = [];
+  const uncaptured: { name: DocumentPath; source: string | undefined }[] = [];
   const commit: StagedWritesCommit = {
     writes: [
       {
@@ -227,7 +228,7 @@ test('a repeated replacement staged before its first copy committed reports that
   onTestFinished,
 }) => {
   const { appender, persistence } = retryingPersistence({}, () => undefined);
-  const name = 'replacement';
+  const name = storedDocumentPath('replacement.md');
   const { docId, epoch } = await createdSegment(name);
   await appendTo(appender, { docId, epoch }, 'Keep.\nOld.\n');
   const resident = new Y.Doc();
@@ -238,7 +239,7 @@ test('a repeated replacement staged before its first copy committed reports that
   });
   const load = persistence.extension.onLoadDocument;
   if (!load) throw new Error('the SQLite load extension is missing');
-  await load({ document: resident, documentName: name } as Parameters<typeof load>[0]);
+  await load({ document: resident, documentName: name } as unknown as Parameters<typeof load>[0]);
   Y.applyUpdate(staged, Y.encodeStateAsUpdate(resident));
   const source = staged.getText('source');
   source.delete('Keep.\n'.length, 'Old.\n'.length);
@@ -291,7 +292,7 @@ test('an editor settlement whose appended residual does not replay leaves the pa
   onTestFinished,
 }) => {
   const { persistence } = retryingPersistence({}, () => undefined);
-  const name = 'unreplayed';
+  const name = storedDocumentPath('unreplayed.md');
   const { docId, epoch } = await createdSegment(name);
   const resident = new Y.Doc();
   const staged = new Y.Doc();
@@ -301,7 +302,7 @@ test('an editor settlement whose appended residual does not replay leaves the pa
   });
   const load = persistence.extension.onLoadDocument;
   if (!load) throw new Error('the SQLite load extension is missing');
-  await load({ document: resident, documentName: name } as Parameters<typeof load>[0]);
+  await load({ document: resident, documentName: name } as unknown as Parameters<typeof load>[0]);
   Y.applyUpdate(staged, Y.encodeStateAsUpdate(resident));
   staged.getText('source').insert(0, 'Shell.\n');
   const failures: { document: Y.Doc | undefined; lineage: unknown; cause: string }[] = [];
@@ -386,8 +387,8 @@ async function landedDocs(): Promise<string[]> {
 
 test('a non-stopping drain waits for in-flight appends and leaves parked segments retrying until their writes land and are announced', async () => {
   const { appender, persistence, recordAppend, wakeParkLoops } = retryingPersistence();
-  const before = await createdSegment('before');
-  const after = await createdSegment('after');
+  const before = await createdSegment(storedDocumentPath('before.md'));
+  const after = await createdSegment(storedDocumentPath('after.md'));
   const fault = vi.spyOn(db, 'transaction').mockRejectedValue(busy);
 
   const inFlight = appendTo(appender, before, 'parked before the drain');
@@ -427,7 +428,7 @@ test.each([
   'a non-stopping drain lands the head of a segment parked on a transient fault that has since cleared before it returns, under %s',
   async (_sleep, retry) => {
     const { appender, persistence } = retryingPersistence(retry);
-    const segment = await createdSegment('notes');
+    const segment = await createdSegment(storedDocumentPath('notes.md'));
     const fault = vi.spyOn(db, 'transaction').mockRejectedValue(busy);
     await expect(appendTo(appender, segment, 'retained')).rejects.toBe(busy);
     fault.mockRestore();
@@ -441,7 +442,7 @@ test.each([
 
 test('the default drain ends background retry, so a segment parked afterwards never lands once its fault clears', async () => {
   const { appender, persistence, wakeParkLoops } = retryingPersistence();
-  const segment = await createdSegment('notes');
+  const segment = await createdSegment(storedDocumentPath('notes.md'));
   const fault = vi.spyOn(db, 'transaction').mockRejectedValue(busy);
 
   await persistence.drain?.(1_000);
@@ -461,7 +462,7 @@ test.each([
   'a non-stopping drain lands and announces the head of a segment refused on a full database %s once space is freed',
   async (_where, refuse) => {
     const rig = retryingPersistence();
-    const segment = await createdSegment('notes');
+    const segment = await createdSegment(storedDocumentPath('notes.md'));
     const fault = await refuse(rig, segment);
     expect(rig.appender.isRefusing(segment.docId, segment.epoch)).toBe(true);
     fault.mockRestore();
@@ -481,7 +482,7 @@ test.each([
 
 test('a segment refused on a full database at the write path keeps refusing through a non-stopping drain while the database is still full, then lands its head once on the next drain after space is freed', async () => {
   const rig = retryingPersistence();
-  const segment = await createdSegment('notes');
+  const segment = await createdSegment(storedDocumentPath('notes.md'));
   const fault = await refuseAtWrite(rig, segment, full);
 
   await rig.persistence.drain?.(1_000, { stop: false });
@@ -499,7 +500,7 @@ test('a segment refused on a full database at the write path keeps refusing thro
 
 test('a segment that turned a write away while the database was full keeps refusing after space is freed, so its stored log replays without a gap', async () => {
   const rig = retryingPersistence();
-  const segment = await createdSegment('notes');
+  const segment = await createdSegment(storedDocumentPath('notes.md'));
   const live = new Y.Doc();
   const edit = (text: string) => {
     const before = Y.encodeStateVector(live);
@@ -520,7 +521,10 @@ test('a segment that turned a write away while the database was full keeps refus
   );
 
   const replayed = new Y.Doc();
-  const replay = await rig.persistence.replayStoredState?.('notes' as DocName, replayed);
+  const replay = await rig.persistence.replayStoredState?.(
+    storedDocumentPath('notes.md'),
+    replayed,
+  );
   const stored = replayed.getText('source').toString();
   expect(replay?.ok).toBe(true);
   expect(stored).toMatch(/^a/);
@@ -534,7 +538,7 @@ test('a segment that turned a write away while the database was full keeps refus
 
 test('a park loop that halts on a deterministic fault ends the non-stopping drain that woke it, and its segment keeps refusing after the fault clears', async () => {
   const rig = retryingPersistence();
-  const segment = await createdSegment('notes');
+  const segment = await createdSegment(storedDocumentPath('notes.md'));
   const fault = await haltParkLoop(rig, segment, invalid);
   expect(rig.appender.isRefusing(segment.docId, segment.epoch)).toBe(true);
   fault.mockRestore();
@@ -547,7 +551,7 @@ test('a park loop that halts on a deterministic fault ends the non-stopping drai
 
 test('overlapping non-stopping drains land the head of a segment refused on a full database at the write path exactly once', async () => {
   const rig = retryingPersistence();
-  const segment = await createdSegment('notes');
+  const segment = await createdSegment(storedDocumentPath('notes.md'));
   const fault = await refuseAtWrite(rig, segment, full);
   fault.mockRestore();
 

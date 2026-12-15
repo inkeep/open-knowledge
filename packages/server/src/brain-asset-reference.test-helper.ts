@@ -1,4 +1,5 @@
 import type { Document } from '@hocuspocus/server';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import * as Y from 'yjs';
 import type { StoredHeadEntry, StoredHeadsMentionOptions } from './storage/providers.ts';
 
@@ -45,7 +46,7 @@ export function corpusOf(
 }
 
 export const head = (name: string, content: string): StoredHeadEntry => ({
-  name,
+  name: storedDocumentPath(name),
   content,
   changeKey: `${name}:1`,
 });

@@ -211,6 +211,14 @@ describe('following a link from a single-file window', () => {
     expect(rig.routed).toEqual([`${NOTE_FOLDER}/Packing List.md`]);
   });
 
+  test('a link matching two notes needs an extension and opens neither', async () => {
+    const rig = openerRig({ files: [`${NOTE_FOLDER}/trip.md`, `${NOTE_FOLDER}/trip.mdx`] });
+    await expect(rig.follow({ text: 'trip', kind: 'markdown' })).resolves.toBe('ambiguous');
+    expect(rig.routed).toEqual([]);
+    await expect(rig.follow({ text: 'trip.mdx', kind: 'markdown' })).resolves.toBe('opened');
+    expect(rig.routed).toEqual([`${NOTE_FOLDER}/trip.mdx`]);
+  });
+
   test('a missing Markdown file reports not-found and is never routed', async () => {
     const rig = openerRig();
 

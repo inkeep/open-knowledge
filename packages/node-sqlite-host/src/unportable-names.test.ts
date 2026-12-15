@@ -1,10 +1,11 @@
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, expect, test } from 'vitest';
-import { fetchBrainListing, listedNameOf } from './files-listing.test-helper.ts';
+import { fetchBrainListing } from './files-listing.test-helper.ts';
 import { opened } from './first-open-window.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
 
@@ -72,21 +73,17 @@ async function boot(root: string, folder: string): Promise<LocalFolderHost> {
 
 async function listed(host: LocalFolderHost): Promise<string[]> {
   const { items } = await fetchBrainListing(host.url, { recursive: true });
-  return sorted(items.flatMap((item) => (item.kind === 'folder' ? [] : [listedNameOf(item)])));
+  return sorted(items.flatMap((item) => (item.kind === 'folder' ? [] : [item.path])));
 }
 
 function stored(host: LocalFolderHost, files: readonly string[]): string[] {
-  return pages(files).filter(
-    (name) => host.localBrain.storage.docRegistry.idForName(name) !== undefined,
+  return sorted(files).filter(
+    (path) => host.localBrain.storage.docRegistry.idForPath(storedDocumentPath(path)) !== undefined,
   );
 }
 
 function sorted(names: readonly string[]): string[] {
   return [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-}
-
-function pages(files: readonly string[]): string[] {
-  return sorted(files.map((file) => file.replace(/\.mdx?$/, '')));
 }
 
 test('a folder holding names Windows refuses boots and serves every page, folder and file in it', async () => {
@@ -96,8 +93,8 @@ test('a folder holding names Windows refuses boots and serves every page, folder
 
   const pass = await host.localBrain.files.reconcile();
   expect(pass.heldNames).toBeUndefined();
-  expect(stored(host, WINDOWS_ONLY_PAGES)).toEqual(pages(WINDOWS_ONLY_PAGES));
-  expect(await listed(host)).toEqual(pages(['welcome.md', ...files]));
+  expect(stored(host, WINDOWS_ONLY_PAGES)).toEqual(sorted(WINDOWS_ONLY_PAGES));
+  expect(await listed(host)).toEqual(sorted(['welcome.md', ...files]));
 });
 
 test('a name this computer cannot keep is held with its reason while every other file loads, and is taken in once renamed', async () => {
@@ -111,7 +108,7 @@ test('a name this computer cannot keep is held with its reason while every other
     { relPath: 'c\\d.md', hazard: 'backslash', kind: 'document' },
   ]);
   expect(stored(host, [...held, 'What?.md', 'welcome.md'])).toEqual(
-    pages(['What?.md', 'welcome.md']),
+    sorted(['What?.md', 'welcome.md']),
   );
 
   await rename(join(folder, 'c\\d.md'), join(folder, 'c-d.md'));
@@ -119,7 +116,7 @@ test('a name this computer cannot keep is held with its reason while every other
   const released = await host.localBrain.files.reconcile();
   expect(released.heldNames).toBeUndefined();
   expect(stored(host, ['c-d.md', 'back-slash/page.md'])).toEqual(
-    pages(['c-d.md', 'back-slash/page.md']),
+    sorted(['c-d.md', 'back-slash/page.md']),
   );
 });
 
@@ -139,7 +136,7 @@ test('names created or renamed while the host runs never stop a later pass', asy
   const second = await host.localBrain.files.reconcile();
   expect(second.heldNames).toEqual([{ relPath: 'c\\d.md', hazard: 'backslash', kind: 'document' }]);
   const kept = ['welcome.md', 'renamed:again.md', 'moved./inside.md', ...WINDOWS_ONLY_PAGES];
-  expect(stored(host, kept)).toEqual(pages(kept));
+  expect(stored(host, kept)).toEqual(sorted(kept));
   expect(stored(host, ['ordinary.md', 'renamed?.md', 'moved/inside.md'])).toEqual([]);
 });
 
@@ -148,8 +145,8 @@ test('a stored page or folder renamed on disk to a name this computer cannot kee
   const host = await boot(root, folder);
   await host.localBrain.files.reconcile();
   const docs = host.localBrain.storage.docRegistry;
-  const page = docs.idForName('tracked');
-  const inside = docs.idForName('notes/inside');
+  const page = docs.idForPath(storedDocumentPath('tracked.md'));
+  const inside = docs.idForPath(storedDocumentPath('notes/inside.md'));
   expect(page).toBeDefined();
   expect(inside).toBeDefined();
 
@@ -160,8 +157,8 @@ test('a stored page or folder renamed on disk to a name this computer cannot kee
     { relPath: 'no\\tes', hazard: 'backslash', kind: 'folder' },
     { relPath: 'tra\\cked.md', hazard: 'backslash', kind: 'document' },
   ]);
-  expect(docs.idForName('tracked')).toBe(page);
-  expect(docs.idForName('notes/inside')).toBe(inside);
+  expect(docs.idForPath(storedDocumentPath('tracked.md'))).toBe(page);
+  expect(docs.idForPath(storedDocumentPath('notes/inside.md'))).toBe(inside);
   await expect(host.localBrain.files.withFilesSettled(async () => 'ran')).rejects.toThrow(
     'names the brain does not accept on this computer, held until renamed: no\\tes (backslash), tra\\cked.md (backslash)',
   );
@@ -170,8 +167,8 @@ test('a stored page or folder renamed on disk to a name this computer cannot kee
   await rename(join(folder, 'no\\tes'), join(folder, 'notes'));
   const released = await host.localBrain.files.reconcile();
   expect(released.heldNames).toBeUndefined();
-  expect(docs.idForName('renamed')).toBe(page);
-  expect(docs.idForName('notes/inside')).toBe(inside);
+  expect(docs.idForPath(storedDocumentPath('renamed.md'))).toBe(page);
+  expect(docs.idForPath(storedDocumentPath('notes/inside.md'))).toBe(inside);
   expect(await host.localBrain.files.withFilesSettled(async () => 'ran')).toBe('ran');
 });
 

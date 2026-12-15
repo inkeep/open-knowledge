@@ -63,7 +63,7 @@ describe('docNoticeFromStored', () => {
 
     expect(docNoticeFromRecord(stored)).toEqual({
       id: '9',
-      docName: 'notes',
+      path: 'notes',
       file: 'notes.md',
       createdAt: '2026-12-01T08:00:00.000Z',
       lastAt: '2026-12-05T10:00:00.000Z',
@@ -77,7 +77,7 @@ describe('docNoticeFromStored', () => {
 describe('docNoticeInCurrentSpelling', () => {
   const common = {
     id: '10',
-    docName: 'notes',
+    path: 'notes',
     file: 'notes.md',
     createdAt: '2026-12-01T08:00:00.000Z',
     lastAt: '2026-12-05T10:00:00.000Z',
@@ -137,7 +137,7 @@ describe('docNoticeInCurrentSpelling', () => {
     const sent = {
       ...common,
       id: 'save-held',
-      docName: 'too-large',
+      path: 'too-large',
       file: 'not-utf8.md',
       kind: 'moved-to-backup',
       side: 'theirs',

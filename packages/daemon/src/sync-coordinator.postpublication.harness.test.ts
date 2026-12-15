@@ -49,8 +49,8 @@ test.each(cases)(
   async ({ save, anotherPeer, revert }) => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-published-save-folder-')));
     const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-published-save-state-')));
-    const docName = `published-save-${crypto.randomUUID()}`;
-    const relPath = `${docName}.md`;
+    const docName = `published-save-${crypto.randomUUID()}.md`;
+    const relPath = docName;
     const target = join(folder, relPath);
     const base = '# Publication\n\nseed paragraph\n';
     const incoming = `First peer line.\n${base}`;
@@ -177,8 +177,8 @@ test.each(['in place', 'atomically'])(
   async (save) => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-recreated-destination-folder-')));
     const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-recreated-destination-state-')));
-    const docName = `recreated-destination-${crypto.randomUUID()}`;
-    const relPath = `${docName}.md`;
+    const docName = `recreated-destination-${crypto.randomUUID()}.md`;
+    const relPath = docName;
     const target = join(folder, relPath);
     const base = '# Before publication\n\nBase paragraph.\n';
     const incoming = `Peer line.\n${base}`;

@@ -18,7 +18,7 @@ import { renderWithI18n } from '../tests/foundation/render-with-i18n.test-helper
 
 type DocTarget = { kind: 'doc'; target: string; docName: string };
 
-const activeTarget: DocTarget = { kind: 'doc', target: 'todo', docName: 'todo' };
+const activeTarget: DocTarget = { kind: 'doc', target: 'todo.md', docName: 'todo.md' };
 const openTargetTransitionMock = vi.fn(
   (_target: DocTarget, _options: { deliberate?: boolean }) => {},
 );
@@ -60,8 +60,8 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
   return {
     ...actual,
     PageListProvider: ({ children }: { children: ReactNode }) => children,
-    usePageList: () => pageListDouble({ pages: new Set(['todo']) }),
-    useOptionalPageList: () => pageListDouble({ pages: new Set(['todo']) }),
+    usePageList: () => pageListDouble({ pages: new Set(['todo.md']) }),
+    useOptionalPageList: () => pageListDouble({ pages: new Set(['todo.md']) }),
   };
 });
 
@@ -245,7 +245,12 @@ beforeEach(() => {
   );
   installDesktopBridge({ ptyAvailable: false });
   enterLoneFile(
-    { origin: LONE_FILE_SERVER, documentName: 'todo', fileName: 'todo.md', path: LONE_FILE_PATH },
+    {
+      origin: LONE_FILE_SERVER,
+      documentName: 'todo.md',
+      fileName: 'todo.md',
+      path: LONE_FILE_PATH,
+    },
     LONE_FILE_DIGEST,
   );
   window.history.replaceState(null, '', `${window.location.pathname}#/todo.md`);

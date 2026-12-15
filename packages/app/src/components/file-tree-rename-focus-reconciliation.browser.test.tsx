@@ -34,21 +34,21 @@ const dispatchHandoffMock = vi.fn(async () => ({ ok: true as const }));
 const INITIAL_DOCUMENTS: FileEntry[] = [
   {
     kind: 'document',
-    docName: 'aaa',
+    docName: 'aaa.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-22T00:00:00.000Z',
   },
   {
     kind: 'document',
-    docName: 'foo',
+    docName: 'foo.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-22T00:00:00.000Z',
   },
   {
     kind: 'document',
-    docName: 'zzz',
+    docName: 'zzz.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-22T00:00:00.000Z',
@@ -207,7 +207,7 @@ let model = new StubModel();
 let capturedOptions: unknown = null;
 let documentsFetchResult: FileEntry[] = INITIAL_DOCUMENTS;
 let renameResponseBody: unknown = {
-  renamed: [{ fromDocName: 'foo', toDocName: 'bar' }],
+  renamed: [{ fromPath: 'foo.md', toPath: 'bar.md' }],
   renamedAssets: [],
   rewrittenDocs: [],
   skippedDocs: [],
@@ -259,8 +259,8 @@ function makeFetchMock() {
           if (entry.kind !== 'document') return entry;
           if (body.kind === 'folder' && entry.docName.startsWith(`${body.fromPath}/`))
             return { ...entry, docName: body.toPath + entry.docName.slice(body.fromPath.length) };
-          const renamed = result.renamed.find((mapping) => mapping.fromDocName === entry.docName);
-          return renamed === undefined ? entry : { ...entry, docName: renamed.toDocName };
+          const renamed = result.renamed.find((mapping) => mapping.fromPath === entry.docName);
+          return renamed === undefined ? entry : { ...entry, docName: renamed.toPath };
         });
       }
       return jsonResponse(renameResponseBody, renameStatus);
@@ -295,17 +295,17 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'foo',
-      openTabs: ['foo', 'notes/a', 'notes/b', 'notes/missing'],
+      activeDocName: 'foo.md',
+      openTabs: ['foo.md', 'notes/a.md', 'notes/b.md', 'notes/missing.md'],
       providerPool: {
         localDocumentIds: async () =>
           new Map([
-            ['notes/closed', fixtureId('document', 'notes/closed.md')],
-            ['notes/b', fixtureId('document', 'original/b.md')],
+            ['notes/closed.md', fixtureId('document', 'notes/closed.md')],
+            ['notes/b.md', fixtureId('document', 'original/b.md')],
           ]),
       },
       poolEntries: [],
-      activeTarget: { kind: 'doc', target: 'foo', docName: 'foo' },
+      activeTarget: { kind: 'doc', target: 'foo.md', docName: 'foo.md' },
       closeTabs: closeTabsMock,
       closeDocument: closeDocumentMock,
       isNewTabActive: false,
@@ -325,13 +325,13 @@ vi.doMock('@/lib/documents-fetch', async (importOriginal) => ({
       ...['a', 'b', 'closed'].map((name) => ({
         kind: 'document',
         docId: fixtureId('document', `notes/${name}.md`),
-        docName: `${directory}/${name}`,
+        docName: `${directory}/${name}.md`,
         path: `${directory}/${name}.md`,
       })),
       {
         kind: 'document',
         docId: fixtureId('document', 'original/b.md'),
-        docName: 'outside/b',
+        docName: 'outside/b.md',
         path: 'outside/b.md',
       },
     ]);
@@ -491,7 +491,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     capturedOptions = null;
     documentsFetchResult = INITIAL_DOCUMENTS;
     renameResponseBody = {
-      renamed: [{ fromDocName: 'foo', toDocName: 'bar' }],
+      renamed: [{ fromPath: 'foo.md', toPath: 'bar.md' }],
       renamedAssets: [],
       rewrittenDocs: [],
       skippedDocs: [],
@@ -539,12 +539,12 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
       expect(model.getFocusedPath()).toBe('bar.md');
     });
     expect(model.getSelectedPaths()).toEqual(['bar.md']);
-    expect(addPageMock).toHaveBeenCalledWith('bar', '.md', 'bar.md');
+    expect(addPageMock).toHaveBeenCalledWith('bar.md', '.md');
   });
 
-  test('renaming a page to Published.MDX leaves its address to the listing, since the server stores that suffix as .mdx', async () => {
+  test('renaming a page to Published.MDX settles its row at the Published.mdx path the server stored', async () => {
     renameResponseBody = {
-      renamed: [{ fromDocName: 'foo', toDocName: 'Published' }],
+      renamed: [{ fromPath: 'foo.md', toPath: 'Published.mdx' }],
       renamedAssets: [],
       rewrittenDocs: [],
       skippedDocs: [],
@@ -561,16 +561,18 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     simulatePierreCommitRename('foo.md', 'Published.MDX', false);
 
     await waitFor(() => {
-      expect(addPageMock).toHaveBeenCalledWith('Published', expect.anything(), undefined);
+      expect(addPageMock).toHaveBeenCalledWith('Published.mdx', '.mdx');
     });
+    expect(model.getFocusedPath()).toBe('Published.mdx');
+    expect(model.getItem('Published.MDX')).toBeNull();
   });
 
   test('a rename whose answer names a link-rewrite reason this version does not know still applies the rename', async () => {
     renameResponseBody = {
-      renamed: [{ fromDocName: 'foo', toDocName: 'bar' }],
+      renamed: [{ fromPath: 'foo.md', toPath: 'bar.md' }],
       renamedAssets: [],
       rewrittenDocs: [],
-      skippedDocs: [{ docName: 'aaa', reason: 'locked-by-review' }],
+      skippedDocs: [{ path: 'aaa.md', reason: 'locked-by-review' }],
       linksNotRewritten: { reason: 'quota-exceeded', detail: 'The rewrite stopped.' },
     };
     renderWithI18n(<FileTree />);
@@ -585,7 +587,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     await waitFor(() => {
       expect(model.getFocusedPath()).toBe('bar.md');
     });
-    expect(addPageMock).toHaveBeenCalledWith('bar', '.md', 'bar.md');
+    expect(addPageMock).toHaveBeenCalledWith('bar.md', '.md');
     expect(consoleWarnSpy).not.toHaveBeenCalledWith(
       '[parse-server-response] schema drift:',
       'rename-path',
@@ -635,7 +637,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
 
     await waitFor(() => {
       expect(reconcileLocalRenameMock).toHaveBeenCalledWith({
-        renamed: [{ fromDocName: 'foo', toDocName: 'bar' }],
+        renamed: [{ fromPath: 'foo.md', toPath: 'bar.md' }],
         renamedFolders: [],
         renamedAssets: [],
         additionalRemovedDocNames: [],
@@ -647,14 +649,14 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     reconciliation.resolve();
 
     await waitFor(() => {
-      expect(addPageMock).toHaveBeenCalledWith('bar', '.md', 'bar.md');
+      expect(addPageMock).toHaveBeenCalledWith('bar.md', '.md');
       expect(model.getItem('bar.md')).not.toBeNull();
     });
   });
 
   test('DRAG_DROP — Pierre store already canonical post-drop; reconciliation guard short-circuits without throwing', async () => {
     renameResponseBody = {
-      renamed: [{ fromDocName: 'foo', toDocName: 'subfolder/foo' }],
+      renamed: [{ fromPath: 'foo.md', toPath: 'subfolder/foo.md' }],
       renamedAssets: [],
       rewrittenDocs: [],
       skippedDocs: [],
@@ -684,7 +686,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     onRename({ sourcePath: 'foo.md', destinationPath: 'subfolder/foo.md', isFolder: false });
 
     await waitFor(() => {
-      expect(addPageMock).toHaveBeenCalledWith('subfolder/foo', '.md', 'subfolder/foo.md');
+      expect(addPageMock).toHaveBeenCalledWith('subfolder/foo.md', '.md');
     });
 
     expect(model.getFocusedPath()).toBe('subfolder/foo.md');
@@ -696,7 +698,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
       ...INITIAL_DOCUMENTS,
       {
         kind: 'document',
-        docName: 'bar',
+        docName: 'bar.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-22T00:00:00.000Z',
@@ -719,7 +721,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     simulatePierreCommitRename('foo.md', 'bar', false);
 
     await waitFor(() => {
-      expect(addPageMock).toHaveBeenCalledWith('bar', '.md', 'bar.md');
+      expect(addPageMock).toHaveBeenCalledWith('bar.md', '.md');
     });
     expect(model.getItem('bar.md')).not.toBeNull();
     expect(model.getFocusedPath()).toBe('bar.md');
@@ -738,14 +740,14 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     documentsFetchResult = [
       {
         kind: 'document',
-        docName: 'notes/a',
+        docName: 'notes/a.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-22T00:00:00.000Z',
       },
       {
         kind: 'document',
-        docName: 'notes/b',
+        docName: 'notes/b.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-22T00:00:00.000Z',
@@ -781,14 +783,14 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     onRename({ sourcePath: 'notes/', destinationPath: 'essays/', isFolder: true });
 
     await waitFor(() => {
-      expect(addPageMock).toHaveBeenCalledWith('essays/a', '.md', undefined);
+      expect(addPageMock).toHaveBeenCalledWith('essays/a.md', '.md');
     });
 
     expect(reconcileLocalRenameMock).toHaveBeenCalledWith(
       expect.objectContaining({
         renamed: expect.arrayContaining([
-          { fromDocName: 'notes/a', toDocName: 'essays/a' },
-          { fromDocName: 'notes/closed', toDocName: 'essays/closed' },
+          { fromPath: 'notes/a.md', toPath: 'essays/a.md' },
+          { fromPath: 'notes/closed.md', toPath: 'essays/closed.md' },
         ]),
       }),
     );
@@ -803,7 +805,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
       type: 'urn:openknowledge:error:storage-error',
       title: 'The file was renamed but the pages linking to it were not updated.',
       status: 500,
-      strandedDocs: ['aaa', 'zzz'],
+      strandedDocs: ['aaa.md', 'zzz.md'],
       assetPath: 'notes/sunset.png',
     };
 
@@ -823,7 +825,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     const message = String(toastErrorMock.mock.calls[0]?.[0].title);
     expect(message).toContain('The file was renamed but the pages linking to it were not updated.');
     expect(message).toContain('The file is at notes/sunset.png');
-    expect(message).toContain('aaa, zzz');
+    expect(message).toContain('aaa.md, zzz.md');
   });
 
   test('STRANDED_DOCS — a failed rename with no stranded list shows only the server title', async () => {
@@ -850,9 +852,9 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     expect(toastErrorMock.mock.calls[0]?.[0].title).toBe('Document already exists.');
   });
 
-  test('NULL_SOURCE — server returns fromDocName absent from current state; source==null guard short-circuits', async () => {
+  test('NULL_SOURCE — server returns fromPath absent from current state; source==null guard short-circuits', async () => {
     renameResponseBody = {
-      renamed: [{ fromDocName: 'nonexistent', toDocName: 'whatever' }],
+      renamed: [{ fromPath: 'nonexistent.md', toPath: 'whatever.md' }],
       renamedAssets: [],
       rewrittenDocs: [],
       skippedDocs: [],
@@ -886,7 +888,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     });
 
     await waitFor(() => {
-      expect(addPageMock).toHaveBeenCalledWith('whatever', '.md', 'whatever.md');
+      expect(addPageMock).toHaveBeenCalledWith('whatever.md', '.md');
     });
 
     expect(toastErrorMock).not.toHaveBeenCalled();
@@ -954,7 +956,7 @@ describe('FileTree rename of a text document', () => {
     'renaming the text document $from to $to sends a document rename and registers it as a text document',
     async ({ from, to }) => {
       renameResponseBody = {
-        renamed: [{ fromDocName: from, toDocName: to }],
+        renamed: [{ fromPath: from, toPath: to }],
         renamedAssets: [],
         rewrittenDocs: [],
         skippedDocs: [],
@@ -966,7 +968,7 @@ describe('FileTree rename of a text document', () => {
       simulatePierreCommitRename(from, to, false);
 
       await waitFor(() => {
-        expect(addPageMock).toHaveBeenCalledWith(to, '', to);
+        expect(addPageMock).toHaveBeenCalledWith(to, '');
       });
       expect(renameBodies()).toEqual([
         { kind: 'file', fromPath: from, toPath: to, id: fixtureId('document', from) },
@@ -977,7 +979,7 @@ describe('FileTree rename of a text document', () => {
 
   test('renaming the text document README.txt to README.md registers the page extension the rename produced', async () => {
     renameResponseBody = {
-      renamed: [{ fromDocName: 'README.txt', toDocName: 'README' }],
+      renamed: [{ fromPath: 'README.txt', toPath: 'README.md' }],
       renamedAssets: [],
       rewrittenDocs: [],
       skippedDocs: [],
@@ -989,7 +991,7 @@ describe('FileTree rename of a text document', () => {
     simulatePierreCommitRename('README.txt', 'README.md', false);
 
     await waitFor(() => {
-      expect(addPageMock).toHaveBeenCalledWith('README', '.md', 'README.md');
+      expect(addPageMock).toHaveBeenCalledWith('README.md', '.md');
     });
     expect(renameBodies()).toEqual([
       {

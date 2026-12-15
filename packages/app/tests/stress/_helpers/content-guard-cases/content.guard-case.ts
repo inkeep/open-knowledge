@@ -74,7 +74,7 @@ test('server content routes pass', async ({ page, workerServer }) => {
   });
   const move = await page.request.post('/api/rename-path', {
     headers: { 'openknowledge-connection-type': 'browser' },
-    data: { kind: 'file', fromPath: 'guard-routes/source', toPath: 'guard-routes/moved' },
+    data: { kind: 'file', fromPath: 'guard-routes/source.md', toPath: 'guard-routes/moved.md' },
   });
   expect(move.ok()).toBe(true);
   const upload = await uploadOverV1(workerServer.baseURL, new TextEncoder().encode('route asset'), {

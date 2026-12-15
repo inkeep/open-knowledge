@@ -712,7 +712,7 @@ describe('open tabs after a move', () => {
   }
 
   test('a tab left on the old folder follows the skill when the list reports it moved', async () => {
-    tabs.open = ['.claude/skills/release-notes/SKILL'];
+    tabs.open = ['.claude/skills/release-notes/SKILL.md'];
     renderToolbarAs('editor', claudeSkill);
     renderWithI18n(<ReconcileProbe />);
 
@@ -724,7 +724,7 @@ describe('open tabs after a move', () => {
 
     await waitFor(() =>
       expect(tabs.retargeted).toEqual([
-        ['.claude/skills/release-notes/SKILL', '.agents/skills/release-notes/SKILL'],
+        ['.claude/skills/release-notes/SKILL.md', '.agents/skills/release-notes/SKILL.md'],
       ]),
     );
   });

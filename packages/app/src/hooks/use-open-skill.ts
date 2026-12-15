@@ -51,7 +51,6 @@ export function useOpenSkill(): (
       const target = docNavigationTarget(docName, 'studio');
       openTarget(target, { disposition });
       const hash = hashFromDocNavigationTarget(target);
-      if (hash === null) return;
       if (opts?.replaceHistory) replaceHashWithoutNavigation(hash, disposition);
       else pushHashWithoutNavigation(hash, disposition);
     };
@@ -111,7 +110,7 @@ export function useOpenSkill(): (
     }
     if (scope === 'global') return openGlobalFile();
     if (entry) return open(skillEntryLiveDocName(entry));
-    if (scope === 'project' && opts?.path) return open(opts.path.replace(/\.mdx?$/i, ''));
+    if (scope === 'project' && opts?.path) return open(opts.path);
     void (async () => {
       try {
         const res = await listSkills('project');

@@ -111,10 +111,10 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
     usePageList: () =>
       pageListDouble({
         pages: new Set([
-          'docs/.openknowledge/templates/note',
-          '.openknowledge/templates/daily',
-          'docs/note',
-          'notes/meeting',
+          'docs/.openknowledge/templates/note.md',
+          '.openknowledge/templates/daily.md',
+          'docs/note.md',
+          'notes/meeting.md',
         ]),
       }),
   };
@@ -145,21 +145,21 @@ afterEach(() => {
 
 describe('EditorTabTargetMenuItems — template doc tab', () => {
   test('the four .openknowledge-gated mutation actions are withheld', () => {
-    renderMenu(docTarget('docs/.openknowledge/templates/note'));
+    renderMenu(docTarget('docs/.openknowledge/templates/note.md'));
     for (const label of OK_GATED_ACTIONS) {
       expect(screen.queryByRole('menuitem', { name: label })).toBeNull();
     }
   });
 
   test('Copy relative path stays enabled and copies the real on-disk path', async () => {
-    renderMenu(docTarget('docs/.openknowledge/templates/note'));
+    renderMenu(docTarget('docs/.openknowledge/templates/note.md'));
     const relativePath = screen.getByRole('menuitem', { name: 'Relative path' });
     await userEvent.click(relativePath);
     expect(scheduleClipboardWrite).toHaveBeenCalledWith('docs/.openknowledge/templates/note.md');
   });
 
   test('a brain-root template tab is gated identically', () => {
-    renderMenu(docTarget('.openknowledge/templates/daily'));
+    renderMenu(docTarget('.openknowledge/templates/daily.md'));
     for (const label of OK_GATED_ACTIONS) {
       expect(screen.queryByRole('menuitem', { name: label })).toBeNull();
     }
@@ -169,14 +169,14 @@ describe('EditorTabTargetMenuItems — template doc tab', () => {
 
 describe('EditorTabTargetMenuItems — ordinary doc control', () => {
   test('the same actions DO appear for a non-.openknowledge doc, proving the gate is the .openknowledge shape', () => {
-    renderMenu(docTarget('docs/note'));
+    renderMenu(docTarget('docs/note.md'));
     for (const label of OK_GATED_ACTIONS) {
       expect(screen.getByRole('menuitem', { name: label })).toBeTruthy();
     }
   });
 
   test('Copy relative path on an ordinary doc copies its own on-disk path', async () => {
-    renderMenu(docTarget('docs/note'));
+    renderMenu(docTarget('docs/note.md'));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Relative path' }));
     expect(scheduleClipboardWrite).toHaveBeenCalledWith('docs/note.md');
   });
@@ -209,19 +209,19 @@ describe('EditorTabTargetMenuItems — reveal in a window with no local filesyst
 
   test('a cloud window hides Reveal in Finder rather than disabling it', () => {
     installDesktopBridge('cloud');
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(screen.queryByRole('menuitem', { name: /Reveal in Finder/ })).toBeNull();
   });
 
   test('a cloud window hides the Open with AI submenu', () => {
     installDesktopBridge('cloud');
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(screen.queryByTestId('open-with-ai-submenu')).toBeNull();
   });
 
   test('a cloud window hides Full path and keeps Relative path', async () => {
     installDesktopBridge('cloud');
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(screen.queryByRole('menuitem', { name: 'Copy path' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: 'Full path' })).toBeNull();
     await userEvent.click(screen.getByRole('menuitem', { name: 'Copy relative path' }));
@@ -239,25 +239,25 @@ describe('EditorTabTargetMenuItems — a browser tab with no desktop bridge', ()
 
   test('a tab served by a server with local files keeps the Open with AI submenu', () => {
     advertiseLocalFs(true);
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(screen.queryByTestId('open-with-ai-submenu')).not.toBeNull();
   });
 
   test('a tab served by a server without local files hides it', () => {
     advertiseLocalFs(false);
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(screen.queryByTestId('open-with-ai-submenu')).toBeNull();
   });
 
   test('a tab served by a server with local files keeps Full path', () => {
     advertiseLocalFs(true);
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(screen.getByRole('menuitem', { name: 'Full path' })).toBeTruthy();
   });
 
   test('a tab served by a server without local files hides Full path and keeps Relative path', () => {
     advertiseLocalFs(false);
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(screen.getByRole('menuitem', { name: 'Copy relative path' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: 'Full path' })).toBeNull();
   });
@@ -274,14 +274,14 @@ describe('EditorTabTargetMenuItems — a cloud window whose folder sync is on an
   test('a document tab offers Reveal in Finder and reveals the document by its name', async () => {
     currentBrain = null;
     host = installDesktopCloudHost({ bound: true, agent: 'running', platform: 'darwin' });
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
 
     const reveal = await screen.findByRole('menuitem', { name: 'Reveal in Finder' });
     expect(host.syncedReveals).toEqual([]);
     await userEvent.click(reveal);
 
     await waitFor(() =>
-      expect(host?.syncedReveals).toEqual([{ kind: 'document', docName: 'notes/meeting' }]),
+      expect(host?.syncedReveals).toEqual([{ kind: 'document', docName: 'notes/meeting.md' }]),
     );
   });
 
@@ -312,7 +312,7 @@ describe('EditorTabTargetMenuItems — a cloud window whose folder sync is on an
   ])('on %s the tab entry reads %s', async ([platform, label]) => {
     currentBrain = null;
     host = installDesktopCloudHost({ bound: true, agent: 'running', platform });
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
 
     expect(await screen.findByRole('menuitem', { name: label })).toBeTruthy();
   });
@@ -320,7 +320,7 @@ describe('EditorTabTargetMenuItems — a cloud window whose folder sync is on an
   test('an open tab menu drops the entry when the sync agent stops or folder sync is turned off', async () => {
     currentBrain = null;
     host = installDesktopCloudHost({ bound: true, agent: 'running', platform: 'darwin' });
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(await screen.findByRole('menuitem', { name: 'Reveal in Finder' })).toBeTruthy();
 
     act(() => host?.setAgent('stopped'));
@@ -347,7 +347,7 @@ describe('EditorTabTargetMenuItems — a cloud window whose folder sync is on an
     async ([, options, start]) => {
       currentBrain = null;
       host = installDesktopCloudHost(options);
-      renderMenu(docTarget('notes/meeting'));
+      renderMenu(docTarget('notes/meeting.md'));
       await act(async () => {});
 
       expect(screen.getByRole('menuitem', { name: 'Copy relative path' })).toBeTruthy();
@@ -361,7 +361,7 @@ describe('EditorTabTargetMenuItems — a cloud window whose folder sync is on an
   test('the tab menu still offers neither Open with AI nor Full path', async () => {
     currentBrain = null;
     host = installDesktopCloudHost({ bound: true, agent: 'running', platform: 'darwin' });
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
 
     expect(await screen.findByRole('menuitem', { name: 'Reveal in Finder' })).toBeTruthy();
     expect(screen.queryByTestId('open-with-ai-submenu')).toBeNull();

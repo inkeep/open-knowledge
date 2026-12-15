@@ -9,7 +9,7 @@ import type { BrainListing } from './brain-listing';
 import { readOfflineListing, writeOfflineListing } from './offline-listing-store';
 
 const SAVED_PAGE_LIST_KEY = 'page-list';
-const SAVED_PAGE_LIST_VERSION = 2;
+const SAVED_PAGE_LIST_VERSION = 3;
 
 const SavedEntrySchema = z
   .preprocess((entry) => {

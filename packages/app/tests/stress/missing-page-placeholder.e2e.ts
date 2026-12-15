@@ -17,7 +17,7 @@ function uniqueStamp(): string {
 }
 
 const editorTab = (page: Page, docName: string) =>
-  page.locator(`[data-editor-tab-id="${docName}"]`);
+  page.locator(`[data-editor-tab-id="${docName}.md"]`);
 
 const visibleEditor = (page: Page) =>
   page.locator('.ProseMirror:not(.composer-prosemirror)').filter({ visible: true }).first();
@@ -87,7 +87,7 @@ test('a link opened after viewing a page that does not exist yet stays on that l
     .poll(async () => (await page.evaluate(savedPane, storageKey))?.activeTabId, {
       timeout: 15_000,
     })
-    .toBe(missingDoc);
+    .toBe(`${missingDoc}.md`);
 
   await page.goto('about:blank');
   await page.goto(`/#/${linkedDoc}.md`);

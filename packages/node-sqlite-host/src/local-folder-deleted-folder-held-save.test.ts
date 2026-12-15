@@ -29,7 +29,7 @@ function listing(path: string): readonly string[] | 'absent' {
 async function livePages(host: LocalFolderHost): Promise<readonly string[]> {
   return (
     await host.localBrain.project.db.query<{ name: string }>(
-      "SELECT CASE WHEN name GLOB '*.mdx' THEN substr(name, 1, length(name) - 4) WHEN name GLOB '*.md' THEN substr(name, 1, length(name) - 3) ELSE name END AS name FROM docs WHERE deleted_at IS NULL ORDER BY name",
+      'SELECT name FROM docs WHERE deleted_at IS NULL ORDER BY name',
       [],
     )
   ).rows.map(({ name }) => name);
@@ -44,11 +44,11 @@ async function liveFolders(host: LocalFolderHost): Promise<readonly string[]> {
   ).rows.map(({ name }) => name);
 }
 
-async function pageText(host: LocalFolderHost, docName: string): Promise<string | number> {
+async function pageText(host: LocalFolderHost, path: string): Promise<string | number> {
   const { status, body } = await call(
     host,
     'GET',
-    `documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `documents/content?${new URLSearchParams({ path })}`,
   );
   return status === 200 ? body.content : status;
 }
@@ -68,7 +68,7 @@ async function pageWhoseSaveIsHeld(
   sandbox: FolderHostSandbox;
   host: LocalFolderHost;
   release: () => void;
-  docName: string;
+  path: string;
 }> {
   const sandbox = await makeFolderHostSandbox(files, 'ok-deleted-folder-held-save-');
   onTestFinished(() => sandbox.close());
@@ -76,7 +76,6 @@ async function pageWhoseSaveIsHeld(
   const host = await sandbox.start({ holdPublication: (relPath) => held.has(relPath) });
   await host.opening;
   await host.localBrain.files.reconcile();
-  const docName = page.replace(/\.md$/, '');
   const edit = await writeAt(
     host,
     page,
@@ -87,7 +86,7 @@ async function pageWhoseSaveIsHeld(
   expect(edit.body).toMatchObject({ outcome: 'projection_held', saved: false });
   await host.localBrain.files.reconcile();
   expect(await onDisk(join(sandbox.folder, page))).toBe(SAVED);
-  return { sandbox, host, release: () => held.clear(), docName };
+  return { sandbox, host, release: () => held.clear(), path: page };
 }
 
 async function folderDeletedWhileItsPageSaveIsHeld() {
@@ -126,7 +125,7 @@ async function deletedEnding(host: LocalFolderHost, sandbox: FolderHostSandbox, 
 const DELETED_ENDING = {
   root: ['other.md'],
   sub: 'absent',
-  pages: ['other'],
+  pages: ['other.md'],
   open: [],
   trashed: ['sub'],
   settled: 'ran',
@@ -142,7 +141,7 @@ test('a folder deleted in the app while a page in it waits to save stays deleted
 });
 
 test('restoring a folder deleted in the app while a page in it waited to save brings the page back with its edit, written to disk', async () => {
-  const { host, release, sub, docName, entryId } = await folderDeletedWhileItsPageSaveIsHeld();
+  const { host, release, sub, path, entryId } = await folderDeletedWhileItsPageSaveIsHeld();
   release();
   await passes(host, 3);
 
@@ -153,7 +152,7 @@ test('restoring a folder deleted in the app while a page in it waited to save br
   expect({
     sub: listing(sub),
     notes: await onDisk(join(sub, 'notes.md')),
-    page: await pageText(host, docName),
+    page: await pageText(host, path),
     pages: await livePages(host),
     open: await unsettledObligations(host),
     trashed: await trashedPaths(host),
@@ -162,7 +161,7 @@ test('restoring a folder deleted in the app while a page in it waited to save br
     sub: ['notes.md'],
     notes: AGENT_EDIT,
     page: AGENT_EDIT,
-    pages: ['notes', 'other'],
+    pages: ['notes.md', 'other.md'],
     open: [],
     trashed: [],
     settled: 'ran',
@@ -170,7 +169,7 @@ test('restoring a folder deleted in the app while a page in it waited to save br
 });
 
 test('a restart after a folder is deleted in the app, before the held save of a page in it lands, keeps the folder and the page deleted, and restoring the folder then brings the page back with its edit', async () => {
-  const { sandbox, host, sub, docName, entryId } = await folderDeletedWhileItsPageSaveIsHeld();
+  const { sandbox, host, sub, path, entryId } = await folderDeletedWhileItsPageSaveIsHeld();
   await host.close();
   const next = await sandbox.start();
   await next.opening;
@@ -185,14 +184,14 @@ test('a restart after a folder is deleted in the app, before the held save of a 
   expect(restored).toMatchObject({ status: 200, body: { restoredPath: 'sub' } });
   expect({
     notes: await onDisk(join(sub, 'notes.md')),
-    page: await pageText(next, docName),
+    page: await pageText(next, path),
     open: await unsettledObligations(next),
     settled: await settledOrRefusal(next),
   }).toEqual({ notes: AGENT_EDIT, page: AGENT_EDIT, open: [], settled: 'ran' });
 });
 
 test('a page restored with a folder deleted in the app while it waited to save has its edit written by the restore, and a later edit to its file by the person is taken in, never overwritten', async () => {
-  const { host, release, sub, docName, entryId } = await folderDeletedWhileItsPageSaveIsHeld();
+  const { host, release, sub, path, entryId } = await folderDeletedWhileItsPageSaveIsHeld();
   release();
   await passes(host, 3);
   const restored = await restore(host, entryId);
@@ -205,7 +204,7 @@ test('a page restored with a folder deleted in the app while it waited to save h
   expect({
     written,
     notes: await onDisk(join(sub, 'notes.md')),
-    page: await pageText(host, docName),
+    page: await pageText(host, path),
     open: await unsettledObligations(host),
     settled: await settledOrRefusal(host),
   }).toEqual({
@@ -223,9 +222,9 @@ test.each([
 ])(
   'a page %s deleted in the app while its save is held loses its file once the save is released, and restoring it brings the page back with its edit',
   async (_, page, files) => {
-    const { sandbox, host, release, docName } = await pageWhoseSaveIsHeld(files, page);
+    const { sandbox, host, release, path } = await pageWhoseSaveIsHeld(files, page);
     const deleted = await fileActions(host).delete({ kind: 'file', path: page });
-    expect(deleted).toMatchObject({ status: 200, body: { document: { path: `${docName}.md` } } });
+    expect(deleted).toMatchObject({ status: 200, body: { document: { path } } });
     release();
     await passes(host, 3);
 
@@ -234,7 +233,7 @@ test.each([
       pages: await livePages(host),
       open: await unsettledObligations(host),
       settled: await settledOrRefusal(host),
-    }).toEqual({ file: null, pages: ['keep'], open: [], settled: 'ran' });
+    }).toEqual({ file: null, pages: ['keep.md'], open: [], settled: 'ran' });
 
     const restored = await restore(host, deleted.body.trashEntry.id);
     await passes(host, 2);
@@ -242,14 +241,14 @@ test.each([
     expect(restored.status).toBe(200);
     expect({
       file: await onDisk(join(sandbox.folder, page)),
-      page: await pageText(host, docName),
+      page: await pageText(host, path),
       pages: await livePages(host),
       open: await unsettledObligations(host),
       settled: await settledOrRefusal(host),
     }).toEqual({
       file: AGENT_EDIT,
       page: AGENT_EDIT,
-      pages: ['keep', 'notes'],
+      pages: ['keep.md', 'notes.md'],
       open: [],
       settled: 'ran',
     });
@@ -257,7 +256,7 @@ test.each([
 );
 
 test('a folder deleted in the app and restored from the trash before the held save of a page in it is released comes back once, with that page and its edit on disk', async () => {
-  const { sandbox, host, release, sub, docName, entryId } =
+  const { sandbox, host, release, sub, path, entryId } =
     await folderDeletedWhileItsPageSaveIsHeld();
   const restored = await restore(host, entryId);
   expect(restored).toMatchObject({ status: 200, body: { restoredPath: 'sub' } });
@@ -270,7 +269,7 @@ test('a folder deleted in the app and restored from the trash before the held sa
     root: listing(sandbox.folder),
     sub: listing(sub),
     notes: await onDisk(join(sub, 'notes.md')),
-    page: await pageText(host, docName),
+    page: await pageText(host, path),
     pages: await livePages(host),
     folders: await liveFolders(host),
     open: await unsettledObligations(host),
@@ -281,7 +280,7 @@ test('a folder deleted in the app and restored from the trash before the held sa
     sub: ['notes.md'],
     notes: AGENT_EDIT,
     page: AGENT_EDIT,
-    pages: ['notes', 'other'],
+    pages: ['notes.md', 'other.md'],
     folders: ['sub'],
     open: [],
     trashed: [],
@@ -332,7 +331,7 @@ test('two folders deleted in the app while pages in them with the same saved tex
     return {
       restored: restored.status,
       file: await onDisk(join(sandbox.folder, folder, 'notes.md')),
-      page: await pageText(host, `${folder}/notes`),
+      page: await pageText(host, `${folder}/notes.md`),
       open: await unsettledObligations(host),
       settled: await settledOrRefusal(host),
     };
@@ -370,7 +369,7 @@ test('a page renamed and then deleted in the app while an edit of it waits to sa
     pages: await livePages(host),
     open: await unsettledObligations(host),
     settled: await settledOrRefusal(host),
-  }).toEqual({ root: ['keep.md'], pages: ['keep'], open: [], settled: 'ran' });
+  }).toEqual({ root: ['keep.md'], pages: ['keep.md'], open: [], settled: 'ran' });
 });
 
 test('a page renamed twice and then deleted in the app while its first rename waits to save at the middle name stays deleted, with no file at any of its names once the save is released', async () => {
@@ -419,7 +418,7 @@ test('a page renamed twice and then deleted in the app while its first rename wa
     whileHeld: ['keep.md', 'notes.md'],
     beforeRelease: { root: ['keep.md'], open: ['middle.md'] },
     root: ['keep.md'],
-    pages: ['keep'],
+    pages: ['keep.md'],
     open: [],
     settled: 'ran',
   });

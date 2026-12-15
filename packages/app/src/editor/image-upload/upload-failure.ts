@@ -125,6 +125,8 @@ const UPLOAD_PROBLEM_COPY = {
   'urn:openknowledge:error:asset-uploading': assetStillUploadingMessage,
   'urn:openknowledge:error:asset-not-ready': () => t`This file hasn't finished uploading.`,
   'urn:openknowledge:error:asset-not-found': () => t`The file to replace no longer exists.`,
+  'urn:openknowledge:error:doc-not-found': () =>
+    t`The page this file was added to no longer exists. Open the page again and add the file.`,
   'urn:openknowledge:error:asset-name-refused': (problem) =>
     assetNameRefusedMessage(problem.nameReason ?? problem.reason),
   'urn:openknowledge:error:name-collision': uploadFolderCollisionMessage,

@@ -125,7 +125,7 @@ export function arrivals(host: LocalFolderHost, count: number): Promise<void> {
 
 export function v1Create(
   host: LocalFolderHost,
-  docName: string,
+  path: string,
   content: string,
   signal?: AbortSignal,
 ) {
@@ -136,7 +136,7 @@ export function v1Create(
       'content-type': 'application/json',
       origin: host.url,
     },
-    body: JSON.stringify({ path: `${docName}.md`, content }),
+    body: JSON.stringify({ path, content }),
     ...(signal === undefined ? {} : { signal }),
   });
 }
@@ -149,11 +149,10 @@ function apiRename(host: LocalFolderHost, fromPath: string, toPath: string) {
   });
 }
 
-export function contentRead(host: LocalFolderHost, docName: string) {
-  return fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
-    { headers: { 'openknowledge-connection-type': 'cli' } },
-  );
+export function contentRead(host: LocalFolderHost, path: string) {
+  return fetch(`${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`, {
+    headers: { 'openknowledge-connection-type': 'cli' },
+  });
 }
 
 export async function onDisk(folder: string, path: string): Promise<string | undefined> {
@@ -186,7 +185,7 @@ const HELD_DELETE_DOCUMENT_ID = 'held-delete-document';
 
 export async function heldAnswers(host: LocalFolderHost) {
   const [write, deletion, skillImport, read, pageRead, legacyWrite] = await Promise.all([
-    answer(v1Create(host, 'held', '# Held\n')),
+    answer(v1Create(host, 'held.md', '# Held\n')),
     answer(
       fetch(`${host.url}/v1/brains/local/documents/${HELD_DELETE_DOCUMENT_ID}`, {
         method: 'DELETE',
@@ -209,7 +208,7 @@ export async function heldAnswers(host: LocalFolderHost) {
         headers: { 'openknowledge-connection-type': 'cli' },
       }),
     ),
-    answer(contentRead(host, 'later')),
+    answer(contentRead(host, 'later.md')),
     answer(apiRename(host, 'welcome.md', 'renamed.md')),
   ]);
   return { write, deletion, skillImport, read, pageRead, legacyWrite };

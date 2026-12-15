@@ -38,10 +38,11 @@ afterAll(async () => {
 test('copying a published file to a new name completes the move after removing the original', async () => {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-published-absence-folder-')));
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-published-absence-state-')));
-  const docName = `published-absence-${crypto.randomUUID()}`;
-  const relPath = `${docName}.md`;
-  const movedName = `${docName}-moved`;
-  const movedPath = join(folder, `${movedName}.md`);
+  const stem = `published-absence-${crypto.randomUUID()}`;
+  const docName = `${stem}.md`;
+  const relPath = docName;
+  const movedName = `${stem}-moved.md`;
+  const movedPath = join(folder, movedName);
   const target = join(folder, relPath);
   const base = '# Publication\n\nSeed paragraph.\n';
   const incoming = `Peer line.\n${base}`;
@@ -116,13 +117,13 @@ test('copying a published file to a new name completes the move after removing t
         status: coordinator.stuckDocs(),
       }),
     ).toBeNull();
-    expect(custody.readMapping(key)).toMatchObject({ relPath: `${movedName}.md` });
+    expect(custody.readMapping(key)).toMatchObject({ relPath: movedName });
     expect(custody.readPublication(key)).toBeNull();
   } finally {
     custody.close();
   }
-  expect(await readServerText(server.baseUrl, `${movedName}.md`)).toBe(incoming);
-  expect(await readServerText(server.baseUrl, `${docName}.md`)).toBeNull();
+  expect(await readServerText(server.baseUrl, movedName)).toBe(incoming);
+  expect(await readServerText(server.baseUrl, docName)).toBeNull();
   expect(coordinator.stuckDocs()).toEqual([]);
 });
 
@@ -130,10 +131,11 @@ for (const kind of ['rename', 'delete', 'delete with newer peer'] as const) {
   test(`a ${kind} after publication uses the published version for namespace reconciliation`, async () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-published-namespace-folder-')));
     const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-published-namespace-state-')));
-    const docName = `published-namespace-${crypto.randomUUID()}`;
-    const relPath = `${docName}.md`;
-    const movedName = `${docName}-moved`;
-    const movedPath = join(folder, `${movedName}.md`);
+    const stem = `published-namespace-${crypto.randomUUID()}`;
+    const docName = `${stem}.md`;
+    const relPath = docName;
+    const movedName = `${stem}-moved.md`;
+    const movedPath = join(folder, movedName);
     const target = join(folder, relPath);
     const base = '# Publication\n\nSeed paragraph.\n';
     const incoming = `Peer line.
@@ -226,16 +228,16 @@ ${incoming}`;
       if (kind === 'rename') {
         expect.soft(readFileSync(movedPath, 'utf8')).toBe(incoming);
         expect.soft(existsSync(target)).toBe(false);
-        expect.soft(custody.readMapping(key)).toMatchObject({ relPath: `${movedName}.md` });
-        expect.soft(await readServerText(server.baseUrl, `${movedName}.md`)).toBe(incoming);
-        expect.soft(await readServerText(server.baseUrl, `${docName}.md`)).toBeNull();
+        expect.soft(custody.readMapping(key)).toMatchObject({ relPath: movedName });
+        expect.soft(await readServerText(server.baseUrl, movedName)).toBe(incoming);
+        expect.soft(await readServerText(server.baseUrl, docName)).toBeNull();
       } else if (kind === 'delete') {
         expect.soft(existsSync(target)).toBe(false);
         expect.soft(custody.readMapping(key)).toBeNull();
-        expect.soft(await readServerText(server.baseUrl, `${docName}.md`)).toBeNull();
+        expect.soft(await readServerText(server.baseUrl, docName)).toBeNull();
       } else {
         expect.soft(existsSync(target) ? readFileSync(target, 'utf8') : null).toBe(newer);
-        expect.soft(await readServerText(server.baseUrl, `${docName}.md`)).toBe(newer);
+        expect.soft(await readServerText(server.baseUrl, docName)).toBe(newer);
         expect
           .soft(custody.readNotices(docName))
           .toContainEqual(expect.objectContaining({ reason: 'delete-lost-to-edit' }));

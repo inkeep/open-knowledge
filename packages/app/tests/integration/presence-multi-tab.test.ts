@@ -49,7 +49,7 @@ function getAwarenessUser(
 
 describe('presence dedupe — same principalId', () => {
   test('two clients with same principalId collapse to one HumanParticipant with tabCount === 2', async () => {
-    const docName = `presence-dedupe-${crypto.randomUUID()}`;
+    const docName = `presence-dedupe-${crypto.randomUUID()}.md`;
     const clientA = await createTestClient(server.port, docName);
     const clientB = await createTestClient(server.port, docName);
     try {
@@ -88,7 +88,7 @@ describe('presence dedupe — same principalId', () => {
   });
 
   test('when one of two deduped clients disconnects, tabCount transitions from 2 to 1', async () => {
-    const docName = `presence-disconnect-${crypto.randomUUID()}`;
+    const docName = `presence-disconnect-${crypto.randomUUID()}.md`;
     const clientA = await createTestClient(server.port, docName);
     const clientB = await createTestClient(server.port, docName);
     const PID = 'principal-test-disconnect';
@@ -139,7 +139,7 @@ describe('presence dedupe — same principalId', () => {
 
 describe('presence dedupe — tab navigates away (clears local awareness without disconnecting)', () => {
   test('when one tab calls setLocalState(null) without disconnecting, peers see the entry vanish and tabCount drops', async () => {
-    const docName = `presence-navigate-away-${crypto.randomUUID()}`;
+    const docName = `presence-navigate-away-${crypto.randomUUID()}.md`;
     const clientA = await createTestClient(server.port, docName);
     const clientB = await createTestClient(server.port, docName);
     const PID = 'principal-test-navigate-away';
@@ -196,7 +196,7 @@ describe('presence dedupe — tab navigates away (clears local awareness without
 
 describe('presence dedupe — different principalIds', () => {
   test('two clients with different principalIds produce two distinct HumanParticipants', async () => {
-    const docName = `presence-distinct-${crypto.randomUUID()}`;
+    const docName = `presence-distinct-${crypto.randomUUID()}.md`;
     const clientA = await createTestClient(server.port, docName);
     const clientB = await createTestClient(server.port, docName);
     try {
@@ -232,7 +232,7 @@ describe('presence dedupe — different principalIds', () => {
 
 describe('awareness payload shape under each principal-resolution state', () => {
   test('boot race — principal not yet resolved: no principalId in payload, type===human', async () => {
-    const docName = `presence-fr3-a-${crypto.randomUUID()}`;
+    const docName = `presence-fr3-a-${crypto.randomUUID()}.md`;
     const clientA = await createTestClient(server.port, docName);
     const clientB = await createTestClient(server.port, docName);
     try {
@@ -258,7 +258,7 @@ describe('awareness payload shape under each principal-resolution state', () => 
   });
 
   test('git-config principal: principalId present, type===human, coeditor preserved', async () => {
-    const docName = `presence-fr3-b-${crypto.randomUUID()}`;
+    const docName = `presence-fr3-b-${crypto.randomUUID()}.md`;
     const clientA = await createTestClient(server.port, docName);
     const clientB = await createTestClient(server.port, docName);
     try {
@@ -285,7 +285,7 @@ describe('awareness payload shape under each principal-resolution state', () => 
   });
 
   test('synthesized principal: no principalId in payload, type===human, coeditor preserved', async () => {
-    const docName = `presence-fr3-c-${crypto.randomUUID()}`;
+    const docName = `presence-fr3-c-${crypto.randomUUID()}.md`;
     const clientA = await createTestClient(server.port, docName);
     const clientB = await createTestClient(server.port, docName);
     try {
@@ -313,7 +313,7 @@ describe('awareness payload shape under each principal-resolution state', () => 
 
 describe('synthesized principals never publish principalId — no false dedupe', () => {
   test('two synthesized users without principalId render as two separate participants', async () => {
-    const docName = `presence-synthesized-${crypto.randomUUID()}`;
+    const docName = `presence-synthesized-${crypto.randomUUID()}.md`;
     const clientA = await createTestClient(server.port, docName);
     const clientB = await createTestClient(server.port, docName);
     try {

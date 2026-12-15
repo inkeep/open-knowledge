@@ -116,6 +116,8 @@ const DRAIN_MARK_COLUMNS = 'rel_path_fold, rel_path, inode, size, file_modified_
 const SETTLEMENT_READ = fileIdsAsText(SETTLEMENT_COLUMNS);
 const UPLOAD_READ = fileIdsAsText(UPLOAD_COLUMNS);
 const LINK_READ = fileIdsAsText(LINK_COLUMNS);
+const UNRESOLVED_NAME = '//unresolved/*';
+const RESOLVED_LINKS = `workspace_id = ? AND doc_name NOT GLOB '${UNRESOLVED_NAME}'`;
 const DRAIN_MARK_READ = fileIdsAsText(DRAIN_MARK_COLUMNS);
 const OWED_END_COLUMNS = 'upload_id, owner, mode, recorded_at';
 const UPLOAD_END_MODE_SET: ReadonlySet<string> = new Set(UPLOAD_END_MODES);
@@ -539,10 +541,25 @@ export class AssetCustody {
     );
   }
 
+  unresolvedLinks(
+    workspaceId: string,
+  ): Pick<AssetLink, 'relPathFold' | 'localFold' | 'removing'>[] {
+    return this.#prep(
+      `SELECT rel_path_fold, local_fold, removing FROM asset_link
+       WHERE workspace_id = ? AND doc_name GLOB '${UNRESOLVED_NAME}'`,
+    )
+      .all(workspaceId)
+      .map((row) => ({
+        relPathFold: reqString(row.rel_path_fold) as PathFold,
+        localFold: reqString(row.local_fold) as PathFold,
+        removing: reqNumber(row.removing) === 1,
+      }));
+  }
+
   links(workspaceId: string): AssetLink[] {
     return this.#prep(
       `SELECT ${LINK_READ} FROM asset_link
-       WHERE workspace_id = ? ORDER BY rel_path_fold, doc_name`,
+       WHERE ${RESOLVED_LINKS} ORDER BY rel_path_fold, doc_name`,
     )
       .all(workspaceId)
       .map(toLink);
@@ -551,7 +568,7 @@ export class AssetCustody {
   linksAt(workspaceId: string, fold: PathFold): AssetLink[] {
     return this.#prep(
       `SELECT ${LINK_READ} FROM asset_link
-       WHERE workspace_id = ? AND rel_path_fold = ? ORDER BY doc_name`,
+       WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? ORDER BY doc_name`,
     )
       .all(workspaceId, fold)
       .map(toLink);
@@ -560,7 +577,7 @@ export class AssetCustody {
   linksOf(workspaceId: string, fold: PathFold): AssetLink[] {
     return this.#prep(
       `SELECT ${LINK_READ} FROM asset_link
-       WHERE workspace_id = ? AND (rel_path_fold = ? OR local_fold = ?)
+       WHERE ${RESOLVED_LINKS} AND (rel_path_fold = ? OR local_fold = ?)
        ORDER BY rel_path_fold, doc_name`,
     )
       .all(workspaceId, fold, fold)
@@ -570,7 +587,7 @@ export class AssetCustody {
   linkAt(workspaceId: string, fold: PathFold, docName: string): AssetLink | null {
     const row = this.#prep(
       `SELECT ${LINK_READ} FROM asset_link
-       WHERE workspace_id = ? AND rel_path_fold = ? AND doc_name = ?`,
+       WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? AND doc_name = ?`,
     ).get(workspaceId, fold, docName);
     return row === undefined ? null : toLink(row);
   }
@@ -578,7 +595,7 @@ export class AssetCustody {
   pendingLinkFixes(workspaceId: string): AssetLink[] {
     return this.#prep(
       `SELECT ${LINK_READ} FROM asset_link
-       WHERE workspace_id = ? AND fix_to IS NOT NULL AND removing = 0
+       WHERE ${RESOLVED_LINKS} AND fix_to IS NOT NULL AND removing = 0
        ORDER BY created_at, rel_path_fold, doc_name`,
     )
       .all(workspaceId)
@@ -588,7 +605,7 @@ export class AssetCustody {
   idleLinks(workspaceId: string, recordedBeforeMs: number): AssetLink[] {
     return this.#prep(
       `SELECT ${LINK_READ} FROM asset_link
-       WHERE workspace_id = ? AND fix_to IS NULL AND removing = 0 AND created_at <= ?
+       WHERE ${RESOLVED_LINKS} AND fix_to IS NULL AND removing = 0 AND created_at <= ?
        ORDER BY created_at, rel_path_fold, doc_name`,
     )
       .all(workspaceId, recordedBeforeMs)
@@ -598,7 +615,7 @@ export class AssetCustody {
   pendingLinkRemovals(workspaceId: string): AssetLink[] {
     return this.#prep(
       `SELECT ${LINK_READ} FROM asset_link
-       WHERE workspace_id = ? AND removing = 1
+       WHERE ${RESOLVED_LINKS} AND removing = 1
        ORDER BY created_at, rel_path_fold, doc_name`,
     )
       .all(workspaceId)
@@ -649,14 +666,14 @@ export class AssetCustody {
   planLinkFix(workspaceId: string, fold: PathFold, docName: string, fix: LinkFix | null): void {
     this.#prep(
       `UPDATE asset_link SET fix_to = ?, fix_trigger = ?
-       WHERE workspace_id = ? AND rel_path_fold = ? AND doc_name = ?`,
+       WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? AND doc_name = ?`,
     ).run(fix?.to ?? null, fix?.trigger ?? null, workspaceId, fold, docName);
   }
 
   markNotLinked(workspaceId: string, fold: PathFold, docName: string, atMs: number): number | null {
     this.#prep(
       `UPDATE asset_link SET not_linked_since = coalesce(not_linked_since, ?)
-       WHERE workspace_id = ? AND rel_path_fold = ? AND doc_name = ?`,
+       WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? AND doc_name = ?`,
     ).run(atMs, workspaceId, fold, docName);
     return this.linkAt(workspaceId, fold, docName)?.notLinkedSinceMs ?? null;
   }
@@ -725,7 +742,7 @@ export class AssetCustody {
 
   dropLink(workspaceId: string, fold: PathFold, docName: string): void {
     this.#prep(
-      'DELETE FROM asset_link WHERE workspace_id = ? AND rel_path_fold = ? AND doc_name = ?',
+      `DELETE FROM asset_link WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? AND doc_name = ?`,
     ).run(workspaceId, fold, docName);
   }
 
@@ -744,10 +761,19 @@ export class AssetCustody {
     );
   }
 
+  linkDigests(workspaceId: string, fold: PathFold): Sha256Hex[] {
+    return this.#prep(
+      `SELECT DISTINCT sha256 FROM asset_link
+       WHERE workspace_id = ? AND (rel_path_fold = ? OR local_fold = ?)`,
+    )
+      .all(workspaceId, fold, fold)
+      .map((row) => reqSha(row.sha256));
+  }
+
   cancelLinkFixes(workspaceId: string, fold: PathFold): void {
     this.#prep(
       `UPDATE asset_link SET fix_to = NULL, fix_trigger = NULL
-       WHERE workspace_id = ? AND (rel_path_fold = ? OR local_fold = ?) AND removing = 0`,
+       WHERE ${RESOLVED_LINKS} AND (rel_path_fold = ? OR local_fold = ?) AND removing = 0`,
     ).run(workspaceId, fold, fold);
   }
 
@@ -760,7 +786,7 @@ export class AssetCustody {
       for (const link of links) {
         this.#prep(
           `UPDATE asset_link SET local_fold = ?, local_path = ?
-           WHERE workspace_id = ? AND rel_path_fold = ? AND doc_name = ?`,
+           WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? AND doc_name = ?`,
         ).run(pathFold(to), to, workspaceId, link.relPathFold, link.docName);
       }
     });
@@ -769,7 +795,7 @@ export class AssetCustody {
   linksInLineage(workspaceId: string): AssetLink[] {
     return this.#prep(
       `SELECT ${LINK_READ} FROM asset_link
-       WHERE workspace_id = ? AND local_inode IS NOT NULL
+       WHERE ${RESOLVED_LINKS} AND local_inode IS NOT NULL
        ORDER BY local_fold, doc_name`,
     )
       .all(workspaceId)
@@ -779,7 +805,7 @@ export class AssetCustody {
   followLinkHints(workspaceId: string, localFold: PathFold, hints: StatHints): void {
     this.#prep(
       `UPDATE asset_link SET local_inode = ?, local_size = ?, local_file_modified_at = ?
-       WHERE workspace_id = ? AND local_fold = ? AND local_inode IS NOT NULL`,
+       WHERE ${RESOLVED_LINKS} AND local_fold = ? AND local_inode IS NOT NULL`,
     ).run(hints.ino, hints.size, hints.mtimeMs, workspaceId, localFold);
   }
 
@@ -787,13 +813,13 @@ export class AssetCustody {
     if (unless === undefined) {
       this.#prep(
         `UPDATE asset_link SET local_inode = NULL, local_size = NULL, local_file_modified_at = NULL
-         WHERE workspace_id = ? AND local_fold = ? AND local_inode IS NOT NULL`,
+         WHERE ${RESOLVED_LINKS} AND local_fold = ? AND local_inode IS NOT NULL`,
       ).run(workspaceId, localFold);
       return;
     }
     this.#prep(
       `UPDATE asset_link SET local_inode = NULL, local_size = NULL, local_file_modified_at = NULL
-       WHERE workspace_id = ? AND local_fold = ? AND local_inode IS NOT NULL
+       WHERE ${RESOLVED_LINKS} AND local_fold = ? AND local_inode IS NOT NULL
          AND NOT (local_inode = ? AND local_size = ? AND local_file_modified_at = ?)`,
     ).run(workspaceId, localFold, unless.ino, unless.size, unless.mtimeMs);
   }

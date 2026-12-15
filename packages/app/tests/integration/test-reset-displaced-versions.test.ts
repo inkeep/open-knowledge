@@ -27,9 +27,9 @@ async function bootWithFolderProjection(): Promise<InspectableServer> {
 
 test('a document reset empties a page whose empty first version the folder projection replaced', async () => {
   const server = await bootWithFolderProjection();
-  const docName = `reset-${crypto.randomUUID().slice(0, 8)}`;
-  const file = join(server.contentDir, `${docName}.md`);
-  expect((await createPageRequest(server.port, { path: `${docName}.md` })).ok).toBe(true);
+  const docName = `reset-${crypto.randomUUID().slice(0, 8)}.md`;
+  const file = join(server.contentDir, docName);
+  expect((await createPageRequest(server.port, { path: docName })).ok).toBe(true);
   await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
   await pollUntil(() => readFileSync(file, 'utf-8') === SEED, 10_000, 25, 'the seed on disk');
 

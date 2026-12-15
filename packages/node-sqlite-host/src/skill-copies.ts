@@ -27,7 +27,7 @@ interface FolderSkillCopyOptions {
 
 interface SkillCopyResyncOptions {
   readonly skillsHome: string;
-  readonly nameForId: (id: DocId) => string | undefined;
+  readonly pathForId: (id: DocId) => string | undefined;
   readonly onAppended: (listener: (id: DocId) => void) => (() => void) | undefined;
   readonly onCatalogChange: (listener: () => void) => (() => void) | undefined;
   readonly catalogPaths: () => readonly string[];
@@ -163,7 +163,7 @@ export function createFolderSkillCopies(options: FolderSkillCopyOptions): Folder
     let signature = skillPaths();
     const stops = [
       resync.onAppended((id) => {
-        if (touchesSkill(resync.nameForId(id))) schedule();
+        if (touchesSkill(resync.pathForId(id))) schedule();
       }),
       resync.onCatalogChange(() => {
         const next = skillPaths();

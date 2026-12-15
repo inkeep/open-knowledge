@@ -39,7 +39,7 @@ function appendYtext(client: TestClient, text: string): void {
 
 describe('FR-31 bridge watchdog — multi-peer drain', () => {
   test('concurrent ytext + WYSIWYG + agent writes from 3 peers — watchdog stays quiet', async () => {
-    const docName = `wd-multi-${crypto.randomUUID()}`;
+    const docName = `wd-multi-${crypto.randomUUID()}.md`;
 
     const clients = await createTestClients(server.port, {
       count: 3,
@@ -81,7 +81,7 @@ describe('FR-31 bridge watchdog — multi-peer drain', () => {
   });
 
   test('drain settles cleanly after a deliberate divergence (recovery test)', async () => {
-    const docName = `wd-recover-${crypto.randomUUID()}`;
+    const docName = `wd-recover-${crypto.randomUUID()}.md`;
 
     const driver = await createTestClient(server.port, docName, {
       skipInvariantWatcher: true,

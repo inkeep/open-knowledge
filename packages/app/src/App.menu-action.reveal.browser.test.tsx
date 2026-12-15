@@ -27,8 +27,8 @@ type NavigationTarget = { kind: 'doc'; target: string; docName: string };
 
 const NOTE_DOCUMENT = {
   kind: 'doc',
-  target: 'showcase',
-  docName: 'showcase',
+  target: 'showcase.md',
+  docName: 'showcase.md',
 } satisfies NavigationTarget;
 const LOCAL_BRAIN_DIR = '/tmp/ok-project';
 
@@ -402,7 +402,7 @@ describe('App menu actions: reveal-in-finder by window kind', () => {
     chooseFileMenuItem('reveal-in-finder');
 
     await waitFor(() =>
-      expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'showcase' }]),
+      expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'showcase.md' }]),
     );
     expect(host.syncedOpens).toEqual([]);
     expect(showItemInFolder).not.toHaveBeenCalled();

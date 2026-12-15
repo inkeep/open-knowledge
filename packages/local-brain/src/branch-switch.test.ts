@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { isProjectRoot } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -129,7 +131,10 @@ async function pausedOnOther(): Promise<LocalBrainRuntime> {
   return active;
 }
 
-async function canonicalText(active: LocalBrainRuntime, documentName: string): Promise<string> {
+async function canonicalText(
+  active: LocalBrainRuntime,
+  documentName: DocumentPath,
+): Promise<string> {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
     NonNullable<typeof active.storage.collaborationPersistence.extension.onLoadDocument>
@@ -147,7 +152,7 @@ async function canonicalText(active: LocalBrainRuntime, documentName: string): P
 
 async function writeThroughApp(
   active: LocalBrainRuntime,
-  documentName: string,
+  documentName: DocumentPath,
   content: string,
 ): Promise<void> {
   const document = new Y.Doc();
@@ -198,12 +203,14 @@ async function switched(active: LocalBrainRuntime): Promise<void> {
 describe('switching the brain to the checked-out branch', () => {
   test('an unedited page takes the branch version, files only the branch has become pages, and the lock moves', async () => {
     const active = await pausedOnOther();
-    expect(await canonicalText(active, 'plain')).toBe('plain main\n');
+    expect(await canonicalText(active, storedDocumentPath('plain.md'))).toBe('plain main\n');
 
     await switched(active);
-    expect(await canonicalText(active, 'plain')).toBe('plain other\n');
-    expect(await canonicalText(active, 'note')).toBe('other one\n\ntwo\n\nthree\n');
-    expect(await canonicalText(active, 'added')).toBe('added other\n');
+    expect(await canonicalText(active, storedDocumentPath('plain.md'))).toBe('plain other\n');
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(
+      'other one\n\ntwo\n\nthree\n',
+    );
+    expect(await canonicalText(active, storedDocumentPath('added.md'))).toBe('added other\n');
     expect(active.gitFence.currentLock().policy?.associations[0]?.branchRef).toBe(
       'refs/heads/other',
     );
@@ -214,9 +221,11 @@ describe('switching the brain to the checked-out branch', () => {
 
   test('an edited page merges with the branch version', async () => {
     const active = await pausedOnOther();
-    await writeThroughApp(active, 'note', 'one\n\ntwo\n\nthree app\n');
+    await writeThroughApp(active, storedDocumentPath('note.md'), 'one\n\ntwo\n\nthree app\n');
     await switched(active);
-    expect(await canonicalText(active, 'note')).toBe('other one\n\ntwo\n\nthree app\n');
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(
+      'other one\n\ntwo\n\nthree app\n',
+    );
     expect(await onDisk('note.md')).toBe('other one\n\ntwo\n\nthree app\n');
     expect(worktreeChanges()).toBe(' M note.md');
     expect(errors).toEqual([]);
@@ -224,10 +233,10 @@ describe('switching the brain to the checked-out branch', () => {
 
   test('an edited page that conflicts with the branch keeps both versions', async () => {
     const active = await pausedOnOther();
-    await writeThroughApp(active, 'note', 'app one\n\ntwo\n\nthree\n');
+    await writeThroughApp(active, storedDocumentPath('note.md'), 'app one\n\ntwo\n\nthree\n');
     await switched(active);
     const page = 'app one\n\nother one\n\ntwo\n\nthree\n';
-    expect(await canonicalText(active, 'note')).toBe(page);
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(page);
     expect(await onDisk('note.md')).toBe(page);
     expect(errors).toEqual([]);
   });
@@ -236,7 +245,7 @@ describe('switching the brain to the checked-out branch', () => {
     const active = await pausedOnOther();
     await writeFile(join(folder, 'plain.md'), 'plain dirty\n');
     await switched(active);
-    expect(await canonicalText(active, 'plain')).toBe('plain dirty\n');
+    expect(await canonicalText(active, storedDocumentPath('plain.md'))).toBe('plain dirty\n');
     expect(await onDisk('plain.md')).toBe('plain dirty\n');
     expect(worktreeChanges()).toBe(' M plain.md');
     expect(errors).toEqual([]);
@@ -244,18 +253,18 @@ describe('switching the brain to the checked-out branch', () => {
 
   test('a page whose file the branch lacks is removed from the brain', async () => {
     const active = await pausedOnOther();
-    expect(active.storage.docRegistry.idForName('gone')).toBeDefined();
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('gone.md'))).toBeDefined();
     await switched(active);
-    expect(active.storage.docRegistry.idForName('gone')).toBeUndefined();
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('gone.md'))).toBeUndefined();
     expect(await exists('gone.md')).toBe(false);
     expect(errors).toEqual([]);
   });
 
   test('an edited page whose file the branch lacks is kept and written into the folder', async () => {
     const active = await pausedOnOther();
-    await writeThroughApp(active, 'gone', 'gone edited\n');
+    await writeThroughApp(active, storedDocumentPath('gone.md'), 'gone edited\n');
     await switched(active);
-    expect(await canonicalText(active, 'gone')).toBe('gone edited\n');
+    expect(await canonicalText(active, storedDocumentPath('gone.md'))).toBe('gone edited\n');
     expect(await onDisk('gone.md')).toBe('gone edited\n');
     expect(worktreeChanges()).toBe('?? gone.md');
     expect(errors).toEqual([]);
@@ -264,16 +273,23 @@ describe('switching the brain to the checked-out branch', () => {
   test('a page created, renamed and deleted in the app during the pause stays that way', async () => {
     const active = await pausedOnOther();
     const registry = active.storage.docRegistry;
-    expect(await registry.create('fresh', '.md', attribution)).toMatchObject({ ok: true });
-    await writeThroughApp(active, 'fresh', 'fresh app\n');
+    expect(await registry.create(storedDocumentPath('fresh.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    await writeThroughApp(active, storedDocumentPath('fresh.md'), 'fresh app\n');
     expect(
-      await registry.rename({ scope: 'doc', from: 'plain', to: 'plain-renamed', attribution }),
+      await registry.rename({
+        scope: 'doc',
+        from: storedDocumentPath('plain.md'),
+        to: storedDocumentPath('plain-renamed.md'),
+        attribution,
+      }),
     ).toMatchObject({ ok: true });
     await switched(active);
     expect(await onDisk('fresh.md')).toBe('fresh app\n');
-    expect(await canonicalText(active, 'fresh')).toBe('fresh app\n');
-    expect(registry.idForName('plain-renamed')).toBeDefined();
-    expect(registry.idForName('plain')).toBeUndefined();
+    expect(await canonicalText(active, storedDocumentPath('fresh.md'))).toBe('fresh app\n');
+    expect(registry.idForPath(storedDocumentPath('plain-renamed.md'))).toBeDefined();
+    expect(registry.idForPath(storedDocumentPath('plain.md'))).toBeUndefined();
     expect(await exists('plain-renamed.md')).toBe(true);
     expect(await exists('plain.md')).toBe(false);
     expect(errors).toEqual([]);
@@ -282,11 +298,13 @@ describe('switching the brain to the checked-out branch', () => {
   test('a page deleted in the app during the pause stays deleted when the branch did not change its file', async () => {
     const active = await pausedOnOther();
     const registry = active.storage.docRegistry;
-    expect(await registry.delete({ scope: 'doc', name: 'same', attribution })).toMatchObject({
+    expect(
+      await registry.delete({ scope: 'doc', path: storedDocumentPath('same.md'), attribution }),
+    ).toMatchObject({
       ok: true,
     });
     await switched(active);
-    expect(registry.idForName('same')).toBeUndefined();
+    expect(registry.idForPath(storedDocumentPath('same.md'))).toBeUndefined();
     expect(await exists('same.md')).toBe(false);
     expect(worktreeChanges()).toBe(' D same.md');
     expect(errors).toEqual([]);
@@ -295,21 +313,23 @@ describe('switching the brain to the checked-out branch', () => {
   test('a page deleted in the app during the pause returns with the branch version when the branch changed its file', async () => {
     const active = await pausedOnOther();
     const registry = active.storage.docRegistry;
-    expect(await registry.delete({ scope: 'doc', name: 'plain', attribution })).toMatchObject({
+    expect(
+      await registry.delete({ scope: 'doc', path: storedDocumentPath('plain.md'), attribution }),
+    ).toMatchObject({
       ok: true,
     });
     await switched(active);
     await active.files.reconcile();
-    expect(await canonicalText(active, 'plain')).toBe('plain other\n');
+    expect(await canonicalText(active, storedDocumentPath('plain.md'))).toBe('plain other\n');
     expect(await onDisk('plain.md')).toBe('plain other\n');
     expect(errors).toEqual([]);
   });
 
   test('a text file the merge cannot merge keeps the app edit and records no notice', async () => {
     const active = await pausedOnOther();
-    await writeThroughApp(active, 'diagram.mmd', MERMAID_APP);
+    await writeThroughApp(active, storedDocumentPath('diagram.mmd'), MERMAID_APP);
     await switched(active);
-    expect(await canonicalText(active, 'diagram.mmd')).toBe(MERMAID_APP);
+    expect(await canonicalText(active, storedDocumentPath('diagram.mmd'))).toBe(MERMAID_APP);
     expect(await onDisk('diagram.mmd')).toBe(MERMAID_APP);
     const noticed = await active.project.db.query<{ id: number; detail: string | null }>(
       'SELECT id, detail FROM notice WHERE reason = ?',
@@ -327,15 +347,15 @@ describe('switching the brain to the checked-out branch', () => {
     const active = await pausedOnOther();
     await writeFile(join(folder, 'ignored.md'), 'ignored\n');
     await switched(active);
-    expect(active.storage.docRegistry.idForName('ignored')).toBeUndefined();
-    expect(active.storage.docRegistry.idForName('added')).toBeDefined();
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('ignored.md'))).toBeUndefined();
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('added.md'))).toBeDefined();
     expect(errors).toEqual([]);
   });
 
   test('switching back to the old branch undoes a switch', async () => {
     const active = await pausedOnOther();
     await switched(active);
-    expect(await canonicalText(active, 'plain')).toBe('plain other\n');
+    expect(await canonicalText(active, storedDocumentPath('plain.md'))).toBe('plain other\n');
 
     git('checkout', '-q', 'main');
     await reconcileUntil(
@@ -344,10 +364,10 @@ describe('switching the brain to the checked-out branch', () => {
       'a pause on main',
     );
     await switched(active);
-    expect(await canonicalText(active, 'plain')).toBe('plain main\n');
-    expect(await canonicalText(active, 'note')).toBe(MAIN_NOTE);
-    expect(active.storage.docRegistry.idForName('added')).toBeUndefined();
-    expect(await canonicalText(active, 'gone')).toBe('gone main\n');
+    expect(await canonicalText(active, storedDocumentPath('plain.md'))).toBe('plain main\n');
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(MAIN_NOTE);
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('added.md'))).toBeUndefined();
+    expect(await canonicalText(active, storedDocumentPath('gone.md'))).toBe('gone main\n');
     expect(worktreeChanges()).toBe('');
     expect(errors).toEqual([]);
   });
@@ -360,7 +380,7 @@ describe('switching the brain to the checked-out branch', () => {
     expect(active.gitFence.currentLock().policy?.associations[0]?.branchRef).toBe(
       'refs/heads/main',
     );
-    expect(await canonicalText(active, 'plain')).toBe('plain main\n');
+    expect(await canonicalText(active, storedDocumentPath('plain.md'))).toBe('plain main\n');
   });
 
   test('refuses while a merge is in progress', async () => {
@@ -378,7 +398,7 @@ describe('switching the brain to the checked-out branch', () => {
 
   test('Resume sync after .git is removed while paused merges against the folder as it is', async () => {
     const active = await pausedOnOther();
-    await writeThroughApp(active, 'note', 'one\n\ntwo\n\nthree app\n');
+    await writeThroughApp(active, storedDocumentPath('note.md'), 'one\n\ntwo\n\nthree app\n');
     await rm(join(folder, '.git'), { recursive: true, force: true });
     await pausedFor(active, 'git-removed@.:refs/heads/main');
 
@@ -386,11 +406,13 @@ describe('switching the brain to the checked-out branch', () => {
     expect(result.kind).toBe('switched');
     expect(active.gitFence.currentLock().policy).toBeNull();
     await active.files.reconcile();
-    expect(await canonicalText(active, 'plain')).toBe('plain other\n');
-    expect(await canonicalText(active, 'note')).toBe('other one\n\ntwo\n\nthree app\n');
-    expect(active.storage.docRegistry.idForName('gone')).toBeUndefined();
+    expect(await canonicalText(active, storedDocumentPath('plain.md'))).toBe('plain other\n');
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(
+      'other one\n\ntwo\n\nthree app\n',
+    );
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('gone.md'))).toBeUndefined();
 
-    await writeThroughApp(active, 'plain', 'plain app\n');
+    await writeThroughApp(active, storedDocumentPath('plain.md'), 'plain app\n');
     await synced(active);
     expect(await onDisk('plain.md')).toBe('plain app\n');
     expect(errors).toEqual([]);
@@ -470,7 +492,7 @@ describe('switching the brain to the checked-out branch', () => {
 
     const reopened = await open();
     await pausedFor(reopened, 'mismatch@.:refs/heads/main:refs/heads/other');
-    expect(await canonicalText(reopened, 'plain')).toBe('plain main\n');
+    expect(await canonicalText(reopened, storedDocumentPath('plain.md'))).toBe('plain main\n');
     await switched(reopened);
     expect(await onDisk('.openknowledge/config.yml')).toBe(SETTINGS);
     expect(errors).toEqual([]);
@@ -487,7 +509,7 @@ describe('switching the brain to the checked-out branch', () => {
     expect(active.gitFence.currentLock().policy?.associations[0]?.branchRef).toBe(
       'refs/heads/main',
     );
-    expect(await canonicalText(active, 'plain')).toBe('plain main\n');
+    expect(await canonicalText(active, storedDocumentPath('plain.md'))).toBe('plain main\n');
   });
 
   test('switches when the named branch is the checked-out one', async () => {

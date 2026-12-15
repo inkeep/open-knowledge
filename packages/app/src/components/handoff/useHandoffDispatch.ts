@@ -34,7 +34,7 @@ import {
 import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import { brainPathPrefix } from '@inkeep/openknowledge-core/utils/asset-href';
 import { t } from '@lingui/core/macro';
-import { type Brain, docNameToRelativePath, joinBrainPath } from '@/lib/brain-paths';
+import { type Brain, joinBrainPath } from '@/lib/brain-paths';
 import { dispatchHandoff as defaultDispatchHandoff } from '@/lib/handoff/dispatch';
 import { openExternal as defaultOpenExternal } from '@/lib/handoff/open-external';
 import { KNOWN_TARGETS } from '@/lib/handoff/targets';
@@ -104,7 +104,7 @@ export function buildHandoffInput(args: {
   readonly workspace: Brain | null;
 }): HandoffDispatchInput | null {
   if (!args.docName || !args.workspace) return null;
-  const relativePath = docNameToRelativePath(args.docName);
+  const relativePath = args.docName;
   const { contentDir, pathSeparator } = args.workspace;
   return {
     docContext: { relativePath },
@@ -204,7 +204,7 @@ export function buildSelectionHandoffInput(args: {
 }): HandoffDispatchInput | null {
   if (!args.docName || !args.workspace) return null;
   if (!args.selectionMarkdown) return null;
-  const relativePath = docNameToRelativePath(args.docName);
+  const relativePath = args.docName;
   const { contentDir, pathSeparator } = args.workspace;
   return {
     docContext: null,
@@ -238,7 +238,7 @@ export function buildAskHandoffInput(args: {
   readonly instruction: string;
 }): HandoffDispatchInput | null {
   if (!args.docName || !args.workspace) return null;
-  const relativePath = docNameToRelativePath(args.docName);
+  const relativePath = args.docName;
   const { contentDir, pathSeparator } = args.workspace;
   return {
     docContext: null,
@@ -273,7 +273,7 @@ export function buildComposerHandoffInput(args: {
       ? { attachments: args.attachments }
       : {};
   if (args.docName) {
-    const relativePath = args.docRelativePath ?? docNameToRelativePath(args.docName);
+    const relativePath = args.docRelativePath ?? args.docName;
     const base = {
       scope: 'doc' as const,
       docRelativePath: relativePath,
@@ -495,8 +495,7 @@ function composeThreadLaunchPrompt(input: HandoffDispatchInput): string {
 
 function docNameFromInput(input: HandoffDispatchInput): string | null {
   const rel = input.docContext?.relativePath;
-  if (typeof rel !== 'string' || rel === '') return null;
-  return rel.replace(/\.(md|mdx)$/, '');
+  return typeof rel !== 'string' || rel === '' ? null : rel;
 }
 
 export function threadTitleHintFromInput(input: HandoffDispatchInput): string | null {

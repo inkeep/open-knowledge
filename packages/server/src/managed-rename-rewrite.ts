@@ -19,11 +19,12 @@ import {
   type JsxSrcRefTagSpec,
   rawSegmentOr,
   resolveAssetBrainPath,
-  resolveInternalHref,
+  resolveInternalHrefPath,
 } from '@inkeep/openknowledge-core/rename-links';
 import type { Nodes as MdastNodes, Root as MdastRoot } from 'mdast';
 import { isScalar, Scalar, type YAMLMap } from 'yaml';
 import { buildBrainWikiLinkLookup } from './brain-wiki-link-lookup.ts';
+import { wikiLinkStem } from './doc-extensions.ts';
 import { resolveJsxSrcRefTarget } from './jsx-src-ref-tags.ts';
 import {
   type MarkdownLinkMatch,
@@ -311,15 +312,19 @@ function recomputeRelativeDocHref(
 function recomputeRelativePageHref(
   originalHref: string,
   sourceDocName: string,
-  pageName: string,
+  pagePath: string,
 ): string {
+  const exact = recomputeRelativeDocHref(originalHref, sourceDocName, pagePath, '');
   const authoredEnding = authoredPathEnding(originalHref);
-  if (authoredEnding === '.md' || authoredEnding === '.mdx')
-    return recomputeRelativeDocHref(originalHref, sourceDocName, pageName, authoredEnding);
-  const bare = recomputeRelativeDocHref(originalHref, sourceDocName, pageName, '');
-  return resolveInternalHref(bare, sourceDocName)?.docName === pageName
-    ? bare
-    : recomputeRelativeDocHref(originalHref, sourceDocName, pageName, '.md');
+  if (authoredEnding === '.md' || authoredEnding === '.mdx') return exact;
+  const linkText = wikiLinkStem(pagePath);
+  if (linkText === pagePath || PAGE_PATH_SUFFIX_RE.test(linkText)) return exact;
+  const bare = recomputeRelativeDocHref(originalHref, sourceDocName, linkText, '');
+  return resolveInternalHrefPath(bare, sourceDocName)?.docName === linkText ? bare : exact;
+}
+
+function linkTextFor(authored: string, pagePath: string): string {
+  return PAGE_PATH_SUFFIX_RE.test(authored) ? pagePath : wikiLinkStem(pagePath);
 }
 
 function recomputeRelativeFolderHref(
@@ -482,7 +487,7 @@ function rewriteMarkdownLinks(
   return rewritePageLinkDestinations(
     markdown,
     (href) => {
-      const resolved = resolveInternalHref(href, sourceDocName);
+      const resolved = resolveInternalHrefPath(href, sourceDocName);
       if (resolved === null) return null;
       const nextDocName = retarget.destination(canonical(resolved.docName));
       if (nextDocName !== undefined)
@@ -622,7 +627,8 @@ function computeNextJsxSrcAttrValue(
   canonical: CanonicalDocName,
 ): string | null {
   if (spec.resolution === 'bare-doc-name') {
-    return retarget.destination(canonical(value)) ?? null;
+    const renamed = retarget.destination(canonical(value));
+    return renamed === undefined ? null : linkTextFor(value, renamed);
   }
   const resolved = resolveJsxSrcRefTarget(spec, value, sourceDocName);
   if (resolved === null) return null;
@@ -729,12 +735,9 @@ export function rewriteWikiLinksForRenameMap(
   return rewriteWikiLinksForDocumentRename(markdown, '', '', (link, inTable) => {
     const desired = wikiLinkRenameDestination(link.target, sourceDocName, context);
     if (desired === null) return null;
-    const suffix = link.target.match(/\.(md|mdx)$/i)?.[0];
-    const withSuffix = suffix ? `${desired}${suffix}` : desired;
+    const authored = linkTextFor(link.target, desired);
     const nextTarget =
-      resolveRenameWikiTarget(withSuffix, nextSource, context.after) === desired
-        ? withSuffix
-        : desired;
+      resolveRenameWikiTarget(authored, nextSource, context.after) === desired ? authored : desired;
     if (link.alias) return renderWikiLinkSegments(link, nextTarget);
     const display = getWikiLinkText({ target: link.target, alias: null, anchor: link.anchor });
     return renderWikiLinkSegments(
@@ -1331,9 +1334,8 @@ function moveLookup(targets: SourceMoveTargets): MoveLookup {
 function movedTargetPath(path: string, lookup: MoveLookup): string {
   const movedFile = lookup.file(path);
   if (movedFile !== undefined) return movedFile;
-  const suffix = PAGE_PATH_SUFFIX_RE.exec(path)?.[0] ?? '';
-  const movedPage = lookup.page(suffix ? path.slice(0, -suffix.length) : path);
-  return movedPage === undefined ? path : `${movedPage}${suffix}`;
+  const movedPage = lookup.page(path);
+  return movedPage === undefined ? path : linkTextFor(path, movedPage);
 }
 
 function rebaseSourceMoveHref(
@@ -1360,19 +1362,24 @@ function rebaseOutboundMarkdownHref(
   newSourceDocName: string,
   lookup: MoveLookup,
 ): string | null {
-  const resolved = resolveInternalHref(href, oldSourceDocName);
+  const resolved = resolveInternalHrefPath(href, oldSourceDocName);
   if (resolved === null) return null;
   const movedPage = lookup.page(resolved.docName);
   const movedFolder = movedPage === undefined ? lookup.folder(href, resolved.docName) : undefined;
   const desired = movedPage ?? movedFolder?.folder ?? resolved.docName;
-  const fromNewSource = resolveInternalHref(href, newSourceDocName);
+  const fromNewSource = resolveInternalHrefPath(href, newSourceDocName);
   if (fromNewSource !== null && sameBrainPath(fromNewSource.docName, desired)) return null;
   const next =
     movedFolder !== undefined
       ? recomputeRelativeFolderHref(href, newSourceDocName, movedFolder)
       : movedPage !== undefined
         ? recomputeRelativePageHref(href, newSourceDocName, movedPage)
-        : recomputeRelativeDocHref(href, newSourceDocName, desired, authoredPathEnding(href));
+        : recomputeRelativeDocHref(
+            href,
+            newSourceDocName,
+            desired,
+            authoredPathEnding(href) === '/' ? '/' : '',
+          );
   return next === href ? null : next;
 }
 
@@ -1427,7 +1434,7 @@ function rebaseFileReferencesInLine(
     tag: (tag) => rebaseTagAttrsForSourceMove(tag, oldSourceDocName, newSourceDocName, lookup),
     image: rebaseHref,
     link: (markdownLink) =>
-      resolveInternalHref(markdownLink.href, oldSourceDocName) === null
+      resolveInternalHrefPath(markdownLink.href, oldSourceDocName) === null
         ? rebaseHref(markdownLink)
         : null,
   });

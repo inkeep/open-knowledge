@@ -76,9 +76,8 @@ async function clearVisibleContentEntries(baseURL: string, contentDir: string): 
       await deletePathIfExists(baseURL, 'folder', entry.name);
       continue;
     }
-    const docPath = entry.name.replace(/\.(md|mdx)$/i, '');
-    if (docPath !== entry.name) {
-      await deletePathIfExists(baseURL, 'file', docPath);
+    if (/\.(md|mdx)$/i.test(entry.name)) {
+      await deletePathIfExists(baseURL, 'file', entry.name);
       continue;
     }
     rmSync(join(contentDir, entry.name), { recursive: true, force: true });
@@ -504,7 +503,7 @@ test.describe('FileTree sidebar create', () => {
     const folderNames = Array.from({ length: 8 }, (_, index) => defaultName('New Folder', index));
 
     for (const docName of fileNames) {
-      await deletePathIfExists(workerServer.baseURL, 'file', docName);
+      await deletePathIfExists(workerServer.baseURL, 'file', `${docName}.md`);
     }
     for (const folderName of folderNames) {
       await deletePathIfExists(workerServer.baseURL, 'folder', folderName);
@@ -551,7 +550,7 @@ test.describe('FileTree sidebar create', () => {
       }
     } finally {
       for (const docName of fileNames) {
-        await deletePathIfExists(workerServer.baseURL, 'file', docName);
+        await deletePathIfExists(workerServer.baseURL, 'file', `${docName}.md`);
       }
       for (const folderName of folderNames) {
         await deletePathIfExists(workerServer.baseURL, 'folder', folderName);
@@ -626,7 +625,7 @@ test.describe('FileTree sidebar create', () => {
     const pendingFolderName = 'New Folder';
 
     for (const docName of fileNames) {
-      await deletePathIfExists(workerServer.baseURL, 'file', docName);
+      await deletePathIfExists(workerServer.baseURL, 'file', `${docName}.md`);
     }
     await deletePathIfExists(workerServer.baseURL, 'folder', pendingFolderName);
     let folderCreations = 0;
@@ -686,7 +685,7 @@ test.describe('FileTree sidebar create', () => {
       expect(folderCreations).toBe(0);
     } finally {
       for (const docName of fileNames) {
-        await deletePathIfExists(workerServer.baseURL, 'file', docName);
+        await deletePathIfExists(workerServer.baseURL, 'file', `${docName}.md`);
       }
       await deletePathIfExists(workerServer.baseURL, 'folder', pendingFolderName);
       await restoreRequiredFixtureEntries(workerServer.baseURL, api);
@@ -700,7 +699,7 @@ test.describe('FileTree sidebar create', () => {
   }) => {
     await deletePathIfExists(workerServer.baseURL, 'folder', 'New Folder');
     await deletePathIfExists(workerServer.baseURL, 'folder', 'hello');
-    await deletePathIfExists(workerServer.baseURL, 'file', 'New Folder');
+    await deletePathIfExists(workerServer.baseURL, 'file', 'New Folder.md');
 
     try {
       await gotoRootAndAwaitSidebar(page);
@@ -715,7 +714,7 @@ test.describe('FileTree sidebar create', () => {
     } finally {
       await deletePathIfExists(workerServer.baseURL, 'folder', 'New Folder');
       await deletePathIfExists(workerServer.baseURL, 'folder', 'hello');
-      await deletePathIfExists(workerServer.baseURL, 'file', 'New Folder');
+      await deletePathIfExists(workerServer.baseURL, 'file', 'New Folder.md');
       await restoreRequiredFixtureEntries(workerServer.baseURL, api);
     }
   });
@@ -727,7 +726,7 @@ test.describe('FileTree sidebar create', () => {
   }) => {
     const name = 'zz-same-basename';
 
-    await deletePathIfExists(workerServer.baseURL, 'file', name);
+    await deletePathIfExists(workerServer.baseURL, 'file', `${name}.md`);
     await deletePathIfExists(workerServer.baseURL, 'folder', name);
 
     try {
@@ -754,7 +753,7 @@ test.describe('FileTree sidebar create', () => {
       expect(statSync(join(workerServer.contentDir, name)).isDirectory()).toBe(true);
       expect(existsSync(join(workerServer.contentDir, `${name}.md`))).toBe(true);
     } finally {
-      await deletePathIfExists(workerServer.baseURL, 'file', name);
+      await deletePathIfExists(workerServer.baseURL, 'file', `${name}.md`);
       await deletePathIfExists(workerServer.baseURL, 'folder', name);
       await restoreRequiredFixtureEntries(workerServer.baseURL, api);
     }
@@ -766,7 +765,7 @@ test.describe('FileTree sidebar create', () => {
     api,
   }) => {
     const witness = `zz-unnamed-witness-${randomUUID()}`;
-    await deletePathIfExists(workerServer.baseURL, 'file', 'Untitled');
+    await deletePathIfExists(workerServer.baseURL, 'file', 'Untitled.md');
     await deletePathIfExists(workerServer.baseURL, 'folder', 'New Folder');
     const createdPaths: string[] = [];
     await routeBrainMutation(page, 'create-page', (route) => {
@@ -797,8 +796,8 @@ test.describe('FileTree sidebar create', () => {
       expect(existsSync(join(workerServer.contentDir, 'Untitled.md'))).toBe(false);
       expect(existsSync(join(workerServer.contentDir, 'New Folder'))).toBe(false);
     } finally {
-      await deletePathIfExists(workerServer.baseURL, 'file', witness);
-      await deletePathIfExists(workerServer.baseURL, 'file', 'Untitled');
+      await deletePathIfExists(workerServer.baseURL, 'file', `${witness}.md`);
+      await deletePathIfExists(workerServer.baseURL, 'file', 'Untitled.md');
       await deletePathIfExists(workerServer.baseURL, 'folder', 'New Folder');
       await restoreRequiredFixtureEntries(workerServer.baseURL, api);
     }
@@ -809,7 +808,7 @@ test.describe('FileTree sidebar create', () => {
     workerServer,
     api,
   }) => {
-    await deletePathIfExists(workerServer.baseURL, 'file', 'Untitled');
+    await deletePathIfExists(workerServer.baseURL, 'file', 'Untitled.md');
     await deletePathIfExists(workerServer.baseURL, 'folder', 'New Folder');
 
     try {
@@ -878,7 +877,7 @@ test.describe('FileTree sidebar create', () => {
       await expect(page.getByRole('button', { name: 'New Folder/', exact: true })).toHaveCount(0);
       await expect.poll(() => existsSync(folderPath)).toBe(false);
     } finally {
-      await deletePathIfExists(workerServer.baseURL, 'file', 'Untitled');
+      await deletePathIfExists(workerServer.baseURL, 'file', 'Untitled.md');
       await deletePathIfExists(workerServer.baseURL, 'folder', 'New Folder');
       await restoreRequiredFixtureEntries(workerServer.baseURL, api);
     }
@@ -1006,17 +1005,17 @@ test.describe('FileTree bulk delete with a partial failure', () => {
         : undefined;
       const deleteRequests: { path?: string; permanent?: boolean }[] = [];
       try {
-        await deletePathIfExists(workerServer.baseURL, 'file', firstDoc);
-        await deletePathIfExists(workerServer.baseURL, 'file', secondDoc);
+        await deletePathIfExists(workerServer.baseURL, 'file', `${firstDoc}.md`);
+        await deletePathIfExists(workerServer.baseURL, 'file', `${secondDoc}.md`);
         await api.createPage(`${firstDoc}.md`, { observe });
         await api.createPage(`${secondDoc}.md`, { observe });
         const docNameById = new Map<string, string>();
-        for (const docName of [firstDoc, secondDoc]) {
+        for (const path of [`${firstDoc}.md`, `${secondDoc}.md`]) {
           const lookup = await fetch(
-            `${workerServer.baseURL}/v1/brains/local/documents/lookup?${new URLSearchParams({ path: `${docName}.md` })}`,
+            `${workerServer.baseURL}/v1/brains/local/documents/lookup?${new URLSearchParams({ path })}`,
             { headers: { 'openknowledge-connection-type': 'cli' } },
           );
-          if (lookup.ok) docNameById.set(((await lookup.json()) as { id: string }).id, docName);
+          if (lookup.ok) docNameById.set(((await lookup.json()) as { id: string }).id, path);
         }
         await routeBrainMutation(page, 'delete-path', async (route) => {
           const url = new URL(route.request().url());
@@ -1029,7 +1028,7 @@ test.describe('FileTree bulk delete with a partial failure', () => {
                   ...(url.searchParams.get('permanent') === 'true' ? { permanent: true } : {}),
                 };
           if (body) deleteRequests.push(body);
-          if (body?.path === secondDoc) {
+          if (body?.path === `${secondDoc}.md`) {
             if (scenario.failure === 'disconnect') {
               await route.abort('connectionreset');
               return;
@@ -1103,9 +1102,9 @@ test.describe('FileTree bulk delete with a partial failure', () => {
         expect(existsSync(join(workerServer.contentDir, `${firstDoc}.md`))).toBe(false);
         expect(existsSync(join(workerServer.contentDir, `${secondDoc}.md`))).toBe(true);
         expect(deleteRequests.map((request) => [request.path, request.permanent])).toEqual([
-          [firstDoc, undefined],
+          [`${firstDoc}.md`, undefined],
           ...Array.from({ length: scenario.failure === 'disconnect' ? 4 : 1 }, () => [
-            secondDoc,
+            `${secondDoc}.md`,
             undefined,
           ]),
         ]);
@@ -1208,8 +1207,8 @@ test.describe('FileTree bulk delete with a partial failure', () => {
       } finally {
         refreshGate.resolve();
         await page.unrouteAll({ behavior: 'wait' });
-        await deletePathIfExists(workerServer.baseURL, 'file', firstDoc);
-        await deletePathIfExists(workerServer.baseURL, 'file', secondDoc);
+        await deletePathIfExists(workerServer.baseURL, 'file', `${firstDoc}.md`);
+        await deletePathIfExists(workerServer.baseURL, 'file', `${secondDoc}.md`);
         await restoreRequiredFixtureEntries(workerServer.baseURL, api);
       }
     });

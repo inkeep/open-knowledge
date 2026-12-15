@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   DocMutationAttribution,
   WriterActor,
@@ -37,7 +38,7 @@ afterEach(() => {
 });
 
 test('a new page update stores its recorded writer, while the retry cache keeps the command principal', async () => {
-  const doc = await createSealDoc(fixture, 'notes', DELEGATED);
+  const doc = await createSealDoc(fixture, storedDocumentPath('notes.md'), DELEGATED);
   await appendEdit(
     fixture,
     doc,

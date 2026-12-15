@@ -3,6 +3,7 @@ import {
   ASSET_RENAME_REFERENCE_CEILING,
   LINK_CANDIDATE_PAGE_CAP,
 } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import {
   head,
@@ -17,12 +18,8 @@ import {
   openNamedAssetReferenceRewrites,
   previewAssetReferenceRewrites,
 } from './brain-asset-reference-rewrite.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { parseDocId } from './storage/doc-id.ts';
 import { LinkCandidatesOverCapError } from './storage/document-corpus-read-service.ts';
-import type { DocName } from './storage/providers.ts';
-
-const docExtensions = createDocExtensions();
 
 const mapping = [{ fromPath: 'notes/beach.png', toPath: 'notes/dusk.png' }];
 
@@ -46,7 +43,7 @@ function assetCatalog(paths: readonly string[] = ['notes/beach.png', 'notes/my b
 }
 
 function corpusOf(...args: Parameters<typeof storedCorpusOf>) {
-  return { ...storedCorpusOf(...args), docExtensions, docRegistry: assetCatalog() };
+  return { ...storedCorpusOf(...args), docRegistry: assetCatalog() };
 }
 
 describe('collectAssetReferenceRewrites', () => {
@@ -55,19 +52,24 @@ describe('collectAssetReferenceRewrites', () => {
       '![[pic.png|Hero]]\n<WikiEmbedFile src="../../local/pic.png" target="assets/pic.png" />\n';
     const preview = await previewAssetReferenceRewrites(
       {
-        ...corpusOf([head('notes/deep/page', content), head('local/page', '![[pic.png|Local]]\n')]),
+        ...corpusOf([
+          head('notes/deep/page.md', content),
+          head('local/page.md', '![[pic.png|Local]]\n'),
+        ]),
         docRegistry: assetCatalog(['assets/pic.png', 'local/pic.png', 'local/final.png']),
       },
       { fromPath: 'assets/pic.png', toPath: 'zarchive/final.png' },
       LINK_CANDIDATE_PAGE_CAP,
     );
-    expect(preview.candidates).toEqual(['notes/deep/page']);
-    expect(preview.rewrite(content, 'notes/deep/page')).toMatchObject({
+    expect(preview.candidates).toEqual(['notes/deep/page.md']);
+    expect(preview.rewrite(content, storedDocumentPath('notes/deep/page.md'))).toMatchObject({
       markdown:
         '![[zarchive/final.png|Hero]]\n<WikiEmbedFile src="../../local/pic.png" target="zarchive/final.png" />\n',
       rewrites: 2,
     });
-    expect(preview.rewrite('![[pic.png|Local]]\n', 'local/page')).toMatchObject({
+    expect(
+      preview.rewrite('![[pic.png|Local]]\n', storedDocumentPath('local/page.md')),
+    ).toMatchObject({
       markdown: '![[pic.png|Local]]\n',
       rewrites: 0,
     });
@@ -78,10 +80,10 @@ describe('collectAssetReferenceRewrites', () => {
     async (toPath) => {
       const corpus = corpusOf([
         head(
-          'notes/deep/page',
+          'notes/deep/page.md',
           '![[pic.png|Hero]]\n![[assets/pic.png]]\n<WikiEmbedFile src="../../assets/pic.png" target="assets/pic.png" />\n',
         ),
-        head('local/page', '![[pic.png|Local]]\n'),
+        head('local/page.md', '![[pic.png|Local]]\n'),
       ]);
       const pending = await collectAssetReferenceRewrites(
         {
@@ -105,7 +107,7 @@ describe('collectAssetReferenceRewrites', () => {
         },
         [{ fromPath: 'assets/pic.png', toPath }],
       );
-      expect(pending.map(({ docName }) => docName)).toEqual(['notes/deep/page']);
+      expect(pending.map(({ docName }) => docName)).toEqual(['notes/deep/page.md']);
       expect(pending[0].markdown).toContain(`![[${toPath}]]`);
       expect(pending[0].markdown).toContain(`target="${toPath}"`);
       expect(pending[0].markdown).toContain(`src="../../${toPath}"`);
@@ -115,19 +117,16 @@ describe('collectAssetReferenceRewrites', () => {
   test('an embed that names a code file nearer the page stays when a stored file of that name moves', async () => {
     const pending = await collectAssetReferenceRewrites(
       {
-        docExtensions,
         ...storedCorpusOf([
-          head('local/page', '![[data.json]]\n'),
-          head('notes/page', '![[assets/data.json]]\n'),
+          head('local/page.md', '![[data.json]]\n'),
+          head('notes/page.md', '![[assets/data.json]]\n'),
         ]),
         docRegistry: {
           ...assetCatalog(['assets/data.json']),
           catalogSnapshot: () => [
             {
               id: parseDocId('local-data'),
-              name: 'local/data.json' as DocName,
-              suffix: '',
-              canonicalPath: 'local/data.json',
+              path: storedDocumentPath('local/data.json'),
             },
           ],
         },
@@ -135,34 +134,34 @@ describe('collectAssetReferenceRewrites', () => {
       [{ fromPath: 'assets/data.json', toPath: 'assets/rows.json' }],
     );
     expect(pending.map(({ docName, markdown }) => ({ docName, markdown }))).toEqual([
-      { docName: 'notes/page', markdown: '![[assets/rows.json]]\n' },
+      { docName: 'notes/page.md', markdown: '![[assets/rows.json]]\n' },
     ]);
   });
 
   test('asks the corpus for the basename so every link form of the path is a candidate', async () => {
     const corpus = corpusOf([
-      head('a', '![x](/notes/beach.png)'),
-      head('notes/b', '![x](beach.png)'),
-      head('other/c', '![x](../notes/beach.png)'),
-      head('d', 'no links'),
+      head('a.md', '![x](/notes/beach.png)'),
+      head('notes/b.md', '![x](beach.png)'),
+      head('other/c.md', '![x](../notes/beach.png)'),
+      head('d.md', 'no links'),
     ]);
     const pending = await collectAssetReferenceRewrites(corpus, mapping);
     expect(corpus.asked).toEqual([['beach.png']]);
-    expect(pending.map((entry) => entry.docName)).toEqual(['a', 'notes/b', 'other/c']);
+    expect(pending.map((entry) => entry.docName)).toEqual(['a.md', 'notes/b.md', 'other/c.md']);
   });
 
   test('a candidate the engine does not rewrite is dropped, so over-matching costs nothing', async () => {
     const corpus = corpusOf([
-      head('mentions', 'the file beach.png is discussed but never linked'),
-      head('links', '![x](/notes/beach.png)'),
+      head('mentions.md', 'the file beach.png is discussed but never linked'),
+      head('links.md', '![x](/notes/beach.png)'),
     ]);
     const pending = await collectAssetReferenceRewrites(corpus, mapping);
-    expect(pending.map((entry) => entry.docName)).toEqual(['links']);
+    expect(pending.map((entry) => entry.docName)).toEqual(['links.md']);
   });
 
   test('refuses above the ceiling with the count and the ceiling attached', async () => {
     const heads = Array.from({ length: ASSET_RENAME_REFERENCE_CEILING + 1 }, (_, index) =>
-      head(`doc-${String(index).padStart(4, '0')}`, '![x](/notes/beach.png)'),
+      head(`doc-${String(index).padStart(4, '0')}.md`, '![x](/notes/beach.png)'),
     );
     await expect(collectAssetReferenceRewrites(corpusOf(heads), mapping)).rejects.toThrow(
       AssetRenameTooManyReferencesError,
@@ -175,7 +174,7 @@ describe('collectAssetReferenceRewrites', () => {
 
   test('exactly at the ceiling is allowed', async () => {
     const heads = Array.from({ length: ASSET_RENAME_REFERENCE_CEILING }, (_, index) =>
-      head(`doc-${index}`, '![x](/notes/beach.png)'),
+      head(`doc-${index}.md`, '![x](/notes/beach.png)'),
     );
     const pending = await collectAssetReferenceRewrites(corpusOf(heads), mapping);
     expect(pending).toHaveLength(ASSET_RENAME_REFERENCE_CEILING);
@@ -183,9 +182,9 @@ describe('collectAssetReferenceRewrites', () => {
 
   test('refuses a move whose stored candidates exceed the cap before consulting resident documents', async () => {
     const corpus = corpusOf([
-      head('a', '![x](/notes/beach.png)'),
-      head('b', '![x](/notes/beach.png)'),
-      head('c', '![x](/notes/beach.png)'),
+      head('a.md', '![x](/notes/beach.png)'),
+      head('b.md', '![x](/notes/beach.png)'),
+      head('c.md', '![x](/notes/beach.png)'),
     ]);
     const overlay = {
       [Symbol.iterator]: () => {
@@ -203,7 +202,7 @@ describe('collectAssetReferenceRewrites', () => {
 
   test('a move mentioned in more pages than the default cap is refused with the 5,000-page limit named', async () => {
     const heads = Array.from({ length: LINK_CANDIDATE_PAGE_CAP + 1 }, (_, index) =>
-      head(`doc-${index}`, 'the file beach.png is discussed'),
+      head(`doc-${index}.md`, 'the file beach.png is discussed'),
     );
     const refused = collectAssetReferenceRewrites(corpusOf(heads), mapping);
     await expect(refused).rejects.toThrow(
@@ -228,42 +227,42 @@ describe('collectAssetReferenceRewrites', () => {
   });
 
   test('an empty mapping list reads nothing', async () => {
-    const corpus = corpusOf([head('a', '![x](/notes/beach.png)')]);
+    const corpus = corpusOf([head('a.md', '![x](/notes/beach.png)')]);
     expect(await collectAssetReferenceRewrites(corpus, [])).toEqual([]);
     expect(corpus.asked).toEqual([]);
   });
 
   test('a document whose only reference is its cover is collected with the cover rewritten', async () => {
     const pending = await collectAssetReferenceRewrites(
-      corpusOf([head('trip', '---\ncover: /notes/beach.png\n---\n# Trip\n')]),
+      corpusOf([head('trip.md', '---\ncover: /notes/beach.png\n---\n# Trip\n')]),
       mapping,
     );
     expect(pending.map((entry) => [entry.docName, entry.markdown, entry.rewrites])).toEqual([
-      ['trip', '---\ncover: /notes/dusk.png\n---\n# Trip\n', 1],
+      ['trip.md', '---\ncover: /notes/dusk.png\n---\n# Trip\n', 1],
     ]);
   });
 
   test('a body link and a cover in one document are both rewritten', async () => {
     const pending = await collectAssetReferenceRewrites(
-      corpusOf([head('notes/trip', '---\nbanner: "notes/beach.png"\n---\n![x](beach.png)\n')]),
+      corpusOf([head('notes/trip.md', '---\nbanner: "notes/beach.png"\n---\n![x](beach.png)\n')]),
       mapping,
     );
     expect(pending.map((entry) => [entry.docName, entry.markdown, entry.rewrites])).toEqual([
-      ['notes/trip', '---\nbanner: "notes/dusk.png"\n---\n![x](dusk.png)\n', 2],
+      ['notes/trip.md', '---\nbanner: "notes/dusk.png"\n---\n![x](dusk.png)\n', 2],
     ]);
   });
 
   test('a page that links the asset only by its percent-encoded name is still rewritten', async () => {
     const corpus = corpusOf([
-      head('encoded', '![x](/notes/my%20beach.png)'),
-      head('raw', '![[notes/my beach.png]]'),
+      head('encoded.md', '![x](/notes/my%20beach.png)'),
+      head('raw.md', '![[notes/my beach.png]]'),
     ]);
     const pending = await collectAssetReferenceRewrites(corpus, [
       { fromPath: 'notes/my beach.png', toPath: 'notes/dusk.png' },
     ]);
     expect(pending.map((entry) => [entry.docName, entry.markdown])).toEqual([
-      ['encoded', '![x](/notes/dusk.png)'],
-      ['raw', '![[notes/dusk.png]]'],
+      ['encoded.md', '![x](/notes/dusk.png)'],
+      ['raw.md', '![[notes/dusk.png]]'],
     ]);
   });
 
@@ -274,25 +273,30 @@ describe('collectAssetReferenceRewrites', () => {
     ['a link spelled as a name that mixes both forms', 'Résumé.png', '![a](<Résumé.png>)'],
   ])('finds a stored page whose only link is %s', async (_case, name, link) => {
     const pending = await collectAssetReferenceRewrites(
-      corpusOf([head('photos/page', `${link}\n`)]),
+      corpusOf([head('photos/page.md', `${link}\n`)]),
       [{ fromPath: `photos/${name}`, toPath: 'photos/renamed.png' }],
     );
-    expect(pending.map((entry) => [entry.docName, entry.rewrites])).toEqual([['photos/page', 1]]);
+    expect(pending.map((entry) => [entry.docName, entry.rewrites])).toEqual([
+      ['photos/page.md', 1],
+    ]);
   });
 
   test('a resident document is judged by its live text, not by a mirror that has not caught up', async () => {
     const corpus = corpusOf(
-      [head('stale-link', '![x](/notes/beach.png)'), head('mirror-only', '![x](/notes/beach.png)')],
+      [
+        head('stale-link.md', '![x](/notes/beach.png)'),
+        head('mirror-only.md', '![x](/notes/beach.png)'),
+      ],
       {
-        'stale-link': 'the link was deleted a second ago',
-        'fresh-link': 'just typed ![x](/notes/beach.png)',
+        'stale-link.md': 'the link was deleted a second ago',
+        'fresh-link.md': 'just typed ![x](/notes/beach.png)',
         __system__: '![x](/notes/beach.png)',
       },
     );
     const pending = await collectAssetReferenceRewrites(corpus, mapping);
     expect(pending.map((entry) => [entry.docName, entry.markdown])).toEqual([
-      ['fresh-link', 'just typed ![x](/notes/dusk.png)'],
-      ['mirror-only', '![x](/notes/dusk.png)'],
+      ['fresh-link.md', 'just typed ![x](/notes/dusk.png)'],
+      ['mirror-only.md', '![x](/notes/dusk.png)'],
     ]);
   });
 });
@@ -301,14 +305,14 @@ describe('openAssetReferenceRewrites', () => {
   test('rewrites the opened live document so a lagging mirror cannot revert newer edits', async () => {
     const pending = await collectAssetReferenceRewrites(
       corpusOf([
-        head('lagging', '![x](/notes/beach.png)'),
-        head('unlinked-since', '![x](/notes/beach.png)'),
+        head('lagging.md', '![x](/notes/beach.png)'),
+        head('unlinked-since.md', '![x](/notes/beach.png)'),
       ]),
       mapping,
     );
     const documents: Record<string, Document> = {
-      lagging: liveDocument('![x](/notes/beach.png) and a newer sentence'),
-      'unlinked-since': liveDocument('no link any more'),
+      'lagging.md': liveDocument('![x](/notes/beach.png) and a newer sentence'),
+      'unlinked-since.md': liveDocument('no link any more'),
     };
     const opened = await openAssetReferenceRewrites(
       {
@@ -320,7 +324,7 @@ describe('openAssetReferenceRewrites', () => {
       'session-key',
     );
     expect(opened.entries.map((entry) => [entry.docName, entry.markdown])).toEqual([
-      ['lagging', '![x](/notes/dusk.png) and a newer sentence'],
+      ['lagging.md', '![x](/notes/dusk.png) and a newer sentence'],
     ]);
     expect(opened.sessions).toHaveLength(1);
   });
@@ -348,9 +352,9 @@ describe('collectNamedAssetReferenceRewrites', () => {
     async (destinationIndexed) => {
       const reader = {
         ...readerOf({
-          'notes/deep/page':
+          'notes/deep/page.md':
             '![[pic.png]]\n![[assets/pic.png]]\n<WikiEmbedFile src="/assets/pic.png" target="assets/pic.png" />\n',
-          'local/page': '![[pic.png]]\n',
+          'local/page.md': '![[pic.png]]\n',
         }),
         docRegistry: assetCatalog([
           ...(destinationIndexed ? ['assets/final.png'] : []),
@@ -360,7 +364,7 @@ describe('collectNamedAssetReferenceRewrites', () => {
       const collected = await collectNamedAssetReferenceRewrites(
         reader,
         { fromPath: 'assets/pic.png', toPath: 'assets/final.png' },
-        ['notes/deep/page', 'local/page'],
+        [storedDocumentPath('notes/deep/page.md'), storedDocumentPath('local/page.md')],
       );
       expect(
         collected.pending.map(({ docName, markdown, rewrites }) => ({
@@ -370,59 +374,59 @@ describe('collectNamedAssetReferenceRewrites', () => {
         })),
       ).toEqual([
         {
-          docName: 'notes/deep/page',
+          docName: 'notes/deep/page.md',
           markdown:
             '![[final.png]]\n![[assets/final.png]]\n<WikiEmbedFile src="/assets/final.png" target="assets/final.png" />\n',
           rewrites: 4,
         },
       ]);
-      expect(collected.skipped).toEqual([{ docName: 'local/page', reason: 'not_linked' }]);
+      expect(collected.skipped).toEqual([{ path: 'local/page.md', reason: 'not_linked' }]);
     },
   );
 
   test('reads only the named documents, once each, and says why each one it will not rewrite is skipped', async () => {
     const reader = readerOf({
-      trip: '---\ncover: /notes/beach.png\n---\n![x](/notes/beach.png)\n',
-      'notes/day': '![x](beach.png)',
-      'other/day': '![x](beach.png)',
-      unnamed: '![x](/notes/beach.png)',
+      'trip.md': '---\ncover: /notes/beach.png\n---\n![x](/notes/beach.png)\n',
+      'notes/day.md': '![x](beach.png)',
+      'other/day.md': '![x](beach.png)',
+      'unnamed.md': '![x](/notes/beach.png)',
     });
     const collected = await collectNamedAssetReferenceRewrites(reader, mapping[0], [
-      'trip',
-      'other/day',
-      'missing',
-      'notes/day',
-      'trip',
+      storedDocumentPath('trip.md'),
+      storedDocumentPath('other/day.md'),
+      storedDocumentPath('missing.md'),
+      storedDocumentPath('notes/day.md'),
+      storedDocumentPath('trip.md'),
     ]);
-    expect(reader.read).toEqual(['missing', 'notes/day', 'other/day', 'trip']);
+    expect(reader.read).toEqual(['missing.md', 'notes/day.md', 'other/day.md', 'trip.md']);
     expect(
       collected.pending.map((entry) => [entry.docName, entry.markdown, entry.rewrites]),
     ).toEqual([
-      ['notes/day', '![x](dusk.png)', 1],
-      ['trip', '---\ncover: /notes/dusk.png\n---\n![x](/notes/dusk.png)\n', 2],
+      ['notes/day.md', '![x](dusk.png)', 1],
+      ['trip.md', '---\ncover: /notes/dusk.png\n---\n![x](/notes/dusk.png)\n', 2],
     ]);
     expect(collected.skipped).toEqual([
-      { docName: 'missing', reason: 'not_found' },
-      { docName: 'other/day', reason: 'not_linked' },
+      { path: 'missing.md', reason: 'not_found' },
+      { path: 'other/day.md', reason: 'not_linked' },
     ]);
   });
 
   test('says a named document already links the destination when it links it instead of the source', async () => {
     const reader = readerOf({
-      'notes/fixed': '![x](dusk.png)',
-      'notes/cover': '---\ncover: /notes/dusk.png\n---\nbody\n',
-      'other/day': '![x](dusk.png)',
+      'notes/fixed.md': '![x](dusk.png)',
+      'notes/cover.md': '---\ncover: /notes/dusk.png\n---\nbody\n',
+      'other/day.md': '![x](dusk.png)',
     });
     const collected = await collectNamedAssetReferenceRewrites(reader, mapping[0], [
-      'notes/fixed',
-      'notes/cover',
-      'other/day',
+      storedDocumentPath('notes/fixed.md'),
+      storedDocumentPath('notes/cover.md'),
+      storedDocumentPath('other/day.md'),
     ]);
     expect(collected.pending).toEqual([]);
     expect(collected.skipped).toEqual([
-      { docName: 'notes/cover', reason: 'already_linked' },
-      { docName: 'notes/fixed', reason: 'already_linked' },
-      { docName: 'other/day', reason: 'not_linked' },
+      { path: 'notes/cover.md', reason: 'already_linked' },
+      { path: 'notes/fixed.md', reason: 'already_linked' },
+      { path: 'other/day.md', reason: 'not_linked' },
     ]);
   });
 });
@@ -430,19 +434,19 @@ describe('collectNamedAssetReferenceRewrites', () => {
 describe('openNamedAssetReferenceRewrites', () => {
   test('skips a document unlinked since collection and opens the rest', async () => {
     const reader = readerOf({
-      fine: '![x](/notes/beach.png)',
-      'unlinked-since': '![x](/notes/beach.png)',
-      'fixed-since': '![x](/notes/beach.png)',
+      'fine.md': '![x](/notes/beach.png)',
+      'unlinked-since.md': '![x](/notes/beach.png)',
+      'fixed-since.md': '![x](/notes/beach.png)',
     });
     const { pending } = await collectNamedAssetReferenceRewrites(reader, mapping[0], [
-      'fine',
-      'unlinked-since',
-      'fixed-since',
+      storedDocumentPath('fine.md'),
+      storedDocumentPath('unlinked-since.md'),
+      storedDocumentPath('fixed-since.md'),
     ]);
     const documents: Record<string, Document> = {
-      fine: liveDocument('![x](/notes/beach.png) edited'),
-      'unlinked-since': liveDocument('no link any more'),
-      'fixed-since': liveDocument('![x](/notes/dusk.png)'),
+      'fine.md': liveDocument('![x](/notes/beach.png) edited'),
+      'unlinked-since.md': liveDocument('no link any more'),
+      'fixed-since.md': liveDocument('![x](/notes/dusk.png)'),
     };
     const opened = await openNamedAssetReferenceRewrites(
       {
@@ -454,12 +458,12 @@ describe('openNamedAssetReferenceRewrites', () => {
       'session-key',
     );
     expect(opened.entries.map((entry) => [entry.docName, entry.markdown])).toEqual([
-      ['fine', '![x](/notes/dusk.png) edited'],
+      ['fine.md', '![x](/notes/dusk.png) edited'],
     ]);
     expect(opened.sessions).toHaveLength(1);
     expect(opened.skipped).toEqual([
-      { docName: 'fixed-since', reason: 'already_linked' },
-      { docName: 'unlinked-since', reason: 'not_linked' },
+      { path: 'fixed-since.md', reason: 'already_linked' },
+      { path: 'unlinked-since.md', reason: 'not_linked' },
     ]);
   });
 });

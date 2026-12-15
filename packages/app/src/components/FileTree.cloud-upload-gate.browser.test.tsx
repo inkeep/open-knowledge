@@ -35,7 +35,7 @@ const POPULATED_DOCUMENTS = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-05-18T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source',
+    docName: 'notes/source.mdx',
     docExt: '.mdx',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',

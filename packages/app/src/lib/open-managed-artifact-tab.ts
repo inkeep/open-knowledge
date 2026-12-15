@@ -5,7 +5,7 @@ import { currentRoute, pushRoute } from './app-route';
 export function openManagedArtifactTab(docName: string): void {
   if (typeof window === 'undefined') return;
   const hash = hashFromDocNavigationTarget(docNavigationTarget(docName, 'studio'));
-  if (hash !== null && !isSameHash(currentRoute(), hash)) pushRoute(hash);
+  if (!isSameHash(currentRoute(), hash)) pushRoute(hash);
 }
 
 export function openSkillPreviewTab(target: SkillPreviewHashTarget): void {

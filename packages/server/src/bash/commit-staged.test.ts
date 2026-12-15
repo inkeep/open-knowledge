@@ -1,14 +1,14 @@
 import type { Document } from '@hocuspocus/server';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 import { parseAgentBodyFields, toBroadcasterKey } from '../agent-id.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { DocumentAdmission } from '../document-admission.ts';
 import { rewriteStoreRenameReferences } from '../services/store-rename-references.ts';
 import { parseDocId } from '../storage/doc-id.ts';
 import { LinkCandidatesOverCapError } from '../storage/document-corpus-read-service.ts';
 import type {
-  DocName,
   ExecCatalogRequest,
   LinkRenameWindows,
   StoredStateReplay,
@@ -24,8 +24,6 @@ import {
 import { ConnectionViews } from './connection-views.ts';
 import type { StagedDocument, StagedStoredFile } from './crdt-fs.ts';
 
-const docExtensions = createDocExtensions();
-
 test('a link rewrite that lands while a linking page is open reports the page and refreshes it', async () => {
   const index = new Y.Doc();
   index.getText('source').insert(0, 'see [[old-name]]\n');
@@ -34,7 +32,6 @@ test('a link rewrite that lands while a linking page is open reports the page an
     throw new Error('unexpected file operation');
   };
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: {
       createDocument: unused,
       createFolder: unused,
@@ -50,10 +47,9 @@ test('a link rewrite that lands while a linking page is open reports the page an
       ) =>
         rewriteStoreRenameReferences(
           {
-            docExtensions,
-            documents: new Map([['index', index as unknown as Document]]),
+            documents: new Map([['index.md', index as unknown as Document]]),
             readStoredHeads: async () => [],
-            documentNames: () => ['index'],
+            documentNames: () => [storedDocumentPath('index.md')],
             filePaths: () => [],
             textDocumentNames: () => [],
             replayStoredState: async (_name, into) => {
@@ -64,7 +60,7 @@ test('a link rewrite that lands while a linking page is open reports the page an
             commitStagedWrites: async () => ({
               kind: 'committed',
               committed: [],
-              unsettled: ['index' as DocName],
+              unsettled: [storedDocumentPath('index.md')],
             }),
           },
           mappings,
@@ -96,7 +92,12 @@ test('a link rewrite that lands while a linking page is open reports the page an
       unchanged: [],
       documents: [],
       files: [],
-      movedDocs: [{ from: 'old-name' as DocName, fromPath: 'old-name.md', to: 'new-name.md' }],
+      movedDocs: [
+        {
+          from: storedDocumentPath('old-name.md'),
+          to: storedDocumentPath('new-name.md'),
+        },
+      ],
       movedAssets: [],
       stagedBytes: 0,
       assetLinkRewrites: 0,
@@ -116,9 +117,9 @@ test('a link rewrite that lands while a linking page is open reports the page an
 
   expect(outcome).toMatchObject({
     kind: 'committed',
-    links: { rewritten: [{ docName: 'index', rewrites: 1 }], skipped: [] },
+    links: { rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }], skipped: [] },
   });
-  expect(unloaded).toEqual(['index']);
+  expect(unloaded).toEqual(['index.md']);
 });
 
 test('a link rewrite that a shell move lands on an open linking page is marked uncaptured for that shell session', async () => {
@@ -129,7 +130,6 @@ test('a link rewrite that a shell move lands on an open linking page is marked u
     throw new Error('unexpected file operation');
   };
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: {
       createDocument: unused,
       createFolder: unused,
@@ -146,10 +146,9 @@ test('a link rewrite that a shell move lands on an open linking page is marked u
       ) =>
         rewriteStoreRenameReferences(
           {
-            docExtensions,
-            documents: new Map([['index', index as unknown as Document]]),
+            documents: new Map([['index.md', index as unknown as Document]]),
             readStoredHeads: async () => [],
-            documentNames: () => ['index'],
+            documentNames: () => [storedDocumentPath('index.md')],
             filePaths: () => [],
             textDocumentNames: () => [],
             replayStoredState: async (_name, into) => {
@@ -197,9 +196,9 @@ test('a link rewrite that a shell move lands on an open linking page is marked u
 
   expect(outcome).toMatchObject({
     kind: 'committed',
-    links: { rewritten: [{ docName: 'index', rewrites: 1 }] },
+    links: { rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }] },
   });
-  expect(marked).toEqual([['index', toBroadcasterKey('session'), index]]);
+  expect(marked).toEqual([['index.md', toBroadcasterKey('session'), index]]);
 });
 
 function movedPageChanges(): StagedCommitRequest['changes'] {
@@ -208,7 +207,12 @@ function movedPageChanges(): StagedCommitRequest['changes'] {
     unchanged: [],
     documents: [],
     files: [],
-    movedDocs: [{ from: 'old-name' as DocName, fromPath: 'old-name.md', to: 'new-name.md' }],
+    movedDocs: [
+      {
+        from: storedDocumentPath('old-name.md'),
+        to: storedDocumentPath('new-name.md'),
+      },
+    ],
     movedAssets: [],
     stagedBytes: 0,
     assetLinkRewrites: 0,
@@ -229,7 +233,6 @@ function movedPageChanges(): StagedCommitRequest['changes'] {
 test('a command that only creates a folder records no avatar for its connection', async () => {
   const avatarRecords: unknown[][] = [];
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: {
       createDocument: async () => {
         throw new Error('unexpected file operation');
@@ -284,7 +287,6 @@ test('a committed write whose own resident did not settle unloads only the lifet
   };
   const page = { docId: parseDocId('id-page'), epoch: 'e1' };
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: {
       createDocument: unused,
       createFolder: unused,
@@ -297,7 +299,7 @@ test('a committed write whose own resident did not settle unloads only the lifet
       commitStagedWrites: async () => ({
         kind: 'committed',
         committed: [],
-        unsettled: [{ name: 'page' as DocName, ...page }],
+        unsettled: [{ name: storedDocumentPath('page.md'), ...page }],
         notReplayed: [],
       }),
     },
@@ -318,7 +320,7 @@ test('a committed write whose own resident did not settle unloads only the lifet
   });
 
   expect(outcome).toMatchObject({ kind: 'committed' });
-  expect(unloads).toEqual([['page', undefined, page]]);
+  expect(unloads).toEqual([['page.md', undefined, page]]);
 });
 
 test('a link rewrite whose linking page did not settle unloads only the lifetime it rewrote', async () => {
@@ -330,7 +332,6 @@ test('a link rewrite whose linking page did not settle unloads only the lifetime
   };
   const linking = { docId: parseDocId('id-index'), epoch: 'e1' };
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: {
       createDocument: unused,
       createFolder: unused,
@@ -346,10 +347,9 @@ test('a link rewrite whose linking page did not settle unloads only the lifetime
       ) =>
         rewriteStoreRenameReferences(
           {
-            docExtensions,
-            documents: new Map([['index', index as unknown as Document]]),
+            documents: new Map([['index.md', index as unknown as Document]]),
             readStoredHeads: async () => [],
-            documentNames: () => ['index'],
+            documentNames: () => [storedDocumentPath('index.md')],
             filePaths: () => [],
             textDocumentNames: () => [],
             replayStoredState: async (_name, into) => {
@@ -360,7 +360,7 @@ test('a link rewrite whose linking page did not settle unloads only the lifetime
             commitStagedWrites: async () => ({
               kind: 'committed',
               committed: [],
-              unsettled: [{ name: 'index' as DocName, ...linking }],
+              unsettled: [{ name: storedDocumentPath('index.md'), ...linking }],
               notReplayed: [],
             }),
           },
@@ -393,9 +393,9 @@ test('a link rewrite whose linking page did not settle unloads only the lifetime
 
   expect(outcome).toMatchObject({
     kind: 'committed',
-    links: { rewritten: [{ docName: 'index', rewrites: 1 }], skipped: [] },
+    links: { rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }], skipped: [] },
   });
-  expect(unloads).toEqual([['index', undefined, linking]]);
+  expect(unloads).toEqual([['index.md', undefined, linking]]);
 });
 
 function recordingWindows(): LinkRenameWindows & { readonly events: string[] } {
@@ -419,7 +419,6 @@ test('a move over the link cap commits with links not rewritten and opens no ren
   const windows = recordingWindows();
   const rewrites: unknown[] = [];
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: {
       createDocument: unused,
       createFolder: unused,
@@ -451,6 +450,7 @@ test('a move over the link cap commits with links not rewritten and opens no ren
     kind: 'committed',
     committed: [],
     docIds: new Map(),
+    createdPaths: new Map(),
     links: {
       rewritten: [],
       skipped: [],
@@ -467,7 +467,6 @@ test('a move whose linking pages cannot all be found yet is refused as links-not
   };
   const committed: string[] = [];
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: {
       createDocument: unused,
       createFolder: unused,
@@ -512,7 +511,6 @@ test('a move within the link cap opens one rename window and closes it after the
   };
   const windows = recordingWindows();
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: {
       createDocument: unused,
       createFolder: unused,
@@ -521,7 +519,10 @@ test('a move within the link cap opens one rename window and closes it after the
       tallyRenameReferences: async () => undefined,
       rewriteRenameReferences: async () => {
         windows.events.push('rewrite');
-        return { rewritten: [{ docName: 'index', rewrites: 1 }], skipped: [] };
+        return {
+          rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }],
+          skipped: [],
+        };
       },
     },
     persistence: {
@@ -542,7 +543,7 @@ test('a move within the link cap opens one rename window and closes it after the
 
   expect(outcome).toMatchObject({
     kind: 'committed',
-    links: { rewritten: [{ docName: 'index', rewrites: 1 }], skipped: [] },
+    links: { rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }], skipped: [] },
   });
   expect(windows.events).toEqual(['open', 'rewrite', 'close:window-1']);
 });
@@ -550,10 +551,9 @@ test('a move within the link cap opens one rename window and closes it after the
 test('the save measures source bytes instead of trusting the staged byte count', async () => {
   expect(
     await stagedUpdate(
-      docExtensions,
       noPageReplay,
       {
-        path: 'page.md',
+        path: storedDocumentPath('page.md'),
         docName: undefined,
         baseVersion: undefined,
         text: 'é'.repeat(9),
@@ -579,7 +579,6 @@ test('the save bounds aggregate encoded updates before any append', async () => 
   };
   const outcome = await commitStagedChanges(
     {
-      docExtensions,
       fileOps: { createDocument: unused, createFolder: unused, rename: unused, delete: unused },
       persistence: {
         replayStoredState: noPageReplay,
@@ -598,7 +597,7 @@ test('the save bounds aggregate encoded updates before any append', async () => 
       changes: {
         files: [],
         documents: Array.from({ length: 8 }, (_, index) => ({
-          path: `page-${index}.md`,
+          path: storedDocumentPath(`page-${index}.md`),
           docName: undefined,
           baseVersion: undefined,
           text,
@@ -661,8 +660,8 @@ function stagedRequest(documents: readonly StagedDocument[]): StagedCommitReques
 }
 
 const existingPage: StagedDocument = {
-  path: 'page.md',
-  docName: 'page' as DocName,
+  path: storedDocumentPath('page.md'),
+  docName: storedDocumentPath('page.md'),
   baseVersion: { epoch: 'e', seq: 1 },
   text: 'before\nagent\n',
   bytes: 13,
@@ -672,7 +671,6 @@ const existingPage: StagedDocument = {
 test('a page save commits through commit deps that carry no file operations and no link finder', async () => {
   let appended = false;
   const deps: Omit<StagedCommitDeps, 'fileOps'> = {
-    docExtensions,
     persistence: {
       replayStoredState: async (_name, into) => {
         into.getText('source').insert(0, 'before\n');
@@ -708,7 +706,6 @@ for (const [replayed, code, retryable] of [
     };
     const outcome = await commitStagedChanges(
       {
-        docExtensions,
         fileOps: { createDocument: unused, createFolder: unused, rename: unused, delete: unused },
         persistence: {
           replayStoredState: async (name, _into, at): Promise<StoredStateReplay> => {
@@ -758,7 +755,6 @@ test('save replays the exact selected base before entering catalog exclusivity',
   const run = inertExecCommit();
   const outcome = await commitStagedChanges(
     {
-      docExtensions,
       fileOps: { createDocument: unused, createFolder: unused, rename: unused, delete: unused },
       persistence: {
         replayStoredState: async (_name, into, at) => {
@@ -805,7 +801,6 @@ test('save admits exact-budget text from a history-heavy existing page', async (
   expect(Y.encodeStateAsUpdate(history).byteLength).toBeGreaterThan(16);
   expect(
     await stagedUpdate(
-      docExtensions,
       async (_name, into) => {
         Y.applyUpdate(into, Y.encodeStateAsUpdate(history));
         return { ok: true, version: existingPage.baseVersion };
@@ -822,12 +817,11 @@ test.each([
 ])('save refuses a substituted replay version %j', async (version) => {
   expect(
     await stagedUpdate(
-      docExtensions,
       async () => ({ ok: true, version }),
       {
-        docName: 'page',
+        docName: storedDocumentPath('page.md'),
         baseVersion: { epoch: 'page-epoch', seq: 0 },
-        path: 'page.md',
+        path: storedDocumentPath('page.md'),
         text: 'replacement\n',
         bytes: 12,
         digest: '',
@@ -843,10 +837,10 @@ test('a delete that a recovering page refuses names the page as busy, not the br
   const lineage = { id: parseDocId('doc-old-name'), epoch: 'epoch-1' };
   const admission = new DocumentAdmission({
     registry: {
-      idForName: (name) => (name === 'old-name' ? lineage.id : undefined),
-      nameForId: (id) => (id === lineage.id ? 'old-name' : undefined),
-      list: () => ['old-name'],
-      currentEpochForName: () => lineage.epoch,
+      idForPath: (name) => (name === 'old-name.md' ? lineage.id : undefined),
+      pathForId: (id) => (id === lineage.id ? storedDocumentPath('old-name.md') : undefined),
+      list: () => [storedDocumentPath('old-name.md')],
+      currentEpochForPath: () => lineage.epoch,
     },
     timers: { setTimeout: () => undefined, clearTimeout: () => {} },
   });
@@ -857,7 +851,6 @@ test('a delete that a recovering page refuses names the page as busy, not the br
     throw new Error('unexpected file operation');
   };
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: { createDocument: unused, createFolder: unused, rename: unused, delete: unused },
     persistence: {
       replayStoredState: noPageReplay,
@@ -886,7 +879,7 @@ test('a delete that a recovering page refuses names the page as busy, not the br
         assetLinkRewrites: 0,
         linkRewriteOnlyDocuments: 0,
         catalog: {
-          deletedDocs: [{ name: 'old-name', path: 'old-name.md' }],
+          deletedDocs: [{ path: storedDocumentPath('old-name.md') }],
           renamedDocs: [],
           deletedFolders: [],
           createdFolders: [],
@@ -940,7 +933,6 @@ describe('a staged replace of a stored file', () => {
       throw new Error('unexpected file operation');
     };
     const deps: StagedCommitDeps = {
-      docExtensions,
       fileOps: { createDocument: unused, createFolder: unused, rename: unused, delete: unused },
       persistence: {
         replayStoredState: noPageReplay,
@@ -1257,8 +1249,8 @@ describe('a staged replace of a stored file', () => {
     const { deps, stored, requests } = rig();
     const pages = Array.from({ length: 50 }, (_, index) => ({
       ...existingPage,
-      path: `notes/p${index}.md`,
-      docName: `notes/p${index}` as DocName,
+      path: storedDocumentPath(`notes/p${index}.md`),
+      docName: storedDocumentPath(`notes/p${index}.md`),
     }));
 
     const outcome = await commitStagedChanges(deps, {
@@ -1288,8 +1280,8 @@ describe('a staged replace of a stored file', () => {
     const { deps, stored, requests } = rig();
     const pages = Array.from({ length: 101 }, (_, index) => ({
       ...existingPage,
-      path: `notes/p${index}.md`,
-      docName: `notes/p${index}` as DocName,
+      path: storedDocumentPath(`notes/p${index}.md`),
+      docName: storedDocumentPath(`notes/p${index}.md`),
     }));
 
     const outcome = await commitStagedChanges(deps, {
@@ -1356,15 +1348,14 @@ test.each([
     stored.getXmlFragment('default').insert(0, [new Y.XmlElement('paragraph')]);
     stored.getText('source').insert(0, '# Title\r\n');
     const staged = await stagedUpdate(
-      docExtensions,
       async (_name, into) => {
         Y.applyUpdate(into, Y.encodeStateAsUpdate(stored));
         return { ok: true, version: existingPage.baseVersion };
       },
       {
         ...existingPage,
-        path,
-        docName: path.replace(/\.md$/, '') as DocName,
+        path: storedDocumentPath(path),
+        docName: storedDocumentPath(path),
         text: '# Title\r\n- appended\r\n',
       },
       1024,
@@ -1390,15 +1381,14 @@ test('an exec BOM restore preserves a text document caret, peer edit, and owner 
   const stage = async (text: string, seq: number): Promise<Uint8Array> => {
     const version = { epoch: 'text-epoch', seq };
     const staged = await stagedUpdate(
-      docExtensions,
       async (_name, into, at) => {
         expect(at).toEqual(version);
         Y.applyUpdate(into, Y.encodeStateAsUpdate(live));
         return { ok: true, version };
       },
       {
-        path: 'selection.txt',
-        docName: 'selection.txt' as DocName,
+        path: storedDocumentPath('selection.txt'),
+        docName: 'selection.txt' as DocumentPath,
         baseVersion: version,
         text,
         bytes: Buffer.byteLength(text),
@@ -1453,7 +1443,6 @@ test('a commit holds the catalog to the storage limit only when its request asks
   };
   const asked: (true | undefined)[] = [];
   const deps: StagedCommitDeps = {
-    docExtensions,
     fileOps: {
       createDocument: unused,
       createFolder: unused,
@@ -1516,7 +1505,6 @@ describe('a commit that publishes pages records them as created by the writer th
     const { suppliedWriterId } = parseAgentBodyFields({ agentId: 'api-caller-a' });
     if (suppliedWriterId === undefined) throw new Error('expected a writer id');
     const deps: StagedCommitDeps = {
-      docExtensions,
       fileOps: {
         createDocument: unused,
         createFolder: unused,
@@ -1542,10 +1530,14 @@ describe('a commit that publishes pages records them as created by the writer th
         commit({
           ok: true,
           docIds: new Map([
-            [`${dest}/SKILL` as DocName, { id: parseDocId('doc-skill'), epoch: 'e' }],
-            [`${dest}/refs/guide` as DocName, { id: parseDocId('doc-guide'), epoch: 'e' }],
-            [`${dest}/README` as DocName, { id: parseDocId('doc-empty-readme'), epoch: 'e' }],
+            [storedDocumentPath(`${dest}/SKILL.md`), { id: parseDocId('doc-skill'), epoch: 'e' }],
+            [
+              storedDocumentPath(`${dest}/refs/guide.md`),
+              { id: parseDocId('doc-guide'), epoch: 'e' },
+            ],
+            [`${dest}/README` as DocumentPath, { id: parseDocId('doc-empty-readme'), epoch: 'e' }],
           ]),
+          createdPaths: new Map(),
           executableChanges: [],
           sql: () => {},
           settle: () => ({

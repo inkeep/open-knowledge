@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { LOCAL_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { SESSION_ID_HEADER } from '@inkeep/openknowledge-core/public-api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
@@ -156,20 +158,20 @@ function restore(host: LocalFolderHost, documentId: string, version: string) {
 }
 
 function notesId(host: LocalFolderHost): string {
-  const id = host.localBrain.storage.docRegistry.idForName('notes');
+  const id = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('notes.md'));
   if (id === undefined) throw new Error('notes has no ID');
   return id;
 }
 
 function nameSettles(
   host: LocalFolderHost,
-  name: string,
+  name: DocumentPath,
   settled: (id: string | undefined) => boolean,
 ): Promise<string | undefined> {
   const registry = host.localBrain.storage.docRegistry;
   const witnessed = Promise.withResolvers<string | undefined>();
   const check = () => {
-    const id = registry.idForName(name);
+    const id = registry.idForPath(name);
     if (settled(id)) witnessed.resolve(id);
   };
   const unsubscribe = registry.onChange(check);
@@ -187,8 +189,8 @@ async function openDirectly(host: LocalFolderHost, docName: string) {
 function agentWrite(host: LocalFolderHost, agentId: string, markdown: string) {
   return host.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName: 'notes',
-    body: { docName: 'notes', markdown, position: 'append' },
+    docName: 'notes.md',
+    body: { docName: 'notes.md', markdown, position: 'append' },
     agent: {
       rawAgentId: agentId,
       suppliedWriterId: undefined,
@@ -217,7 +219,7 @@ async function writeByIdOrCreate(
   const brain = `${host.url}/v1/brains/local`;
   const headers = { 'content-type': 'application/json', [SESSION_ID_HEADER]: agentId };
   const lookup = await fetch(
-    `${brain}/documents/lookup?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${brain}/documents/lookup?${new URLSearchParams({ path: docName })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   let id: string;
@@ -225,7 +227,7 @@ async function writeByIdOrCreate(
     const created = await fetch(`${brain}/documents`, {
       method: 'POST',
       headers: { 'openknowledge-connection-type': 'cli', ...headers },
-      body: JSON.stringify({ path: `${docName}.md`, content: '' }),
+      body: JSON.stringify({ path: docName, content: '' }),
     });
     if (created.status !== 201) return created;
     id = ((await created.json()) as { document: { id: string } }).document.id;
@@ -254,15 +256,15 @@ function writeOverV1(host: LocalFolderHost, agentId: string, docName: string, co
   return answered;
 }
 
-async function settledSource(host: LocalFolderHost, docName: string) {
+async function settledSource(host: LocalFolderHost, docName: DocumentPath) {
   const persistence = host.localBrain.storage.collaborationPersistence;
   await persistence.drain?.(5_000, { stop: false });
   const head = await persistence.readStoredHead(docName);
   return head.ok ? head.content : undefined;
 }
 
-async function endInStore(host: LocalFolderHost, docName: string) {
-  const docId = host.localBrain.storage.docRegistry.idForName(docName);
+async function endInStore(host: LocalFolderHost, docName: DocumentPath) {
+  const docId = host.localBrain.storage.docRegistry.idForPath(docName);
   if (docId === undefined) throw new Error(`${docName} is not registered`);
   await host.localBrain.storage.transactCanonical((tx) => {
     const deletedAt = Date.now();
@@ -274,7 +276,7 @@ async function endInStore(host: LocalFolderHost, docName: string) {
   });
 }
 
-function refuseNextLoadAdmission(host: LocalFolderHost, docName: string) {
+function refuseNextLoadAdmission(host: LocalFolderHost, docName: DocumentPath) {
   const { admission } = host.runtime;
   const admit = admission.admit;
   const keys = new Set(admission.keysForName(docName));
@@ -338,53 +340,57 @@ test('a restore whose transient load outlives the deletion of its page is refuse
   const registry = host.localBrain.storage.docRegistry;
   const version = await newestVersion(host, 'notes.md');
   const documentId = notesId(host);
-  expect(hocuspocus.documents.has('notes')).toBe(false);
-  const load = holdFirstLoad(host, 'notes');
-  const unloads = countUnloads(host, 'notes');
+  expect(hocuspocus.documents.has('notes.md')).toBe(false);
+  const load = holdFirstLoad(host, 'notes.md');
+  const unloads = countUnloads(host, 'notes.md');
 
   const rolling = restore(host, documentId, version);
   await load.reached;
-  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes' })).toMatchObject({
+  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes.md' })).toMatchObject({
     status: 200,
   });
-  expect(registry.idForName('notes')).toBeUndefined();
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toBeUndefined();
   load.release();
 
   expect(await rolling).toEqual(closing);
-  expect(hocuspocus.documents.has('notes')).toBe(false);
-  expect(hocuspocus.loadingDocuments.has('notes')).toBe(false);
-  expect(hocuspocus.unloadingDocuments.has('notes')).toBe(false);
+  expect(hocuspocus.documents.has('notes.md')).toBe(false);
+  expect(hocuspocus.loadingDocuments.has('notes.md')).toBe(false);
+  expect(hocuspocus.unloadingDocuments.has('notes.md')).toBe(false);
   expect(unloads()).toBe(1);
   expect(load.loads()).toBe(1);
-  expect(registry.idForName('notes')).toBeUndefined();
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toBeUndefined();
 });
 
 test('a restore whose transient load outlives its page being deleted and recreated is refused as closing and never reaches the new page', async () => {
   const host = await startHost({ 'notes.md': `# Notes\n\n${RESTORED}\n` });
   const { hocuspocus } = host.runtime;
   const registry = host.localBrain.storage.docRegistry;
-  const deleted = registry.idForName('notes');
+  const deleted = registry.idForPath(storedDocumentPath('notes.md'));
   const version = await newestVersion(host, 'notes.md');
   const documentId = notesId(host);
-  const load = holdFirstLoad(host, 'notes');
-  const unloads = countUnloads(host, 'notes');
+  const load = holdFirstLoad(host, 'notes.md');
+  const unloads = countUnloads(host, 'notes.md');
 
   const rolling = restore(host, documentId, version);
   await load.reached;
-  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes' })).toMatchObject({
+  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes.md' })).toMatchObject({
     status: 200,
   });
-  const recreated = nameSettles(host, 'notes', (id) => id !== undefined && id !== deleted);
+  const recreated = nameSettles(
+    host,
+    storedDocumentPath('notes.md'),
+    (id) => id !== undefined && id !== deleted,
+  );
   expect((await post(host, 'api/create-page', { path: 'notes.md' })).status).toBeLessThan(300);
   const replacement = await recreated;
   load.release();
 
   expect(await rolling).toEqual(closing);
-  expect(hocuspocus.documents.has('notes')).toBe(false);
+  expect(hocuspocus.documents.has('notes.md')).toBe(false);
   expect(unloads()).toBe(1);
-  const reader = await openDirectly(host, 'notes');
+  const reader = await openDirectly(host, 'notes.md');
   expect(load.loads()).toBe(2);
-  expect(registry.idForName('notes')).toBe(replacement);
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toBe(replacement);
   expect(reader.document?.getText('source').toString()).not.toContain(RESTORED);
 });
 
@@ -393,10 +399,10 @@ test('agent writes joined on a load that outlives the deletion of their page are
   const { hocuspocus } = host.runtime;
   const { sessionManager } = host.runtime.application;
   const registry = host.localBrain.storage.docRegistry;
-  const load = holdFirstLoad(host, 'notes');
-  const unloads = countUnloads(host, 'notes');
+  const load = holdFirstLoad(host, 'notes.md');
+  const unloads = countUnloads(host, 'notes.md');
   const firstAgentJoined = observeSessionRequests(host, 'agent-first', 2);
-  const secondAgentJoined = observeDocumentLoads(host, 'notes', 2);
+  const secondAgentJoined = observeDocumentLoads(host, 'notes.md', 2);
 
   const first = outcomeOf(agentWrite(host, 'first', 'From the first write.\n'));
   await load.reached;
@@ -404,7 +410,7 @@ test('agent writes joined on a load that outlives the deletion of their page are
   await firstAgentJoined;
   const second = outcomeOf(agentWrite(host, 'second', 'From the second agent.\n'));
   await secondAgentJoined;
-  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes' })).toMatchObject({
+  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes.md' })).toMatchObject({
     status: 200,
   });
   load.release();
@@ -414,18 +420,18 @@ test('agent writes joined on a load that outlives the deletion of their page are
     repeated,
     second,
   ]);
-  expect(firstRefusal).toMatchObject({ name: 'DocumentClosingError', docName: 'notes' });
+  expect(firstRefusal).toMatchObject({ name: 'DocumentClosingError', docName: 'notes.md' });
   expect(repeatedRefusal).toBe(firstRefusal);
-  expect(secondRefusal).toMatchObject({ name: 'DocumentClosingError', docName: 'notes' });
+  expect(secondRefusal).toMatchObject({ name: 'DocumentClosingError', docName: 'notes.md' });
   expect(secondRefusal).not.toBe(firstRefusal);
   expect(unloads()).toBe(1);
   expect(load.loads()).toBe(1);
-  expect(sessionManager.hasSession('notes', 'agent-first')).toBe(false);
-  expect(sessionManager.hasSession('notes', 'agent-second')).toBe(false);
-  expect(hocuspocus.documents.has('notes')).toBe(false);
-  expect(hocuspocus.loadingDocuments.has('notes')).toBe(false);
-  expect(hocuspocus.unloadingDocuments.has('notes')).toBe(false);
-  expect(registry.idForName('notes')).toBeUndefined();
+  expect(sessionManager.hasSession('notes.md', 'agent-first')).toBe(false);
+  expect(sessionManager.hasSession('notes.md', 'agent-second')).toBe(false);
+  expect(hocuspocus.documents.has('notes.md')).toBe(false);
+  expect(hocuspocus.loadingDocuments.has('notes.md')).toBe(false);
+  expect(hocuspocus.unloadingDocuments.has('notes.md')).toBe(false);
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toBeUndefined();
 });
 
 test('a restore of a page nobody has open restores it through a transient direct open', async () => {
@@ -434,14 +440,14 @@ test('a restore of a page nobody has open restores it through a transient direct
   const version = await newestVersion(host, 'notes.md');
   const documentId = notesId(host);
   await agentWrite(host, 'editor', 'A later paragraph.\n');
-  await host.runtime.application.sessionManager.closeAllForDoc('notes');
-  expect(hocuspocus.documents.has('notes')).toBe(false);
+  await host.runtime.application.sessionManager.closeAllForDoc('notes.md');
+  expect(hocuspocus.documents.has('notes.md')).toBe(false);
 
   expect(await restore(host, documentId, version)).toMatchObject({
     status: 200,
   });
 
-  const reader = await openDirectly(host, 'notes');
+  const reader = await openDirectly(host, 'notes.md');
   expect(reader.document?.getText('source').toString()).toContain(RESTORED);
   expect(reader.document?.getText('source').toString()).not.toContain('A later paragraph.');
 });
@@ -449,12 +455,12 @@ test('a restore of a page nobody has open restores it through a transient direct
 test('an agent write to a page nobody has open opens a session on its current lifetime and lands', async () => {
   const host = await startHost({ 'notes.md': '# Notes\n' });
   const { hocuspocus } = host.runtime;
-  expect(hocuspocus.documents.has('notes')).toBe(false);
+  expect(hocuspocus.documents.has('notes.md')).toBe(false);
 
   await agentWrite(host, 'writer', 'Written by an agent.\n');
 
-  expect(host.runtime.application.sessionManager.hasSession('notes', 'agent-writer')).toBe(true);
-  expect(hocuspocus.documents.get('notes')?.getText('source').toString()).toContain(
+  expect(host.runtime.application.sessionManager.hasSession('notes.md', 'agent-writer')).toBe(true);
+  expect(hocuspocus.documents.get('notes.md')?.getText('source').toString()).toContain(
     'Written by an agent.',
   );
 });
@@ -463,18 +469,18 @@ test('writes and a restore on a page whose lifetime ended in the store before th
   const host = await startHost({ 'notes.md': `# Notes\n\n${RESTORED}\n` });
   const version = await newestVersion(host, 'notes.md');
   const documentId = notesId(host);
-  expect((await writeOverV1(host, 'writer', 'notes', 'The live words.\n')).status).toBe(200);
-  const live = await settledSource(host, 'notes');
-  await endInStore(host, 'notes');
+  expect((await writeOverV1(host, 'writer', 'notes.md', 'The live words.\n')).status).toBe(200);
+  const live = await settledSource(host, storedDocumentPath('notes.md'));
+  await endInStore(host, storedDocumentPath('notes.md'));
 
   const legacy = await outcomeOf(
     agentWrite(host, 'writer', 'Never written over the legacy handler.\n'),
   );
-  const v1 = await writeOverV1(host, 'writer', 'notes', 'Never written over V1.\n');
+  const v1 = await writeOverV1(host, 'writer', 'notes.md', 'Never written over V1.\n');
   const rolledBack = await restore(host, documentId, version);
 
   expect(legacy).toEqual(
-    expect.objectContaining({ name: 'DocumentClosingError', docName: 'notes' }),
+    expect.objectContaining({ name: 'DocumentClosingError', docName: 'notes.md' }),
   );
   expect(v1, JSON.stringify(v1.body)).toMatchObject({
     status: 429,
@@ -485,41 +491,45 @@ test('writes and a restore on a page whose lifetime ended in the store before th
     },
   });
   expect(rolledBack).toEqual(closing);
-  expect(host.runtime.hocuspocus.documents.get('notes')?.getText('source').toString()).toBe(live);
+  expect(host.runtime.hocuspocus.documents.get('notes.md')?.getText('source').toString()).toBe(
+    live,
+  );
   expect(live).toContain('The live words.');
 });
 
 test('a write whose fresh load is refused admission before its loader runs answers settling without a commit claim, loads nothing, and lands on retry', async () => {
   const host = await startHost({ 'notes.md': '# Notes\n' });
   const { hocuspocus } = host.runtime;
-  const refusals = refuseNextLoadAdmission(host, 'notes');
+  const refusals = refuseNextLoadAdmission(host, storedDocumentPath('notes.md'));
 
-  const refused = await writeOverV1(host, 'writer', 'notes', 'Written after the refusal.\n');
+  const refused = await writeOverV1(host, 'writer', 'notes.md', 'Written after the refusal.\n');
 
   expect(refusals()).toBe(1);
   expect(refused, JSON.stringify(refused.body)).toMatchObject(settling);
   expect(refused.body.data ?? {}).not.toHaveProperty('committed');
-  expect(hocuspocus.documents.has('notes')).toBe(false);
-  expect(hocuspocus.loadingDocuments.has('notes')).toBe(false);
-  expect(await settledSource(host, 'notes')).toBe('# Notes\n');
+  expect(hocuspocus.documents.has('notes.md')).toBe(false);
+  expect(hocuspocus.loadingDocuments.has('notes.md')).toBe(false);
+  expect(await settledSource(host, storedDocumentPath('notes.md'))).toBe('# Notes\n');
 
-  const retried = await writeOverV1(host, 'writer', 'notes', 'Written after the refusal.\n');
+  const retried = await writeOverV1(host, 'writer', 'notes.md', 'Written after the refusal.\n');
   expect(retried.status, JSON.stringify(retried.body)).toBe(200);
-  expect(await settledSource(host, 'notes')).toBe('Written after the refusal.\n');
+  expect(await settledSource(host, storedDocumentPath('notes.md'))).toBe(
+    'Written after the refusal.\n',
+  );
 });
 
 test('an admission refusal or a fault raised once the loader is running is not answered as settling', async () => {
   const host = await startHost({ 'notes.md': '# Notes\n', 'other.md': '# Other\n' });
   const insideLoad = refuseInsideFirstLoad(
     host,
-    'notes',
+    'notes.md',
     () => new DocumentAdmissionRefusedError('busy'),
   );
-  const loaderFault = refuseInsideFirstLoad(host, 'other', () => new Error('the loader broke'));
+  const loaderFault = refuseInsideFirstLoad(host, 'other.md', () => new Error('the loader broke'));
 
   const [refusedInside, faulted] = await Promise.all([
-    writeOverV1(host, 'writer', 'notes', 'Never written.\n'),
-    writeOverV1(host, 'writer', 'other', 'Never written.\n'),
+    writeOverV1(host, 'writer', 'notes.md', 'Never written.\n'),
+    writeOverV1(host, 'writer', 'other.md', 'Never written.\n'),
   ]);
 
   expect(insideLoad()).toBe(1);
@@ -528,8 +538,8 @@ test('an admission refusal or a fault raised once the loader is running is not a
     expect(answer.status, JSON.stringify(answer.body)).not.toBe(200);
     expect(answer.body.message ?? '').not.toContain('settling an earlier change');
   }
-  expect(await settledSource(host, 'notes')).toBe('# Notes\n');
-  expect(await settledSource(host, 'other')).toBe('# Other\n');
+  expect(await settledSource(host, storedDocumentPath('notes.md'))).toBe('# Notes\n');
+  expect(await settledSource(host, storedDocumentPath('other.md'))).toBe('# Other\n');
 });
 
 test('a write to a page registered under the name of a renamed page still loading is refused as not committed, and its retry lands only in the new page', async () => {
@@ -538,24 +548,28 @@ test('a write to a page registered under the name of a renamed page still loadin
   const host = await startHost({ 'notes.md': replacedSource, 'archive/keep.md': '# Keep\n' });
   const { hocuspocus } = host.runtime;
   const registry = host.localBrain.storage.docRegistry;
-  const replayed = registry.idForName('notes');
+  const replayed = registry.idForPath(storedDocumentPath('notes.md'));
   expect(replayed).toEqual(expect.any(String));
-  expect(hocuspocus.documents.has('notes')).toBe(false);
-  const load = holdFirstLoad(host, 'notes');
-  const writerJoined = observeDocumentLoads(host, 'notes', 2);
+  expect(hocuspocus.documents.has('notes.md')).toBe(false);
+  const load = holdFirstLoad(host, 'notes.md');
+  const writerJoined = observeDocumentLoads(host, 'notes.md', 2);
 
-  const opening = outcomeOf(openDirectly(host, 'notes'));
+  const opening = outcomeOf(openDirectly(host, 'notes.md'));
   await load.reached;
   expect(
     await post(host, 'api/rename-path', {
       kind: 'file',
-      fromPath: 'notes',
-      toPath: 'archive/notes',
+      fromPath: 'notes.md',
+      toPath: 'archive/notes.md',
     }),
   ).toMatchObject({ status: 200 });
-  expect(registry.idForName('archive/notes')).toBe(replayed);
-  const registered = nameSettles(host, 'notes', (id) => id !== undefined && id !== replayed);
-  const writing = writeOverV1(host, 'writer-b', 'notes', replacementSource);
+  expect(registry.idForPath(storedDocumentPath('archive/notes.md'))).toBe(replayed);
+  const registered = nameSettles(
+    host,
+    storedDocumentPath('notes.md'),
+    (id) => id !== undefined && id !== replayed,
+  );
+  const writing = writeOverV1(host, 'writer-b', 'notes.md', replacementSource);
   const replacement = await registered;
   await writerJoined;
   load.release();
@@ -570,15 +584,15 @@ test('a write to a page registered under the name of a renamed page still loadin
     },
   });
   expect(refused.body.data).toBeUndefined();
-  expect(await opening).toMatchObject({ name: 'DocumentClosingError', docName: 'notes' });
-  expect(registry.idForName('notes')).toBe(replacement);
-  expect(await settledSource(host, 'notes')).toBe('');
-  expect(await settledSource(host, 'archive/notes')).toBe(replacedSource);
+  expect(await opening).toMatchObject({ name: 'DocumentClosingError', docName: 'notes.md' });
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toBe(replacement);
+  expect(await settledSource(host, storedDocumentPath('notes.md'))).toBe('');
+  expect(await settledSource(host, storedDocumentPath('archive/notes.md'))).toBe(replacedSource);
 
-  const retried = await writeOverV1(host, 'writer-b', 'notes', replacementSource);
+  const retried = await writeOverV1(host, 'writer-b', 'notes.md', replacementSource);
   expect(retried.status, JSON.stringify(retried.body)).toBe(200);
-  expect(await settledSource(host, 'notes')).toBe(replacementSource);
-  expect(await settledSource(host, 'archive/notes')).toBe(replacedSource);
-  expect(registry.idForName('archive/notes')).toBe(replayed);
-  expect(registry.idForName('notes')).toBe(replacement);
+  expect(await settledSource(host, storedDocumentPath('notes.md'))).toBe(replacementSource);
+  expect(await settledSource(host, storedDocumentPath('archive/notes.md'))).toBe(replacedSource);
+  expect(registry.idForPath(storedDocumentPath('archive/notes.md'))).toBe(replayed);
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toBe(replacement);
 });

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getLogger } from '@inkeep/openknowledge-server';
 import { setRuntimeLoggerFactory } from '@inkeep/openknowledge-server/runtime-logger';
 import Database from 'better-sqlite3';
@@ -65,59 +66,67 @@ describe('the removed-page journal', () => {
 
   test('a deleted page and a renamed page are remembered after reopening', async () => {
     const journal = await reopened();
-    journal.setDeleted('gone');
-    journal.setRenamed('old', 'new');
+    journal.setDeleted(storedDocumentPath('gone.md'));
+    journal.setRenamed(storedDocumentPath('old.md'), storedDocumentPath('new.md'));
     await written();
 
     const after = await reopened();
-    expect(after.peek('gone')).toMatchObject({ kind: 'deleted' });
-    expect(after.peek('old')).toMatchObject({ kind: 'renamed', newDocName: 'new' });
+    expect(after.peek(storedDocumentPath('gone.md'))).toMatchObject({ kind: 'deleted' });
+    expect(after.peek(storedDocumentPath('old.md'))).toMatchObject({
+      kind: 'renamed',
+      newDocName: 'new.md',
+    });
   });
 
   test('a page created again at a removed name is forgotten after reopening', async () => {
     const journal = await reopened();
-    journal.setDeleted('back');
-    journal.setRenamed('moved', 'elsewhere');
-    journal.delete('back');
-    journal.delete('moved');
+    journal.setDeleted(storedDocumentPath('back.md'));
+    journal.setRenamed(storedDocumentPath('moved.md'), storedDocumentPath('elsewhere.md'));
+    journal.delete(storedDocumentPath('back.md'));
+    journal.delete(storedDocumentPath('moved.md'));
     await written();
 
     const after = await reopened();
-    expect(after.has('back')).toBe(false);
-    expect(after.has('moved')).toBe(false);
+    expect(after.has(storedDocumentPath('back.md'))).toBe(false);
+    expect(after.has(storedDocumentPath('moved.md'))).toBe(false);
   });
 
   test('an entry evicted at capacity does not come back after reopening', async () => {
     const journal = await reopened(brainId, { ...nothingNamed, capacity: 2 });
-    journal.setDeleted('first');
-    journal.setDeleted('second');
-    journal.setDeleted('third');
+    journal.setDeleted(storedDocumentPath('first.md'));
+    journal.setDeleted(storedDocumentPath('second.md'));
+    journal.setDeleted(storedDocumentPath('third.md'));
     await written();
 
-    expect((await reopened()).entries().map(([name]) => name)).toEqual(['second', 'third']);
+    expect((await reopened()).entries().map(([name]) => name)).toEqual(['second.md', 'third.md']);
   });
 
   test('a name the brain has registered again is not restored as removed', async () => {
     const journal = await reopened();
-    journal.setDeleted('restored');
-    journal.setDeleted('still-gone');
+    journal.setDeleted(storedDocumentPath('restored.md'));
+    journal.setDeleted(storedDocumentPath('still-gone.md'));
     await written();
 
-    const after = await reopened(brainId, { isNamed: (name) => name === 'restored' });
-    expect(after.has('restored')).toBe(false);
-    expect(after.has('still-gone')).toBe(true);
+    const after = await reopened(brainId, { isNamed: (path) => path === 'restored.md' });
+    expect(after.has(storedDocumentPath('restored.md'))).toBe(false);
+    expect(after.has(storedDocumentPath('still-gone.md'))).toBe(true);
   });
 
   test('each brain sharing a database sees only its own removed pages', async () => {
     const other = await addBrain();
-    (await reopened()).setDeleted('shared-name');
-    (await reopened(other)).setRenamed('shared-name', 'moved');
+    (await reopened()).setDeleted(storedDocumentPath('shared-name.md'));
+    (await reopened(other)).setRenamed(
+      storedDocumentPath('shared-name.md'),
+      storedDocumentPath('moved.md'),
+    );
     await written();
 
-    expect((await reopened()).peek('shared-name')).toMatchObject({ kind: 'deleted' });
-    expect((await reopened(other)).peek('shared-name')).toMatchObject({
+    expect((await reopened()).peek(storedDocumentPath('shared-name.md'))).toMatchObject({
+      kind: 'deleted',
+    });
+    expect((await reopened(other)).peek(storedDocumentPath('shared-name.md'))).toMatchObject({
       kind: 'renamed',
-      newDocName: 'moved',
+      newDocName: 'moved.md',
     });
   });
 
@@ -129,11 +138,11 @@ describe('the removed-page journal', () => {
           connection.transaction(() => fn(syncTransaction(connection)))(),
       });
       const journal = await openRemovedDocsJournal(gated, brainId, nothingNamed);
-      journal.setDeleted('gone');
+      journal.setDeleted(storedDocumentPath('gone.md'));
       expect(
         connection
           .prepare('SELECT kind FROM removed_docs_journal WHERE brain_id = ? AND doc_name = ?')
-          .get(brainId, 'gone'),
+          .get(brainId, 'gone.md'),
       ).toEqual({ kind: 'deleted' });
     } finally {
       connection.close();
@@ -152,21 +161,24 @@ describe('the removed-page journal', () => {
           connection.transaction(() => fn(syncTransaction(connection)))(),
       });
       const journal = await openRemovedDocsJournal(gated, brainId, nothingNamed);
-      expect(() => journal.setDeleted('lost')).not.toThrow();
+      expect(() => journal.setDeleted(storedDocumentPath('lost.md'))).not.toThrow();
       expect(warn).toHaveBeenCalledWith(
-        expect.objectContaining({ brainId, docName: 'lost', kind: 'deleted' }),
+        expect.objectContaining({ brainId, path: 'lost.md', kind: 'deleted' }),
         expect.any(String),
       );
 
       connection = open;
-      journal.setRenamed('moved', 'elsewhere');
+      journal.setRenamed(storedDocumentPath('moved.md'), storedDocumentPath('elsewhere.md'));
     } finally {
       open.close();
     }
 
     const after = await reopened();
-    expect(after.peek('lost')).toMatchObject({ kind: 'deleted' });
-    expect(after.peek('moved')).toMatchObject({ kind: 'renamed', newDocName: 'elsewhere' });
+    expect(after.peek(storedDocumentPath('lost.md'))).toMatchObject({ kind: 'deleted' });
+    expect(after.peek(storedDocumentPath('moved.md'))).toMatchObject({
+      kind: 'renamed',
+      newDocName: 'elsewhere.md',
+    });
   });
 
   test('a removal whose write failed is saved by the next change, and the failure names the brain and kind', async () => {
@@ -184,18 +196,21 @@ describe('the removed-page journal', () => {
     });
     const journal = await openRemovedDocsJournal(flaky, brainId, nothingNamed);
     refuseNext = true;
-    journal.setDeleted('lost');
+    journal.setDeleted(storedDocumentPath('lost.md'));
     await written();
     expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ brainId, docName: 'lost', kind: 'deleted' }),
+      expect.objectContaining({ brainId, path: 'lost.md', kind: 'deleted' }),
       expect.any(String),
     );
 
-    journal.setRenamed('moved', 'elsewhere');
+    journal.setRenamed(storedDocumentPath('moved.md'), storedDocumentPath('elsewhere.md'));
     await written();
 
     const after = await reopened();
-    expect(after.peek('lost')).toMatchObject({ kind: 'deleted' });
-    expect(after.peek('moved')).toMatchObject({ kind: 'renamed', newDocName: 'elsewhere' });
+    expect(after.peek(storedDocumentPath('lost.md'))).toMatchObject({ kind: 'deleted' });
+    expect(after.peek(storedDocumentPath('moved.md'))).toMatchObject({
+      kind: 'renamed',
+      newDocName: 'elsewhere.md',
+    });
   });
 });

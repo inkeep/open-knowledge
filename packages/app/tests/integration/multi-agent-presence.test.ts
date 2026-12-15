@@ -44,7 +44,7 @@ async function writeAs(
 
 describe('multi-agent presence — Tier 1 regression gate (FR-8)', () => {
   test('two agents on the same doc coexist as distinct presence entries', async () => {
-    const doc = `mp-same-doc-${crypto.randomUUID().slice(0, 8)}`;
+    const doc = `mp-same-doc-${crypto.randomUUID().slice(0, 8)}.md`;
     const uuidA = `uuid-a-${crypto.randomUUID().slice(0, 8)}`;
     const uuidB = `uuid-b-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -83,8 +83,8 @@ describe('multi-agent presence — Tier 1 regression gate (FR-8)', () => {
   });
 
   test("agent moves to a different doc — their currentDoc updates, other agent's stays", async () => {
-    const docFoo = `mp-foo-${crypto.randomUUID().slice(0, 8)}`;
-    const docBar = `mp-bar-${crypto.randomUUID().slice(0, 8)}`;
+    const docFoo = `mp-foo-${crypto.randomUUID().slice(0, 8)}.md`;
+    const docBar = `mp-bar-${crypto.randomUUID().slice(0, 8)}.md`;
     const uuidA = `uuid-a-${crypto.randomUUID().slice(0, 8)}`;
     const uuidB = `uuid-b-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -116,7 +116,7 @@ describe('multi-agent presence — Tier 1 regression gate (FR-8)', () => {
   });
 
   test('GET /v1/local/metrics/agent-presence returns the broadcaster map', async () => {
-    const doc = `mp-metrics-${crypto.randomUUID().slice(0, 8)}`;
+    const doc = `mp-metrics-${crypto.randomUUID().slice(0, 8)}.md`;
     const uuid = `uuid-metrics-${crypto.randomUUID().slice(0, 8)}`;
 
     const key = await writeAs('# metrics probe', {

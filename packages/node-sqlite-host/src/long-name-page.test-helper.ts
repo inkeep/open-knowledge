@@ -23,7 +23,7 @@ export function registerLongNamePageTests(): void {
     await host.opening;
     const files = host.localBrain.files;
     await files.reconcile();
-    expect(await livePageNames(host)).toEqual(['b', stem]);
+    expect(await livePageNames(host)).toEqual(['b.md', `${stem}.md`]);
     const warn = vi.spyOn(getLogger('local-projector'), 'warn');
     onTestFinished(() => warn.mockRestore());
 
@@ -39,7 +39,7 @@ export function registerLongNamePageTests(): void {
       expect.anything(),
       expect.stringContaining('no room for the moved-aside name'),
     );
-    expect(await livePageNames(host)).toEqual(['b']);
+    expect(await livePageNames(host)).toEqual(['b.md']);
     expect(await files.withFilesSettled(async () => 'ran')).toBe('ran');
   });
 
@@ -74,7 +74,7 @@ export function registerLongNamePageTests(): void {
       expect.stringContaining('no room for the moved-aside name'),
     );
     expect(await onDisk(join(sandbox.folder, 'renamed.md'))).toBe('# Long\n\nBase.\n');
-    expect(await livePageNames(host)).toEqual(['b', 'renamed']);
+    expect(await livePageNames(host)).toEqual(['b.md', 'renamed.md']);
     expect(await files.withFilesSettled(async () => 'ran')).toBe('ran');
   });
 }

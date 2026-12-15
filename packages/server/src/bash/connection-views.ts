@@ -1,7 +1,8 @@
-import { type DocName, DUPLICATE_WINDOW_MS, type StoredHeadVersion } from '../storage/providers.ts';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { DUPLICATE_WINDOW_MS, type StoredHeadVersion } from '../storage/providers.ts';
 
 interface SeenDocument {
-  readonly docName: DocName;
+  readonly docName: DocumentPath;
   readonly version: StoredHeadVersion | undefined;
 }
 
@@ -11,7 +12,7 @@ interface SeenVersion {
 }
 
 export class ConnectionViews {
-  private readonly seen = new Map<string, Map<DocName, SeenVersion>>();
+  private readonly seen = new Map<string, Map<DocumentPath, SeenVersion>>();
   private readonly now: () => number;
 
   constructor(now: () => number = Date.now) {
@@ -22,12 +23,12 @@ export class ConnectionViews {
     return this.now() - DUPLICATE_WINDOW_MS;
   }
 
-  lastSeen(connection: string, docName: DocName): StoredHeadVersion | undefined {
+  lastSeen(connection: string, docName: DocumentPath): StoredHeadVersion | undefined {
     const entry = this.seen.get(connection)?.get(docName);
     return entry && entry.at > this.windowStart() ? entry.version : undefined;
   }
 
-  seenBy(connection: string): { docName: DocName; version: StoredHeadVersion }[] {
+  seenBy(connection: string): { docName: DocumentPath; version: StoredHeadVersion }[] {
     const start = this.windowStart();
     return [...(this.seen.get(connection) ?? [])].flatMap(([docName, entry]) =>
       entry.at > start ? [{ docName, version: entry.version }] : [],
@@ -40,7 +41,7 @@ export class ConnectionViews {
       for (const [name, entry] of views) if (entry.at <= start) views.delete(name);
       if (views.size === 0) this.seen.delete(id);
     }
-    const views = this.seen.get(connection) ?? new Map<DocName, SeenVersion>();
+    const views = this.seen.get(connection) ?? new Map<DocumentPath, SeenVersion>();
     const at = this.now();
     for (const { docName, version } of seen) {
       const prior = views.get(docName)?.version;

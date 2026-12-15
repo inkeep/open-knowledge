@@ -185,7 +185,7 @@ test('a page under a dot folder is found by the omnibar', async () => {
     .toContain('.changeset/release.md');
 });
 
-test('a file named like the system document never becomes a search result', async () => {
+test('the system document never becomes a search result, and a file named __system__.md is an ordinary page', async () => {
   let pages: string[] = [];
   await expect
     .poll(async () => {
@@ -194,5 +194,5 @@ test('a file named like the system document never becomes a search result', asyn
     }, POLL)
     .toContain('project-notes.md');
   expect(pages).not.toContain('__system__');
-  expect(pages).not.toContain('__system__.md');
+  expect(pages).toContain('__system__.md');
 });

@@ -19,7 +19,7 @@ import { renderWithI18n } from '../tests/foundation/render-with-i18n.test-helper
 
 type DocTarget = { kind: 'doc'; target: string; docName: string };
 
-const activeTarget: DocTarget = { kind: 'doc', target: 'page-a', docName: 'page-a' };
+const activeTarget: DocTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
 const openTargetTransitionMock = vi.fn(
   (_target: DocTarget, _options: { deliberate?: boolean }) => {},
 );
@@ -61,8 +61,8 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
   return {
     ...actual,
     PageListProvider: ({ children }: { children: ReactNode }) => children,
-    usePageList: () => pageListDouble({ pages: new Set(['page-a', 'page-b']) }),
-    useOptionalPageList: () => pageListDouble({ pages: new Set(['page-a', 'page-b']) }),
+    usePageList: () => pageListDouble({ pages: new Set(['page-a.md', 'page-b.md']) }),
+    useOptionalPageList: () => pageListDouble({ pages: new Set(['page-a.md', 'page-b.md']) }),
   };
 });
 

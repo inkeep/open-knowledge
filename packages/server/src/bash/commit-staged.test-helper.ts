@@ -3,6 +3,7 @@ import type { ExecCatalogPlan, ExecCatalogRequest } from '../storage/providers.t
 const INERT_PLAN: ExecCatalogPlan = {
   ok: true,
   docIds: new Map(),
+  createdPaths: new Map(),
   executableChanges: [],
   sql: () => {},
   settle: () => ({

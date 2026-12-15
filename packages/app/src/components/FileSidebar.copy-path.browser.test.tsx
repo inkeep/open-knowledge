@@ -15,8 +15,8 @@ import type { ResolvedNavigationTarget } from './navigation-targets';
 const CONTENT_DIR = '/Users/sam/acme-handbook';
 const DOC_TARGET = {
   kind: 'doc',
-  target: 'guides/onboarding',
-  docName: 'guides/onboarding',
+  target: 'guides/onboarding.md',
+  docName: 'guides/onboarding.md',
 } satisfies ResolvedNavigationTarget;
 
 const rig = vi.hoisted(() => ({

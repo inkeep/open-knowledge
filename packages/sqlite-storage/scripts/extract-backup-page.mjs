@@ -2,6 +2,7 @@ import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { validateDocName } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { isSystemDoc } from '@inkeep/openknowledge-server/storage-runtime';
 import { applyLocalBrainMigrations } from '../src/db/migrate.ts';
 import { UnsupportedMigrationHistoryError } from '../src/db/migration-bundle.ts';
@@ -10,7 +11,7 @@ import { openNodeSqliteDb } from '../src/db/open.ts';
 import { preSquashLedger } from '../src/db/pre-squash-ledger.ts';
 import { inspectLocalRebuild } from '../src/local-store-inspector.ts';
 import { createStoredHeadReader } from '../src/persistence/stored-head-read.ts';
-import { docFileSuffix, toDocName } from '../src/registry/catalog/names.ts';
+import { docFileSuffix } from '../src/registry/catalog/names.ts';
 import { createSqliteDocRegistry } from '../src/registry/registry.ts';
 
 function otherCheckout(schemaVersion) {
@@ -39,11 +40,11 @@ async function readPage(file, page) {
     const { rows } = await db.query('SELECT brain_id FROM brains');
     if (rows.length !== 1) throw new Error('Expected one local brain in this backup.');
     const registry = await createSqliteDocRegistry({ db, brainId: rows[0].brain_id });
-    const name = toDocName(page);
-    const id = registry.idForName(name);
-    if (!id || registry.pathForId(id) !== page || isSystemDoc(name))
+    const path = storedDocumentPath(page);
+    const id = registry.idForPath(path);
+    if (!id || registry.pathForId(id) !== path || isSystemDoc(path))
       throw new Error(`Page not found in this backup: ${page}`);
-    const read = await createStoredHeadReader({ db, registry })(name);
+    const read = await createStoredHeadReader({ db, registry })(path);
     if (!read.ok) throw new Error(`Cannot read ${page} from the backup: ${read.reason}`);
     return read.content;
   } finally {

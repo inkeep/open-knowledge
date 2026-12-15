@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import { type LaunchConsent, LaunchPreparation } from './launch-preparation.ts';
 import { OpenTimeline } from './open-timeline.ts';
@@ -205,7 +204,6 @@ function chatManagerWithCatalog(catalogAtRead: (read: number) => RegistryAgent[]
   let catalogReads = 0;
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir: home,
     localDir: home,
     projectSkillSourceDir: null,

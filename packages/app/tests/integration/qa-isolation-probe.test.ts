@@ -29,7 +29,7 @@ async function settle(predicate: () => boolean, timeoutMs: number): Promise<bool
 describe('isolation: external disk edit trajectory', () => {
   test('ISO-06: a live disk edit adding edge runs reaches Y.Text (30s trajectory + rescue)', async () => {
     const server = await createTestServer();
-    const docName = `qa-iso-${crypto.randomUUID()}`;
+    const docName = `qa-iso-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,
@@ -45,7 +45,7 @@ describe('isolation: external disk edit trajectory', () => {
       await wait(1500);
 
       const withRuns = '\n\nAbove.\n\nBelow.\n\n\n';
-      writeFileSync(join(server.contentDir, `${docName}.md`), withRuns, 'utf-8');
+      writeFileSync(join(server.contentDir, docName), withRuns, 'utf-8');
       const trajectory: Array<Record<string, unknown>> = [];
       let rescued = false;
       for (let s = 0; s < 30; s++) {

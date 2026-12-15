@@ -26,12 +26,7 @@ import {
   isSystemDoc,
   isTextOnlyDoc,
 } from './cc1-broadcast.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { getMetrics, resetMetrics } from './metrics.ts';
-import { parseDocId } from './storage/doc-id.ts';
-import type { CatalogSnapshotEntry, DocFileSuffix } from './storage/providers.ts';
-
-const docExtensions = createDocExtensions();
 
 describe('isSystemDoc', () => {
   test('returns true for __system__', () => {
@@ -559,236 +554,32 @@ describe('isLinkIndexExcludedDoc', () => {
 });
 
 describe('isEditableTextDoc', () => {
-  test('admits text-extension docNames and defers to a registered markdown twin', () => {
-    expect(isEditableTextDoc(docExtensions, 'src/util.ts')).toBe(true);
-    expect(isEditableTextDoc(docExtensions, 'readme.md')).toBe(false);
-    docExtensions.registerDocExtension('twin.ts', '.md');
-    expect(isEditableTextDoc(docExtensions, 'twin.ts')).toBe(false);
+  test('admits text-extension paths and refuses a page stored under a Markdown extension', () => {
+    expect(isEditableTextDoc('src/util.ts')).toBe(true);
+    expect(isEditableTextDoc('readme.md')).toBe(false);
+    expect(isEditableTextDoc('twin.ts.md')).toBe(false);
   });
 
-  test('an allowlisted extensionless name is a text document only while the catalog stores it without a page suffix', () => {
-    let entries: CatalogSnapshotEntry[] = [
-      catalogEntry('bare-a/Makefile', ''),
-      catalogEntry('bare-a/README', '.md'),
-    ];
-    const listeners = new Set<() => void>();
-    const stop = docExtensions.trackCatalogTextDocumentNames({
-      catalogSnapshot: () => entries,
-      onChange: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    });
-    try {
-      expect(isEditableTextDoc(docExtensions, 'bare-a/Makefile')).toBe(true);
-      expect(isTextOnlyDoc(docExtensions, 'bare-a/Makefile')).toBe(true);
-      expect(isPersistenceExcludedDoc(docExtensions, 'bare-a/Makefile')).toBe(true);
-      expect(docExtensions.docNameToRelativePath('bare-a/Makefile')).toBe('bare-a/Makefile');
-      expect(isEditableTextDoc(docExtensions, 'bare-a/README')).toBe(false);
-      expect(isEditableTextDoc(docExtensions, 'bare-a/LICENSE')).toBe(false);
-
-      entries = [catalogEntry('bare-a/Makefile', '.md'), catalogEntry('bare-a/LICENSE', '')];
-      for (const listener of listeners) listener();
-      expect(isEditableTextDoc(docExtensions, 'bare-a/Makefile')).toBe(false);
-      expect(isEditableTextDoc(docExtensions, 'bare-a/LICENSE')).toBe(true);
-    } finally {
-      stop();
-    }
-    expect(isEditableTextDoc(docExtensions, 'bare-a/LICENSE')).toBe(false);
-    expect(listeners.size).toBe(0);
-  });
-
-  test('catalog suffixes replace provisional observations and follow updates until unsubscribe', () => {
-    const extensions = createDocExtensions();
-    extensions.registerDocExtension('shared/guide', '.md');
-    extensions.registerDocExtension('shared/config.yaml', '.md');
-    extensions.registerDocExtension('shared/draft.mmd', '.md');
-    let entries = [catalogEntry('shared/guide', '.mdx'), catalogEntry('shared/config.yaml', '')];
-    const listeners = new Set<() => void>();
-    const stop = extensions.trackCatalogTextDocumentNames({
-      catalogSnapshot: () => entries,
-      onChange: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    });
-
-    expect(extensions.getDocExtension('shared/guide')).toBe('.mdx');
-    expect(extensions.docNameToRelativePath('shared/guide')).toBe('shared/guide.mdx');
-    expect(extensions.canonicalDocName('shared/guide.md')).toBe('shared/guide');
-    expect(isTextOnlyDoc(extensions, 'shared/guide')).toBe(false);
-    expect(extensions.getDocExtension('shared/config.yaml')).toBe('');
-    expect(extensions.isRegisteredMarkdownDocName('shared/config.yaml')).toBe(false);
-    expect(isTextOnlyDoc(extensions, 'shared/config.yaml')).toBe(true);
-    expect(extensions.canonicalDocName('shared/config.yaml.md')).toBe('shared/config.yaml');
-    expect(extensions.docNameToRelativePath('shared/config.yaml')).toBe('shared/config.yaml');
-    expect(extensions.getDocExtension('shared/draft.mmd')).toBe('.md');
-    expect(extensions.docNameToRelativePath('shared/draft.mmd')).toBe('shared/draft.mmd.md');
-
-    entries = [catalogEntry('shared/guide', '.md'), catalogEntry('shared/config.yaml', '.md')];
-    for (const listener of listeners) listener();
-
-    expect(extensions.getDocExtension('shared/guide')).toBe('.md');
-    expect(extensions.getDocExtension('shared/config.yaml')).toBe('.md');
-    expect(isTextOnlyDoc(extensions, 'shared/config.yaml')).toBe(false);
-
-    stop();
-
-    expect(listeners.size).toBe(0);
-    expect(extensions.getDocExtension('shared/guide')).toBe('.md');
-    expect(extensions.getDocExtension('shared/config.yaml')).toBe('.md');
+  test('an allowlisted extensionless name is a text document and the page stored over it is not', () => {
+    expect(isEditableTextDoc('bare-a/Makefile')).toBe(true);
+    expect(isTextOnlyDoc('bare-a/Makefile')).toBe(true);
+    expect(isPersistenceExcludedDoc('bare-a/Makefile')).toBe(true);
+    expect(isEditableTextDoc('bare-a/LICENSE')).toBe(true);
+    expect(isEditableTextDoc('bare-a/Makefile.md')).toBe(false);
+    expect(isEditableTextDoc('bare-a/README.md')).toBe(false);
+    expect(isPersistenceExcludedDoc('bare-a/Makefile.md')).toBe(false);
   });
 
   test.each([
-    ['.md', 'guide'],
-    ['.mdx', 'guide.md'],
-  ] as const)(
-    'the catalog page suffix %s decides whether an observed .md sibling is still shadowed',
-    (suffix, expectedName) => {
-      const extensions = createDocExtensions();
-      extensions.registerDocExtension('guide', '.md');
-      extensions.registerDocExtension('guide', '.mdx');
-      const stop = extensions.trackCatalogTextDocumentNames({
-        catalogSnapshot: () => [catalogEntry('guide', suffix)],
-      });
-      try {
-        expect(extensions.getDocExtension('guide')).toBe(suffix);
-        expect(extensions.canonicalDocName('guide.md')).toBe(expectedName);
-      } finally {
-        stop();
-      }
-    },
-  );
-
-  test('a dotted provisional page yields to the catalog suffix when publication arrives', () => {
-    const extensions = createDocExtensions();
-    extensions.registerDocExtension('test.py', '.mdx');
-
-    expect(extensions.getDocExtension('test.py')).toBe('.mdx');
-    expect(extensions.canonicalDocName('test.py.mdx')).toBe('test.py');
-    expect(extensions.docNameToRelativePath('test.py')).toBe('test.py.mdx');
-    expect(isTextOnlyDoc(extensions, 'test.py')).toBe(false);
-
-    const stop = extensions.trackCatalogTextDocumentNames({
-      catalogSnapshot: () => [catalogEntry('test.py', '.md')],
-      onChange: () => () => undefined,
-    });
-
-    expect(extensions.getDocExtension('test.py')).toBe('.md');
-    expect(extensions.isRegisteredMarkdownDocName('test.py')).toBe(true);
-    expect(extensions.canonicalDocName('test.py.md')).toBe('test.py');
-    expect(extensions.docNameToRelativePath('test.py')).toBe('test.py.md');
-    expect(isTextOnlyDoc(extensions, 'test.py')).toBe(false);
-
-    stop();
-
-    expect(extensions.getDocExtension('test.py')).toBe('.mdx');
-    expect(extensions.docNameToRelativePath('test.py')).toBe('test.py.mdx');
+    ['flow.mmd', 'flow.mmd.md'],
+    ['board.excalidraw', 'board.excalidraw.mdx'],
+  ] as const)('%s is a text document and the page %s stored over it is not', (text, page) => {
+    expect(isTextOnlyDoc(text)).toBe(true);
+    expect(isPersistenceExcludedDoc(text)).toBe(true);
+    expect(isTextOnlyDoc(page)).toBe(false);
+    expect(isPersistenceExcludedDoc(page)).toBe(false);
   });
-
-  test.each([
-    ['flow.mmd', '.md'],
-    ['board.excalidraw', '.mdx'],
-  ] as const)(
-    'a provisionally observed page named %s overrides the diagram text-document shape',
-    (name, suffix) => {
-      const extensions = createDocExtensions();
-
-      expect(isTextOnlyDoc(extensions, name)).toBe(true);
-
-      extensions.registerDocExtension(name, suffix);
-
-      expect(extensions.isRegisteredMarkdownDocName(name)).toBe(true);
-      expect(isTextOnlyDoc(extensions, name)).toBe(false);
-      expect(isPersistenceExcludedDoc(extensions, name)).toBe(false);
-    },
-  );
-
-  test.each(['flow.mmd', 'board.excalidraw'] as const)(
-    'co-resident brains classify %s from their own catalog',
-    (name) => {
-      const text = createDocExtensions();
-      const page = createDocExtensions();
-      const stopText = text.trackCatalogTextDocumentNames({
-        catalogSnapshot: () => [catalogEntry(name, '')],
-      });
-      const stopPage = page.trackCatalogTextDocumentNames({
-        catalogSnapshot: () => [catalogEntry(name, '.mdx')],
-      });
-      try {
-        expect(isTextOnlyDoc(text, name)).toBe(true);
-        expect(isPersistenceExcludedDoc(text, name)).toBe(true);
-        expect(isTextOnlyDoc(page, name)).toBe(false);
-        expect(isPersistenceExcludedDoc(page, name)).toBe(false);
-      } finally {
-        stopPage();
-        stopText();
-      }
-    },
-  );
-
-  test('an extensionless catalog winner retires stale page-shadow aliases', () => {
-    const extensions = createDocExtensions();
-    extensions.registerDocExtension('README', '.md');
-    extensions.registerDocExtension('README', '.mdx');
-    const stop = extensions.trackCatalogTextDocumentNames({
-      catalogSnapshot: () => [catalogEntry('README', '')],
-    });
-    try {
-      expect(extensions.getDocExtension('README')).toBe('');
-      expect(extensions.canonicalDocName('README.md')).toBe('README');
-      expect(extensions.docNameToRelativePath('README')).toBe('README');
-    } finally {
-      stop();
-    }
-  });
-
-  test.each([
-    ['the text document first', ['text', 'page']],
-    ['the page first', ['page', 'text']],
-  ] as const)(
-    'co-resident brains keep their own exact suffix when %s publishes',
-    (_label, order) => {
-      const extensions = {
-        text: createDocExtensions(),
-        page: createDocExtensions(),
-      };
-      const catalogs = {
-        text: [catalogEntry('shared/README', ''), catalogEntry('shared/config.yaml', '')],
-        page: [catalogEntry('shared/README', '.md'), catalogEntry('shared/config.yaml', '.mdx')],
-      };
-      for (const owner of Object.values(extensions)) {
-        owner.registerDocExtension('shared/README', '.md');
-        owner.registerDocExtension('shared/config.yaml', '.md');
-      }
-      const stops = order.map((side) =>
-        extensions[side].trackCatalogTextDocumentNames({
-          catalogSnapshot: () => catalogs[side],
-          onChange: () => () => undefined,
-        }),
-      );
-
-      expect(isTextOnlyDoc(extensions.text, 'shared/README')).toBe(true);
-      expect(isTextOnlyDoc(extensions.text, 'shared/config.yaml')).toBe(true);
-      expect(extensions.text.getDocExtension('shared/README')).toBe('');
-      expect(extensions.text.docNameToRelativePath('shared/config.yaml')).toBe(
-        'shared/config.yaml',
-      );
-      expect(isTextOnlyDoc(extensions.page, 'shared/README')).toBe(false);
-      expect(isTextOnlyDoc(extensions.page, 'shared/config.yaml')).toBe(false);
-      expect(extensions.page.getDocExtension('shared/config.yaml')).toBe('.mdx');
-      expect(extensions.page.docNameToRelativePath('shared/config.yaml')).toBe(
-        'shared/config.yaml.mdx',
-      );
-
-      for (const stop of stops) stop();
-    },
-  );
 });
-
-function catalogEntry(name: string, suffix: DocFileSuffix): CatalogSnapshotEntry {
-  return { id: parseDocId(`id-${name}`), name, suffix, canonicalPath: `${name}${suffix}` };
-}
 
 describe('stored-file session names', () => {
   test.each([
@@ -797,11 +588,9 @@ describe('stored-file session names', () => {
     '__file__/board.excalidraw',
     '__file__/twin.ts',
   ])('%s is a text-only document kept out of persistence and links', (name) => {
-    docExtensions.registerDocExtension('__file__/twin.ts', '.md');
-
     expect(isStoredFileSessionDoc(name)).toBe(true);
-    expect(isTextOnlyDoc(docExtensions, name)).toBe(true);
-    expect(isPersistenceExcludedDoc(docExtensions, name)).toBe(true);
+    expect(isTextOnlyDoc(name)).toBe(true);
+    expect(isPersistenceExcludedDoc(name)).toBe(true);
     expect(isLinkIndexExcludedDoc(name)).toBe(true);
     expect(isReservedForUserTree(name)).toBe(false);
   });

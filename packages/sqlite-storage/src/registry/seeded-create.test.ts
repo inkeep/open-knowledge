@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import type { BrainApplication } from '../../../server/src/brain-application.ts';
-import { createDocExtensions } from '../../../server/src/doc-extensions.ts';
 import { createBrainDocumentsPublicApi } from '../../../server/src/public-api/documents.ts';
 import { createStoreFileOps } from '../../../server/src/services/store-file-ops.ts';
 import { MAX_DOCUMENT_STATE_BYTES } from '../../../server/src/storage/document-size.ts';
@@ -14,8 +14,6 @@ import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
 import { readBinaryPayload } from '../persistence/payloads.ts';
 import { createSqliteDocRegistry, type SqliteDocRegistry } from './registry.ts';
-
-const docExtensions = createDocExtensions();
 
 const noWriteAdvice: BrainApplication['writeAdvice'] = async () => ({
   appliedAt: new Date(0).toISOString(),
@@ -47,7 +45,6 @@ afterEach(() => {
 
 function create(path: string, content: string, maxDocBytes?: number) {
   const application = createStoreFileOps(registry, {
-    docExtensions,
     recentlyRemovedDocs: undefined,
     maxDocBytes,
     captureAndCloseDocuments: async () => {},
@@ -58,16 +55,14 @@ function create(path: string, content: string, maxDocBytes?: number) {
     signalContent: () => {},
   });
   const handler = createBrainDocumentsPublicApi({
-    docExtensions,
     projectId: brainId,
     documents: {
-      exists: (name) => registry.idForName(name) !== undefined,
+      exists: (name) => registry.idForPath(name) !== undefined,
       readDoc: async () => ({ ok: false, reason: 'not-found' }),
     },
     registry,
     application: {
       ...application,
-      docExtensions,
       writeAdvice: noWriteAdvice,
     } as BrainApplication,
     authorize: async () => ({
@@ -97,7 +92,7 @@ test('regular initial content above the browser editing limit is stored exactly 
   await expect(create('recovery/large.md', content)).resolves.toMatchObject({
     document: { path: 'recovery/large.md' },
   });
-  const id = registry.idForName('recovery/large');
+  const id = registry.idForPath(storedDocumentPath('recovery/large.md'));
   const rows = await db.query<{ epoch: string; seq: number }>(
     'SELECT epoch, seq FROM doc_updates WHERE doc_id = ?',
     [id],
@@ -130,7 +125,11 @@ test('the seeded registry rejects excessive encoded state even with short source
     doc.getText('source').insert(0, 'small');
     doc.getMap('payload').set('large', 'x'.repeat(MAX_DOCUMENT_STATE_BYTES));
     await expect(
-      registry.createSeeded('recovery/encoded', '.md', attribution, Y.encodeStateAsUpdate(doc)),
+      registry.createSeeded(
+        storedDocumentPath('recovery/encoded.md'),
+        attribution,
+        Y.encodeStateAsUpdate(doc),
+      ),
     ).rejects.toMatchObject({ reason: 'document-too-large' });
   } finally {
     doc.destroy();

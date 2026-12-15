@@ -332,9 +332,9 @@ describe('full server-to-disk materialization', () => {
     const dbDir = mkdtempSync(join(tmpdir(), 'ok-daemon-bound-db-'));
     expect(boundFolder).not.toBe(server.contentDir);
 
-    const docName = `daemon-${crypto.randomUUID()}`;
+    const docName = `daemon-${crypto.randomUUID()}.md`;
     writeFileSync(
-      join(server.contentDir, `${docName}.md`),
+      join(server.contentDir, docName),
       '# Server Doc\n\nauthored on the server\n',
       'utf-8',
     );
@@ -342,7 +342,7 @@ describe('full server-to-disk materialization', () => {
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
     });
     const custody = CustodyStore.open(join(dbDir, 'custody.db'));
     const key: DocKey = { workspaceId: 'ws-harness', docId: docName };
@@ -356,7 +356,7 @@ describe('full server-to-disk materialization', () => {
     });
 
     try {
-      const relPath = `${docName}.md`;
+      const relPath = docName;
       expect(conn.readSource()).toBe('# Server Doc\n\nauthored on the server\n');
       await materializer.materialize({
         key,

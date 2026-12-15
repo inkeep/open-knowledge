@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type FolderSyncOperation,
   FolderSyncOperationSchema,
@@ -6,14 +7,13 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
-import { createDocExtensions, splitDocFilename } from '../doc-extensions.ts';
 import { stageFileContentInto } from '../staged-file-content.ts';
 import { type DocId, parseDocId } from '../storage/doc-id.ts';
 import type {
   FolderSyncDocumentObservation,
   FolderSyncOperationRecord,
 } from '../storage/folder-sync-store.ts';
-import type { DocName, ExecCatalogPlan, ExecCatalogRequest } from '../storage/providers.ts';
+import type { ExecCatalogPlan, ExecCatalogRequest } from '../storage/providers.ts';
 import { DOCUMENT_FOLDER_SYNC_EXECUTORS } from './document-operations.ts';
 import { DOCUMENT_FOLDER_SYNC_EXECUTION } from './execution.ts';
 import {
@@ -59,7 +59,6 @@ async function runSourceOnlyTransition(input: {
     pathRevision: 1,
     deleted: false,
     parentFolderId: null,
-    name: input.initialPath.replace(/\.md$/, ''),
     path: input.initialPath,
   };
   const emptyPath = { parent: { kind: 'root' as const }, occupant: null };
@@ -102,14 +101,16 @@ async function runSourceOnlyTransition(input: {
     commit({
       ok: true,
       docIds: new Map([
-        [request.renamedDocs[0]?.to ?? observed.name, { id: OLD_DOCUMENT, epoch: 'epoch' }],
+        [
+          request.renamedDocs[0]?.to ?? storedDocumentPath(observed.path),
+          { id: OLD_DOCUMENT, epoch: 'epoch' },
+        ],
       ]),
       sql: () => {
         const rename = request.renamedDocs[0];
         if (rename)
           observed = {
             ...observed,
-            name: rename.to,
             path: input.destinationPath ?? observed.path,
             pathRevision: observed.pathRevision + 1,
           };
@@ -146,7 +147,6 @@ async function runSourceOnlyTransition(input: {
     } as never),
   });
   const host = {
-    docExtensions: createDocExtensions(),
     projectId: BRAIN,
     store: {
       observe: async (read: (transaction: unknown) => unknown) => read(undefined),
@@ -193,8 +193,7 @@ async function runSourceOnlyTransition(input: {
       },
     },
     registry: {
-      idForName: () => OLD_DOCUMENT,
-      nameForId: () => observed.name,
+      idForPath: () => OLD_DOCUMENT,
       pathForId: () => observed.path,
       resolvePath: () => undefined,
       runExecCommit,
@@ -288,12 +287,12 @@ test('document-create cleanup owns the old text resident without unloading a rep
   };
   const host = {
     registry: {
-      nameForId: (id: string) => (id === REPLACEMENT_PAGE ? 'README' : undefined),
+      pathForId: (id: string) => (id === REPLACEMENT_PAGE ? 'README.md' : undefined),
     },
     conditional,
     residentName: (id: string) => {
       if (id === OLD_DOCUMENT && oldResident) return 'README';
-      if (id === REPLACEMENT_PAGE && replacementResident) return 'README';
+      if (id === REPLACEMENT_PAGE && replacementResident) return 'README.md';
       return undefined;
     },
     unloadResident,
@@ -344,11 +343,11 @@ test('document-create cleanup owns the old text resident without unloading a rep
   );
   expect(conditionalRequest).toEqual({
     docs: [{ id: OLD_DOCUMENT, name: 'README' }],
-    namespaces: ['README'],
+    namespaces: ['README.md'],
   });
   expect(ownedUnload).toHaveBeenCalledWith(OLD_DOCUMENT);
   expect(unloadResident).not.toHaveBeenCalled();
-  expect(host.residentName(REPLACEMENT_PAGE)).toBe('README');
+  expect(host.residentName(REPLACEMENT_PAGE)).toBe('README.md');
   expect(completeOperationCleanup).toHaveBeenCalledWith(undefined, {
     bindingId: 'binding',
     batchId: 'batch',
@@ -397,13 +396,10 @@ function cloud(existingSource: string | undefined, limits: Limits, existingPath 
         pathRevision: 0,
         deleted: false,
         parentFolderId: null,
-        name: splitDocFilename(existingPath).name,
         path: existingPath,
       },
       state: sourceState(existingSource),
     });
-  const byName = (name: string) =>
-    [...documents.values()].find(({ observation }) => observation.name === name);
   const byPath = (path: string) =>
     [...documents.values()].find(({ observation }) => observation.path === path);
   let outcome: FolderSyncOperationRecord | undefined;
@@ -459,22 +455,21 @@ function cloud(existingSource: string | undefined, limits: Limits, existingPath 
       },
     },
     registry: {
-      idForName: (name: DocName) => byName(name)?.observation.docId as DocId | undefined,
-      nameForId: (id: DocId) => documents.get(id)?.observation.name as DocName | undefined,
+      idForPath: (path: DocumentPath) => byPath(path)?.observation.docId as DocId | undefined,
+      pathForId: (id: DocId) => documents.get(id)?.observation.path as DocumentPath | undefined,
       runExecCommit: async <T>(
         commit: (plan: ExecCatalogPlan) => Promise<T>,
         request: ExecCatalogRequest,
       ) => {
-        const created = request.createdDocs.map(({ name, suffix }) => ({
-          name,
-          suffix,
+        const created = request.createdDocs.map((path) => ({
+          path,
           id: parseDocId(randomUUID()),
         }));
         return commit({
           ok: true,
-          docIds: new Map(created.map(({ name, id }) => [name, { id, epoch: 'epoch' }])),
+          docIds: new Map(created.map(({ path, id }) => [path, { id, epoch: 'epoch' }])),
           sql: () => {
-            for (const { name, suffix, id } of created)
+            for (const { path, id } of created)
               documents.set(id, {
                 observation: {
                   docId: id,
@@ -483,8 +478,7 @@ function cloud(existingSource: string | undefined, limits: Limits, existingPath 
                   pathRevision: 0,
                   deleted: false,
                   parentFolderId: null,
-                  name,
-                  path: `${name}${suffix}`,
+                  path,
                 },
                 state: sourceState(''),
               });
@@ -496,8 +490,8 @@ function cloud(existingSource: string | undefined, limits: Limits, existingPath 
     persistence: {
       ...(limits.pageGrowthLimit === undefined ? {} : { pageGrowthLimit: limits.pageGrowthLimit }),
       readStoredHead: async () => undefined,
-      replayStoredState: async (name: DocName, into: Y.Doc) => {
-        const stored = byName(name);
+      replayStoredState: async (name: DocumentPath, into: Y.Doc) => {
+        const stored = byPath(name);
         if (stored === undefined) return { ok: false, reason: 'not-found' };
         if (limits.quarantined === true)
           return { ok: false, reason: 'version-unreadable', cause: 'quarantined' };
@@ -508,12 +502,12 @@ function cloud(existingSource: string | undefined, limits: Limits, existingPath 
         };
       },
       commitStagedWrites: async (commit: {
-        writes: readonly { documentName: DocName; update: Uint8Array }[];
+        writes: readonly { documentName: DocumentPath; update: Uint8Array }[];
         catalog?: { sql(t: unknown): void; complete?(t: unknown): void };
       }) => {
         commit.catalog?.sql(undefined);
         for (const { documentName, update } of commit.writes) {
-          const stored = byName(documentName);
+          const stored = byPath(documentName);
           if (stored === undefined) throw new Error(`no document named ${documentName}`);
           stored.state = Y.mergeUpdates([stored.state, update]);
           stored.observation = {

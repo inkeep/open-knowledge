@@ -20,9 +20,11 @@ import {
   queueCommentAwaitingDocument,
   removeUnreadableCommentOutbox,
   saveCommentDraft,
+  setAsideUnreadableCommentDraft,
   subscribeCommentDraftChanges,
   updateCommentOutbox,
 } from './comment-draft-repository';
+import { rewriteStoredDraft, storedDraftsForAccount } from './stored-comment-draft.test-helper';
 
 function issued<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('the fixture value was refused');
@@ -120,6 +122,20 @@ async function patchQueuedRecord(
     };
   });
 }
+
+test('signing out purges a draft set aside for another version', async () => {
+  const identity = newAccountScope();
+  const session = await openCommentDraftSession(identity);
+  const input = draft();
+  await saveCommentDraft(session, input, null);
+  await rewriteStoredDraft(session, input.id, (record) => {
+    record.value.mentions = [{ kind: 'future' }];
+  });
+  await setAsideUnreadableCommentDraft(session, input.id);
+  expect(await storedDraftsForAccount(identity)).toHaveLength(2);
+  await purgeCommentDraftsForAccount(accountOf(identity));
+  expect(await storedDraftsForAccount(identity)).toEqual([]);
+});
 
 afterEach(() => {
   localStorage.clear();
@@ -333,6 +349,47 @@ test('a waiting comment that mentions an agent is sent with the mention token on
     },
   });
 });
+
+test.each([
+  {
+    field: 'displayDraft',
+    target: 'notes/guide.md',
+    extension: '.mdx',
+    path: 'notes/guide.md.mdx',
+  },
+  { field: 'payload', target: 'notes/guide.mdx', extension: '.md', path: 'notes/guide.mdx.md' },
+])(
+  'a queued file mention in $field reopens without losing the dotted stem of $path',
+  async ({ field, target, extension, path }) => {
+    const identity = newAccountScope();
+    const session = await openCommentDraftSession(identity);
+    const mention = { kind: 'file', target: path, start: 4, end: 8 } as const;
+    const input = { ...draft(), value: { body: 'See plan', mentions: [mention] } };
+    const saved = await saveCommentDraft(session, input, null);
+    const body = `See [plan](/${path})`;
+    await enqueueCommentOperation(session, input.id, saved.record.revision, {
+      kind: 'reply',
+      operationId: input.id,
+      clientCreatedAt: Date.now(),
+      threadId: 'thread',
+      payload: { body },
+    });
+    const legacy = { body: input.value.body, mentions: [{ ...mention, target, extension }] };
+    if (field === 'payload') {
+      await replaceQueuedPayload(session, input.id, legacy);
+    } else {
+      await patchQueuedRecord(session, input.id, (record) => {
+        Object.assign(record, { displayDraft: legacy });
+      });
+    }
+
+    const reopened = await openCommentDraftSession(identity);
+    const { records, unreadable } = await listCommentOutboxEntries(reopened);
+    expect(unreadable).toEqual([]);
+    expect(records[0]?.displayDraft).toEqual(input.value);
+    expect(records[0]?.operation.payload.body).toBe(body);
+  },
+);
 
 test('a queued comment whose stored refusal names brain storage reads as refused for full storage', async () => {
   const identity = newAccountScope();

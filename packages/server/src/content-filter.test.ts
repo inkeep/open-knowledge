@@ -1597,7 +1597,7 @@ describe('ContentFilter', () => {
       expect(filter.isDirExcluded('docs', BYPASS)).toBe(false);
       expect(filter.isExcluded('docs/intro.md', BYPASS)).toBe(false);
 
-      expect(filter.isExcluded('__system__.md', BYPASS)).toBe(true);
+      expect(filter.isExcluded('__system__.md', BYPASS)).toBe(false);
     }
 
     test('sync factory (createContentFilter)', () => {
@@ -1673,7 +1673,7 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('.openknowledge/skills/demo/id_rsa', REVEAL)).toBe(true);
       expect(filter.isDirExcluded('.openknowledge/skills/demo/.ssh', REVEAL)).toBe(true);
 
-      expect(filter.isExcluded('__system__.md', REVEAL)).toBe(true);
+      expect(filter.isExcluded('__system__.md', REVEAL)).toBe(false);
 
       expect(filter.isPathIgnored('.openknowledge/config.yml', REVEAL)).toBe(true);
 
@@ -1693,14 +1693,14 @@ describe('ContentFilter', () => {
     });
   });
 
-  describe('reserved system doc names', () => {
-    test('excludes Markdown and MDX files named like the system document', () => {
+  describe('files named like the system room', () => {
+    test('a Markdown or MDX file named __system__ is an ordinary page', () => {
       const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
-      expect(filter.isExcluded('__system__.md')).toBe(true);
-      expect(filter.isExcluded('__system__.mdx')).toBe(true);
+      expect(filter.isExcluded('__system__.md')).toBe(false);
+      expect(filter.isExcluded('__system__.mdx')).toBe(false);
     });
 
-    test('does not exclude files with __system__ in non-identity positions', () => {
+    test('files with __system__ elsewhere in the name are ordinary pages', () => {
       const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('notes/__system__-notes.md')).toBe(false);
@@ -2136,10 +2136,10 @@ describe('ContentFilter', () => {
       expect(filter.isPathIgnored('assets/logo.png')).toBe(false);
     });
 
-    test('rejects the reserved system doc name', () => {
+    test('admits a page named like the system room', () => {
       const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
-      expect(filter.isPathIgnored('__system__.md')).toBe(true);
+      expect(filter.isPathIgnored('__system__.md')).toBe(false);
     });
 
     test('rejects paths inside BUILTIN_SKIP_DIRS', () => {
@@ -2221,14 +2221,16 @@ describe('ContentFilter', () => {
 
       const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
-      const cases = ['__system__.md', 'node_modules/pkg/img.png', 'private/diagram.png'];
+      const cases = ['node_modules/pkg/img.png', 'private/diagram.png'];
       for (const p of cases) {
         expect(filter.isExcluded(p), p).toBe(true);
         expect(filter.isPathIgnored(p), p).toBe(true);
       }
 
-      expect(filter.isExcluded('docs/screenshot.png')).toBe(false);
-      expect(filter.isPathIgnored('docs/screenshot.png')).toBe(false);
+      for (const p of ['docs/screenshot.png', '__system__.md']) {
+        expect(filter.isExcluded(p), p).toBe(false);
+        expect(filter.isPathIgnored(p), p).toBe(false);
+      }
     });
   });
 
@@ -2666,11 +2668,11 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('analysis.py', { bypassFilters: true })).toBe(false);
     });
 
-    test('the system document stays hidden in bypass mode', () => {
+    test('a page named like the system room shows in bypass mode', () => {
       const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
-      expect(filter.isExcluded('__system__.md', { bypassFilters: true })).toBe(true);
-      expect(filter.isExcluded('__system__.mdx', { bypassFilters: true })).toBe(true);
+      expect(filter.isExcluded('__system__.md', { bypassFilters: true })).toBe(false);
+      expect(filter.isExcluded('__system__.mdx', { bypassFilters: true })).toBe(false);
     });
 
     test('isDirExcluded admits gitignored + content-bearing skip-dirs in bypass mode', () => {
@@ -2690,10 +2692,10 @@ describe('ContentFilter', () => {
 
       expect(filter.isPathIgnored('private/secret.md')).toBe(true);
       expect(filter.isPathIgnored('docs/readme.md')).toBe(false);
-      expect(filter.isPathIgnored('__system__.md')).toBe(true);
+      expect(filter.isPathIgnored('__system__.md')).toBe(false);
 
       expect(filter.isPathIgnored('private/secret.md', { bypassFilters: true })).toBe(false);
-      expect(filter.isPathIgnored('__system__.md', { bypassFilters: true })).toBe(true);
+      expect(filter.isPathIgnored('__system__.md', { bypassFilters: true })).toBe(false);
     });
 
     test('default behavior (no opts) byte-equivalent to opts.bypassFilters === false', () => {
@@ -2757,7 +2759,7 @@ describe('ContentFilter', () => {
       expect(filter.isPathIgnored('sibling.png')).toBe(false);
       expect(filter.isPathIgnored('notes.md')).toBe(false);
       expect(filter.isPathIgnored('.git/config')).toBe(true);
-      expect(filter.isPathIgnored('__system__.md')).toBe(true);
+      expect(filter.isPathIgnored('__system__.md')).toBe(false);
     });
 
     test('scope holds even under bypassFilters (single-file sidebar is hidden, but defense-in-depth)', () => {

@@ -44,8 +44,9 @@ describe('skill CRDT docs — end to end', () => {
     const skillFile = resolve(server.contentDir, createBody.skill.path);
     expect(await pollFor(skillFile)).toBe(true);
 
-    const docName = createBody.skill.path.replace(/\.md$/i, '');
-    const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
+    const client = await createTestClient(server.port, createBody.skill.path, {
+      skipInvariantWatcher: true,
+    });
     const editRes = await cliFetch(brainApiUrl(server.port, 'skills/put-routed'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },

@@ -48,14 +48,14 @@ interface Fixture {
 async function seedTwoDocs(api: ApiHelpers, page: Page, baseURL: string): Promise<Fixture> {
   const storageKey = await browserTabSessionStorageKey(baseURL);
   const id = randomUUID().slice(0, 8);
-  const first = `promo-a-${id}`;
-  const second = `promo-b-${id}`;
+  const first = `promo-a-${id}.md`;
+  const second = `promo-b-${id}.md`;
   for (const name of [first, second]) {
-    await api.createPage(`${name}.md`);
+    await api.createPage(name);
     await api.replaceDoc(name, `# ${name}\n\nSeed body.\n`);
   }
   await page.goto('/');
-  await expect(sidebarTreeItem(page, `${first}.md`)).toBeVisible();
+  await expect(sidebarTreeItem(page, first)).toBeVisible();
   return { first, second, storageKey };
 }
 
@@ -67,11 +67,11 @@ test.describe('preview-tab promotion', () => {
   }) => {
     const { first, second, storageKey } = await seedTwoDocs(api, page, workerServer.baseURL);
 
-    await sidebarTreeItem(page, `${first}.md`).click();
+    await sidebarTreeItem(page, first).click();
     await expectOpenTabs(page, [first], storageKey);
-    await expectPreviewTab(editorTab(page, `${first}.md`), true);
+    await expectPreviewTab(editorTab(page, first), true);
 
-    await sidebarTreeItem(page, `${second}.md`).click();
+    await sidebarTreeItem(page, second).click();
     await expectOpenTabs(page, [second], storageKey);
   });
 
@@ -82,16 +82,16 @@ test.describe('preview-tab promotion', () => {
   }) => {
     const { first, second, storageKey } = await seedTwoDocs(api, page, workerServer.baseURL);
 
-    await sidebarTreeItem(page, `${first}.md`).click();
+    await sidebarTreeItem(page, first).click();
     const body = page.locator('.ProseMirror:not(.composer-prosemirror)');
     await expect(body).toContainText('Seed body.');
     await body.click();
     await page.keyboard.type('EDITED');
     await expect(body).toContainText('EDITED');
 
-    await expectPreviewTab(editorTab(page, `${first}.md`), false);
+    await expectPreviewTab(editorTab(page, first), false);
 
-    await sidebarTreeItem(page, `${second}.md`).click();
+    await sidebarTreeItem(page, second).click();
     await expectOpenTabs(page, [first, second], storageKey);
   });
 
@@ -102,25 +102,25 @@ test.describe('preview-tab promotion', () => {
   }) => {
     const { first, second, storageKey } = await seedTwoDocs(api, page, workerServer.baseURL);
 
-    await sidebarTreeItem(page, `${first}.md`).dblclick();
+    await sidebarTreeItem(page, first).dblclick();
     await expectOpenTabs(page, [first], storageKey);
-    await expectPreviewTab(editorTab(page, `${first}.md`), false);
+    await expectPreviewTab(editorTab(page, first), false);
 
-    await sidebarTreeItem(page, `${second}.md`).click();
+    await sidebarTreeItem(page, second).click();
     await expectOpenTabs(page, [first, second], storageKey);
   });
 
   test('switching between source and visual mode promotes', async ({ page, api, workerServer }) => {
     const { first, second, storageKey } = await seedTwoDocs(api, page, workerServer.baseURL);
 
-    await sidebarTreeItem(page, `${first}.md`).click();
+    await sidebarTreeItem(page, first).click();
     await waitForProvider(page);
-    await expectPreviewTab(editorTab(page, `${first}.md`), true);
+    await expectPreviewTab(editorTab(page, first), true);
 
     await sourceToggle(page).click();
-    await expectPreviewTab(editorTab(page, `${first}.md`), false);
+    await expectPreviewTab(editorTab(page, first), false);
 
-    await sidebarTreeItem(page, `${second}.md`).click();
+    await sidebarTreeItem(page, second).click();
     await expectOpenTabs(page, [first, second], storageKey);
   });
 
@@ -131,18 +131,18 @@ test.describe('preview-tab promotion', () => {
   }) => {
     const { first, second, storageKey } = await seedTwoDocs(api, page, workerServer.baseURL);
 
-    await sidebarTreeItem(page, `${first}.md`).click();
+    await sidebarTreeItem(page, first).click();
     await waitForProvider(page);
-    await expectPreviewTab(editorTab(page, `${first}.md`), true);
+    await expectPreviewTab(editorTab(page, first), true);
 
     await api.replaceDoc(first, `# ${first}\n\nRewritten by an agent.\n`);
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(
       'Rewritten by an agent.',
     );
 
-    await expectPreviewTab(editorTab(page, `${first}.md`), true);
+    await expectPreviewTab(editorTab(page, first), true);
 
-    await sidebarTreeItem(page, `${second}.md`).click();
+    await sidebarTreeItem(page, second).click();
     await expectOpenTabs(page, [second], storageKey);
   });
 
@@ -154,15 +154,15 @@ test.describe('preview-tab promotion', () => {
     const { first, second, storageKey } = await seedTwoDocs(api, page, workerServer.baseURL);
     await api.replaceDoc(first, '<Steps>\n\n<Step>\n\nContent one.\n\n</Step>\n\n</Steps>\n');
 
-    await sidebarTreeItem(page, `${first}.md`).click();
+    await sidebarTreeItem(page, first).click();
     await waitForProvider(page);
     await expect(page.locator('.raw-mdx-fallback-wrapper').first()).toBeAttached({
       timeout: 10_000,
     });
 
-    await expectPreviewTab(editorTab(page, `${first}.md`), true);
+    await expectPreviewTab(editorTab(page, first), true);
 
-    await sidebarTreeItem(page, `${second}.md`).click();
+    await sidebarTreeItem(page, second).click();
     await expectOpenTabs(page, [second], storageKey);
   });
 });

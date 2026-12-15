@@ -1,4 +1,8 @@
 import {
+  fileNameTitle,
+  SUPPORTED_DOC_EXTENSIONS,
+} from '@inkeep/openknowledge-core/constants/doc-extensions';
+import {
   type DocumentItem,
   type DocumentListEntry,
   type FileEntry,
@@ -6,44 +10,41 @@ import {
 } from '@inkeep/openknowledge-core/schemas/api';
 import { extensionOf } from '@inkeep/openknowledge-core/utils/extension';
 
-import { type ListedDocumentName, listedDocumentNamer } from './listed-document-names.ts';
-
-const PAGE_EXTENSIONS = ['.md', '.mdx'] as const;
-
 export function pageExtensionOf(path: string): string {
   const lower = path.toLowerCase();
-  const extension = PAGE_EXTENSIONS.find((candidate) => lower.endsWith(candidate));
+  const extension = SUPPORTED_DOC_EXTENSIONS.find((candidate) => lower.endsWith(candidate));
   return extension === undefined ? '' : path.slice(path.length - extension.length);
 }
 
-const UNLINKED = { isSymlink: false, canonicalDocName: null, targetPath: null } as const;
+export { fileNameTitle as pageLabelOf };
+
+export function pageTitleOf(path: string): string {
+  return fileNameTitle(path.slice(path.lastIndexOf('/') + 1));
+}
+
+export function isPagePath(path: string): boolean {
+  return pageExtensionOf(path) !== '';
+}
+
+const UNLINKED = { isSymlink: false, targetPath: null } as const;
 
 export function documentNameParts({
   path,
   documentType,
 }: Pick<DocumentItem, 'path' | 'documentType'>) {
-  const docExt = documentType === 'markdown' ? pageExtensionOf(path) : '';
-  return { docName: path.slice(0, path.length - docExt.length), docExt };
+  return { docName: path, docExt: documentType === 'markdown' ? pageExtensionOf(path) : '' };
 }
 
 export function listedEntriesOf(items: readonly FileEntry[]): DocumentListEntry[] {
-  const name = listedDocumentNamer(items.filter((item) => item.kind === 'document'));
-  return items.map((item) => toEntry(item, name));
+  return items.map(listedEntryOf);
 }
 
 export function listedEntryOf(item: FileEntry): DocumentListEntry {
-  return toEntry(item, documentNameParts);
-}
-
-function toEntry(
-  item: FileEntry,
-  name: (item: DocumentItem) => ListedDocumentName,
-): DocumentListEntry {
   switch (item.kind) {
     case 'document': {
       return {
         kind: 'document',
-        ...name(item),
+        ...documentNameParts(item),
         path: item.path,
         docId: item.id,
         size: item.size,
@@ -91,7 +92,6 @@ function toEntry(
         path: item.path,
         docExt: '',
         isSymlink: true,
-        canonicalDocName: null,
         targetPath: null,
         symlinkTarget: item.linkTarget,
         symlinkTargetKind: item.resolved?.kind ?? 'unknown',

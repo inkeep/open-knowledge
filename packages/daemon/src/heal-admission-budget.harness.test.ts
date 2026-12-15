@@ -38,7 +38,10 @@ test('heal limits publication-path disk checks to the cursor scan budget', async
   mkdirSync(retainedDir, { recursive: true });
   mkdirSync(stateDir);
   const workspaceId = `ws-${randomUUID()}`;
-  const names = Array.from({ length: 257 }, (_, index) => `doc-${String(index).padStart(4, '0')}`);
+  const names = Array.from(
+    { length: 257 },
+    (_, index) => `doc-${String(index).padStart(4, '0')}.md`,
+  );
   let listed = false;
   let coordinator: SyncCoordinator | undefined;
   try {
@@ -58,12 +61,12 @@ test('heal limits publication-path disk checks to the cursor scan budget', async
           if (!listed || !isBrainListing(input)) return response;
           return rewriteListingPage(response, (page) => ({
             ...page,
-            items: names.map((docName) => ({
+            items: names.map((path) => ({
               kind: 'document',
               id: crypto.randomUUID(),
               brainId: 'brn_01jcx3r7m8e9fq2v5w6yz0fixt',
-              path: `${docName}.md`,
-              title: docName,
+              path,
+              title: path,
               documentType: 'markdown',
               size: 1,
               version: '1.1',
@@ -81,12 +84,12 @@ test('heal limits publication-path disk checks to the cursor scan budget', async
     try {
       for (const docId of names) {
         const key = { workspaceId, docId };
-        expect(store.commitMapping(key, 1, { relPath: `${docId}.md` })).toBe(true);
+        expect(store.commitMapping(key, 1, { relPath: docId })).toBe(true);
         store.writePublication(key, {
           version: 2,
           id: randomUUID(),
           seq: 1,
-          relPath: `retained/${docId}.md`,
+          relPath: `retained/${docId}`,
           accountedBytes: null,
           incomingBytes: new TextEncoder().encode('# Synthetic retained publication\n'),
           displacedBytes: null,
@@ -122,7 +125,7 @@ test('heal limits publication-path disk checks to the cursor scan budget', async
     const second = visited();
     expect(second.size).toBeGreaterThan(0);
     expect(second.size).toBeLessThanOrEqual(256);
-    expect(new Set([...first, ...second])).toEqual(new Set(names.map((name) => `${name}.md`)));
+    expect(new Set([...first, ...second])).toEqual(new Set(names));
     expect(coordinator.stuckDocs()).toEqual([]);
   } finally {
     try {

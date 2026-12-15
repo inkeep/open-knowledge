@@ -13,7 +13,7 @@ vi.mock('@/lib/toast', async (importOriginal) => {
   return { ...actual, toast: { ...actual.toast, show: vi.fn() } };
 });
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes' }),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
 }));
 
 import { editEntry, problemResponse } from '@/components/timeline-fixtures.test-helper';
@@ -177,7 +177,7 @@ function enterCloudBrain(): void {
   setBrowserBrainId(CLOUD_BRAIN_ID);
   setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
   window.history.replaceState(null, '', `/projects/${CLOUD_BRAIN_ID}/`);
-  publishListedDocuments({ [docName]: `${docName}.md` });
+  publishListedDocuments([docName]);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
 }
 
@@ -202,11 +202,11 @@ let docName: string;
 let originalFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
-  docName = `notes-${crypto.randomUUID()}`;
+  docName = `notes-${crypto.randomUUID()}.md`;
   originalFetch = globalThis.fetch;
   toastError.mockClear();
   vi.stubGlobal('Worker', SourceDiffWorker);
-  publishListedDocuments({ [docName]: `${docName}.md` });
+  publishListedDocuments([docName]);
 });
 
 afterEach(() => {

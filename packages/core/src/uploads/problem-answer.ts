@@ -46,6 +46,7 @@ export const UPLOAD_PROBLEM_CODES = {
   'urn:openknowledge:error:concurrent-operation': 'CONCURRENT_OPERATION',
   'urn:openknowledge:error:asset-uploading': 'ASSET_UPLOADING',
   'urn:openknowledge:error:asset-not-ready': 'ASSET_NOT_READY',
+  'urn:openknowledge:error:doc-not-found': 'NOT_FOUND',
   'urn:openknowledge:error:asset-not-found': 'NOT_FOUND',
   'urn:openknowledge:error:asset-name-refused': 'ASSET_NAME_REFUSED',
   'urn:openknowledge:error:name-collision': 'NAME_COLLISION',
@@ -144,7 +145,9 @@ export interface UploadProblemFields {
 export function uploadProblemAnswer(problem: UploadProblemFields): UploadProblemAnswer {
   const code = uploadProblemCode(problem.type);
   const wire: Readonly<Record<string, unknown>> = problem;
-  const fields: Record<string, unknown> = code === 'NOT_FOUND' ? { resource: 'asset' } : {};
+  const fields: Record<string, unknown> = {};
+  if (problem.type === 'urn:openknowledge:error:asset-not-found') fields.resource = 'asset';
+  if (problem.type === 'urn:openknowledge:error:doc-not-found') fields.resource = 'document';
   for (const field of isHttpKind(code) ? HTTP_KIND_FIELDS[code] : causeFields(code)) {
     const value = wire[FIELD_ON_WIRE[field] ?? field];
     if (value !== undefined && !(field === 'reasons' && onlyRepeatsCode(code, value)))
@@ -172,7 +175,9 @@ const UPLOAD_TYPE_BY_CODE: ReadonlyMap<string, UploadProblemType> = new Map<
   ['BRAIN_ACTION_SUPERSEDED', 'urn:openknowledge:error:brain-action-superseded'],
   ['BRAIN_ACTION_STALE', 'urn:openknowledge:error:brain-action-stale'],
   ...(Object.entries(UPLOAD_PROBLEM_CODES) as [UploadLifecycleProblemType, string][])
-    .filter(([, code]) => code !== 'CONFLICT' && code !== 'SERVICE_UNAVAILABLE')
+    .filter(
+      ([, code]) => code !== 'NOT_FOUND' && code !== 'CONFLICT' && code !== 'SERVICE_UNAVAILABLE',
+    )
     .map(([type, code]) => [code, type] as const),
   ['UNAUTHORIZED', 'urn:openknowledge:error:brain-action-credential'],
 ]);
@@ -185,10 +190,15 @@ export function uploadProblemOfAnswer(
   code: string,
   data: unknown,
 ): (Record<string, unknown> & { readonly type: UploadProblemType }) | undefined {
+  const { uploadEnd, resource, ...fields } = isRecord(data) ? data : {};
+  if (code === 'NOT_FOUND') {
+    if (resource === 'asset') return { ...fields, type: 'urn:openknowledge:error:asset-not-found' };
+    if (resource === 'document')
+      return { ...fields, type: 'urn:openknowledge:error:doc-not-found' };
+    return undefined;
+  }
   const type = UPLOAD_TYPE_BY_CODE.get(code);
   if (type === undefined) return undefined;
-  const { uploadEnd, resource, ...fields } = isRecord(data) ? data : {};
-  if (code === 'NOT_FOUND' && resource !== 'asset') return undefined;
   return {
     ...fields,
     ...(uploadEnd === undefined ? {} : { reason: uploadEnd }),

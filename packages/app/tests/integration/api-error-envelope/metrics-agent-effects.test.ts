@@ -35,7 +35,7 @@ describe('metrics-agent-effects /v1 envelope', () => {
   });
 
   test('an agent write surfaces as a summarized per-doc block (no raw delta text)', async () => {
-    const docName = `agent-effects-populated-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `agent-effects-populated-${crypto.randomUUID().slice(0, 8)}.md`;
     const written = '# Agent effects probe\n';
     const writeRes = await agentWriteMdRequest(server.port, {
       markdown: written,

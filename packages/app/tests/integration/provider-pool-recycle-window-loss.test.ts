@@ -47,10 +47,10 @@ async function seedDocument(
   docName: string,
 ): Promise<void> {
   if (!('localBrain' in server) || !server.localBrain) {
-    writeFileSync(join(server.contentDir, `${docName}.md`), SEED, 'utf-8');
+    writeFileSync(join(server.contentDir, docName), SEED, 'utf-8');
     return;
   }
-  const response = await createPageRequest(server.port, { path: `${docName}.md` });
+  const response = await createPageRequest(server.port, { path: docName });
   expect(response.ok).toBe(true);
   await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
 }
@@ -62,7 +62,7 @@ describe('disconnect-recycle window vs local edit', () => {
       let server = await startServer(localBrainState);
       cleanups.push(() => server.shutdown());
 
-      const docName = `recycle-window-${crypto.randomUUID()}`;
+      const docName = `recycle-window-${crypto.randomUUID()}.md`;
       const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
         recycleDebounceMs: 250,
       });
@@ -137,7 +137,7 @@ describe('disconnect-recycle window vs local edit', () => {
       let server = await startServer(localBrainState);
       cleanups.push(() => server.shutdown());
 
-      const docName = `recycle-window-src-${crypto.randomUUID()}`;
+      const docName = `recycle-window-src-${crypto.randomUUID()}.md`;
       const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
         recycleDebounceMs: 250,
       });
@@ -192,14 +192,14 @@ describe('disconnect-recycle window vs local edit', () => {
     const server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = `recycle-window-dirty-${crypto.randomUUID()}`;
+    const docName = `recycle-window-dirty-${crypto.randomUUID()}.md`;
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
       recycleDebounceMs: 250,
     });
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    writeFileSync(join(server.contentDir, `${docName}.md`), SEED, 'utf-8');
+    writeFileSync(join(server.contentDir, docName), SEED, 'utf-8');
     pool.open(docName);
     pool.setActive(docName);
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
@@ -230,14 +230,14 @@ describe('disconnect-recycle window vs local edit', () => {
     const server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = `recycle-window-clean-${crypto.randomUUID()}`;
+    const docName = `recycle-window-clean-${crypto.randomUUID()}.md`;
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
       recycleDebounceMs: 250,
     });
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    writeFileSync(join(server.contentDir, `${docName}.md`), SEED, 'utf-8');
+    writeFileSync(join(server.contentDir, docName), SEED, 'utf-8');
     pool.open(docName);
     pool.setActive(docName);
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);

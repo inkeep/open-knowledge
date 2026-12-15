@@ -78,7 +78,7 @@ async function settleOlderPageOf(docName: string, release: () => void): Promise<
 beforeEach(() => {
   originalFetch = globalThis.fetch;
   olderPageAnswer = () => null;
-  histories = new Map([['notes', historyOf('a', 250)]]);
+  histories = new Map([['notes.md', historyOf('a', 250)]]);
   heldOlderPages = new Map();
   emptyLastPage = new Set();
   setBrowserBrainId('11111111-2222-4333-8444-555555555555');
@@ -92,7 +92,7 @@ beforeEach(() => {
     await heldOlderPages.get(docName)?.promise;
     return olderPageAnswer(query) ?? historyPage(docName, query);
   }) as never;
-  publishListedDocuments({ notes: 'notes.md', other: 'other.md' });
+  publishListedDocuments(['notes.md', 'other.md']);
 });
 
 afterEach(() => {
@@ -134,8 +134,8 @@ function showOlder(): HTMLElement {
 }
 
 test('Show older follows each continuation to the oldest version, keeping focus on the trigger until the last page', async () => {
-  const history = histories.get('notes') ?? [];
-  const { container: pane } = renderWithI18n(timeline('notes'));
+  const history = histories.get('notes.md') ?? [];
+  const { container: pane } = renderWithI18n(timeline('notes.md'));
   Object.assign(pane.style, { position: 'relative', height: '50vh', overflow: 'hidden' });
   await screen.findByText('a 99');
   expect(screen.queryByText('a 100')).toBeNull();
@@ -165,10 +165,10 @@ test('Show older follows each continuation to the oldest version, keeping focus 
 });
 
 test('a last page that adds no versions moves focus to the last version listed', async () => {
-  histories.set('notes', historyOf('a', 200));
-  emptyLastPage.add('notes');
-  const history = histories.get('notes') ?? [];
-  renderWithI18n(timeline('notes'));
+  histories.set('notes.md', historyOf('a', 200));
+  emptyLastPage.add('notes.md');
+  const history = histories.get('notes.md') ?? [];
+  renderWithI18n(timeline('notes.md'));
   await screen.findByText('a 99');
   await userEvent.click(showOlder());
   await screen.findByText('a 199');
@@ -180,12 +180,12 @@ test('a last page that adds no versions moves focus to the last version listed',
 });
 
 test('a last page that arrives after the reader moved focus elsewhere leaves focus where it is', async () => {
-  histories.set('notes', historyOf('a', 150));
-  const release = holdOlderPagesOf('notes');
+  histories.set('notes.md', historyOf('a', 150));
+  const release = holdOlderPagesOf('notes.md');
   renderWithI18n(
     <>
       <input aria-label="Editor stand-in" />
-      {timeline('notes')}
+      {timeline('notes.md')}
     </>,
   );
   await screen.findByText('a 99');
@@ -193,7 +193,7 @@ test('a last page that arrives after the reader moved focus elsewhere leaves foc
   const elsewhere = screen.getByRole('textbox', { name: 'Editor stand-in' });
   await userEvent.click(elsewhere);
 
-  await settleOlderPageOf('notes', release);
+  await settleOlderPageOf('notes.md', release);
 
   expect(screen.getByText('a 149')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
@@ -201,27 +201,27 @@ test('a last page that arrives after the reader moved focus elsewhere leaves foc
 });
 
 test('a page the first page no longer reaches does not take focus when its versions show up later', async () => {
-  const history = histories.get('notes') ?? [];
-  const release = holdOlderPagesOf('notes');
+  const history = histories.get('notes.md') ?? [];
+  const release = holdOlderPagesOf('notes.md');
   renderWithI18n(
     <>
       <input aria-label="Editor stand-in" />
-      {timeline('notes')}
+      {timeline('notes.md')}
     </>,
   );
   await screen.findByText('a 99');
   await userEvent.click(showOlder());
-  histories.set('notes', historyOf('z', 250));
+  histories.set('notes.md', historyOf('z', 250));
   await act(() => queryClient.refetchQueries());
   await screen.findByText('z 99');
 
-  await settleOlderPageOf('notes', release);
+  await settleOlderPageOf('notes.md', release);
   expect(screen.queryByText('a 100')).toBeNull();
   expect(document.activeElement).toBe(showOlder());
   const elsewhere = screen.getByRole('textbox', { name: 'Editor stand-in' });
   await userEvent.click(elsewhere);
 
-  histories.set('notes', history.slice(1));
+  histories.set('notes.md', history.slice(1));
   await act(() => queryClient.refetchQueries());
   await screen.findByText('a 100');
 
@@ -229,13 +229,13 @@ test('a page the first page no longer reaches does not take focus when its versi
 });
 
 test('a refreshed first page replaces an editing period it extended instead of listing it twice', async () => {
-  const history = histories.get('notes') ?? [];
-  renderWithI18n(timeline('notes'));
+  const history = histories.get('notes.md') ?? [];
+  renderWithI18n(timeline('notes.md'));
   await screen.findByText('a 99');
   await userEvent.click(showOlder());
   await screen.findByText('a 199');
   const superseded = history[0]?.version;
-  histories.set('notes', [editEntry(`b${'0'.repeat(39)}`, 'a 0 extended'), ...history.slice(1)]);
+  histories.set('notes.md', [editEntry(`b${'0'.repeat(39)}`, 'a 0 extended'), ...history.slice(1)]);
 
   await queryClient.refetchQueries();
 
@@ -246,18 +246,18 @@ test('a refreshed first page replaces an editing period it extended instead of l
 });
 
 test('an older page for a document the reader left does not replace the older versions of the one on screen', async () => {
-  histories.set('other', historyOf('c', 150));
-  const releaseNotes = holdOlderPagesOf('notes');
-  const { rerender } = renderWithI18n(timeline('notes'));
+  histories.set('other.md', historyOf('c', 150));
+  const releaseNotes = holdOlderPagesOf('notes.md');
+  const { rerender } = renderWithI18n(timeline('notes.md'));
   await screen.findByText('a 99');
   await userEvent.click(showOlder());
 
-  rerender(timeline('other'));
+  rerender(timeline('other.md'));
   await screen.findByText('c 99');
   await userEvent.click(showOlder());
   await screen.findByText('c 149');
 
-  await settleOlderPageOf('notes', releaseNotes);
+  await settleOlderPageOf('notes.md', releaseNotes);
 
   expect(screen.getAllByTestId('timeline-entry-open')).toHaveLength(150);
   expect(screen.getByText('c 149')).toBeTruthy();
@@ -265,9 +265,9 @@ test('an older page for a document the reader left does not replace the older ve
 });
 
 test('a request still loading when the panel is hidden and shown again still lands', async () => {
-  const release = holdOlderPagesOf('notes');
+  const release = holdOlderPagesOf('notes.md');
   const inActivity = (mode: 'visible' | 'hidden') => (
-    <Activity mode={mode}>{timeline('notes')}</Activity>
+    <Activity mode={mode}>{timeline('notes.md')}</Activity>
   );
   const { rerender } = renderWithI18n(inActivity('visible'));
   await screen.findByText('a 99');
@@ -275,19 +275,19 @@ test('a request still loading when the panel is hidden and shown again still lan
 
   rerender(inActivity('hidden'));
   rerender(inActivity('visible'));
-  await settleOlderPageOf('notes', release);
+  await settleOlderPageOf('notes.md', release);
 
   expect(await screen.findByText('a 199')).toBeTruthy();
   expect(showOlder().getAttribute('aria-disabled')).toBeNull();
 });
 
 test('an older page that fails to load says so, keeps the versions already listed, and can be asked for again', async () => {
-  renderWithI18n(timeline('notes'));
+  renderWithI18n(timeline('notes.md'));
   await screen.findByText('a 99');
   await userEvent.click(showOlder());
   await screen.findByText('a 199');
   const status = () => screen.getByTestId('timeline-show-older-status');
-  const release = holdOlderPagesOf('notes');
+  const release = holdOlderPagesOf('notes.md');
   olderPageAnswer = () => publicApiError(503, 'SERVICE_UNAVAILABLE', 'Unavailable');
 
   await userEvent.click(showOlder());
@@ -296,7 +296,7 @@ test('an older page that fails to load says so, keeps the versions already liste
       true,
     ),
   );
-  await settleOlderPageOf('notes', release);
+  await settleOlderPageOf('notes.md', release);
 
   expect(status().textContent).toBe('Temporarily unavailable, try again.');
   expect(status().getAttribute('role')).toBe('status');
@@ -316,7 +316,7 @@ test.each([
   'an older page the reader is no longer allowed to read says access was refused (%i)',
   async (status, code, message) => {
     olderPageAnswer = () => publicApiError(status, code, message);
-    renderWithI18n(timeline('notes'));
+    renderWithI18n(timeline('notes.md'));
     await screen.findByText('a 99');
 
     await userEvent.click(showOlder());
@@ -330,13 +330,13 @@ test.each([
 );
 
 test('a first-page poll that moves the continuation keeps a loading older page disabled and announced', async () => {
-  const history = histories.get('notes') ?? [];
-  const release = holdOlderPagesOf('notes');
-  renderWithI18n(timeline('notes'));
+  const history = histories.get('notes.md') ?? [];
+  const release = holdOlderPagesOf('notes.md');
+  renderWithI18n(timeline('notes.md'));
   await screen.findByText('a 99');
   await userEvent.click(showOlder());
 
-  histories.set('notes', [editEntry('f'.repeat(40), 'newest edit'), ...history]);
+  histories.set('notes.md', [editEntry('f'.repeat(40), 'newest edit'), ...history]);
   await act(() => queryClient.refetchQueries());
   await screen.findByText('newest edit');
 
@@ -345,32 +345,32 @@ test('a first-page poll that moves the continuation keeps a loading older page d
     expect(screen.getByTestId('timeline-show-older-status').textContent).toBe('Loading'),
   );
 
-  await settleOlderPageOf('notes', release);
+  await settleOlderPageOf('notes.md', release);
 
   await screen.findByText('a 199');
   expect(showOlder().getAttribute('aria-disabled')).toBeNull();
 });
 
 test('a failure that lands after the first page moved still says so, and stays said', async () => {
-  const history = histories.get('notes') ?? [];
-  const release = holdOlderPagesOf('notes');
+  const history = histories.get('notes.md') ?? [];
+  const release = holdOlderPagesOf('notes.md');
   olderPageAnswer = () => publicApiError(503, 'SERVICE_UNAVAILABLE', 'Unavailable');
-  renderWithI18n(timeline('notes'));
+  renderWithI18n(timeline('notes.md'));
   await screen.findByText('a 99');
   await userEvent.click(showOlder());
 
-  histories.set('notes', [editEntry('f'.repeat(40), 'newest edit'), ...history]);
+  histories.set('notes.md', [editEntry('f'.repeat(40), 'newest edit'), ...history]);
   await act(() => queryClient.refetchQueries());
   await screen.findByText('newest edit');
 
-  await settleOlderPageOf('notes', release);
+  await settleOlderPageOf('notes.md', release);
   await waitFor(() =>
     expect(screen.getByTestId('timeline-show-older-status').textContent).toBe(
       'Temporarily unavailable, try again.',
     ),
   );
 
-  histories.set('notes', [editEntry('9'.repeat(40), 'newer edit'), ...history]);
+  histories.set('notes.md', [editEntry('9'.repeat(40), 'newer edit'), ...history]);
   await act(() => queryClient.refetchQueries());
   await screen.findByText('newer edit');
 
@@ -382,7 +382,7 @@ test('a failure that lands after the first page moved still says so, and stays s
 test('an older page this build cannot read asks for a reload instead of a retry', async () => {
   olderPageAnswer = () =>
     Response.json({ items: [editEntry('e'.repeat(40), 'unreadable')], nextCursor: 42 });
-  renderWithI18n(timeline('notes'));
+  renderWithI18n(timeline('notes.md'));
   await screen.findByText('a 99');
 
   await userEvent.click(showOlder());
@@ -399,7 +399,7 @@ test('an answer from something other than the server names the gateway instead o
     new Response('<!doctype html><html><body>A sign-in page</body></html>', {
       headers: { 'content-type': 'text/html' },
     });
-  renderWithI18n(timeline('notes'));
+  renderWithI18n(timeline('notes.md'));
   await screen.findByText('a 99');
 
   await userEvent.click(showOlder());
@@ -415,9 +415,9 @@ test('an older page whose document is gone ends the list without a failure or a 
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   olderPageAnswer = () =>
     publicApiError(404, 'NOT_FOUND', 'Document not found', { resource: 'document' });
-  renderWithI18n(timeline('notes'));
+  renderWithI18n(timeline('notes.md'));
   await screen.findByText('a 99');
-  histories.set('notes', []);
+  histories.set('notes.md', []);
 
   await userEvent.click(showOlder());
 
@@ -434,7 +434,7 @@ test('an older page whose document is gone ends the list without a failure or a 
 test('an older page that cannot reach the cloud says it will load on reconnect, and does', async () => {
   window.history.replaceState(null, '', '/projects/p1/');
   olderPageAnswer = () => Promise.reject(new TypeError('Failed to fetch'));
-  renderWithI18n(timeline('notes'));
+  renderWithI18n(timeline('notes.md'));
   await screen.findByText('a 99');
 
   await userEvent.click(showOlder());

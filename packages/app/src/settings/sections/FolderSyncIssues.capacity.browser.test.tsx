@@ -38,7 +38,7 @@ function scheduledRetry(): CloudFolderRecoveryState {
 function boundedRetry(): CloudFolderStuckDoc {
   return stuckDoc({
     incidentId: 'network-retry',
-    docName: 'notes/checklist',
+    docName: RETRYING_FILE,
     relPath: RETRYING_FILE,
     reason: 'unreachable',
     owner: 'system',
@@ -56,7 +56,7 @@ function waitingFolder(...otherFiles: CloudFolderStuckDoc[]) {
     stuck: [
       stuckDoc({
         incidentId: 'cloud-admission',
-        docName: 'notes/itinerary',
+        docName: WAITING_FILE,
         relPath: WAITING_FILE,
         reason: 'unreachable',
         owner: 'system',

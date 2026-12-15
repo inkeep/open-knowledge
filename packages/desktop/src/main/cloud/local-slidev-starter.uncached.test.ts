@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { access } from 'node:fs/promises';
 import { request } from 'node:http';
 import { promisify } from 'node:util';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { SlidePreviewSource } from '@inkeep/openknowledge-core/slides-preview';
 import { expect, test } from 'vitest';
 import { WebSocket } from 'ws';
@@ -23,7 +24,7 @@ test('the shipped native compiler admits only gateway transport and updates comp
     docId: randomUUID(),
     epoch: randomUUID(),
     seq: 0,
-    name: 'deck',
+    name: storedDocumentPath('deck.md'),
     content: '---\nslides: true\ntheme: default\n---\n# Native before\n',
     assets: [],
   };

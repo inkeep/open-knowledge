@@ -13,8 +13,7 @@ import { APP_CONNECTION_TYPE } from '@/lib/client-version';
 import { clients } from '@/lib/data/clients/installed-clients';
 import { queryClient } from '@/lib/data/query-client';
 import { accountRoot } from '@/lib/data/query-roots';
-import { pagePathsOfName, readFirstDocument } from '@/lib/document-by-name';
-import { isPagePath } from '@/lib/document-paths';
+import { isPagePath } from '@/lib/listed-entry';
 import { useActivePageAccountId } from '@/lib/page-account';
 import { publicApiCall, warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
 import { cloudPageLinkTarget } from './cloud-page-link-target';
@@ -51,14 +50,14 @@ function linkedPagePreviewOptions({
   opening: string;
   openedIn: AbortSignal;
 }) {
-  const { workspace, brain, lookup, anchor } = target;
+  const { workspace, brain, path, anchor } = target;
   return queryOptions({
     queryKey: [
       accountRoot(account),
       'linked-page-preview',
       workspace,
       brain,
-      lookup,
+      path,
       anchor,
       opening,
     ],
@@ -76,11 +75,9 @@ function linkedPagePreviewOptions({
         fetch: (url, init) => transport.fetch(url, { ...init, cache: 'no-store' }),
       });
       const lifetime = AbortSignal.any([signal, openedIn]);
-      const read = (path: string) =>
-        READ_DOCUMENT.select(api)({ brainId: brain, path }, { signal: lifetime });
-      const doc = await ('path' in lookup
-        ? read(lookup.path)
-        : readFirstDocument(pagePathsOfName(lookup.name), read)
+      const doc = await READ_DOCUMENT.select(api)(
+        { brainId: brain, path },
+        { signal: lifetime },
       ).catch(reportUnreadable(READ_DOCUMENT.procedure));
       lifetime.throwIfAborted();
       const { document } = doc;

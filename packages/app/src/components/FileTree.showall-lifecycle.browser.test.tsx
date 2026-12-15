@@ -24,7 +24,7 @@ const folderListings = serveFolderListings(async (folder) => {
   const override = listingByFolder.get(folder);
   if (override) return (await override()).entries;
   if (folder === '') return (await rootListing()).entries;
-  return [docEntry('notes/a')];
+  return [docEntry('notes/a.md')];
 });
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -34,10 +34,10 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function docEntry(docName: string) {
+function docEntry(path: string) {
   return {
     kind: 'document',
-    docName,
+    docName: path,
     docExt: '.md',
     size: 1,
     modified: '2026-06-12T00:00:00.000Z',
@@ -276,7 +276,11 @@ describe('FileTree lazy folder failures', () => {
 
   beforeEach(() => {
     rootListing = () =>
-      listingOf([folderEntry('capped', true), folderEntry('uncapped', true), docEntry('README')]);
+      listingOf([
+        folderEntry('capped', true),
+        folderEntry('uncapped', true),
+        docEntry('README.md'),
+      ]);
     listingByFolder = new Map();
     listedFolders.length = 0;
     activeDocNameForTest = null;
@@ -364,7 +368,7 @@ describe('FileTree showAll listing that fails on the network', () => {
     rootListing = () => {
       seedRequests += 1;
       if (seedRequests === 1) throw listingUnreachable();
-      return listingOf([folderEntry('team', true), docEntry('README')]);
+      return listingOf([folderEntry('team', true), docEntry('README.md')]);
     };
     renderWithI18n(<FileTree />);
 
@@ -385,7 +389,7 @@ describe('FileTree showAll listing that fails on the network', () => {
     rootListing = () => {
       seedRequests += 1;
       if (seedRequests === 2) throw listingUnreachable();
-      return listingOf([folderEntry('team', true), docEntry('README')]);
+      return listingOf([folderEntry('team', true), docEntry('README.md')]);
     };
     renderWithI18n(<FileTree />);
     await waitFor(() => expect(model.items.has('team/')).toBe(true));
@@ -430,7 +434,7 @@ describe('FileTree showAll deep-link progressive drill-down', () => {
     activeDocNameForTest = 'a/b/c/doc';
     listingByFolder.set('a', () => listingOf([folderEntry('a/b', true)]));
     listingByFolder.set('a/b', () => listingOf([folderEntry('a/b/c', true)]));
-    listingByFolder.set('a/b/c', () => listingOf([docEntry('a/b/c/doc')]));
+    listingByFolder.set('a/b/c', () => listingOf([docEntry('a/b/c/doc.md')]));
     renderWithI18n(<FileTree />);
 
     await waitFor(() => expect(model.items.has('a/b/c/doc.md')).toBe(true));

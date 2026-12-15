@@ -1,9 +1,6 @@
 import { isDocExtension } from '@inkeep/openknowledge-core';
-import type {
-  DocId,
-  DocName,
-  StoredHeadVersion,
-} from '@inkeep/openknowledge-server/storage-runtime';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { DocId, StoredHeadVersion } from '@inkeep/openknowledge-server/storage-runtime';
 import {
   extractDeclaredPageTitle,
   extractPageIcon,
@@ -59,8 +56,8 @@ const RETRY_FLOOR_MS = 1_000;
 const RETRY_CEILING_MS = 300_000;
 
 export interface HeadMirrorRegistry {
-  nameForId(id: DocId): DocName | undefined;
-  lookupForLoad(name: DocName): { readonly id: DocId; readonly epoch: string } | undefined;
+  pathForId(id: DocId): DocumentPath | undefined;
+  lookupForLoad(name: DocumentPath): { readonly id: DocId; readonly epoch: string } | undefined;
   onChange?(listener: () => void): () => void;
 }
 
@@ -100,7 +97,7 @@ interface PendingProjection {
 }
 
 type ProjectionTarget =
-  | { readonly ok: true; readonly name: DocName; readonly epoch: string }
+  | { readonly ok: true; readonly name: DocumentPath; readonly epoch: string }
   | { readonly ok: false; readonly reason: 'not-admitted' | 'unregistered' };
 
 export interface MirroredHeadInput {
@@ -560,7 +557,7 @@ export class HeadMirrorProjector {
   }
 
   private resolveTarget(docId: DocId): ProjectionTarget {
-    const name = this.registry.nameForId(docId);
+    const name = this.registry.pathForId(docId);
     if (name === undefined) return { ok: false, reason: 'unregistered' };
     if (isSystemDoc(name)) return { ok: false, reason: 'not-admitted' };
     const lineage = this.registry.lookupForLoad(name);

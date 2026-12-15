@@ -749,7 +749,6 @@ test('a link in the listing is prefetched as neither a page nor an asset', () =>
       docExt: '.md',
       modified: '2026-06-24T00:00:00.000Z',
       isSymlink: false,
-      canonicalDocName: null,
       targetPath: null,
     },
     storedRow('docs/notes.txt', 'text', 2_000),

@@ -1,4 +1,8 @@
-import type { DocNoticeListed } from '@inkeep/openknowledge-core/schemas/api';
+import {
+  DismissDocNoticeRequestSchema,
+  type DocNoticeListed,
+  type DocNoticeWire,
+} from '@inkeep/openknowledge-core/schemas/api';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DocNoticesProvider } from '@/hooks/use-doc-notices';
@@ -14,21 +18,21 @@ const NO_BLOCKS = { duplicated: 0, restoredDeletedHere: 0, restoredDeletedOutsid
 function bothKept(id: string, docName: string, kept = { ...NO_BLOCKS, duplicated: 1 }) {
   return {
     id,
-    path: `${docName}.md`,
-    file: `${docName}.md`,
+    path: docName,
+    file: docName,
     kind: 'both_kept',
     kept,
     createdAt: AT,
     lastAt: AT,
     events: 1,
-  } satisfies DocNoticeListed;
+  } satisfies DocNoticeWire;
 }
 
 function backedUp(id: string, docName: string, backup: string) {
   return {
     id,
-    path: `${docName}.md`,
-    file: `${docName}.md`,
+    path: docName,
+    file: docName,
     kind: 'moved_to_backup',
     side: 'theirs',
     reason: 'check_failed',
@@ -36,7 +40,7 @@ function backedUp(id: string, docName: string, backup: string) {
     createdAt: AT,
     lastAt: AT,
     events: 1,
-  } satisfies DocNoticeListed;
+  } satisfies DocNoticeWire;
 }
 
 beforeAll(async () => {
@@ -54,12 +58,13 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const { pathname } = new URL(String(input), window.location.href);
       if (pathname === '/v1/local/doc-notices/dismiss') {
-        const body = JSON.parse(String(init?.body)) as { id: string; path: string };
+        const body = DismissDocNoticeRequestSchema.parse(JSON.parse(String(init?.body)));
         dismissBodies.push(body);
-        if (!serverNotices.some((notice) => notice.id === body.id && notice.path === body.path))
-          return Response.json({ dismissed: false });
-        serverNotices = serverNotices.filter((notice) => notice.id !== body.id);
-        return Response.json({ dismissed: true });
+        const before = serverNotices.length;
+        serverNotices = serverNotices.filter(
+          (notice) => notice.id !== body.id || notice.path !== body.path,
+        );
+        return Response.json({ dismissed: before !== serverNotices.length });
       }
       if (pathname === '/v1/local/doc-notices')
         return Response.json({ items: serverNotices, nextCursor: null });
@@ -92,8 +97,8 @@ async function findNotice(): Promise<HTMLElement> {
 
 describe('DocChangeNotice', () => {
   test('a both-kept merge shows a notice naming the file, with no choice between versions', async () => {
-    serverNotices = [bothKept('n-both', 'notes')];
-    renderNotice('notes');
+    serverNotices = [bothKept('n-both', 'notes.md')];
+    renderNotice('notes.md');
 
     const notice = await findNotice();
     expect(notice.textContent).toContain('Both versions were kept in notes.md.');
@@ -107,24 +112,22 @@ describe('DocChangeNotice', () => {
 
   test('each case says what happened in its own words', async () => {
     const settingsBackup = '~/.openknowledge/edit-backups/discarded/config.yml/2026-10-21.yml';
-    const cases: Array<{ notice: DocNoticeListed; says: string }> = [
+    const cases: Array<{ notice: DocNoticeWire; says: string }> = [
       {
-        notice: bothKept('n-restored', 'folder/plan', { ...NO_BLOCKS, restoredDeletedHere: 1 }),
+        notice: bothKept('n-restored', 'folder/plan.md', { ...NO_BLOCKS, restoredDeletedHere: 1 }),
         says: 'A deletion in plan.md was undone because the same text was changed on the other side.',
       },
       {
         notice: {
-          ...backedUp('n-settings-applied', 'folder/plan', settingsBackup),
+          ...backedUp('n-settings-applied', '.openknowledge/config.yml', settingsBackup),
           side: 'ours',
-          file: '.openknowledge/config.yml',
           reason: 'outside_settings_applied',
         },
         says: `Settings in config.yml changed outside OpenKnowledge and now apply. A copy of the change you were making was saved to ${settingsBackup}.`,
       },
       {
         notice: {
-          ...backedUp('n-settings-invalid', 'folder/plan', settingsBackup),
-          file: '.openknowledge/local/config.yml',
+          ...backedUp('n-settings-invalid', '.openknowledge/local/config.yml', settingsBackup),
           reason: 'outside_settings_invalid',
         },
         says: `An outside change to config.yml was not valid settings, so your settings stayed. A copy of the outside version was saved to ${settingsBackup}.`,
@@ -132,7 +135,7 @@ describe('DocChangeNotice', () => {
     ];
     for (const { notice, says } of cases) {
       serverNotices = [notice];
-      renderNotice('folder/plan');
+      renderNotice(notice.path);
       expect((await findNotice()).textContent).toContain(says);
       cleanup();
     }
@@ -148,7 +151,7 @@ describe('DocChangeNotice', () => {
       lastAt: AT,
       events: 1,
     };
-    const cases: Array<{ notice: DocNoticeListed; says: string }> = [
+    const cases: Array<{ notice: DocNoticeWire; says: string }> = [
       {
         notice: {
           ...common,
@@ -196,12 +199,12 @@ describe('DocChangeNotice', () => {
   test('a backup whose side or reason this app does not know says only where the version went', async () => {
     const backup = '~/.openknowledge/edit-backups/discarded/notes.md/2026-10-21.md';
     const cases: DocNoticeListed[] = [
-      { ...backedUp('n-unknown-side', 'notes', backup), side: 'both' },
-      { ...backedUp('n-unknown-reason', 'notes', backup), reason: 'merge-timeout' },
+      { ...backedUp('n-unknown-side', 'notes.md', backup), side: 'both' },
+      { ...backedUp('n-unknown-reason', 'notes.md', backup), reason: 'merge-timeout' },
     ];
     for (const notice of cases) {
       serverNotices = [notice];
-      renderNotice('notes');
+      renderNotice('notes.md');
       const shown = (await findNotice()).textContent;
       expect(shown).toContain(`A version of notes.md was saved to ${backup}.`);
       expect(shown).not.toContain('outside');
@@ -210,8 +213,8 @@ describe('DocChangeNotice', () => {
   });
 
   test('a document with no notice shows nothing but keeps an empty status region ready', async () => {
-    serverNotices = [bothKept('n-other', 'other')];
-    renderNotice('notes');
+    serverNotices = [bothKept('n-other', 'other.md')];
+    renderNotice('notes.md');
 
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
     expect(screen.queryByRole('region', { name: 'File change notice' })).toBeNull();
@@ -219,8 +222,8 @@ describe('DocChangeNotice', () => {
   });
 
   test('Dismiss removes the notice, leaves nothing of it in the status region, and tells the server which notice it was', async () => {
-    serverNotices = [bothKept('n-dismiss', 'notes')];
-    renderNotice('notes');
+    serverNotices = [bothKept('n-dismiss', 'notes.md')];
+    renderNotice('notes.md');
     await waitFor(() =>
       expect(screen.getByRole('status').textContent).toContain('Both versions were kept'),
     );
@@ -232,39 +235,9 @@ describe('DocChangeNotice', () => {
     await waitFor(() => expect(dismissBodies).toEqual([{ path: 'notes.md', id: 'n-dismiss' }]));
   });
 
-  test('dismissal follows the same notice across a Markdown extension change', async () => {
-    const notice = bothKept('renamed', 'notes');
-    serverNotices = [notice];
-    renderNotice('notes');
-    const button = within(await findNotice()).getByRole('button', { name: 'Dismiss notice' });
-    serverNotices = [{ ...notice, path: 'notes.mdx', file: 'notes.mdx' }];
-    fireEvent.click(button);
-    await waitFor(() =>
-      expect(dismissBodies).toEqual([
-        { id: notice.id, path: 'notes.md' },
-        { id: notice.id, path: 'notes.mdx' },
-      ]),
-    );
-    expect(serverNotices).toEqual([]);
-  });
-
-  test('a managed reference keeps the trailing .md in its editor key on display and dismissal', async () => {
-    const path = '__extskill__/demo/references/check.md';
-    serverNotices = [
-      {
-        ...bothKept('reference', path),
-        path,
-        file: '~/.claude/skills/demo/references/check.md.md',
-      },
-    ];
-    renderNotice(path);
-    fireEvent.click(within(await findNotice()).getByRole('button', { name: 'Dismiss notice' }));
-    await waitFor(() => expect(dismissBodies).toEqual([{ id: 'reference', path }]));
-  });
-
   test('Escape inside the notice dismisses it and puts focus back on the editor, not the page', async () => {
-    serverNotices = [bothKept('n-escape', 'notes')];
-    renderNotice('notes');
+    serverNotices = [bothKept('n-escape', 'notes.md')];
+    renderNotice('notes.md');
     const dismiss = within(await findNotice()).getByRole('button', { name: 'Dismiss notice' });
     dismiss.focus();
 
@@ -275,24 +248,25 @@ describe('DocChangeNotice', () => {
   });
 
   test('a notice for an .mdx document names the .mdx file', async () => {
-    serverNotices = [
-      { ...bothKept('n-mdx', 'guides/intro'), path: 'guides/intro.mdx', file: 'guides/intro.mdx' },
-    ];
-    renderNotice('guides/intro');
+    serverNotices = [bothKept('n-mdx', 'guides/intro.mdx')];
+    renderNotice('guides/intro.mdx');
 
     expect((await findNotice()).textContent).toContain('Both versions were kept in intro.mdx.');
   });
 
   test('a notice is announced once; an update to it is not announced again, a new notice is', async () => {
-    serverNotices = [bothKept('n-announce', 'notes')];
-    renderNotice('notes');
+    serverNotices = [bothKept('n-announce', 'notes.md')];
+    renderNotice('notes.md');
     const status = screen.getByRole('status');
     await waitFor(() =>
       expect(status.textContent).toContain('Both versions were kept in notes.md.'),
     );
 
     serverNotices = [
-      { ...bothKept('n-announce', 'notes', { ...NO_BLOCKS, restoredDeletedHere: 1 }), events: 2 },
+      {
+        ...bothKept('n-announce', 'notes.md', { ...NO_BLOCKS, restoredDeletedHere: 1 }),
+        events: 2,
+      },
     ];
     act(() => emitDocumentsChanged(['sync-status']));
     await waitFor(() =>
@@ -303,17 +277,17 @@ describe('DocChangeNotice', () => {
     expect(status.textContent).toContain('Both versions were kept in notes.md.');
 
     serverNotices = [
-      bothKept('n-announce-next', 'notes', { ...NO_BLOCKS, restoredDeletedHere: 1 }),
+      bothKept('n-announce-next', 'notes.md', { ...NO_BLOCKS, restoredDeletedHere: 1 }),
     ];
     act(() => emitDocumentsChanged(['sync-status']));
     await waitFor(() => expect(status.textContent).toContain('was undone'));
   });
 
   test('coming back to a document whose notice was already announced does not announce it again', async () => {
-    serverNotices = [bothKept('n-first', 'notes'), bothKept('n-second', 'plan')];
+    serverNotices = [bothKept('n-first', 'notes.md'), bothKept('n-second', 'plan.md')];
     const view = renderWithI18n(
       <DocNoticesProvider>
-        <DocChangeNotice docName="notes" />
+        <DocChangeNotice docName="notes.md" />
       </DocNoticesProvider>,
     );
     const status = screen.getByRole('status');
@@ -321,7 +295,7 @@ describe('DocChangeNotice', () => {
       expect(status.textContent).toContain('Both versions were kept in notes.md.'),
     );
 
-    for (const docName of ['plan', 'notes']) {
+    for (const docName of ['plan.md', 'notes.md']) {
       view.rerender(
         <DocNoticesProvider>
           <DocChangeNotice docName={docName} />
@@ -360,7 +334,7 @@ describe('DocChangeNotice', () => {
       <SingleFileModeProvider>
         <DocNoticesProvider>
           <div data-editor-region="" tabIndex={-1}>
-            <DocChangeNotice docName="notes" />
+            <DocChangeNotice docName="notes.md" />
           </div>
         </DocNoticesProvider>
       </SingleFileModeProvider>,
@@ -394,7 +368,7 @@ describe('DocChangeNotice', () => {
     const file = '~/.claude/skills/demo/SKILL.md';
     const skillBackup = '~/.openknowledge/edit-backups/discarded/demo__SKILL.md/2026-10-21.md';
     const common = { path: skill, file, createdAt: AT, lastAt: AT, events: 1 };
-    const cases: Array<{ notice: DocNoticeListed; says: string }> = [
+    const cases: Array<{ notice: DocNoticeWire; says: string }> = [
       {
         notice: {
           ...common,

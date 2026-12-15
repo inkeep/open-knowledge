@@ -7,7 +7,6 @@ import {
   deleteTargetCoversPendingCreate,
   hasSameStemMarkdownSiblingTreePath,
   isAgentTreePath,
-  markdownTreeExtension,
   parseAlreadyExistsRenamePath,
   resolveDuplicableKeyboardTarget,
   resolveKeyboardDeleteTargets,
@@ -15,9 +14,9 @@ import {
 } from './file-tree-path-helpers';
 import type { FileEntry } from './file-tree-utils';
 
-const doc = (docName: string, docExt?: string): FileEntry => ({
+const doc = (path: string, docExt?: string): FileEntry => ({
   kind: 'document',
-  docName,
+  docName: path,
   docExt,
   size: 1,
   modified: '2026-04-13T00:00:00.000Z',
@@ -73,12 +72,6 @@ describe('file-tree-path-helpers', () => {
     expect(parseAlreadyExistsRenamePath('some other error')).toBeNull();
   });
 
-  test('markdownTreeExtension returns the matched extension or null', () => {
-    expect(markdownTreeExtension('docs/notes.md')).toBe('.md');
-    expect(markdownTreeExtension('docs/notes.MDX')).toBe('.MDX');
-    expect(markdownTreeExtension('docs/image.png')).toBeNull();
-  });
-
   test('isAgentTreePath flags agent/skill filenames case-insensitively', () => {
     expect(isAgentTreePath('AGENTS.md')).toBe(true);
     expect(isAgentTreePath('nested/claude.md')).toBe(true);
@@ -99,7 +92,11 @@ describe('file-tree-path-helpers', () => {
   });
 
   describe('selectedTreePathsToDeleteTargets', () => {
-    const documents: FileEntry[] = [doc('docs/notes'), folder('docs'), doc('docs/nested/page')];
+    const documents: FileEntry[] = [
+      doc('docs/notes.md'),
+      folder('docs'),
+      doc('docs/nested/page.md'),
+    ];
 
     test('deduplicates repeated selections', () => {
       const targets = selectedTreePathsToDeleteTargets(
@@ -107,7 +104,7 @@ describe('file-tree-path-helpers', () => {
         documents,
       );
       expect(targets).toHaveLength(1);
-      expect(targets[0].path).toBe('docs/notes');
+      expect(targets[0].path).toBe('docs/notes.md');
     });
 
     test('excludes read-only .openknowledge rows', () => {
@@ -115,7 +112,7 @@ describe('file-tree-path-helpers', () => {
         ['docs/notes.md', 'docs/.openknowledge/templates/trip.md'],
         documents,
       );
-      expect(targets.map((t) => t.path)).toEqual(['docs/notes']);
+      expect(targets.map((t) => t.path)).toEqual(['docs/notes.md']);
     });
 
     test('drops paths already covered by a selected ancestor folder', () => {
@@ -148,21 +145,21 @@ describe('file-tree-path-helpers', () => {
 
     test('file target covers a pending file at the same path only', () => {
       expect(
-        deleteTargetCoversPendingCreate(fileTarget('docs/new'), {
+        deleteTargetCoversPendingCreate(fileTarget('docs/new.md'), {
           kind: 'file',
-          createdPath: 'docs/new',
+          createdPath: 'docs/new.md',
         }),
       ).toBe(true);
       expect(
-        deleteTargetCoversPendingCreate(fileTarget('docs/new'), {
+        deleteTargetCoversPendingCreate(fileTarget('docs/new.md'), {
           kind: 'file',
-          createdPath: 'docs/other',
+          createdPath: 'docs/other.md',
         }),
       ).toBe(false);
       expect(
-        deleteTargetCoversPendingCreate(fileTarget('docs/new'), {
+        deleteTargetCoversPendingCreate(fileTarget('docs/new.md'), {
           kind: 'folder',
-          createdPath: 'docs/new',
+          createdPath: 'docs/new.md',
         }),
       ).toBe(false);
     });
@@ -180,7 +177,7 @@ describe('file-tree-path-helpers', () => {
       expect(
         deleteTargetCoversPendingCreate(folderTarget('docs'), {
           kind: 'file',
-          createdPath: 'docs/new',
+          createdPath: 'docs/new.md',
         }),
       ).toBe(true);
       expect(
@@ -201,8 +198,8 @@ describe('file-tree-path-helpers', () => {
   describe('buildRowDecorationIndex', () => {
     test('keys documents by tree path and folders by directory path; skips assets', () => {
       const index = buildRowDecorationIndex([
-        doc('docs/notes', '.md'),
-        doc('README'),
+        doc('docs/notes.md', '.md'),
+        doc('README.md'),
         folder('docs/empty'),
         asset('docs/image.png'),
       ]);
@@ -215,8 +212,8 @@ describe('file-tree-path-helpers', () => {
     });
 
     test('first entry wins on document key collision, matching Array.find', () => {
-      const first = doc('dup', '.md');
-      const second = doc('dup', '.md');
+      const first = doc('dup.md', '.md');
+      const second = doc('dup.md', '.md');
       const index = buildRowDecorationIndex([first, second]);
       expect(index.docsByTreePath.get('dup.md')).toBe(first);
     });
@@ -231,10 +228,10 @@ describe('file-tree-path-helpers', () => {
 
   describe('resolveDuplicableKeyboardTarget', () => {
     const documents: FileEntry[] = [
-      doc('docs/notes', '.md'),
+      doc('docs/notes.md', '.md'),
       folder('docs'),
       asset('docs/image.png'),
-      doc('docs/.openknowledge/templates/trip', '.md'),
+      doc('docs/.openknowledge/templates/trip.md', '.md'),
     ];
     const assetTreePaths = new Set(['docs/image.png']);
 
@@ -278,7 +275,7 @@ describe('file-tree-path-helpers', () => {
           documents,
           assetTreePaths,
         ),
-      ).toMatchObject({ kind: 'file', path: 'docs/notes' });
+      ).toMatchObject({ kind: 'file', path: 'docs/notes.md' });
       expect(
         resolveDuplicableKeyboardTarget(treeModelFocusedOn('docs/'), documents, assetTreePaths),
       ).toMatchObject({ kind: 'folder', path: 'docs' });
@@ -298,9 +295,9 @@ describe('file-tree-path-helpers', () => {
   describe('resolveKeyboardDeleteTargets', () => {
     const documents: FileEntry[] = [
       folder('first-folder'),
-      doc('first-folder/child', '.md'),
-      doc('guide', '.md'),
-      doc('pending/restored', '.md'),
+      doc('first-folder/child.md', '.md'),
+      doc('guide.md', '.md'),
+      doc('pending/restored.md', '.md'),
     ];
 
     function treeModel(selectedPaths: string[], focusedPath: string): PierreFileTreeModel {
@@ -323,7 +320,7 @@ describe('file-tree-path-helpers', () => {
         })),
       ).toEqual([
         { kind: 'folder', path: 'first-folder' },
-        { kind: 'file', path: 'pending/restored' },
+        { kind: 'file', path: 'pending/restored.md' },
       ]);
     });
   });

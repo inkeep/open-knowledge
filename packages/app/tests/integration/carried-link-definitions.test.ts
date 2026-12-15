@@ -34,7 +34,7 @@ function insertInFragmentText(fragment: Y.XmlFragment, before: string, text: str
 
 describe('a page with a link definition before a block that fails to parse, shared by two clients', () => {
   test('after an agent writes it, a rich-text edit from one client leaves disk and both clients with one copy of the definition and only the edit', async () => {
-    const docName = `carried-link-definitions-${randomUUID()}`;
+    const docName = `carried-link-definitions-${randomUUID()}.md`;
     const editor = await createTestClient(server.port, docName);
     const viewer = await createTestClient(server.port, docName, { createOnStoreBacked: false });
     try {

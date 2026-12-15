@@ -13,7 +13,7 @@ import {
 } from '@inkeep/openknowledge-core';
 import { compareSpellings } from '@inkeep/openknowledge-core/utils/target-identity';
 import type { z } from 'zod';
-import { linkNamesDocumentFile } from './doc-extensions.ts';
+import { linkNamesDocumentFile, wikiLinkStem } from './doc-extensions.ts';
 import {
   extractLocalTargetOccurrences,
   type LocalTargetOccurrence,
@@ -47,26 +47,27 @@ export function createTolerantDocumentResolver(
   const documents = asTargetNamespace('document', documentNames);
   const sorted = [...documents].sort(compareSpellings);
   const bySlug = new Map<string, string>();
-  for (const docName of sorted) {
-    const slug = toWikiLinkSlug(docName);
-    if (slug && !bySlug.has(slug)) bySlug.set(slug, docName);
+  for (const path of sorted) {
+    const slug = toWikiLinkSlug(wikiLinkStem(path));
+    if (slug && !bySlug.has(slug)) bySlug.set(slug, path);
   }
   const byBasename = new Map<string, string>();
-  for (const docName of sorted) {
-    const leaf = docName.slice(docName.lastIndexOf('/') + 1);
-    const slug = toWikiLinkSlug(leaf);
-    if (slug && !byBasename.has(slug)) byBasename.set(slug, docName);
+  for (const path of sorted) {
+    const stem = wikiLinkStem(path);
+    const slug = toWikiLinkSlug(stem.slice(stem.lastIndexOf('/') + 1));
+    if (slug && !byBasename.has(slug)) byBasename.set(slug, path);
   }
   return (docName) => {
-    const slug = toWikiLinkSlug(docName);
+    const stem = wikiLinkStem(docName);
+    const slug = toWikiLinkSlug(stem);
     const slugMatch = slug ? bySlug.get(slug) : undefined;
     if (slugMatch) return slugMatch;
-    const canonicalIndex = documents.resolve(`${docName}/index`);
+    const canonicalIndex = documents.resolve(`${stem}/index`);
     if (canonicalIndex !== undefined) return canonicalIndex;
-    const leaf = docName.slice(docName.lastIndexOf('/') + 1);
-    const legacyFolderNote = documents.resolve(`${docName}/${leaf}`);
+    const leaf = stem.slice(stem.lastIndexOf('/') + 1);
+    const legacyFolderNote = documents.resolve(`${stem}/${leaf}`);
     if (legacyFolderNote !== undefined) return legacyFolderNote;
-    if (!docName.includes('/') && slug) return byBasename.get(slug) ?? null;
+    if (!stem.includes('/') && slug) return byBasename.get(slug) ?? null;
     return null;
   };
 }

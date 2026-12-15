@@ -34,7 +34,6 @@ function connectRelationSignals(port: number): {
     url: `ws://127.0.0.1:${port}/collab`,
     name: SYSTEM_DOC_NAME,
     document,
-    connect: true,
     onStateless: ({ payload }) => {
       let raw: unknown;
       try {
@@ -128,7 +127,7 @@ test('direct create, duplicate, rename, and delete keep links and tags in lockst
 
     const created = await expectRelationSignalsAfter(relationSignals.signals, () =>
       agentWriteMdRequest(server, {
-        docName: 'folder/item',
+        docName: 'folder/item.md',
         markdown: '---\ntags: [lifecycle]\n---\n\nSee [[target]].\n',
         position: 'replace',
         agentId: 'lifecycle-agent',

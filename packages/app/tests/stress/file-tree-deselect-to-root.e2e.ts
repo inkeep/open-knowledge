@@ -21,7 +21,7 @@ async function createFileAndGetDocName(
   await expect(async () => {
     const { items } = await readBrainListing(baseURL, { recursive: true });
     names = items.map(listingEntryPath).filter(Boolean);
-    expect(names.some((n) => n.endsWith(`/${name}`) || n === name)).toBe(true);
+    expect(names.some((n) => n.endsWith(`/${name}.md`) || n === `${name}.md`)).toBe(true);
   }).toPass({ timeout: 15_000 });
   return names;
 }
@@ -81,8 +81,8 @@ test.describe('file-tree deselect-to-root', () => {
     await expect(page).toHaveURL(/folder\/note\.md$/);
 
     const names = await createFileAndGetDocName(page, workerServer.baseURL, 'created-at-root');
-    expect(names).toContain('created-at-root');
-    expect(names).not.toContain('folder/created-at-root');
+    expect(names).toContain('created-at-root.md');
+    expect(names).not.toContain('folder/created-at-root.md');
   });
 
   test('without the empty-space click, New File still lands in the active folder', async ({
@@ -102,7 +102,7 @@ test.describe('file-tree deselect-to-root', () => {
     ).toBeVisible({ timeout: 20_000 });
 
     const names = await createFileAndGetDocName(page, workerServer.baseURL, 'created-in-folder');
-    expect(names).toContain('folder/created-in-folder');
-    expect(names).not.toContain('created-in-folder');
+    expect(names).toContain('folder/created-in-folder.md');
+    expect(names).not.toContain('created-in-folder.md');
   });
 });

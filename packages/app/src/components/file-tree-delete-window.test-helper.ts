@@ -68,13 +68,13 @@ export const TRASH_REFUSAL =
 export async function exerciseTrashDeleteStopsAtFirstFailure(failure: 'response' | 'disconnect') {
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
   onTestFinished(() => online.mockRestore());
-  const trashed = 'a-trashed';
-  const refused = 'b-refused';
-  const remaining = 'c-remaining';
+  const trashed = 'a-trashed.md';
+  const refused = 'b-refused.md';
+  const remaining = 'c-remaining.md';
   const documents = [trashed, refused, remaining];
   const listing = [...documents];
   const deletes: SentFileDelete[] = [];
-  const idOf = (name: string) => documentItem(`${name}.md`).id;
+  const idOf = (path: string) => documentItem(path).id;
   await openPaneWindow({
     documents: listing,
     answerRequest: (url, init) => {
@@ -83,7 +83,7 @@ export async function exerciseTrashDeleteStopsAtFirstFailure(failure: 'response'
         deletes.push(sent);
         if (sent.id === idOf(trashed)) {
           listing.splice(listing.indexOf(trashed), 1);
-          return fileDeletedAnswer(documentItem(`${trashed}.md`), 'doc:a:1');
+          return fileDeletedAnswer(documentItem(trashed), 'doc:a:1');
         }
         if (sent.id !== idOf(refused)) throw new Error(`Unexpected delete of ${sent.id}`);
         if (failure === 'disconnect') throw new TypeError('Failed to fetch');
@@ -98,8 +98,8 @@ export async function exerciseTrashDeleteStopsAtFirstFailure(failure: 'response'
       return undefined;
     },
   });
-  const row = (name: string) => page.getByRole('treeitem', { name: `${name}.md`, exact: true });
-  const tab = (name: string) => page.getByRole('button', { name: `${name}.md`, exact: true });
+  const row = (path: string) => page.getByRole('treeitem', { name: path, exact: true });
+  const tab = (path: string) => page.getByRole('button', { name: path, exact: true });
   for (const name of documents) {
     await row(name).dblClick();
     await expect.element(tab(name)).toBeVisible();
@@ -129,11 +129,9 @@ export async function exerciseTrashDeleteStopsAtFirstFailure(failure: 'response'
     .toBeVisible();
   if (failure === 'response')
     await expect
-      .element(
-        page.getByText(`Not moved to the Trash: ${refused}.md, ${remaining}.md.`, { exact: true }),
-      )
+      .element(page.getByText(`Not moved to the Trash: ${refused}, ${remaining}.`, { exact: true }))
       .toBeVisible();
-  await expect.element(page.getByText(`Moved ${trashed}.md to the Trash`)).toBeVisible();
+  await expect.element(page.getByText(`Moved ${trashed} to the Trash`)).toBeVisible();
   expect(deletes).toEqual([
     { kind: 'document', id: idOf(trashed), permanent: false },
     ...Array(failure === 'disconnect' ? 4 : 1).fill({

@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type * as Y from 'yjs';
 import { applyAgentMarkdownWrite } from '../../../server/src/agent-sessions';
-import { localDocExtensions } from '../../../server/src/local-doc-extensions';
 import { getMetrics } from '../../../server/src/metrics';
 import {
   agentWriteMdRequest,
@@ -48,8 +47,8 @@ async function startWithDoc(
     ...options,
   });
   server = started;
-  const docName = `receipt-${randomUUID()}`;
-  const file = join(started.contentDir, `${docName}.md`);
+  const docName = `receipt-${randomUUID()}.md`;
+  const file = join(started.contentDir, docName);
   await seedFile(started, file, SEED);
   return { server: started, docName, file };
 }
@@ -179,7 +178,6 @@ describe('compare before every Markdown write', () => {
     writeFileSync(file, '# Doc\n\nfirst paragraph changed outside\n\nsecond paragraph\n');
     session.dc.document.transact(() => {
       applyAgentMarkdownWrite(
-        localDocExtensions,
         session.dc.document,
         '# Doc\n\nfirst paragraph\n\nsecond paragraph rewritten by the agent\n',
         'replace',
@@ -206,7 +204,9 @@ describe('compare before every Markdown write', () => {
       keepContentDir: true,
       debounce: 60_000,
       maxDebounce: 120_000,
+      ...publication.options,
     });
+    publication.hold(docName);
     await s.hocuspocus.openDirectConnection(docName);
     const live = s.hocuspocus.documents.get(docName);
     if (!live) throw new Error('document not loaded');
@@ -219,6 +219,7 @@ describe('compare before every Markdown write', () => {
 
     await s.cleanup();
     server = undefined;
+    publication.release();
 
     const merged = '# Doc\n\nfirst paragraph changed outside\n\nsecond paragraph typed here\n';
     expect(readFileSync(file, 'utf-8')).toBe(outside);
@@ -274,8 +275,8 @@ describe('compare before every Markdown write', () => {
   test('an .mdx document survives a cold restart, finds a change made while stopped and a late echo of its save changes nothing', async () => {
     const contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-receipt-mdx-restart-')));
     ownedDirs.push(contentDir);
-    const docName = `receipt-mdx-${randomUUID()}`;
-    const file = join(contentDir, `${docName}.mdx`);
+    const docName = `receipt-mdx-${randomUUID()}.mdx`;
+    const file = join(contentDir, docName);
     writeFileSync(file, SEED);
     server = await createTestServer({
       contentDir,
@@ -311,7 +312,7 @@ describe('compare before every Markdown write', () => {
     const final =
       '# Doc\n\nfirst paragraph edited while stopped\n\nsecond paragraph saved before quitting and after\n';
     await pollUntil(() => fileHolds(file, final), 8_000, 25, 'the save after restart');
-    await deliverLateEcho(restarted, `${docName}.mdx`);
+    await deliverLateEcho(restarted, docName);
     expect(serverText(restarted, docName)).toBe(final);
     expect(readFileSync(file, 'utf-8')).toBe(final);
   });
@@ -323,7 +324,7 @@ describe('compare before every Markdown write', () => {
     const saved = '# Doc\n\nfirst paragraph\n\nsecond paragraph typed here\n';
     await pollUntil(() => fileHolds(file, saved), 8_000, 25, 'the save');
 
-    await deliverLateEcho(s, `${docName}.md`);
+    await deliverLateEcho(s, docName);
 
     expect(serverText(s, docName)).toBe(saved);
     expect(c.ytext.toString()).toBe(saved);
@@ -341,10 +342,10 @@ async function startWithUnsavedEdit(
     ...publication.options,
   });
   server = started;
-  const docName = `receipt-collide-${randomUUID()}`;
-  const file = join(started.contentDir, `${docName}.md`);
+  const docName = `receipt-collide-${randomUUID()}.md`;
+  const file = join(started.contentDir, docName);
   await seedFile(started, file, saved);
-  publication.hold(`${docName}.md`);
+  publication.hold(docName);
   client = await createTestClient(started.port, docName);
   const opened = client;
   await pollUntil(() => opened.ytext.toString() === saved, 5_000, 25, 'the seeded document');

@@ -24,11 +24,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/base-dropdown-menu';
 import { useDocumentAccess } from '@/editor/document-access';
-import { tabParts } from '@/editor/editor-tabs';
 import type { EditorModeValue } from '@/editor/use-editor-mode.ts';
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer';
 import { brainCapabilities } from '@/lib/brain-capabilities';
 import { lazyWithPreload } from '@/lib/lazy-with-preload';
+import { pageTitleOf } from '@/lib/listed-entry';
 import { useDocumentSkill } from '@/lib/studio-doc-views';
 import { cn } from '@/lib/utils';
 import { useSetting } from '@/settings/root/use-setting';
@@ -197,7 +197,7 @@ function ResolvedDocumentPageActions(props: ResolvedToolbarProps) {
             }
             scope={activeSkill.scope}
             name={activeSkill.name}
-            path={activeSkill.scope === 'project' ? `${activeDocName}.md` : undefined}
+            path={activeSkill.scope === 'project' ? activeDocName : undefined}
           >
             {(state) => <SkillPresentation store={presentations} state={state} />}
           </SkillToolbarController>
@@ -412,7 +412,7 @@ function PageActionsLayout({
         data-testid="editor-toolbar"
         data-document-page-actions=""
         aria-labelledby={paneId ? `editor-pane-${paneId} editor-active-tab-${paneId}` : undefined}
-        aria-label={escapeNameForDisplay(tabParts(activeDocName, '').label)}
+        aria-label={escapeNameForDisplay(pageTitleOf(activeDocName))}
         className="relative ms-auto flex w-max min-w-0 shrink-0 items-center gap-1 pe-1 not-has-[button]:hidden [&_a]:[-webkit-app-region:no-drag] [&_button]:[-webkit-app-region:no-drag]"
       >
         {actions.map(slot)}

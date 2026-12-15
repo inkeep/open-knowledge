@@ -78,7 +78,7 @@ describe('prepareSingleFileOpen', () => {
     expect(filter.isExcluded('CaseFile.md')).toBe(false);
   });
 
-  test('file inside a brain → brain mode focused on the ext-less doc', () => {
+  test('file inside a brain → brain mode focused on the doc path', () => {
     const root = tmp('sfo-proj-');
     makeBrain(root);
     mkdirSync(join(root, 'sub'), { recursive: true });
@@ -87,7 +87,7 @@ describe('prepareSingleFileOpen', () => {
     expect(plan.mode).toBe('project');
     if (plan.mode !== 'project') throw new Error('unreachable');
     expect(plan.projectRoot).toBe(root);
-    expect(plan.docName).toBe('sub/spec');
+    expect(plan.docName).toBe('sub/spec.md');
     expect(plan.path).toBe('sub/spec.md');
   });
 
@@ -104,7 +104,7 @@ describe('prepareSingleFileOpen', () => {
     expect(plan.mode).toBe('project');
     if (plan.mode !== 'project') throw new Error('unreachable');
     expect(plan.projectRoot).toBe(root);
-    expect(plan.docName).toBe('sub/notes');
+    expect(plan.docName).toBe('sub/notes.md');
     expect(plan.canonicalFilePath).toBe(join(root, 'sub', 'notes.md'));
   });
 
@@ -157,7 +157,7 @@ describe('prepareSingleFileOpen with an explicit brain root', () => {
     const overridden = prepareSingleFileOpen(join(inner, 'notes.md'), { projectRoot: outer });
     if (overridden.mode !== 'project') throw new Error('expected project mode');
     expect(overridden.projectRoot).toBe(outer);
-    expect(overridden.docName).toBe('nested/notes');
+    expect(overridden.docName).toBe('nested/notes.md');
     expect(overridden.path).toBe('nested/notes.md');
   });
 
@@ -191,7 +191,7 @@ describe('prepareSingleFileOpen with an explicit brain root', () => {
     const plan = prepareSingleFileOpen(join(linkDir, 'alias.md'), { projectRoot: root });
     if (plan.mode !== 'project') throw new Error('expected project mode');
     expect(plan.canonicalFilePath).toBe(join(root, 'real.md'));
-    expect(plan.docName).toBe('real');
+    expect(plan.docName).toBe('real.md');
   });
 
   test('a root typed in another letter case still holds a file inside it', ({ skip }) => {
@@ -209,7 +209,7 @@ describe('prepareSingleFileOpen with an explicit brain root', () => {
     const plan = prepareSingleFileOpen(join(handedRoot, 'notes.md'), { projectRoot: handedRoot });
     if (plan.mode !== 'project') throw new Error('expected project mode');
     expect(plan.projectRoot).toBe(storedRoot);
-    expect(plan.docName).toBe('Notes');
+    expect(plan.docName).toBe('Notes.md');
     expect(plan.canonicalFilePath).toBe(join(storedRoot, 'Notes.md'));
   });
 });

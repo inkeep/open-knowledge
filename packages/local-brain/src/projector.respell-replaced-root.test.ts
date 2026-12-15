@@ -3,6 +3,7 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { daemonFsAdapter, type PublicationFsAdapter } from '@inkeep/openknowledge-daemon';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
@@ -81,8 +82,8 @@ test.runIf(probeCaseInsensitiveTmp())(
     expect(
       await storage.docRegistry.rename({
         scope: 'doc',
-        from: 'note',
-        to: 'Note',
+        from: storedDocumentPath('note.md'),
+        to: storedDocumentPath('Note.md'),
         attribution: { actor: 'user', session: 'editor', summary: undefined },
       }),
     ).toMatchObject({ ok: true });

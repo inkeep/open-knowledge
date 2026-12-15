@@ -1,9 +1,9 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import type { TimelineEntry } from '@inkeep/openknowledge-core/types/timeline';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { operationProblem } from '../brain-operation-error.ts';
 import { asCli } from '../connection-type.test-helper.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import { parseDocId } from '../storage/doc-id.ts';
@@ -20,8 +20,6 @@ import {
 } from './version-history.ts';
 
 const BRAIN_ID = 'brn_01jcx3r7m8e9fq2v5w6yz0brn1';
-
-const docExtensions = createDocExtensions();
 
 const ORIGIN = 'https://project.example';
 
@@ -113,13 +111,12 @@ function documentsApi(options: {
   lifecycle?: { status: 'renamed' | 'deleted-upstream' | 'active'; reason: string } | null;
 }) {
   const handler = createBrainDocumentsPublicApi({
-    docExtensions,
     projectId: BRAIN_ID,
     acceptLocalAlias: true,
     documents: {
-      exists: (name) => name === 'alpha',
+      exists: (name) => name === 'alpha.md',
       readDoc: async (name) =>
-        name === 'alpha'
+        name === 'alpha.md'
           ? {
               ok: true,
               content: options.content ?? '---\ntitle: A\n---\n# One\n\n## Two\n',
@@ -129,13 +126,13 @@ function documentsApi(options: {
           : { ok: false, reason: 'not-found' },
     },
     registry: {
-      list: () => ['alpha'],
-      idForName: (name) => (name === 'alpha' ? parseDocId(ALPHA_ID) : undefined),
-      nameForId: (id) => (id === ALPHA_ID ? 'alpha' : undefined),
+      list: () => [storedDocumentPath('alpha.md')],
+      idForPath: (name) => (name === 'alpha.md' ? parseDocId(ALPHA_ID) : undefined),
+      pathForId: (id) => (id === ALPHA_ID ? storedDocumentPath('alpha.md') : undefined),
       folderGraph: () => [],
     },
     documentItem: async (name) =>
-      name === 'alpha'
+      name === 'alpha.md'
         ? {
             kind: 'document',
             id: ALPHA_ID,
@@ -250,7 +247,7 @@ describe('document versions on the public API', () => {
   });
 
   test('carries a rename entry with the names on each side of it', async () => {
-    const renamed = entry('v-5', { rename: { from: 'old-alpha', to: 'alpha' } });
+    const renamed = entry('v-5', { rename: { from: 'old-alpha.md', to: 'alpha.md' } });
     const { api } = documentsApi({
       history: {
         ...pagedHistory(),
@@ -263,7 +260,9 @@ describe('document versions on the public API', () => {
       brainId: 'local',
       documentId: ALPHA_ID,
     });
-    expect(page.items.map(({ rename }) => rename)).toEqual([{ from: 'old-alpha', to: 'alpha' }]);
+    expect(page.items.map(({ rename }) => rename)).toEqual([
+      { from: 'old-alpha.md', to: 'alpha.md' },
+    ]);
   });
 
   test('can continue a page ending in a long version identifier', async () => {

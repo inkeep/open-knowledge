@@ -153,8 +153,8 @@ describe('cloud sync failure recovery against the real server', () => {
     }
   }
 
-  function seedServerDoc(docName: string, body: string): void {
-    writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
+  function seedServerDoc(path: string, body: string): void {
+    writeFileSync(join(server.contentDir, path), body, 'utf-8');
   }
 
   async function listServerDocs(): Promise<string[]> {
@@ -203,27 +203,27 @@ describe('cloud sync failure recovery against the real server', () => {
     };
   }
 
-  async function seedLocalDoc(prefix: string, docName: string, body: string): Promise<void> {
-    writeFileSync(join(folder, `${docName}.md`), body, 'utf-8');
-    await pollUntil(() => serverText(docName) === body, 20_000);
-    await pollUntil(() => eventsOfKind('acked').some((event) => event.docName === docName), 20_000);
+  async function seedLocalDoc(prefix: string, path: string, body: string): Promise<void> {
+    writeFileSync(join(folder, path), body, 'utf-8');
+    await pollUntil(() => serverText(path) === body, 20_000);
+    await pollUntil(() => eventsOfKind('acked').some((event) => event.docName === path), 20_000);
     expect(prefix).not.toBe('');
   }
 
   describe('R1 a recreated file is created, never renamed from a deleted cloud document', () => {
     test('a same-path recreate with identical bytes converges without a rename', async () => {
       const prefix = newPrefix('recreate-same');
-      const doc = `${prefix}-hii`;
+      const doc = `${prefix}-hii.md`;
       const body = '# Hii\n\nthe body that survives a checkout\n';
       const tracked = trackingTransport();
       const coordinator = await startCoordinator(prefix, { transport: tracked.transport });
       expect(coordinator.safetyStatus().phase).toBe('ready');
 
       await seedLocalDoc(prefix, doc, body);
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
 
-      writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+      writeFileSync(join(folder, doc), body, 'utf-8');
       await pollUntil(async () => (await listServerDocs()).includes(doc), 20_000);
       await pollUntil(() => serverText(doc) === body, 20_000);
 
@@ -233,16 +233,16 @@ describe('cloud sync failure recovery against the real server', () => {
 
     test('a same-path recreate with changed bytes converges without a rename', async () => {
       const prefix = newPrefix('recreate-changed');
-      const doc = `${prefix}-hii`;
+      const doc = `${prefix}-hii.md`;
       const tracked = trackingTransport();
       await startCoordinator(prefix, { transport: tracked.transport });
 
       await seedLocalDoc(prefix, doc, '# Hii\n\nbefore the checkout\n');
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
 
       const rewritten = '# Hii\n\nafter the checkout, with new content\n';
-      writeFileSync(join(folder, `${doc}.md`), rewritten, 'utf-8');
+      writeFileSync(join(folder, doc), rewritten, 'utf-8');
       await pollUntil(() => serverText(doc) === rewritten, 20_000);
 
       expect(tracked.renamePathCalls()).toBe(0);
@@ -251,17 +251,17 @@ describe('cloud sync failure recovery against the real server', () => {
 
     test('deleting one file and creating another with identical bytes never rebinds', async () => {
       const prefix = newPrefix('recreate-elsewhere');
-      const first = `${prefix}-a`;
-      const second = `${prefix}-b`;
+      const first = `${prefix}-a.md`;
+      const second = `${prefix}-b.md`;
       const body = 'identical bytes on both sides\n';
       const tracked = trackingTransport();
       await startCoordinator(prefix, { transport: tracked.transport });
 
       await seedLocalDoc(prefix, first, body);
-      rmSync(join(folder, `${first}.md`));
+      rmSync(join(folder, first));
       await pollUntil(async () => !(await listServerDocs()).includes(first), 20_000);
 
-      writeFileSync(join(folder, `${second}.md`), body, 'utf-8');
+      writeFileSync(join(folder, second), body, 'utf-8');
       await pollUntil(() => serverText(second) === body, 20_000);
 
       expect(await listServerDocs()).not.toContain(first);
@@ -271,18 +271,18 @@ describe('cloud sync failure recovery against the real server', () => {
 
     test('a recreate observed only after a restart is a create, not a rename', async () => {
       const prefix = newPrefix('recreate-restart');
-      const doc = `${prefix}-hii`;
+      const doc = `${prefix}-hii.md`;
       const body = '# Hii\n\nsurvives a stop and a start\n';
       const tracked = trackingTransport();
       const first = await startCoordinator(prefix, { transport: tracked.transport });
 
       await seedLocalDoc(prefix, doc, body);
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
 
-      writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+      writeFileSync(join(folder, doc), body, 'utf-8');
       await startCoordinator(prefix, { transport: tracked.transport });
       await pollUntil(() => serverText(doc) === body, 20_000);
 
@@ -292,19 +292,19 @@ describe('cloud sync failure recovery against the real server', () => {
 
     test('a recreate that races an in-flight cloud delete still converges', async () => {
       const prefix = newPrefix('recreate-inflight');
-      const doc = `${prefix}-hii`;
+      const doc = `${prefix}-hii.md`;
       const body = '# Hii\n\nrecreated while the delete was still in flight\n';
       const tracked = trackingTransport((url) => (url.includes('/api/delete-path') ? 700 : 0));
       await startCoordinator(prefix, { transport: tracked.transport });
 
       await seedLocalDoc(prefix, doc, body);
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
       await wait(60);
-      writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+      writeFileSync(join(folder, doc), body, 'utf-8');
 
       await pollUntil(async () => (await listServerDocs()).includes(doc), 30_000);
       await pollUntil(() => serverText(doc) === body, 20_000);
-      expect(fileText(`${doc}.md`)).toBe(body);
+      expect(fileText(doc)).toBe(body);
       expect(tracked.renamePathCalls()).toBe(0);
       expect(eventsOfKind('doc-stuck')).toEqual([]);
     }, 90_000);
@@ -313,7 +313,7 @@ describe('cloud sync failure recovery against the real server', () => {
   describe('R2 and R3 one failing operation never blocks the rest of its batch', () => {
     test('two of three files converge while the third is marked with its own path', async () => {
       const prefix = newPrefix('isolation');
-      const names = [`${prefix}-one`, `${prefix}-two`, `${prefix}-three`];
+      const names = [`${prefix}-one.md`, `${prefix}-two.md`, `${prefix}-three.md`];
       await startCoordinator(prefix, {
         holdbackMs: 200,
         failureInjector: injectOnce({
@@ -325,7 +325,7 @@ describe('cloud sync failure recovery against the real server', () => {
       });
 
       for (const name of names) {
-        writeFileSync(join(folder, `${name}.md`), `# ${name}\n\nbody\n`, 'utf-8');
+        writeFileSync(join(folder, name), `# ${name}\n\nbody\n`, 'utf-8');
       }
 
       await pollUntil(() => serverText(names[0] ?? '') !== null, 20_000);
@@ -335,7 +335,7 @@ describe('cloud sync failure recovery against the real server', () => {
       const stuck = eventsOfKind('doc-stuck')[0];
       expect(stuck).toMatchObject({
         docName: names[1],
-        relPath: `${names[1]}.md`,
+        relPath: names[1],
         reason: 'internal',
         owner: 'system',
         attempts: 1,
@@ -348,7 +348,7 @@ describe('cloud sync failure recovery against the real server', () => {
   describe('R5 the retry scheduler re-derives a stuck document from current state', () => {
     test('a transient operation failure is retried and unsticks itself', async () => {
       const prefix = newPrefix('retry-heals');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Retry\n\nthis lands on the second attempt\n';
       await startCoordinator(prefix, {
         retryBackoffMs: [50],
@@ -361,7 +361,7 @@ describe('cloud sync failure recovery against the real server', () => {
         }),
       });
 
-      writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+      writeFileSync(join(folder, doc), body, 'utf-8');
       await pollUntil(() => eventsOfKind('doc-stuck').length > 0, 20_000);
       await pollUntil(() => eventsOfKind('doc-unstuck').length > 0, 30_000);
       await pollUntil(() => serverText(doc) === body, 20_000);
@@ -400,7 +400,7 @@ describe('cloud sync failure recovery against the real server', () => {
 
     test('a listing whose documents carry no revision neither goes offline nor discards the listing', async () => {
       const prefix = newPrefix('unrevisioned');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Pages\n\nthe listing a missing revision must not discard\n';
       seedServerDoc(doc, body);
       await pollUntil(async () => (await listServerDocs()).includes(doc), 45_000);
@@ -424,7 +424,7 @@ describe('cloud sync failure recovery against the real server', () => {
         () => eventsOfKind('server-index').some((event) => event.total === 1),
         20_000,
       );
-      await pollUntil(() => fileText(`${doc}.md`) === body, 30_000);
+      await pollUntil(() => fileText(doc) === body, 30_000);
       expect(eventsOfKind('reachability')).toEqual([]);
       expect(coordinator.reachable).toBe(true);
     }, 90_000);
@@ -433,7 +433,7 @@ describe('cloud sync failure recovery against the real server', () => {
   describe('R21 local preconditions', () => {
     test('EACCES on a document is a user-owned permission row', async () => {
       const prefix = newPrefix('permission');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       await startCoordinator(prefix, {
         failureInjector: injectOnce({
           site: 'batch-op',
@@ -443,7 +443,7 @@ describe('cloud sync failure recovery against the real server', () => {
         }),
       });
 
-      writeFileSync(join(folder, `${doc}.md`), '# Permission\n\nbody\n', 'utf-8');
+      writeFileSync(join(folder, doc), '# Permission\n\nbody\n', 'utf-8');
       await pollUntil(() => eventsOfKind('doc-stuck').length > 0, 20_000);
 
       expect(eventsOfKind('doc-stuck')[0]).toMatchObject({
@@ -470,9 +470,9 @@ describe('cloud sync failure recovery against the real server', () => {
       async () => {
         const prefix = newPrefix('heal-eacces');
         const dir = `${prefix}-sub`;
-        const denied = `${dir}/note`;
-        const stranded = `${prefix}-yyy`;
-        const resident = `${prefix}-zzz`;
+        const denied = `${dir}/note.md`;
+        const stranded = `${prefix}-yyy.md`;
+        const resident = `${prefix}-zzz.md`;
         const body = '# Body\n\nseeded\n';
         mkdirSync(join(server.contentDir, dir), { recursive: true });
         for (const doc of [denied, stranded, resident]) await seedCloudDocument(server, doc, body);
@@ -494,26 +494,26 @@ describe('cloud sync failure recovery against the real server', () => {
         });
         await coordinator.initialScanSettled;
         for (const doc of [denied, stranded, resident]) {
-          await coordinator.bindExisting(doc, `${doc}.md`);
-          await pollUntil(() => fileText(`${doc}.md`) === body, 45_000, 100, `${doc} to land`);
+          await coordinator.bindExisting(doc, doc);
+          await pollUntil(() => fileText(doc) === body, 45_000, 100, `${doc} to land`);
         }
         expect(coordinator.residentBindingCount).toBe(1);
         await coordinator.reconcileServerIndex();
 
-        rmSync(join(folder, `${denied}.md`));
+        rmSync(join(folder, denied));
         chmodSync(join(folder, dir), 0o111);
         const edited = '# Body\n\nedited in the cloud while unbound\n';
         try {
           await cloudEdit(stranded, edited);
           await pollUntil(async () => {
             await coordinator.reconcileServerIndex();
-            return fileText(`${stranded}.md`) === edited;
+            return fileText(stranded) === edited;
           }, 45_000);
 
           expect(eventsOfKind('doc-stuck')).toContainEqual(
             expect.objectContaining({ docName: denied, reason: 'permission', owner: 'user' }),
           );
-          expect(fileText(`${stranded}.md`)).toBe(edited);
+          expect(fileText(stranded)).toBe(edited);
         } finally {
           chmodSync(join(folder, dir), 0o755);
         }
@@ -526,9 +526,9 @@ describe('cloud sync failure recovery against the real server', () => {
       async () => {
         const prefix = newPrefix('recover-eacces');
         const dir = `${prefix}-sub`;
-        const denied = `${dir}/note`;
-        const deniedRel = `${denied}.md`;
-        const sibling = `${prefix}-sibling`;
+        const denied = `${dir}/note.md`;
+        const deniedRel = denied;
+        const sibling = `${prefix}-sibling.md`;
         const body = '# Body\n\nseeded\n';
         mkdirSync(join(server.contentDir, dir), { recursive: true });
         for (const doc of [denied, sibling]) seedServerDoc(doc, body);
@@ -536,7 +536,7 @@ describe('cloud sync failure recovery against the real server', () => {
         const first = await startCoordinator(prefix, { reconcileIntervalMs: 600_000 });
         await pollUntil(async () => {
           await first.reconcileServerIndex();
-          return fileText(deniedRel) === body && fileText(`${sibling}.md`) === body;
+          return fileText(deniedRel) === body && fileText(sibling) === body;
         }, 45_000);
         await first.stop();
         coordinators.splice(coordinators.indexOf(first), 1);
@@ -563,7 +563,7 @@ describe('cloud sync failure recovery against the real server', () => {
             expect.objectContaining({ docName: denied, reason: 'permission', owner: 'user' }),
           ]);
           expect(fileText(deniedRel)).toBeNull();
-          expect(fileText(`${sibling}.md`)).toBe(body);
+          expect(fileText(sibling)).toBe(body);
         } finally {
           chmodSync(join(folder, dir), 0o755);
         }
@@ -576,8 +576,8 @@ describe('cloud sync failure recovery against the real server', () => {
       async () => {
         const prefix = newPrefix('retry-eacces');
         const dir = `${prefix}-sub`;
-        const doc = `${dir}/note`;
-        const relPath = `${doc}.md`;
+        const doc = `${dir}/note.md`;
+        const relPath = doc;
         const body = '# Body\n\nseeded\n';
         mkdirSync(join(server.contentDir, dir), { recursive: true });
         seedServerDoc(doc, body);
@@ -628,7 +628,7 @@ describe('cloud sync failure recovery against the real server', () => {
       'ENOSPC pauses the folder and an inventory tick resumes it (watchFolder=%s)',
       async (watchFolder) => {
         const prefix = newPrefix('disk-full');
-        const doc = `${prefix}-note`;
+        const doc = `${prefix}-note.md`;
         const body = '# Disk\n\nlands once there is room again\n';
         const logs: string[] = [];
         const checkpoints: Array<{ site: FailureSite; context: FailureContext; at: number }> = [];
@@ -648,7 +648,7 @@ describe('cloud sync failure recovery against the real server', () => {
           },
         });
 
-        writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+        writeFileSync(join(folder, doc), body, 'utf-8');
         let lastServerObservation: { text: string | null; at: number } | null = null;
         try {
           await pollUntil(
@@ -696,7 +696,7 @@ describe('cloud sync failure recovery against the real server', () => {
   describe('the resident limit is a per-document retry, not a folder pause', () => {
     test('a resident-limit refusal is retried as unreachable and the document reaches the server', async () => {
       const prefix = newPrefix('resident-limit');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Resident\n\nlands once a slot frees\n';
       await startCoordinator(prefix, {
         retryBackoffMs: [50],
@@ -709,7 +709,7 @@ describe('cloud sync failure recovery against the real server', () => {
         }),
       });
 
-      writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+      writeFileSync(join(folder, doc), body, 'utf-8');
       await pollUntil(() => eventsOfKind('doc-stuck').length > 0, 20_000);
       expect(eventsOfKind('doc-stuck')[0]).toMatchObject({
         docName: doc,
@@ -726,8 +726,8 @@ describe('cloud sync failure recovery against the real server', () => {
   describe('a page the server cannot open stays unsynced on that page alone', () => {
     test('an open refusal leaves a user-owned stuck row with no automatic retry and no sign-in pause', async () => {
       const prefix = newPrefix('open-failed');
-      const doc = `${prefix}-note`;
-      const relPath = `${doc}.md`;
+      const doc = `${prefix}-note.md`;
+      const relPath = doc;
       const body = '# Unopenable\n\nonly on disk until the page syncs\n';
       let refusals = 0;
       const coordinator = await startCoordinator(prefix, {
@@ -766,13 +766,13 @@ describe('cloud sync failure recovery against the real server', () => {
 
     test('an open refusal after startup admits a page with an unconfirmed push leaves one user-owned row on that incident, settles the operation and recovers the rest', async () => {
       const prefix = newPrefix('open-failed-admitted');
-      const docs = [`${prefix}-a`, `${prefix}-b`];
+      const docs = [`${prefix}-a.md`, `${prefix}-b.md`];
       const first = await startCoordinator(prefix);
       for (const doc of docs)
         await seedLocalDoc(prefix, doc, `# ${doc}\n\nsynced before a restart\n`);
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
-      for (const doc of docs) leavePushUnconfirmed(stateDir, `ws-${prefix}`, `${doc}.md`);
+      for (const doc of docs) leavePushUnconfirmed(stateDir, `ws-${prefix}`, doc);
 
       events = [];
       const refused: string[] = [];
@@ -828,9 +828,9 @@ describe('cloud sync failure recovery against the real server', () => {
     test('an injected failure per reason produces the classified stuck row', async () => {
       const prefix = newPrefix('buckets');
       const cases = [
-        { reason: 'internal', docName: `${prefix}-internal` },
-        { reason: 'cloud-rejected', docName: `${prefix}-rejected` },
-        { reason: 'unreachable', docName: `${prefix}-unreachable` },
+        { reason: 'internal', docName: `${prefix}-internal.md` },
+        { reason: 'cloud-rejected', docName: `${prefix}-rejected.md` },
+        { reason: 'unreachable', docName: `${prefix}-unreachable.md` },
       ] as const;
       const fired = new Set<string>();
       await startCoordinator(prefix, {
@@ -847,7 +847,7 @@ describe('cloud sync failure recovery against the real server', () => {
       });
 
       for (const entry of cases) {
-        writeFileSync(join(folder, `${entry.docName}.md`), `# ${entry.reason}\n`, 'utf-8');
+        writeFileSync(join(folder, entry.docName), `# ${entry.reason}\n`, 'utf-8');
       }
 
       await pollUntil(() => eventsOfKind('doc-stuck').length >= cases.length, 30_000);
@@ -863,12 +863,12 @@ describe('cloud sync failure recovery against the real server', () => {
   describe('R11 and R22 durable active state and history', () => {
     test('a stuck document survives a restart and is announced again', async () => {
       const prefix = newPrefix('durable');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const alwaysFail: FailureInjector = (site, context) =>
         site === 'batch-op' && context.docName === doc ? FAILURE_FIXTURES.permission() : null;
 
       const first = await startCoordinator(prefix, { failureInjector: alwaysFail });
-      writeFileSync(join(folder, `${doc}.md`), '# Durable\n\nbody\n', 'utf-8');
+      writeFileSync(join(folder, doc), '# Durable\n\nbody\n', 'utf-8');
       await pollUntil(() => eventsOfKind('doc-stuck').length > 0, 20_000);
       const before = first.stuckDocs();
       expect(before).toHaveLength(1);
@@ -889,7 +889,7 @@ describe('cloud sync failure recovery against the real server', () => {
 
     test('a resolved incident leaves the active set and stays in history', async () => {
       const prefix = newPrefix('history');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# History\n\nbody\n';
       const coordinator = await startCoordinator(prefix, {
         retryBackoffMs: [50],
@@ -902,7 +902,7 @@ describe('cloud sync failure recovery against the real server', () => {
         }),
       });
 
-      writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+      writeFileSync(join(folder, doc), body, 'utf-8');
       await pollUntil(() => eventsOfKind('doc-unstuck').length > 0, 30_000);
       await pollUntil(() => coordinator.stuckDocs().length === 0, 10_000);
 
@@ -916,7 +916,7 @@ describe('cloud sync failure recovery against the real server', () => {
   describe('a recorded cloud revision means the document reached it', () => {
     test('a tick the disk-full pause skipped records no revision for that document', async () => {
       const prefix = newPrefix('revision-gate');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const landed = '# Revision\n\nthe bytes the daemon landed\n';
       const advanced = '# Revision\n\nthe bytes the cloud moved on to\n';
       seedServerDoc(doc, landed);
@@ -931,7 +931,7 @@ describe('cloud sync failure recovery against the real server', () => {
           return rewriteListingPage(res, (page) => ({
             ...page,
             items: page.items.map((entry) =>
-              entry.kind === 'document' && entry.path === `${doc}.md`
+              entry.kind === 'document' && entry.path === doc
                 ? { ...entry, version: revision }
                 : entry,
             ),
@@ -948,10 +948,10 @@ describe('cloud sync failure recovery against the real server', () => {
             : null,
       });
 
-      await coordinator.bindExisting(doc, `${doc}.md`);
-      await pollUntil(() => fileText(`${doc}.md`) === landed, 30_000);
+      await coordinator.bindExisting(doc, doc);
+      await pollUntil(() => fileText(doc) === landed, 30_000);
       await coordinator.reconcileServerIndex();
-      expect(recordedRevision(prefix, `${doc}.md`)).toBe('rev-1');
+      expect(recordedRevision(prefix, doc)).toBe('rev-1');
 
       blocking = true;
       seedServerDoc(doc, advanced);
@@ -962,14 +962,14 @@ describe('cloud sync failure recovery against the real server', () => {
       revision = 'rev-2';
       await coordinator.reconcileServerIndex();
 
-      expect(fileText(`${doc}.md`)).toBe(landed);
-      expect(recordedRevision(prefix, `${doc}.md`)).toBe('rev-1');
+      expect(fileText(doc)).toBe(landed);
+      expect(recordedRevision(prefix, doc)).toBe('rev-1');
     }, 90_000);
 
     test('a heal re-bind the cloud markers quarantined records no revision either', async () => {
       const prefix = newPrefix('heal-gate');
-      const doc = `${prefix}-note`;
-      const filler = `${prefix}-other`;
+      const doc = `${prefix}-note.md`;
+      const filler = `${prefix}-other.md`;
       const landed = '# Heal\n\nthe bytes the daemon landed\n';
       const marked = '# Heal\n\n<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n';
       seedServerDoc(doc, landed);
@@ -987,7 +987,7 @@ describe('cloud sync failure recovery against the real server', () => {
           return rewriteListingPage(res, (page) => ({
             ...page,
             items: page.items.map((entry) =>
-              entry.kind === 'document' && entry.path === `${doc}.md`
+              entry.kind === 'document' && entry.path === doc
                 ? { ...entry, version: revision }
                 : entry,
             ),
@@ -1001,12 +1001,12 @@ describe('cloud sync failure recovery against the real server', () => {
         inventoryIntervalMs: 60_000,
       });
 
-      await coordinator.bindExisting(doc, `${doc}.md`);
-      await pollUntil(() => fileText(`${doc}.md`) === landed, 30_000);
+      await coordinator.bindExisting(doc, doc);
+      await pollUntil(() => fileText(doc) === landed, 30_000);
       await coordinator.reconcileServerIndex();
-      expect(recordedRevision(prefix, `${doc}.md`)).toBe('rev-1');
+      expect(recordedRevision(prefix, doc)).toBe('rev-1');
 
-      await coordinator.bindExisting(filler, `${filler}.md`);
+      await coordinator.bindExisting(filler, filler);
       expect(coordinator.residentBindingCount).toBe(1);
 
       const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
@@ -1023,8 +1023,8 @@ describe('cloud sync failure recovery against the real server', () => {
       expect(
         coordinator.stuckDocs().map((entry) => ({ docName: entry.docName, reason: entry.reason })),
       ).toContainEqual({ docName: doc, reason: 'cloud-conflict-markers' });
-      expect(fileText(`${doc}.md`)).toBe(landed);
-      expect(recordedRevision(prefix, `${doc}.md`)).toBe('rev-1');
+      expect(fileText(doc)).toBe(landed);
+      expect(recordedRevision(prefix, doc)).toBe('rev-1');
     }, 90_000);
   });
 
@@ -1039,8 +1039,8 @@ describe('cloud sync failure recovery against the real server', () => {
       readonly edited: string;
     }> {
       const prefix = newPrefix(label);
-      const doc = `${prefix}-note`;
-      const filler = `${prefix}-other`;
+      const doc = `${prefix}-note.md`;
+      const filler = `${prefix}-other.md`;
       const landed = '# Heal\n\nthe bytes the daemon landed\n';
       const edited = '# Heal\n\nedited in the cloud while unbound\n';
       seedServerDoc(doc, landed);
@@ -1057,7 +1057,7 @@ describe('cloud sync failure recovery against the real server', () => {
         fetch: async (input, init) => {
           if (
             answering &&
-            input.includes(`/documents/content?${new URLSearchParams({ path: `${doc}.md` })}`)
+            input.includes(`/documents/content?${new URLSearchParams({ path: doc })}`)
           ) {
             reads += 1;
             return Response.json({ defined: false, code: 'NOT_FOUND', message }, { status: 404 });
@@ -1067,7 +1067,7 @@ describe('cloud sync failure recovery against the real server', () => {
           return rewriteListingPage(res, (page) => ({
             ...page,
             items: page.items.map((entry) =>
-              entry.kind === 'document' && entry.path === `${doc}.md`
+              entry.kind === 'document' && entry.path === doc
                 ? { ...entry, version: revision }
                 : entry,
             ),
@@ -1081,10 +1081,10 @@ describe('cloud sync failure recovery against the real server', () => {
         inventoryIntervalMs: 60_000,
       });
 
-      await coordinator.bindExisting(doc, `${doc}.md`);
-      await pollUntil(() => fileText(`${doc}.md`) === landed, 30_000);
+      await coordinator.bindExisting(doc, doc);
+      await pollUntil(() => fileText(doc) === landed, 30_000);
       await coordinator.reconcileServerIndex();
-      await coordinator.bindExisting(filler, `${filler}.md`);
+      await coordinator.bindExisting(filler, filler);
       expect(coordinator.residentBindingCount).toBe(1);
 
       const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
@@ -1105,7 +1105,7 @@ describe('cloud sync failure recovery against the real server', () => {
     test('a cloud read that finds no such document still re-binds it', async () => {
       const { edited, doc } = await healWithCloudReadAnswer('heal-missing', 'Document not found');
 
-      expect(fileText(`${doc}.md`)).toBe(edited);
+      expect(fileText(doc)).toBe(edited);
     }, 90_000);
 
     test('a cloud read that reaches no route leaves the document for a later pass', async () => {
@@ -1114,18 +1114,18 @@ describe('cloud sync failure recovery against the real server', () => {
         'Route not found',
       );
 
-      expect(fileText(`${doc}.md`)).toBe(landed);
-      expect(recordedRevision(prefix, `${doc}.md`)).toBe('rev-1');
+      expect(fileText(doc)).toBe(landed);
+      expect(recordedRevision(prefix, doc)).toBe('rev-1');
     }, 90_000);
   });
 
   describe('a moved cloud revision is healed ahead of the unrevisioned backlog', () => {
     test('an unbound document whose cloud revision moved lands in the next reconcile behind a full backlog', async () => {
       const prefix = newPrefix('heal-priority');
-      const target = `${prefix}-0000`;
+      const target = `${prefix}-0000.md`;
       const backlog = Array.from(
         { length: 96 },
-        (_, index) => `${prefix}-${String(index + 1).padStart(4, '0')}`,
+        (_, index) => `${prefix}-${String(index + 1).padStart(4, '0')}.md`,
       );
       const landed = '# Target\n\nthe bytes the daemon landed\n';
       const edited = '# Target\n\nedited in the cloud while unbound\n';
@@ -1151,10 +1151,9 @@ describe('cloud sync failure recovery against the real server', () => {
           return rewriteListingPage(res, (page) => ({
             ...page,
             items: page.items.map((entry) =>
-              entry.path === `${target}.md`
+              entry.path === target
                 ? { ...entry, version: revision }
-                : typeof entry.path === 'string' &&
-                    unrevisioned.has(entry.path.replace(/\.md$/, ''))
+                : typeof entry.path === 'string' && unrevisioned.has(entry.path)
                   ? (({ version: _version, ...rest }) => rest)(entry)
                   : entry,
             ),
@@ -1169,15 +1168,15 @@ describe('cloud sync failure recovery against the real server', () => {
       await coordinator.initialScanSettled;
 
       await coordinator.reconcileServerIndex();
-      expect(backlog.filter((doc) => fileText(`${doc}.md`) !== `# ${doc}\n`)).toEqual([]);
-      expect(fileText(`${target}.md`)).toBe(landed);
-      expect(recordedRevision(prefix, `${target}.md`)).toBe('rev-1');
+      expect(backlog.filter((doc) => fileText(doc) !== `# ${doc}\n`)).toEqual([]);
+      expect(fileText(target)).toBe(landed);
+      expect(recordedRevision(prefix, target)).toBe('rev-1');
 
       reads = [];
       await coordinator.reconcileServerIndex();
       const admitted = [...reads].sort();
       expect(admitted.length).toBeGreaterThan(0);
-      expect(admitted).toEqual(backlog.slice(0, admitted.length).map((doc) => `${doc}.md`));
+      expect(admitted).toEqual(backlog.slice(0, admitted.length));
       expect(backlog.length - admitted.length).toBeGreaterThanOrEqual(admitted.length);
 
       const client = await createTestClient(server.port, target, { skipInvariantWatcher: true });
@@ -1192,19 +1191,19 @@ describe('cloud sync failure recovery against the real server', () => {
       revision = 'rev-2';
       await coordinator.reconcileServerIndex();
 
-      expect(fileText(`${target}.md`)).toBe(edited);
+      expect(fileText(target)).toBe(edited);
     }, 90_000);
   });
 
   describe('a stop while a restart re-binds documents after it started', () => {
     test('stops re-binding at the next document', async () => {
       const prefix = newPrefix('recover-stop');
-      const docs = [1, 2, 3, 4].map((n) => `${prefix}-note-${n}`);
+      const docs = [1, 2, 3, 4].map((n) => `${prefix}-note-${n}.md`);
       const first = await startCoordinator(prefix);
       for (const doc of docs) await seedLocalDoc(prefix, doc, `# ${doc}\n`);
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
-      for (const doc of docs) leavePushUnconfirmed(stateDir, `ws-${prefix}`, `${doc}.md`);
+      for (const doc of docs) leavePushUnconfirmed(stateDir, `ws-${prefix}`, doc);
 
       let stopping: Promise<void> | null = null;
       const recovered: string[] = [];
@@ -1228,7 +1227,7 @@ describe('cloud sync failure recovery against the real server', () => {
   describe('a restart leaves documents that already reached the cloud alone', () => {
     test('a restart re-binds no document that already reached the cloud and reports no push', async () => {
       const prefix = newPrefix('recover-quiet');
-      const docs = [1, 2, 3].map((n) => `${prefix}-note-${n}`);
+      const docs = [1, 2, 3].map((n) => `${prefix}-note-${n}.md`);
       const first = await startCoordinator(prefix);
       for (const doc of docs) await seedLocalDoc(prefix, doc, `# ${doc}\n`);
       await pollUntil(
@@ -1256,13 +1255,12 @@ describe('cloud sync failure recovery against the real server', () => {
   describe('a restart reports how far its document check has got', () => {
     test('counts each document with pending work against the total before the folder is ready, and no unchanged one', async () => {
       const prefix = newPrefix('recover-count');
-      const docs = [1, 2, 3].map((n) => `${prefix}-note-${n}`);
+      const docs = [1, 2, 3].map((n) => `${prefix}-note-${n}.md`);
       const first = await startCoordinator(prefix);
       for (const doc of docs) await seedLocalDoc(prefix, doc, `# ${doc}\n`);
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
-      for (const doc of docs.slice(0, 2))
-        leavePushUnconfirmed(stateDir, `ws-${prefix}`, `${doc}.md`);
+      for (const doc of docs.slice(0, 2)) leavePushUnconfirmed(stateDir, `ws-${prefix}`, doc);
       events.length = 0;
 
       await startCoordinator(prefix);
@@ -1281,12 +1279,12 @@ describe('cloud sync failure recovery against the real server', () => {
   describe('a file deleted while its document re-binds stays deleted', () => {
     test('a file deleted while the restart re-binds its unconfirmed push is deleted in the cloud, not restored', async () => {
       const prefix = newPrefix('recover-delete');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const first = await startCoordinator(prefix);
       await seedLocalDoc(prefix, doc, '# Note\n\nlanded before the restart\n');
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
-      leavePushUnconfirmed(stateDir, `ws-${prefix}`, `${doc}.md`);
+      leavePushUnconfirmed(stateDir, `ws-${prefix}`, doc);
 
       let deleted = false;
       await startCoordinator(prefix, {
@@ -1294,7 +1292,7 @@ describe('cloud sync failure recovery against the real server', () => {
         failureInjector: (site, context) => {
           if (!deleted && site === 'recover-bind' && context.docName === doc) {
             deleted = true;
-            rmSync(join(folder, `${doc}.md`));
+            rmSync(join(folder, doc));
           }
           return null;
         },
@@ -1302,7 +1300,7 @@ describe('cloud sync failure recovery against the real server', () => {
 
       await pollUntil(() => deleted, 20_000);
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
-      expect(fileText(`${doc}.md`)).toBeNull();
+      expect(fileText(doc)).toBeNull();
     }, 90_000);
   });
 
@@ -1311,19 +1309,19 @@ describe('cloud sync failure recovery against the real server', () => {
       const prefix = newPrefix('unknown');
       const coordinator = await startCoordinator(prefix);
 
-      expect(await coordinator.retryDoc('nothing-here')).toMatchObject({
+      expect(await coordinator.retryDoc('nothing-here.md')).toMatchObject({
         ok: false,
         reason: 'not-bound',
       });
-      expect(await coordinator.repairDoc('nothing-here')).toMatchObject({
+      expect(await coordinator.repairDoc('nothing-here.md')).toMatchObject({
         ok: false,
         reason: 'not-bound',
       });
-      expect(await coordinator.resolveDoc('nothing-here', { strategy: 'mine' })).toMatchObject({
+      expect(await coordinator.resolveDoc('nothing-here.md', { strategy: 'mine' })).toMatchObject({
         ok: false,
         reason: 'not-bound',
       });
-      expect(await coordinator.conflictContent('nothing-here')).toBeNull();
+      expect(await coordinator.conflictContent('nothing-here.md')).toBeNull();
     }, 60_000);
   });
 });

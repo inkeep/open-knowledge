@@ -17,6 +17,7 @@ const EXT_BY_SUBTYPE: Record<string, string> = {
 
 function slugify(name: string): string {
   return (
+    // oxlint-disable-next-line ok/no-document-name-guess -- names an image extracted during a Notion import after its page, and names no document
     name
       .replace(/\.(md|mdx)$/i, '')
       .replace(/[^A-Za-z0-9]+/g, '-')

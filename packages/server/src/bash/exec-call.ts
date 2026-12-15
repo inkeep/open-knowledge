@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { contentAddressedAssetLeaf } from '@inkeep/openknowledge-core/uploads';
 import type { RawWriterId } from '../agent-id.ts';
 import { AgentSessionCapacityError, type AgentSessionIdentity } from '../agent-sessions.ts';
 import type { BrainActionAccess } from '../brain-action-authority.ts';
 import { BrainOpenRefusal, type BrainOpenStage } from '../brain-open-refusal.ts';
-import { type DocExtensions, splitDocFilename } from '../doc-extensions.ts';
 import type { ExecSearchLiteral } from '../exec-search-literal.ts';
 import { AGENT_SESSION_CAPACITY_DETAIL } from '../http/agent-session-capacity.ts';
 import type { LinkGraphReads } from '../link-graph-reads.ts';
@@ -181,7 +181,6 @@ export interface RemoteShell {
 type ExecSpan = { set(values: OperationAttributes): void };
 
 export interface ExecCallDeps {
-  readonly docExtensions: DocExtensions;
   readonly store: BrainCommandInput['store'];
   readonly shell?: RemoteShell;
   readonly adviseOnRunner?: boolean;
@@ -225,7 +224,7 @@ export interface ExecCallRequest {
   readonly publishedPages?: readonly string[];
   readonly flash?: StagedWriteFlash;
   readonly expectedHeads?: readonly {
-    readonly name: string;
+    readonly name: DocumentPath;
     readonly version: { readonly epoch: string; readonly seq: number };
   }[];
   readonly expectedFolders?: readonly {
@@ -385,7 +384,7 @@ export async function runExecShellAndSave(
         onAuthorizedWrite: () => {
           if (written === undefined || !request.presence) return;
           writing = true;
-          request.presence.writing(splitDocFilename(written.path).name);
+          request.presence.writing(written.path);
         },
         attribution: {
           ...request.attribution,
@@ -425,7 +424,6 @@ export async function runExecShellAndSave(
     const linked = new Set(run.changes.wrote.map((entry) => entry.path));
     const relinkedDocs = (committed.links?.rewritten ?? []).map((entry) => entry.docName);
     const relinked = relinkedDocs
-      .map(deps.docExtensions.docNameToRelativePath)
       .filter((path) => !linked.has(path))
       .map((path) => ({ path, op: 'update' as const }));
     const ran = { ...run, changes: { ...run.changes, wrote: [...run.changes.wrote, ...relinked] } };
@@ -448,6 +446,7 @@ export async function runExecShellAndSave(
         movedDocs: run.changes.movedDocs,
         renamedFolders: run.changes.catalog.renamedFolders,
         committed: committed.committed,
+        createdPaths: committed.createdPaths,
         relinked: relinkedDocs,
         adviseReads: request.advise === true,
         ...(runnerReport === undefined ? {} : { runner: runnerReport }),
@@ -476,14 +475,11 @@ export async function runExecShellAndSave(
               ...report,
               links: {
                 movedPaths: [
-                  ...run.changes.movedDocs.map((move) => move.fromPath),
+                  ...run.changes.movedDocs.map((move) => move.from),
                   ...(run.changes.catalog.renamedSymlinks ?? []).map((link) => link.from),
                 ],
                 rewrittenPages: links.rewritten.length,
-                skipped: links.skipped.map(({ docName, reason }) => ({
-                  path: deps.docExtensions.docNameToRelativePath(docName),
-                  reason,
-                })),
+                skipped: links.skipped.map(({ docName, reason }) => ({ path: docName, reason })),
                 ...(links.notRewritten === undefined ? {} : { notRewritten: links.notRewritten }),
               },
               ...(links.notRewritten === undefined ? { unsearchedMoves: [] } : {}),
@@ -498,7 +494,6 @@ export async function runExecShellAndSave(
 }
 
 interface ExecServer {
-  readonly docExtensions: DocExtensions;
   readonly storage: StorageProviders | undefined;
   readonly storeFileOps: StoreFileOps;
   readonly residentDocuments: ResidentDocuments;
@@ -580,7 +575,6 @@ export function brainExecDeps(
       );
   }
   return {
-    docExtensions: server.docExtensions,
     store: {
       registry: {
         catalogSnapshot: () => catalogSnapshot.call(registry),
@@ -622,7 +616,6 @@ export function brainExecDeps(
         : { linkCandidateCap: server.linkCandidateCap }),
     },
     commit: {
-      docExtensions: server.docExtensions,
       runExecCommit: <T>(commit: (plan: ExecCatalogPlan) => Promise<T>, plan: ExecCatalogRequest) =>
         runExecCommit.call(registry, commit, plan) as Promise<T>,
       fileOps: {
@@ -669,9 +662,7 @@ export function brainExecDeps(
     queue: new ExecQueue(execQueueBound),
     advise: adviseDocument,
     backlinks:
-      server.linkGraph === undefined
-        ? async () => undefined
-        : linkGraphBacklinks(server.linkGraph, () => catalogSnapshot.call(registry)),
+      server.linkGraph === undefined ? async () => undefined : linkGraphBacklinks(server.linkGraph),
     mentions: corpusMentions(
       documentCorpusReadService,
       () => catalogSnapshot.call(registry),

@@ -3,7 +3,7 @@ import { extname, join, relative, resolve } from 'node:path';
 import type { KnownDocumentListEntry } from '@inkeep/openknowledge-core';
 import { storedAssetMediaKind } from '@inkeep/openknowledge-core/asset-type';
 import type { ContentFilter } from './content-filter.ts';
-import { isSupportedDocFile, stripDocExtension } from './doc-extensions.ts';
+import { isSupportedDocFile } from './doc-extensions.ts';
 import { getLogger } from './logger.ts';
 import { isWithinDir, toPosix } from './path-utils.ts';
 
@@ -83,71 +83,6 @@ export async function* streamShowAllEntries(
   const isInsideContentDir = (resolved: string): boolean =>
     isWithinDir(resolved, contentDirCanonical);
 
-  const docVariantCounts = async (
-    entries: readonly import('node:fs').Dirent[],
-    absDir: string,
-    relDir: string,
-  ): Promise<ReadonlyMap<string, number>> => {
-    const candidateCounts = new Map<string, number>();
-    for (const entry of entries) {
-      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
-      if (!isSupportedDocFile(entry.name)) continue;
-      const relPath = relDir ? `${relDir}/${entry.name}` : entry.name;
-      const docName = stripDocExtension(relPath);
-      candidateCounts.set(docName, (candidateCounts.get(docName) ?? 0) + 1);
-    }
-    const collidingDocNames = new Set(
-      [...candidateCounts].filter(([, count]) => count > 1).map(([docName]) => docName),
-    );
-    if (collidingDocNames.size === 0) return new Map();
-
-    const counts = new Map<string, number>();
-    for (const entry of entries) {
-      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
-      if (!isSupportedDocFile(entry.name)) continue;
-      const relPath = relDir ? `${relDir}/${entry.name}` : entry.name;
-      const docName = stripDocExtension(relPath);
-      if (!collidingDocNames.has(docName)) continue;
-      if (contentFilter.isExcluded(relPath, filterOpts)) continue;
-      if (!passesDirFilter(relPath)) continue;
-
-      if (entry.isSymbolicLink()) {
-        const linkAbs = join(absDir, entry.name);
-        let canonical: string;
-        try {
-          canonical = await realpath(linkAbs);
-        } catch {
-          continue;
-        }
-        if (!isInsideContentDir(canonical)) continue;
-        let canonStat: import('node:fs').Stats;
-        try {
-          canonStat = await stat(canonical);
-        } catch {
-          continue;
-        }
-        if (!canonStat.isFile()) continue;
-      } else {
-        try {
-          await stat(join(absDir, entry.name));
-        } catch {
-          continue;
-        }
-      }
-
-      counts.set(docName, (counts.get(docName) ?? 0) + 1);
-    }
-    return counts;
-  };
-
-  const showAllDocName = (
-    relPath: string,
-    countsByExtensionlessDocName: ReadonlyMap<string, number>,
-  ): string => {
-    const extensionless = stripDocExtension(relPath);
-    return (countsByExtensionlessDocName.get(extensionless) ?? 0) > 1 ? relPath : extensionless;
-  };
-
   async function probeHasChildren(absDir: string, relDir: string): Promise<boolean> {
     let entries: import('node:fs').Dirent[];
     try {
@@ -205,7 +140,6 @@ export async function* streamShowAllEntries(
           (entry) => (entry.isFile() || entry.isSymbolicLink()) && isSupportedDocFile(entry.name),
         )
         .map((entry) => (relDir ? `${relDir}/${entry.name}` : entry.name));
-      const variantCountsByDocName = await docVariantCounts(entries, absDir, relDir);
 
       for (const entry of entries) {
         if (signal?.aborted) {
@@ -262,7 +196,6 @@ export async function* streamShowAllEntries(
               modified: folderStat ? folderStat.mtime.toISOString() : '',
               docExt: '.md',
               isSymlink: false,
-              canonicalDocName: null,
               targetPath: null,
               ...(hasChildren === undefined ? {} : { hasChildren }),
             };
@@ -315,7 +248,6 @@ export async function* streamShowAllEntries(
               modified: canonStat.mtime.toISOString(),
               docExt: '.md',
               isSymlink: true,
-              canonicalDocName: targetRel,
               targetPath: targetRel,
               hasChildren: await probeHasChildren(canonical, relPath),
             };
@@ -326,16 +258,14 @@ export async function* streamShowAllEntries(
           if (!passesDirFilter(relPath)) continue;
           emitted += 1;
           if (isSupportedDocFile(entry.name)) {
-            const docName = showAllDocName(relPath, variantCountsByDocName);
             const document: KnownDocumentListEntry = {
               kind: 'document',
-              docName,
+              docName: relPath,
               path: relPath,
               docExt: extname(entry.name),
               size: canonStat.size,
               modified: canonStat.mtime.toISOString(),
               isSymlink: true,
-              canonicalDocName: targetRel.replace(/\.(md|mdx)$/i, ''),
               targetPath: targetRel,
             };
             documentSiblingPages?.set(document, pageNamesHere);
@@ -353,7 +283,6 @@ export async function* streamShowAllEntries(
               size: canonStat.size,
               modified: canonStat.mtime.toISOString(),
               isSymlink: true,
-              canonicalDocName: null,
               targetPath: targetRel,
             };
           }
@@ -376,18 +305,16 @@ export async function* streamShowAllEntries(
         }
 
         if (isSupportedDocFile(entry.name)) {
-          const docName = showAllDocName(relPath, variantCountsByDocName);
           const docExt = extname(entry.name);
           emitted += 1;
           const document: KnownDocumentListEntry = {
             kind: 'document',
-            docName,
+            docName: relPath,
             path: relPath,
             docExt,
             size: fileStat.size,
             modified: fileStat.mtime.toISOString(),
             isSymlink: false,
-            canonicalDocName: null,
             targetPath: null,
           };
           documentSiblingPages?.set(document, pageNamesHere);
@@ -409,7 +336,6 @@ export async function* streamShowAllEntries(
           size: fileStat.size,
           modified: fileStat.mtime.toISOString(),
           isSymlink: false,
-          canonicalDocName: null,
           targetPath: null,
         };
       }

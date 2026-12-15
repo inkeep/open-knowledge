@@ -86,7 +86,6 @@ export type ListingVersion = string & { readonly __brand: 'ListingVersion' };
 
 export interface CloudPage {
   readonly relPath: string;
-  readonly docName: string;
   readonly docId: string | null;
   readonly executable: boolean;
 }
@@ -407,7 +406,7 @@ async function proveOnce(
           ? null
           : {
               relPath: page.relPath,
-              docName: page.docName,
+              docName: page.relPath,
               replicaUpdate: EMPTY_REPLICA_UPDATE,
               baseBytes,
               executable: page.executable,

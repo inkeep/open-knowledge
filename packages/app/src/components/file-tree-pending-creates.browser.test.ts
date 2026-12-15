@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 const listed: FileEntry[] = [
-  { kind: 'document', docName: 'notes/plan', docExt: '.md', size: 1, modified: '' },
+  { kind: 'document', docName: 'notes/plan.md', docExt: '.md', size: 1, modified: '' },
 ];
 
 test('a pending row shows beside the listing until the listing has the same path', () => {

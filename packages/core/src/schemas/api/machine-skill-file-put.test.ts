@@ -46,7 +46,7 @@ describe('machine skill file saves', () => {
   test('answer with the notice for an outside version that was kept', () => {
     const notice = {
       id: 'n1',
-      docName: '__skill__/global/pdf',
+      path: '__skill__/global/pdf',
       file: 'SKILL.md',
       createdAt: '2026-10-27T00:00:00.000Z',
       lastAt: '2026-10-27T00:00:00.000Z',

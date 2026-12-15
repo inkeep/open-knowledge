@@ -71,13 +71,12 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/PageListContext')>();
   return {
     ...actual,
-    usePageList: () => pageListDouble({ pages: new Set(['notes/source']) }),
+    usePageList: () => pageListDouble({ pages: new Set(['notes/source.md']) }),
   };
 });
 
 const { EditorTabTargetMenuItems } = (await import('./EditorTabTargetMenuItems')) as {
   EditorTabTargetMenuItems: ComponentType<{
-    docExt?: string;
     target: ResolvedNavigationTarget;
     onRename: () => void;
   }>;
@@ -98,8 +97,8 @@ const { subscribeToFileTreeMenuActionDelete, subscribeToFileTreeMenuActionDuplic
 
 const DOC_TARGET = {
   kind: 'doc',
-  target: 'notes/source',
-  docName: 'notes/source',
+  target: 'notes/source.md',
+  docName: 'notes/source.md',
 } as ResolvedNavigationTarget;
 
 const ASSET_TARGET = {
@@ -112,7 +111,7 @@ const ASSET_TARGET = {
 function renderTabMenu(target: ResolvedNavigationTarget = DOC_TARGET) {
   return renderWithI18n(
     <div role="menu">
-      <EditorTabTargetMenuItems docExt=".md" target={target} onRename={() => {}} />
+      <EditorTabTargetMenuItems target={target} onRename={() => {}} />
     </div>,
   );
 }
@@ -255,11 +254,7 @@ describe('editor-tab Rename and Delete against the asset file-operation keys', (
     try {
       renderWithI18n(
         <div role="menu">
-          <EditorTabTargetMenuItems
-            docExt=".md"
-            target={ASSET_TARGET}
-            onRename={() => renames.push('asset')}
-          />
+          <EditorTabTargetMenuItems target={ASSET_TARGET} onRename={() => renames.push('asset')} />
         </div>,
       );
 

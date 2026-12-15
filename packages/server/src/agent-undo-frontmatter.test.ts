@@ -5,7 +5,6 @@ import { Hocuspocus } from '@hocuspocus/server';
 import { readFmMap } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { AgentSessionManager, applyAgentMarkdownWrite, applyAgentUndo } from './agent-sessions.ts';
-import { localDocExtensions } from './local-doc-extensions.ts';
 
 function setup() {
   const brainDir = mkdtempSync(join(tmpdir(), 'ok-api-agent-fm-'));
@@ -33,7 +32,6 @@ describe('agent-undo round-trip across FM-touching writes', () => {
 
       document.transact(() => {
         applyAgentMarkdownWrite(
-          localDocExtensions,
           document,
           '---\ntitle: Original\nstatus: draft\n---\n# Body\n',
           'replace',
@@ -43,7 +41,6 @@ describe('agent-undo round-trip across FM-touching writes', () => {
 
       document.transact(() => {
         applyAgentMarkdownWrite(
-          localDocExtensions,
           document,
           '---\ntitle: Updated\nstatus: draft\n---\n# Body\n',
           'replace',
@@ -52,7 +49,7 @@ describe('agent-undo round-trip across FM-touching writes', () => {
 
       expect(fmMap(document)).toEqual({ title: 'Updated', status: 'draft' });
 
-      const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
+      const undone = applyAgentUndo(session, 1).undone;
       expect(undone).toBe(true);
       expect(fmMap(document)).toEqual({ title: 'Original', status: 'draft' });
     } finally {

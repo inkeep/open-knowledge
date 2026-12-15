@@ -149,7 +149,7 @@ describe('GraphPanel skill-node visibility control', () => {
       graphHarness.select?.({
         kind: 'doc',
         id: 'skill-1',
-        docName: '.claude/skills/team-conventions/SKILL',
+        docName: '.claude/skills/team-conventions/SKILL.md',
         label: 'Team conventions',
       });
     });
@@ -167,7 +167,7 @@ describe('GraphPanel skill-node visibility control', () => {
       graphHarness.select?.({
         kind: 'doc',
         id: 'doc-1',
-        docName: 'docs/Notes',
+        docName: 'docs/Notes.md',
         label: 'Notes',
       });
     });

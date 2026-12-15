@@ -1,6 +1,5 @@
 import { leafKey } from '@inkeep/openknowledge-core';
 import type * as Y from 'yjs';
-import type { DocumentKindFacts } from './cc1-broadcast.ts';
 import { applyDiskContentToDoc, FILE_WATCHER_ORIGIN } from './disk-content-intake.ts';
 import { mdManager, schema } from './md-manager.ts';
 import { redactedErrorSummary } from './redacted-error-summary.ts';
@@ -43,10 +42,7 @@ const fieldsOf = (docName: string, context: EmbedRerenderContext) =>
     ? { docName, reason: context.reason, assetBasenames: context.assetBasenames }
     : { docName, reason: context.reason };
 
-function createEmbedRerenderGate(
-  docExtensions: DocumentKindFacts,
-  resolvers: EmbedResolvers,
-): EmbedRerenderGate {
+function createEmbedRerenderGate(resolvers: EmbedResolvers): EmbedRerenderGate {
   const log = getLogger('server');
   const waiting = new Map<
     Y.Doc,
@@ -124,7 +120,7 @@ function createEmbedRerenderGate(
   return {
     rerender: (name, doc, context) => {
       if (closed) return 'closed';
-      if (!isObserverBridgedDoc(docExtensions, name)) return 'not-bridged';
+      if (!isObserverBridgedDoc(name)) return 'not-bridged';
       const entry = waiting.get(doc);
       if (entry) {
         entry.context = context;
@@ -178,10 +174,9 @@ export interface ResidentEmbedRefresh {
 }
 
 export function createResidentEmbedRefresh(
-  docExtensions: DocumentKindFacts,
   source: ResidentEmbedRefreshSource,
 ): ResidentEmbedRefresh {
-  const gate = createEmbedRerenderGate(docExtensions, source);
+  const gate = createEmbedRerenderGate(source);
   let known = source.assetPaths();
   let scheduled = false;
   let closed = false;
@@ -195,7 +190,7 @@ export function createResidentEmbedRefresh(
     known = next;
     if (changed.size === 0) return;
     for (const [name, doc] of source.residentDocuments()) {
-      if (!isObserverBridgedDoc(docExtensions, name)) continue;
+      if (!isObserverBridgedDoc(name)) continue;
       const text = doc.getText('source').toString();
       if (!text.includes('![[')) continue;
       const folded = leafKey('file', text);

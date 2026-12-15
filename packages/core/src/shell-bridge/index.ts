@@ -107,7 +107,6 @@ export {
   type LoneFileLinkRequestInput,
   LoneFileLinkRequestSchema,
   loneFileLinkPathAsWritten,
-  loneFileLinkRelativePath,
 } from './lone-file-link.ts';
 export {
   type LocalEndpointAddress,

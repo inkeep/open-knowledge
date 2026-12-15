@@ -5,7 +5,6 @@
 
 import type { ServerResponse } from 'node:http';
 import { REFUSAL_OUTCOMES } from './agent-write-outcome.ts';
-import { stripDocExtension } from './doc-extensions.ts';
 import { errorResponse } from './http/error-response.ts';
 
 const FIX_HINT =
@@ -71,7 +70,7 @@ export function logFrontmatterRefusal(err: FrontmatterMalformedError, handler: s
       event: 'frontmatter-malformed-write-refused',
       handler,
       class: frontmatterRefusalClass(err),
-      'doc.name': stripDocExtension(err.file),
+      'doc.name': err.file,
       parseError: err.parseError,
     }),
   );

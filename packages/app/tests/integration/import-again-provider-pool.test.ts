@@ -69,8 +69,8 @@ test('after Import again a page open in the pool shows its re-imported file once
   const pool = new ProviderPool(3, `${server.wsUrl}/collab`);
   cleanups.push(() => pool.dispose());
   await seedPoolServerInstanceId(server, pool);
-  pool.open('notes');
-  pool.setActive('notes');
+  pool.open('notes.md');
+  pool.setActive('notes.md');
   await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
   const failedEntry = pool.getActive();
   if (failedEntry === undefined) throw new Error('Expected the pool to open the page');
@@ -97,8 +97,8 @@ test('after Import again a page open in the pool shows its re-imported file once
   expect(copies[0]?.reason).toBe('document-changed');
   expect(copies[0]?.markdown).toContain(REFUSED_EDIT);
 
-  pool.open('later');
-  pool.setActive('later');
+  pool.open('later.md');
+  pool.setActive('later.md');
   await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
   expect(textOf(pool)).toBe(LATER_PAGE);
 }, 120_000);

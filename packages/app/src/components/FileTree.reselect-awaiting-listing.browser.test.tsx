@@ -17,7 +17,7 @@ const MODIFIED = '2026-10-25T00:00:00.000Z';
 const LISTED: readonly DocumentListEntry[] = [
   {
     kind: 'document',
-    docName: 'alpha',
+    docName: 'alpha.md',
     docExt: '.md',
     path: 'alpha.md',
     size: 64,
@@ -25,7 +25,7 @@ const LISTED: readonly DocumentListEntry[] = [
   },
   {
     kind: 'document',
-    docName: 'beta',
+    docName: 'beta.md',
     docExt: '.md',
     path: 'beta.md',
     size: 64,
@@ -65,8 +65,8 @@ vi.doMock('@/components/PageListContext', () => ({
   usePageList: () =>
     pageListDouble({
       addPage: vi.fn(() => {}),
-      pages: new Set(['alpha']),
-      pageExtensions: new Map([['alpha', '.md']]),
+      pages: new Set(['alpha.md']),
+      pageExtensions: new Map([['alpha.md', '.md']]),
     }),
 }));
 vi.doMock('./FileSidebarProvider', () => ({
@@ -129,7 +129,7 @@ test('reselecting the shown page drops the address another page was still waitin
   fireEvent.click(row('alpha.md'));
   await waitFor(() => expect(row('alpha.md').getAttribute('aria-selected')).toBe('true'));
 
-  onTestFinished(showSoleDocument('beta', storedDocumentPath('beta.md')));
+  onTestFinished(showSoleDocument('beta.md', storedDocumentPath('beta.md')));
   expect(window.location.hash).toBe('#/alpha.md');
 });
 

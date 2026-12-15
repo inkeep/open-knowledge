@@ -498,7 +498,7 @@ describe('graphDataOf', () => {
       truncated: false,
     } as Parameters<typeof graphDataOf>[0]);
 
-    expect(nodes[0]).toMatchObject({ docName: 'guides/guide', path: 'guides/guide.mdx' });
+    expect(nodes[0]).toMatchObject({ docName: 'guides/guide.mdx', path: 'guides/guide.mdx' });
   });
 
   const document = (key: string) => ({

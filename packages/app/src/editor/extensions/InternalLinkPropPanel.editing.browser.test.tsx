@@ -1,4 +1,5 @@
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Editor } from '@tiptap/core';
 import type { ReactNode } from 'react';
@@ -31,7 +32,11 @@ let currentMarkInfo: CurrentMarkInfo | null = {
   to: 4,
 };
 
-const pageListHarness = {
+const pageListHarness: {
+  pages: ReadonlySet<string>;
+  pagesBySlug: Map<string, string>;
+  pagesByBasename: Map<string, string>;
+} = {
   pages: new Set<string>(),
   pagesBySlug: new Map<string, string>(),
   pagesByBasename: new Map<string, string>(),
@@ -52,22 +57,22 @@ vi.mock('./use-headings', () => ({
   useHeadings: () => [],
 }));
 
-let createdDocName = 'created/doc';
+let createdPath = 'created/doc.md';
 let createRefusal: Error | null = null;
 vi.mock('../../lib/create-page', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/create-page')>()),
   createPageFromSeedAndUpdate: async (
     _seed: unknown,
     options: {
-      addPage: (d: string, ext?: string, path?: DocumentPath) => void;
-      onCreated: (d: string, path: DocumentPath) => void;
+      addPage: (path: DocumentPath) => void;
+      onCreated: (path: DocumentPath) => void;
     },
   ) => {
     if (createRefusal !== null) throw createRefusal;
-    const requestedPath = storedDocumentPath(`${createdDocName}.md`);
-    options.addPage(createdDocName, '.md', requestedPath);
-    options.onCreated(createdDocName, requestedPath);
-    return { docName: createdDocName, requestedPath };
+    const path = storedDocumentPath(createdPath);
+    options.addPage(path);
+    options.onCreated(path);
+    return { path };
   },
 }));
 
@@ -128,10 +133,7 @@ beforeEach(() => {
     }
     throw new Error(`Unexpected preview request: ${url.pathname}`);
   });
-  publishListedDocuments({
-    'targets/Case Sensitive': 'targets/Case Sensitive.md',
-    'targets/reference': 'targets/reference.md',
-  });
+  publishListedDocuments(['targets/Case Sensitive.md', 'targets/reference.md']);
 });
 
 afterEach(async () => {
@@ -291,8 +293,10 @@ describe('InternalLinkPropPanel', () => {
       from: 0,
       to: 4,
     };
-    pageListHarness.pages = new Set(['targets/Case Sensitive']);
-    pageListHarness.pagesBySlug = new Map([['targets-case-sensitive', 'targets/Case Sensitive']]);
+    pageListHarness.pages = new Set(['targets/Case Sensitive.md']);
+    pageListHarness.pagesBySlug = new Map([
+      ['targets-case-sensitive', 'targets/Case Sensitive.md'],
+    ]);
 
     const { container } = render(
       <TooltipProvider>
@@ -315,7 +319,7 @@ describe('InternalLinkPropPanel', () => {
   });
 
   test('creating a missing page navigates to the created doc, not past its `#`', () => {
-    createdDocName = 'targets/# 2 - Tokens';
+    createdPath = 'targets/# 2 - Tokens.md';
     currentMarkInfo = {
       id: 'm1',
       markType: 'link',
@@ -391,7 +395,7 @@ describe('InternalLinkPropPanel', () => {
       from: 0,
       to: 4,
     };
-    pageListHarness.pages = new Set(['targets/reference']);
+    pageListHarness.pages = createTargetNamespace('document', ['targets/reference.md']);
     const onNavigate = vi.fn(() => true);
     const onClose = vi.fn(() => {});
 

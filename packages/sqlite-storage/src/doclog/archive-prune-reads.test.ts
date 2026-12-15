@@ -1,4 +1,6 @@
 import { Buffer } from 'node:buffer';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import type { ArchiveGetResult, ArchiveStore } from '../archive/archive.ts';
@@ -109,7 +111,7 @@ async function headLoad(doc: SealDoc): Promise<{ text: string; stateVector: stri
 }
 
 async function readsOf(
-  name: string,
+  name: DocumentPath,
   doc: SealDoc,
   versions: readonly string[],
   archive?: ArchiveStore,
@@ -133,20 +135,20 @@ async function readsOf(
 }
 
 test('rows below a cut leave the live log, and every read returns what it did before', async () => {
-  const doc = await createSealDoc(fixture, 'pruned');
+  const doc = await createSealDoc(fixture, storedDocumentPath('pruned.md'));
   await writeLines(doc, ['one ', 'two ', 'three ', 'four ', 'five ', 'six ']);
   await seal(doc);
   await writeLines(doc, ['seven ', 'eight ']);
   const versions = [1, 2, 3, 4, 5, 6, 7, 8].map((seq) => encodeSqliteVersionId(doc.epoch, seq));
-  const before = await readsOf('pruned', doc, versions);
+  const before = await readsOf(storedDocumentPath('pruned.md'), doc, versions);
   expect(before.head.text).toBe('one two three four five six seven eight ');
 
   expect(await cutAt(doc, 6)).toMatchObject({ outcome: 'truncated', attempt: { cut: 6 }, rows: 6 });
 
-  expect(await readsOf('pruned', doc, versions)).toEqual(before);
+  expect(await readsOf(storedDocumentPath('pruned.md'), doc, versions)).toEqual(before);
   const counting = countingArchive(fixture.archive);
   const above = [encodeSqliteVersionId(doc.epoch, 7), encodeSqliteVersionId(doc.epoch, 8)];
-  expect((await readsOf('pruned', doc, above, counting)).versions).toEqual(
+  expect((await readsOf(storedDocumentPath('pruned.md'), doc, above, counting)).versions).toEqual(
     before.versions.slice(6, 8),
   );
   expect(counting.gets()).toBe(0);
@@ -175,7 +177,7 @@ const ALICE_AT_HER_DESK = { actor: 'alice', session: 'desk' } satisfies Writer;
 
 async function diffBaselines(
   history: SqliteHistoryStore,
-  name: string,
+  name: DocumentPath,
   entries: readonly { readonly version: string; readonly previousVersion: string | null }[],
 ): Promise<Map<string, string | null>> {
   const baselines = new Map<string, string | null>();
@@ -190,7 +192,7 @@ async function diffBaselines(
   return baselines;
 }
 
-async function alternatingAuthorsInFourEditingPeriods(name: string) {
+async function alternatingAuthorsInFourEditingPeriods(name: DocumentPath) {
   const doc = await createSealDoc(fixture, name);
   const history = historyOver();
   const bob = { actor: 'bob', session: 'laptop' } satisfies Writer;
@@ -208,7 +210,7 @@ async function alternatingAuthorsInFourEditingPeriods(name: string) {
 }
 
 test('versions pruned by row-block cuts read back from the archive within one block of replay', async () => {
-  const doc = await createSealDoc(fixture, 'many-edits');
+  const doc = await createSealDoc(fixture, storedDocumentPath('many-edits.md'));
   const lines = Array.from({ length: 40 }, (_, index) => `${index + 1} `);
   await writeLines(doc, lines);
   await fixture.db.transaction((tx) => {
@@ -218,7 +220,7 @@ test('versions pruned by row-block cuts read back from the archive within one bl
   const versions = Array.from({ length: 24 }, (_, index) =>
     encodeSqliteVersionId(doc.epoch, index + 1),
   );
-  const before = await readsOf('many-edits', doc, versions);
+  const before = await readsOf(storedDocumentPath('many-edits.md'), doc, versions);
 
   const cuts: number[] = [];
   for (;;) {
@@ -247,7 +249,9 @@ test('versions pruned by row-block cuts read back from the archive within one bl
   });
   const after = [];
   for (const version of versions) {
-    after.push(await store.readVersionContent({ doc: 'many-edits', version }));
+    after.push(
+      await store.readVersionContent({ doc: storedDocumentPath('many-edits.md'), version }),
+    );
   }
 
   expect(cuts).toEqual([8, 16, 24]);
@@ -257,7 +261,12 @@ test('versions pruned by row-block cuts read back from the archive within one bl
   expect(after.filter((read) => read.ok && 'saturated' in read)).toEqual([]);
 });
 
-async function contentAtCut(history: SqliteHistoryStore, name: string, doc: SealDoc, cut: number) {
+async function contentAtCut(
+  history: SqliteHistoryStore,
+  name: DocumentPath,
+  doc: SealDoc,
+  cut: number,
+) {
   const read = await history.readVersionContent({
     doc: name,
     version: encodeSqliteVersionId(doc.epoch, cut),
@@ -266,9 +275,15 @@ async function contentAtCut(history: SqliteHistoryStore, name: string, doc: Seal
 }
 
 test('after a cut, every complete entry diffs against the same content it did before and the period straddling the cut diffs from the cut', async () => {
-  const { doc, history } = await alternatingAuthorsInFourEditingPeriods('diffed');
-  const listed = await history.listHistory({ doc: 'diffed', limit: 20, offset: 0 });
-  const before = await diffBaselines(history, 'diffed', listed.entries);
+  const { doc, history } = await alternatingAuthorsInFourEditingPeriods(
+    storedDocumentPath('diffed.md'),
+  );
+  const listed = await history.listHistory({
+    doc: storedDocumentPath('diffed.md'),
+    limit: 20,
+    offset: 0,
+  });
+  const before = await diffBaselines(history, storedDocumentPath('diffed.md'), listed.entries);
   expect(listed.entries.map((entry) => entry.version)).toEqual([
     encodeSqliteVersionId(doc.epoch, 9),
     encodeSqliteVersionId(doc.epoch, 7),
@@ -278,7 +293,11 @@ test('after a cut, every complete entry diffs against the same content it did be
 
   expect(await cutAt(doc, 6)).toMatchObject({ outcome: 'truncated', attempt: { cut: 6 } });
 
-  const relisted = await history.listHistory({ doc: 'diffed', limit: 20, offset: 0 });
+  const relisted = await history.listHistory({
+    doc: storedDocumentPath('diffed.md'),
+    limit: 20,
+    offset: 0,
+  });
   const straddling = encodeSqliteVersionId(doc.epoch, 7);
   expect(relisted.entries.map((entry) => [entry.version, entry.startedAt, entry.endedAt])).toEqual([
     [
@@ -288,8 +307,8 @@ test('after a cut, every complete entry diffs against the same content it did be
     ],
     [straddling, new Date(T0 + 202_000).toISOString(), new Date(T0 + 202_000).toISOString()],
   ]);
-  const atCut = await contentAtCut(history, 'diffed', doc, 6);
-  expect(await diffBaselines(history, 'diffed', relisted.entries)).toEqual(
+  const atCut = await contentAtCut(history, storedDocumentPath('diffed.md'), doc, 6);
+  expect(await diffBaselines(history, storedDocumentPath('diffed.md'), relisted.entries)).toEqual(
     new Map(
       relisted.entries.map((entry) => [
         entry.version,

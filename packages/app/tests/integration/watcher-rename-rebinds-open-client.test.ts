@@ -69,7 +69,7 @@ describe('an external (git-sync/watcher) move rebinds the open tab (PRD-8486)', 
     expect(oldClient.provider.isSynced).toBe(true);
     expect(oldClient.provider.isAuthenticated).toBe(true);
 
-    renameSync(join(server.contentDir, `${OLD_DOC}.md`), join(server.contentDir, `${NEW_DOC}.md`));
+    renameSync(join(server.contentDir, OLD_DOC), join(server.contentDir, NEW_DOC));
 
     await pollUntil(async () => (await getHeadings(server.port, NEW_DOC)).status === 200, 30_000);
     await pollUntil(async () => closeEvents.length > 0, 20_000, 100, 'a server-driven close');
@@ -88,7 +88,7 @@ describe('an external (git-sync/watcher) move rebinds the open tab (PRD-8486)', 
     expect(after.body).toEqual({
       defined: true,
       code: 'NOT_FOUND',
-      message: `Document not found: ${OLD_DOC} was renamed to ${NEW_DOC}.md. Read it at its new path.`,
+      message: `Document not found: ${OLD_DOC} was renamed to ${NEW_DOC}. Read it at its new path.`,
       data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
     });
 
@@ -102,7 +102,7 @@ describe('an external (git-sync/watcher) move rebinds the open tab (PRD-8486)', 
     const { closeEvents, authFailures } = attached;
     expect(newClient.provider.isAuthenticated).toBe(true);
 
-    renameSync(join(server.contentDir, `${NEW_DOC}.md`), join(server.contentDir, `${OLD_DOC}.md`));
+    renameSync(join(server.contentDir, NEW_DOC), join(server.contentDir, OLD_DOC));
 
     await pollUntil(async () => (await getHeadings(server.port, OLD_DOC)).status === 200, 30_000);
     await pollUntil(async () => closeEvents.length > 0, 20_000, 100, 'a server-driven close');

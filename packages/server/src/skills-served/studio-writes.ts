@@ -45,6 +45,7 @@ import {
   stripFrontmatter,
   WebsiteSkillPolicyError,
 } from '@inkeep/openknowledge-core';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { replyWarnings, type Warning } from '@inkeep/openknowledge-core/public-api';
 import {
   documentBytesShortfall,
@@ -73,7 +74,6 @@ import {
   patchSkillMd,
   validateSkillMdFrontmatter,
 } from '../content/skill-content.ts';
-import { splitDocFilename, stripDocExtension } from '../doc-extensions.ts';
 import { describeFmEditError } from '../fm-edit-error.ts';
 import { heredocWrite, listPaths, quoteForShell } from '../mcp/brain/shared/paths.ts';
 import { getLogger } from '../runtime-logger.ts';
@@ -95,11 +95,7 @@ import {
   type MarketplaceSkill,
   type SkillFetchTransports,
 } from '../skills-marketplace/acquire.ts';
-import {
-  type DocName,
-  StaleStagedWriteError,
-  type StoredHeadResult,
-} from '../storage/providers.ts';
+import { StaleStagedWriteError, type StoredHeadResult } from '../storage/providers.ts';
 import type { ServedSkill, ServedSkillBundle, SkillCatalog, SkillLinkState } from './catalog.ts';
 import type { SkillCopySync } from './copy-sync.ts';
 import { IMPORT_SCRIPT_MAX_CHARS, importCommand } from './import-command.ts';
@@ -153,6 +149,10 @@ export interface SkillFolderDeletion {
   readonly ok: boolean;
   readonly trashEntryId?: string;
   readonly trashEntryExpiresAt?: string;
+}
+
+export function skillDocumentPath(folder: string, file: string): DocumentPath {
+  return storedDocumentPath(`${folder}/${file}`);
 }
 
 export interface StudioSkillDocuments {
@@ -227,9 +227,9 @@ export interface StudioSkillLinks {
 export interface StudioSkillStore {
   readonly catalog: SkillCatalog;
   readonly paths: () => readonly string[];
-  readonly documentPaths: () => readonly string[];
-  readonly readStoredHead: (name: DocName) => Promise<StoredHeadResult>;
-  readonly historyEntries: (name: DocName) => Promise<number>;
+  readonly documentPaths: () => readonly DocumentPath[];
+  readonly readStoredHead: (name: DocumentPath) => Promise<StoredHeadResult>;
+  readonly historyEntries: (name: DocumentPath) => Promise<number>;
   readonly run: (
     command: string,
     summary: string,
@@ -820,7 +820,7 @@ export async function putStudioSkillFile(
   const preconditions =
     request.base === undefined || created
       ? undefined
-      : await unchangedSince(store, path, request.base);
+      : await unchangedSince(store, skillDocumentPath(skill.path, request.path), request.base);
   try {
     await commit(
       store,
@@ -831,9 +831,8 @@ export async function putStudioSkillFile(
   } catch (error) {
     throw error instanceof StaleStagedWriteError ? fileChangedSinceEdit() : error;
   }
-  const stored = splitDocFilename(request.path);
   return {
-    path: `${stored.name}${stored.suffix}`,
+    path: request.path,
     created,
     kind: skillFileKind(request.path),
     content: store.local === undefined || mdReference(request.path),
@@ -850,10 +849,9 @@ function fileChangedSinceEdit(): BrainOperationError {
 
 async function unchangedSince(
   store: StudioSkillStore,
-  path: string,
+  name: DocumentPath,
   base: string,
 ): Promise<CommitPreconditions | undefined> {
-  const name = splitDocFilename(path).name;
   const head = await store.readStoredHead(name);
   if (!head.ok) throw operationProblem(404, 'not-found', 'Skill file not found.');
   if (head.content !== base) throw fileChangedSinceEdit();
@@ -1411,11 +1409,10 @@ async function moveToAgents(
   const expectedHeads = [];
   const contents = new Map<string, string>();
   for (const path of changed.flatMap(documentsIn)) {
-    const docName = stripDocExtension(path);
-    const head = await store.readStoredHead(docName);
+    const head = await store.readStoredHead(path);
     if (!head.ok) continue;
     contents.set(path, head.content);
-    if (head.version !== undefined) expectedHeads.push({ name: docName, version: head.version });
+    if (head.version !== undefined) expectedHeads.push({ name: path, version: head.version });
   }
   const filesOf = (folder: string) =>
     new Map(documentsIn(folder).map((path) => [path.slice(folder.length + 1), contents.get(path)]));
@@ -2194,12 +2191,13 @@ async function replaceThroughAside(
   const { dest, target, summary } = move;
   const aside = `${posix.dirname(dest)}/ok-replaced-${crypto.randomUUID()}`;
   const emptyDest = { expectedFolders: [{ path: dest, files: [] }] };
-  const head = await store.readStoredHead(`${dest}/SKILL`);
+  const manifest = skillDocumentPath(dest, 'SKILL.md');
+  const head = await store.readStoredHead(manifest);
   if (!head.ok || head.version === undefined)
     return discardStaging(store, target, dest, destinationChanged());
   try {
     await commit(store, `mv ${quoteForShell(dest)} ${quoteForShell(aside)}`, summary, {
-      expectedHeads: [{ name: `${dest}/SKILL`, version: head.version }],
+      expectedHeads: [{ name: manifest, version: head.version }],
     });
   } catch (error) {
     if (!store.paths().some((path) => path.startsWith(`${aside}/`)))
@@ -2294,7 +2292,7 @@ async function writeImportedBundle(
   if (!staged) return;
   const settleProjection = existing === undefined ? undefined : store.settleProjection;
   const companionPaths = companions.map((file) => file.path);
-  const stagedPages = new Set(store.documentPaths());
+  const stagedPages = new Set<string>(store.documentPaths());
   const publishedPages = skill.files
     .filter((file) => file.bytes.byteLength > 0 && stagedPages.has(`${target}/${file.path}`))
     .map((file) => `${dest}/${file.path}`);

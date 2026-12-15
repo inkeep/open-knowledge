@@ -7,7 +7,6 @@ import type {
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import { AcpRegistry } from './registry.ts';
 import {
@@ -78,7 +77,6 @@ function makeManager(seams: {
   const localDir = tmp();
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir: tmp(),
     localDir,
     projectSkillSourceDir: null,

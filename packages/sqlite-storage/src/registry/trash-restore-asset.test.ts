@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
@@ -137,7 +138,7 @@ test('an asset whose name was taken comes back under the next free suffix and le
 test('a page or folder holding the name counts as taken', async () => {
   const original = await upload('', 'notes.png', 'ab');
   const entryId = await remove('notes.png');
-  await registry.createFolder({ name: 'notes.png', attribution });
+  await registry.createFolder({ path: 'notes.png', attribution });
 
   expect(await registry.restoreTrashEntry({ entryId, attribution })).toMatchObject({
     ok: true,
@@ -148,7 +149,7 @@ test('a page or folder holding the name counts as taken', async () => {
 
 test('an asset whose folder was renamed after the delete comes back inside the renamed folder', async () => {
   const assetId = await upload('trip', 'map.png', 'ab');
-  await registry.create('trip/notes', '.md', attribution);
+  await registry.create(storedDocumentPath('trip/notes.md'), attribution);
   const entryId = await remove('trip/map.png');
   const renamed = await registry.rename({
     scope: 'subtree',
@@ -181,7 +182,7 @@ test('an asset whose 255-byte name was taken stays deleted, since every suffixed
 
 test('an asset whose folder was renamed so it would land at a credentials path stays deleted', async () => {
   await upload('cfg/gh', 'hosts.yml', 'ab');
-  await registry.create('cfg/notes', '.md', attribution);
+  await registry.create(storedDocumentPath('cfg/notes.md'), attribution);
   const entryId = await remove('cfg/gh/hosts.yml');
   expect(
     await registry.rename({ scope: 'subtree', from: 'cfg', to: '.config', attribution }),

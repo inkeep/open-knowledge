@@ -9,8 +9,8 @@ import { anchorFromHash, hashFromDocPath, pushHashWithoutNavigation } from '@/li
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-function pageHash(docName: string, anchor?: string | null): string {
-  return hashFromDocPath(storedDocumentPath(`${docName}.md`), anchor);
+function pageHash(path: string, anchor?: string | null): string {
+  return hashFromDocPath(storedDocumentPath(path), anchor);
 }
 
 vi.mock('@/lib/use-collab-url', () => ({
@@ -31,23 +31,23 @@ const { ProviderPool } = await import('./provider-pool');
 const { documentIndexOf } = await import('./document-index');
 const { __resetPageListCacheForTests, setPageListCache } = await import('./page-list-cache');
 
-function listPages(...docNames: readonly string[]): void {
+function listPages(...paths: readonly string[]): void {
   setPageListCache({
-    pages: new Set(docNames),
+    pages: new Set(paths),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     documentIndex: documentIndexOf(
-      new Map(docNames.map((docName) => [docName, storedDocumentPath(`${docName}.md`)])),
+      new Map(paths.map((path) => [path, storedDocumentPath(path)])),
       true,
     ),
   });
 }
 
-const START = 'guide/start';
-const DRAFT = 'guide/draft';
-const FINAL = 'guide/final';
-const OTHER = 'guide/other';
-const ARCHIVED_START = 'archive/start';
+const START = 'guide/start.md';
+const DRAFT = 'guide/draft.md';
+const FINAL = 'guide/final.md';
+const OTHER = 'guide/other.md';
+const ARCHIVED_START = 'archive/start.md';
 const DRAFT_SECTION = 'intro';
 
 type RenameState = 'idle' | 'pending' | 'settled' | 'failed';
@@ -62,9 +62,9 @@ function Harness() {
     );
     pushHashWithoutNavigation(pageHash(docName, anchor), 'permanent');
   };
-  const move = (fromDocName: string, toDocName: string) => {
+  const move = (fromPath: string, toPath: string) => {
     setRenameState('pending');
-    void ctx.reconcileLocalRename({ renamed: [{ fromDocName, toDocName }] }).then(
+    void ctx.reconcileLocalRename({ renamed: [{ fromPath, toPath }] }).then(
       () => setRenameState('settled'),
       () => setRenameState('failed'),
     );
@@ -101,7 +101,7 @@ async function click(name: string) {
 async function openAndAwaitAddress(name: string, docName: string) {
   await click(name);
   await waitFor(() => expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(docName)));
-  expect(window.location.hash).toBe(`#/${docName}.md`);
+  expect(window.location.hash).toBe(`#/${docName}`);
 }
 
 async function awaitRenameSettled() {
@@ -152,9 +152,6 @@ describe('browser history when a page is moved on this device', () => {
     await awaitRenameSettled();
 
     expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(FINAL));
-    expect(window.location.hash).toBe('#/guide/draft.md');
-
-    listPages(START, FINAL, OTHER);
     await waitFor(() => expect(window.location.hash).toBe('#/guide/final.md'));
 
     await goBack();
@@ -173,7 +170,6 @@ describe('browser history when a page is moved on this device', () => {
     await awaitRenameSettled();
 
     expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(FINAL));
-    listPages(START, FINAL, OTHER);
     await waitFor(() => expect(window.location.hash.startsWith('#/guide/final.md')).toBe(true));
     expect(anchorFromHash(window.location.hash)).toBeNull();
 

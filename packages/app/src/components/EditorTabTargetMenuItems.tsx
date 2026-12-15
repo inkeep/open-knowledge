@@ -11,7 +11,6 @@ import { OpenInAgentEmptySpaceSubmenu } from '@/components/handoff/OpenInAgentEm
 import { useHandoffDispatch } from '@/components/handoff/useHandoffDispatch';
 import { useInstalledAgents } from '@/components/handoff/useInstalledAgents';
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
-import { usePageList } from '@/components/PageListContext';
 import {
   ContextMenuGroup,
   ContextMenuItem,
@@ -21,12 +20,11 @@ import {
   ContextMenuSubTrigger,
 } from '@/components/ui/base-context-menu';
 import { useDocumentAccess } from '@/editor/document-access';
-import type { DocumentIndex } from '@/editor/document-index';
 import { hasLocalFs, useControlPlane } from '@/lib/brain-capabilities';
 import { joinBrainPath } from '@/lib/brain-paths';
 import { copyFullPathWithToast, copyRelativePathWithToast } from '@/lib/copy-text-with-toast';
 import { emitCreateTopLevelFile } from '@/lib/create-file-events';
-import { hashFromAssetPath, hashFromFolderPath, hashFromListedDoc } from '@/lib/doc-hash';
+import { hashFromAssetPath, hashFromDocOrArtifactName, hashFromFolderPath } from '@/lib/doc-hash';
 import { copyLinkForHash } from '@/lib/document-link';
 import {
   buildSendToAiInputForActiveTarget,
@@ -60,20 +58,10 @@ const CONTEXT_FILE_TARGET_MENU_PRIMITIVES = {
   SubTrigger: ContextMenuSubTrigger,
 } satisfies FileTargetMenuPrimitives;
 
-function relativePathForTarget(target: EditorTabFileTarget, docExt?: string): string {
-  if (target.kind !== 'doc' || /\.(md|mdx)$/i.test(target.docName)) {
-    return resolveActiveTargetRelativePath(target);
-  }
-  return `${target.docName}${docExt ?? '.md'}`;
-}
-
-function hashForTabTarget(
-  target: EditorTabFileTarget,
-  documentIndex: DocumentIndex,
-): string | null {
+function hashForTabTarget(target: EditorTabFileTarget): string {
   switch (target.kind) {
     case 'doc':
-      return hashFromListedDoc(documentIndex, target.docName);
+      return hashFromDocOrArtifactName(target.docName);
     case 'folder':
       return hashFromFolderPath(target.folderPath);
     case 'asset':
@@ -93,16 +81,11 @@ function syncedItemForTabTarget(target: EditorTabFileTarget): CloudSyncedItem {
 }
 
 interface EditorTabTargetMenuItemsProps {
-  docExt?: string;
   target: EditorTabFileTarget;
   onRename: () => void;
 }
 
-export function EditorTabTargetMenuItems({
-  docExt,
-  target,
-  onRename,
-}: EditorTabTargetMenuItemsProps) {
+export function EditorTabTargetMenuItems({ target, onRename }: EditorTabTargetMenuItemsProps) {
   const { t } = useLingui();
   const fileOps = useFileOpsCapabilities();
   const waitsForSetup = useFileOpsWaitForSetup();
@@ -110,9 +93,8 @@ export function EditorTabTargetMenuItems({
   const workspace = useBrain();
   const installStates = useInstalledAgents().states;
   const { dispatch } = useHandoffDispatch();
-  const { documentIndex } = usePageList();
-  const relativePath = relativePathForTarget(target, docExt);
-  const linkHash = hashForTabTarget(target, documentIndex);
+  const relativePath = resolveActiveTargetRelativePath(target);
+  const linkHash = hashForTabTarget(target);
   const isManaged = hasConfigPathSegment(relativePath);
   const mutable = canEdit && !isManaged;
   const isAsset = target.kind === 'asset';
@@ -193,7 +175,7 @@ export function EditorTabTargetMenuItems({
             }
           : undefined
       }
-      onCopyLink={cloud && linkHash !== null ? () => copyLinkForHash(linkHash) : undefined}
+      onCopyLink={cloud ? () => copyLinkForHash(linkHash) : undefined}
       onCopyRelativePath={() => copyRelativePathWithToast(relativePath)}
       duplicate={
         mutable

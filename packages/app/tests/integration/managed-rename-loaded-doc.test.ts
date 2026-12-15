@@ -30,7 +30,7 @@ describe('Managed rename — loaded-Y.Doc rewrite path (QA-040 / QA-008)', () =>
 
     const ctx = await createMultiClientContext({
       server,
-      docName: 'host',
+      docName: 'host.md',
       clientCount: 1,
     });
     cleanups.push(() => ctx.cleanup());
@@ -58,7 +58,7 @@ describe('Managed rename — loaded-Y.Doc rewrite path (QA-040 / QA-008)', () =>
     const res = await cliFetch(`http://127.0.0.1:${server.port}/api/rename-path`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', fromPath: 'old', toPath: 'new' }),
+      body: JSON.stringify({ kind: 'file', fromPath: 'old.md', toPath: 'new.md' }),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {

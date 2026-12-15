@@ -9,13 +9,9 @@ import {
 } from '@/lib/doc-hash';
 import { isSystemDoc } from '../is-system-doc';
 
-type PageLookup = { readonly path: string } | { readonly name: string };
-
-function lookupOfRoute(route: string): PageLookup | null {
-  const path = docPathFromHash(route);
-  if (path !== null) return isSystemDoc(path) ? null : { path };
-  const name = studioDocNameFromHash(route);
-  return name === null || isSystemDoc(name) ? null : { name };
+function pathOfRoute(route: string): string | null {
+  const path = docPathFromHash(route) ?? studioDocNameFromHash(route);
+  return path === null || isSystemDoc(path) ? null : path;
 }
 
 export function cloudPageLinkTarget(href: string, server: string) {
@@ -26,6 +22,6 @@ export function cloudPageLinkTarget(href: string, server: string) {
   const [, workspace, brain] = brainPath.split('/');
   if (!workspace || !brain || isReservedWorkspaceAlias(workspace)) return null;
   const route = routeOfBrainAddress(brainPath, url);
-  const lookup = threadIdFromHash(route) === null ? lookupOfRoute(route) : null;
-  return lookup === null ? null : { workspace, brain, lookup, anchor: anchorFromHash(route) };
+  const path = threadIdFromHash(route) === null ? pathOfRoute(route) : null;
+  return path === null ? null : { workspace, brain, path, anchor: anchorFromHash(route) };
 }

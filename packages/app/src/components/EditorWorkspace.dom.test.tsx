@@ -723,7 +723,6 @@ describe('EditorWorkspace', () => {
           ? serializeSidebarDragPayload({
               v: 2,
               kind: 'doc',
-              docName: 'notes/Dragged',
               path: storedDocumentPath('notes/Dragged.md'),
               size: null,
             })
@@ -750,7 +749,7 @@ describe('EditorWorkspace', () => {
 
     expect(openTargetInPane).toHaveBeenCalledWith(
       'pane-b',
-      { kind: 'doc', target: 'notes/Dragged', docName: 'notes/Dragged' },
+      { kind: 'doc', target: 'notes/Dragged.md', docName: 'notes/Dragged.md' },
       { disposition: 'permanent', consumeActiveNewTab: true },
     );
     expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
@@ -771,7 +770,6 @@ describe('EditorWorkspace', () => {
     const dataTransfer = sidebarDataTransfer({
       v: 2,
       kind: 'doc',
-      docName: 'notes/Nested',
       path: storedDocumentPath('notes/Nested.md'),
       size: null,
     });
@@ -845,7 +843,6 @@ describe('EditorWorkspace', () => {
       payload: {
         v: 2,
         kind: 'doc',
-        docName: 'notes/Linked',
         path: storedDocumentPath('notes/Linked.md'),
         size: null,
       },
@@ -895,7 +892,6 @@ describe('EditorWorkspace', () => {
             ? serializeSidebarDragPayload({
                 v: 2,
                 kind: 'doc',
-                docName: 'notes/Old',
                 path: storedDocumentPath('notes/Old.md'),
                 size: null,
               })
@@ -910,7 +906,6 @@ describe('EditorWorkspace', () => {
         sidebarDataTransfer({
           v: 2,
           kind: 'doc',
-          docName: 'notes/Two\nLines',
           path: storedDocumentPath('notes/Two\nLines.md'),
           size: null,
         }),
@@ -922,7 +917,6 @@ describe('EditorWorkspace', () => {
         sidebarDataTransfer({
           v: 2,
           kind: 'doc',
-          docName: 'notes/Linked',
           path: storedDocumentPath('notes/Linked.md'),
           size: null,
         }),
@@ -972,7 +966,6 @@ describe('EditorWorkspace', () => {
     const dataTransfer = sidebarDataTransfer({
       v: 2,
       kind: 'doc',
-      docName: 'notes/Dragged',
       path: storedDocumentPath('notes/Dragged.md'),
       size: null,
     });
@@ -985,7 +978,7 @@ describe('EditorWorkspace', () => {
 
     expect(openTargetInPane).toHaveBeenCalledWith(
       'pane-b',
-      { kind: 'doc', target: 'notes/Dragged', docName: 'notes/Dragged' },
+      { kind: 'doc', target: 'notes/Dragged.md', docName: 'notes/Dragged.md' },
       { disposition: 'permanent', consumeActiveNewTab: false },
     );
     expect(editorDrop).not.toHaveBeenCalled();
@@ -1002,7 +995,6 @@ describe('EditorWorkspace', () => {
     const dataTransfer = sidebarDataTransfer({
       v: 2,
       kind: 'doc',
-      docName: 'notes/Dragged',
       path: storedDocumentPath('notes/Dragged.md'),
       size: null,
     });
@@ -1016,7 +1008,7 @@ describe('EditorWorkspace', () => {
 
     expect(openTargetInPane).toHaveBeenCalledWith(
       'pane-b',
-      { kind: 'doc', target: 'notes/Dragged', docName: 'notes/Dragged' },
+      { kind: 'doc', target: 'notes/Dragged.md', docName: 'notes/Dragged.md' },
       { disposition: 'permanent', consumeActiveNewTab: false },
     );
     expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
@@ -1030,7 +1022,6 @@ describe('EditorWorkspace', () => {
     const dataTransfer = sidebarDataTransfer({
       v: 2,
       kind: 'doc',
-      docName: 'notes/Linked',
       path: storedDocumentPath('notes/Linked.md'),
       size: null,
     });
@@ -1063,7 +1054,6 @@ describe('EditorWorkspace', () => {
     const dataTransfer = sidebarDataTransfer({
       v: 2,
       kind: 'doc',
-      docName: 'notes/Linked',
       path: storedDocumentPath('notes/Linked.md'),
       size: null,
     });
@@ -1106,7 +1096,6 @@ describe('EditorWorkspace', () => {
     const dataTransfer = sidebarDataTransfer({
       v: 2,
       kind: 'doc',
-      docName: 'notes/Dragged',
       path: storedDocumentPath('notes/Dragged.md'),
       size: null,
     });
@@ -1122,7 +1111,7 @@ describe('EditorWorkspace', () => {
 
     expect(openTargetInPane).toHaveBeenCalledWith(
       'pane-a',
-      { kind: 'doc', target: 'notes/Dragged', docName: 'notes/Dragged' },
+      { kind: 'doc', target: 'notes/Dragged.md', docName: 'notes/Dragged.md' },
       { disposition: 'permanent', consumeActiveNewTab: true },
     );
     expect(editorPane?.getAttribute('data-sidebar-drop-active')).toBeNull();
@@ -1138,7 +1127,6 @@ describe('EditorWorkspace', () => {
     const dataTransfer = sidebarDataTransfer({
       v: 2,
       kind: 'doc',
-      docName: 'notes/Dragged',
       path: storedDocumentPath('notes/Dragged.md'),
       size: null,
     });
@@ -1163,7 +1151,7 @@ describe('EditorWorkspace', () => {
     expect(openTargetInPane).toHaveBeenCalledTimes(1);
     expect(openTargetInPane).toHaveBeenCalledWith(
       'pane-b',
-      { kind: 'doc', target: 'notes/Dragged', docName: 'notes/Dragged' },
+      { kind: 'doc', target: 'notes/Dragged.md', docName: 'notes/Dragged.md' },
       { disposition: 'permanent', consumeActiveNewTab: false },
     );
     expect(openTarget).not.toHaveBeenCalled();
@@ -1195,7 +1183,6 @@ describe('EditorWorkspace', () => {
     const dataTransfer = sidebarDataTransfer({
       v: 2,
       kind: 'doc',
-      docName: 'notes/Dragged',
       path: storedDocumentPath('notes/Dragged.md'),
       size: null,
     });
@@ -1216,7 +1203,6 @@ describe('EditorWorkspace', () => {
     const dataTransfer = sidebarDataTransfer({
       v: 2,
       kind: 'doc',
-      docName: 'notes/Dragged',
       path: storedDocumentPath('notes/Dragged.md'),
       size: null,
     });

@@ -16,6 +16,7 @@ import {
   writeCreatedPageHash,
 } from '@/lib/create-page';
 import { useFileOpsCapabilities } from '@/lib/file-ops-capability-store';
+import { pageTitleOf } from '@/lib/listed-entry';
 import { cn } from '@/lib/utils';
 import { getEditorDocName } from '../extensions/doc-context.ts';
 import { mediaSrcOfAssetPath } from '../utils/media-src';
@@ -24,7 +25,7 @@ import { useJsxComponentHost } from './jsx-host-context.tsx';
 function newBoardSeed(hostDocName: string | null, takenNames: Iterable<string>): CreatePageSeed {
   const slash = hostDocName?.lastIndexOf('/') ?? -1;
   const initialDir = hostDocName?.slice(0, slash + 1) ?? '';
-  const stem = hostDocName ? `${hostDocName.slice(slash + 1)}-board` : 'board';
+  const stem = hostDocName ? `${pageTitleOf(hostDocName)}-board` : 'board';
   const path = nextFreeName(
     takenNames,
     (attempt) => `${initialDir}${stem}${attempt === 1 ? '' : `-${attempt}`}.excalidraw`,
@@ -36,7 +37,7 @@ async function createBoardBeside(
   hostDocName: string | null,
   taken: Iterable<string>,
   addPage: AddCreatedPage,
-): Promise<{ docName: string; requestedPath: DocumentPath } | undefined> {
+): Promise<{ path: DocumentPath } | undefined> {
   try {
     return await createPageFromSeedAndUpdate(newBoardSeed(hostDocName, taken), { addPage });
   } catch (err) {
@@ -74,10 +75,10 @@ export function NewBoardButton({
     setBusy(false);
     if (
       board !== undefined &&
-      updateTextPropFrom('src', currentSrc, mediaSrcOfAssetPath(board.docName)) &&
+      updateTextPropFrom('src', currentSrc, mediaSrcOfAssetPath(board.path)) &&
       currentRoute() === startRoute
     ) {
-      writeCreatedPageHash(board.docName, board.requestedPath, scopeGeneration);
+      writeCreatedPageHash(board.path, scopeGeneration);
     }
   };
 

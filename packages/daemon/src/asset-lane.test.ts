@@ -8284,7 +8284,7 @@ describe('AssetLane link fixes', () => {
     rig.cloud.answerRewrites({
       kind: 'answered',
       rewritten: [],
-      skipped: [{ docName: 'notes', reason: 'not_found' }],
+      skipped: [{ path: 'notes', reason: 'not_found' }],
     });
 
     rig.lane.touch([rel('shot.png')]);
@@ -8942,7 +8942,7 @@ describe('AssetLane link removals', () => {
       ...Array.from({ length: LADDER_MS.length + 1 }, () => ({
         kind: 'answered' as const,
         removed: [],
-        skipped: [{ docName: 'never', reason: 'not_linked' }],
+        skipped: [{ path: 'never', reason: 'not_linked' }],
       })),
     );
     recordDrop(rig, 'shot.png', ['never']);
@@ -9803,6 +9803,96 @@ describe('AssetLane uploads and the account that started them', () => {
     rig.cloud.calls.length = 0;
     return created.plan.uploadId;
   }
+
+  function seedUnresolvedLink(rig: Rig, name: string, data: Uint8Array, removing: boolean) {
+    const db = new DatabaseSync(rig.custodyPath);
+    try {
+      db.prepare(
+        `INSERT INTO asset_link (workspace_id, rel_path_fold, rel_path, doc_name, created_at,
+         local_fold, local_path, sha256, removing) VALUES (?, ?, ?, '//unresolved/private.md', 1, ?, ?, ?, ?)`,
+      ).run(WS, pathFold(name), name, pathFold(name), name, sha256Bytes(data), Number(removing));
+    } finally {
+      db.close();
+    }
+  }
+
+  test('Discard keeps uploads and unsent files with unresolved links without editing the pages', async () => {
+    const warn = vi.fn();
+    const rig = createRig({
+      mode: 'upload-only',
+      principal: () => OWNER,
+      logger: { ...SILENT, warn },
+    });
+    const data = bytes(52, 72);
+    await openCloudUpload(rig, 'private.jpg', data, OWNER);
+    await openCloudUpload(rig, 'other.jpg', bytes(54, 72), OWNER);
+    rig.write('unsent.jpg', data);
+    rig.cloud.pages.set('verified.md', ['private.jpg', 'unsent.jpg']);
+    seedUnresolvedLink(rig, 'private.jpg', data, false);
+    seedUnresolvedLink(rig, 'unsent.jpg', data, false);
+    await rig.lane.stop();
+    rig.lane = rig.newLane();
+
+    expect(await rig.lane.endUploads('discard')).toEqual({
+      ended: 1,
+      unreachable: 2,
+      refused: 0,
+      owed: 0,
+    });
+    expect(rig.files()).toEqual(['private.jpg', 'unsent.jpg']);
+    expect(rig.custody.uploads(WS).map(({ relPath }) => relPath)).toEqual(['private.jpg']);
+    expect(rig.tap.count('endUpload')).toBe(1);
+    expect(rig.tap.count('removeAssetLinks')).toBe(0);
+    expect(warn).toHaveBeenCalledWith(
+      { event: 'asset.link-record.unresolved', count: 2 },
+      expect.stringContaining('support'),
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('private');
+    expect(await rig.lane.drained()).toBe(false);
+
+    await rig.lane.stop();
+    const db = new DatabaseSync(rig.custodyPath);
+    try {
+      db.prepare(
+        `UPDATE asset_link SET doc_name = 'verified.md'
+         WHERE workspace_id = ? AND doc_name = '//unresolved/private.md' AND removing = 1`,
+      ).run(WS);
+    } finally {
+      db.close();
+    }
+    rig.lane = rig.newLane();
+    expect(await rig.lane.endUploads('discard')).toEqual({
+      ended: 2,
+      unreachable: 0,
+      refused: 0,
+      owed: 0,
+    });
+    expect(rig.cloud.pages.get('verified.md')).toEqual([]);
+    expect(await rig.lane.drained()).toBe(true);
+  });
+
+  test('a migrated pending removal prevents a queued upload end from replaying or handing off', async () => {
+    const rig = createRig({ mode: 'upload-only', principal: () => OWNER });
+    const data = bytes(53, 72);
+    const uploadId = await openCloudUpload(rig, 'pending.jpg', data, OWNER);
+    rig.custody.recordOwedEnd(WS, { uploadId, owner: OWNER, mode: 'discard', recordedMs: 1 });
+    seedUnresolvedLink(rig, 'pending.jpg', data, true);
+    await rig.lane.stop();
+    rig.lane = rig.newLane();
+    await rig.start();
+    await rig.drain();
+    expect(rig.lane.workStatus()).toBe('blocked');
+    expect(rig.tap.count('endUpload')).toBe(0);
+    expect(rig.tap.count('removeAssetLinks')).toBe(0);
+    expect(rig.custody.owedEnds(WS, OWNER)).toHaveLength(1);
+    expect(await rig.lane.endUploads('abandon')).toEqual({
+      ended: 0,
+      unreachable: 1,
+      refused: 0,
+      owed: 0,
+    });
+    expect(rig.read('pending.jpg')).toEqual(data);
+  });
 
   test.each([
     { entry: 'oweEnds', end: (lane: AssetLane) => lane.oweEnds(), ended: false },
@@ -13610,15 +13700,15 @@ describe('asset effects under a binding safety hold', () => {
     });
     rig.custody.recordLink(WS, {
       relPath: rel('shot.png'),
-      docName: 'notes',
+      docName: 'notes.md',
       createdMs: 1,
       sha256: sha256Bytes(bytes(207, 90)),
     });
-    rig.custody.planLinkFix(WS, pathFold('shot.png'), 'notes', {
+    rig.custody.planLinkFix(WS, pathFold('shot.png'), 'notes.md', {
       to: rel('shot-1.png'),
       trigger: 'naming',
     });
-    rig.cloud.pages.set('notes', ['shot.png']);
+    rig.cloud.pages.set('notes.md', ['shot.png']);
     gate.raise(HOLD.kind, HOLD.detail);
 
     rig.lane.reconnected();
@@ -13637,7 +13727,7 @@ describe('asset effects under a binding safety hold', () => {
     expect(callsOf(rig, 'end ')).toEqual(['end upload-owed']);
     expect(rig.custody.owedEnds(WS, 'u1')).toEqual([]);
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'shot.png', to: 'shot-1.png', docNames: ['notes'] },
+      { from: 'shot.png', to: 'shot-1.png', docNames: ['notes.md'] },
     ]);
   });
 

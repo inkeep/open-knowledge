@@ -133,7 +133,7 @@ async function writeDocument(
   content: string,
   mode: 'append' | 'replace',
 ): Promise<{ readonly outcome: unknown; readonly saved: unknown }> {
-  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${docName}.md`, {
+  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, docName, {
     content,
     mode,
   });
@@ -148,7 +148,7 @@ const localFetch = (url: string) =>
 
 async function brainText(host: LocalFolderHost, docName: string): Promise<string> {
   const response = await localFetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: docName })}`,
   );
   if (response.status !== 200)
     throw new Error(`reading ${docName} answered ${response.status}: ${await response.text()}`);
@@ -157,7 +157,7 @@ async function brainText(host: LocalFolderHost, docName: string): Promise<string
 
 async function docIdOf(host: LocalFolderHost, docName: string): Promise<string> {
   const response = await localFetch(
-    `${host.url}/v1/brains/local/documents/lookup?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/lookup?${new URLSearchParams({ path: docName })}`,
   );
   if (response.status !== 200)
     throw new Error(`${docName} has no live document (status ${response.status})`);
@@ -247,7 +247,7 @@ function heldPageTexts(held: HeldPages, index: number): HeldPageTexts {
       return {
         held,
         relPath: `changed/page-${n}.md`,
-        docName: `changed/page-${n}`,
+        docName: `changed/page-${n}.md`,
         renamedFrom: null,
         onDiskFirst: `# Page ${n}\n\nFirst line ${n}.\n`,
         brainWrite: `Brain line ${n}.\n`,
@@ -258,7 +258,7 @@ function heldPageTexts(held: HeldPages, index: number): HeldPageTexts {
       return {
         held,
         relPath: `arrived/page-${n}.md`,
-        docName: `arrived/page-${n}`,
+        docName: `arrived/page-${n}.md`,
         renamedFrom: null,
         onDiskFirst: null,
         brainWrite: `# Page ${n}\n\nBrain text ${n}.\n`,
@@ -269,7 +269,7 @@ function heldPageTexts(held: HeldPages, index: number): HeldPageTexts {
       return {
         held,
         relPath: `renamed/after-${n}.md`,
-        docName: `renamed/after-${n}`,
+        docName: `renamed/after-${n}.md`,
         renamedFrom: `renamed/before-${n}.md`,
         onDiskFirst: `# Page ${n}\n\nWritten before the rename ${n}.\n`,
         brainWrite: '',
@@ -280,7 +280,7 @@ function heldPageTexts(held: HeldPages, index: number): HeldPageTexts {
       return {
         held,
         relPath: `grown/page-${n}.md`,
-        docName: `grown/page-${n}`,
+        docName: `grown/page-${n}.md`,
         renamedFrom: null,
         onDiskFirst: `# Page ${n}\n\nFirst line ${n}.\n`,
         brainWrite: `Brain line ${n}.\n`,
@@ -411,7 +411,7 @@ async function writeBrainPagesHeld(
   for (const relPath of paths) {
     const written = await writeDocument(
       host,
-      relPath.replace(/\.md$/, ''),
+      relPath,
       'Written in OpenKnowledge while its folder could not be written.\n',
       'append',
     );
@@ -436,7 +436,7 @@ async function editThroughSecondLink(
   for (let index = 0; index < count; index++)
     await writeDocument(
       host,
-      keptPagePath(index).replace(/\.md$/, ''),
+      keptPagePath(index),
       `Written in OpenKnowledge after the file gained a second link ${numbered(index)}.\n`,
       'append',
     );
@@ -554,7 +554,7 @@ export async function waitingPagesBrain(
             host,
             paths: Array.from({ length: count }, (_, index) => ({
               relPath: keptPagePath(index),
-              docName: keptPagePath(index).replace(/\.md$/, ''),
+              docName: keptPagePath(index),
               heldAs: null,
               stranded: null,
             })),

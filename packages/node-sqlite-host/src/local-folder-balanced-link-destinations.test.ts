@@ -111,11 +111,11 @@ test('folder exec keeps balanced inline destinations resolved through a move', a
   expect
     .soft(before.documents, 'forward links before the moves')
     .toEqual(['Studio (Blue)/batch/Board.md', 'Team/batch/(Unit) Notes/Guide.md']);
-  expect.soft(before.deadTargets, 'dead links before the moves').toEqual(['Missing']);
+  expect.soft(before.deadTargets, 'dead links before the moves').toEqual(['Missing.md']);
   expect
     .soft(after.documents, 'forward links after the moves')
     .toEqual(['Studio (Blue)/Board.md', 'Team/(Unit) Notes/Guide.md']);
-  expect.soft(after.deadTargets, 'dead links after the moves').toEqual(['Missing']);
+  expect.soft(after.deadTargets, 'dead links after the moves').toEqual(['Missing.md']);
   expect
     .soft(
       before.assets?.map((asset) => {

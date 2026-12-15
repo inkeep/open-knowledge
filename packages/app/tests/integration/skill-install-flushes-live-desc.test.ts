@@ -16,7 +16,7 @@ describe('moving a skill to .agents carries the live SKILL.md description (PRD-7
   let server: TestServer;
   let contentDir: string;
   const skillDirRel = '.claude/skills/flushtest';
-  const skillDocName = `${skillDirRel}/SKILL`;
+  const skillDocName = `${skillDirRel}/SKILL.md`;
 
   beforeEach(async () => {
     contentDir = mkdtempSync(join(tmpdir(), 'ok-skill-flush-'));

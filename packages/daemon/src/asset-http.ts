@@ -245,7 +245,8 @@ export type AssetRenameOutcome =
 
 type AssetLinkRefusal = { readonly kind: 'refused' };
 
-type LinkEditSkipped = { readonly docName: string; readonly reason: string };
+type LinkEditSkipped = { readonly path: string; readonly reason: string };
+
 const AdvertisedLimitsSchema = z.object({
   uploadLimits: z
     .object({
@@ -263,7 +264,6 @@ const DocumentPageSchema = z.object({
       id: z.string(),
       kind: z.string(),
       path: z.string(),
-      documentType: z.string().optional(),
     }),
   ),
   nextCursor: z.string().nullable(),
@@ -458,15 +458,6 @@ export function parseListedUpload(row: unknown): ListedUpload | null {
     return null;
   const relPath = parseRelPath(path);
   return relPath === null ? null : { path: relPath, state: listedUploadState(status) };
-}
-
-const MARKDOWN_SUFFIX = /\.mdx?$/i;
-
-export function listedDocumentName(path: unknown, documentType: unknown): string | null {
-  if (typeof path !== 'string' || path === '') return null;
-  if (documentType !== 'markdown') return path;
-  if (!MARKDOWN_SUFFIX.test(path)) return null;
-  return path.replace(MARKDOWN_SUFFIX, '');
 }
 
 async function classifyServedDigest(
@@ -675,6 +666,7 @@ const UPLOAD_FAILURE_HANDLING = {
   'urn:openknowledge:error:asset-uploading': 'backoff',
   'urn:openknowledge:error:asset-not-ready': 'operation',
   'urn:openknowledge:error:asset-not-found': 'operation',
+  'urn:openknowledge:error:doc-not-found': 'operation',
   'urn:openknowledge:error:asset-name-refused': 'operation',
   'urn:openknowledge:error:name-collision': 'operation',
   'urn:openknowledge:error:asset-precondition-failed': 'operation',
@@ -938,10 +930,7 @@ export function createAssetHttp(
           return malformed('page-names', 'The cloud answered a file listing with an unknown body');
         for (const item of parsed.data.items) {
           if (item.kind !== 'document' || !pageIds.has(item.id)) continue;
-          const docName = listedDocumentName(item.path, item.documentType);
-          if (docName === null)
-            return malformed('page-names', 'The cloud listed a document with an unknown name');
-          names.set(item.id, docName);
+          names.set(item.id, item.path);
         }
         if (names.size === pageIds.size) return { kind: 'listed', names, complete: true };
         cursor = parsed.data.nextCursor;
@@ -1356,7 +1345,7 @@ export function createAssetHttp(
         signal,
         ({ client, projectId: brainId }, callSignal) =>
           client.brains.assetLinks.rewrite(
-            { brainId, fromPath, toPath, docNames: [...docNames] },
+            { brainId, fromPath, toPath, documentPaths: [...docNames] },
             { signal: callSignal },
           ),
         (answer): AssetLinkRewriteOutcome => {
@@ -1365,7 +1354,7 @@ export function createAssetHttp(
             return malformed('rewrite', 'The cloud answered a link rewrite with an unknown body');
           return {
             kind: 'answered',
-            rewritten: parsed.data.rewrittenDocs.map(({ docName }) => docName),
+            rewritten: parsed.data.rewrittenDocs.map(({ path }) => path),
             skipped: parsed.data.skippedDocs,
           };
         },
@@ -1375,7 +1364,7 @@ export function createAssetHttp(
           return rewritten.length > 0 || refused !== undefined
             ? {
                 kind: 'interrupted',
-                rewritten: rewritten.map(({ docName }) => docName),
+                rewritten: rewritten.map(({ path }) => path),
                 ...(refused === undefined ? {} : { refusedDocs: [refused] }),
               }
             : null;
@@ -1389,7 +1378,7 @@ export function createAssetHttp(
         signal,
         ({ client, projectId: brainId }, callSignal) =>
           client.brains.assetLinks.remove(
-            { brainId, paths: [...paths], docNames: [...docNames] },
+            { brainId, paths: [...paths], documentPaths: [...docNames] },
             { signal: callSignal },
           ),
         (answer): AssetLinkRemoveOutcome => {
@@ -1401,7 +1390,7 @@ export function createAssetHttp(
             );
           return {
             kind: 'answered',
-            removed: parsed.data.removedDocs.map(({ docName }) => docName),
+            removed: parsed.data.removedDocs.map(({ path }) => path),
             skipped: parsed.data.skippedDocs,
           };
         },
@@ -1410,7 +1399,7 @@ export function createAssetHttp(
           return removed.length > 0 || refused !== undefined
             ? {
                 kind: 'interrupted',
-                removed: removed.map(({ docName }) => docName),
+                removed: removed.map(({ path }) => path),
                 ...(refused === undefined ? {} : { refusedDocs: [refused] }),
               }
             : null;

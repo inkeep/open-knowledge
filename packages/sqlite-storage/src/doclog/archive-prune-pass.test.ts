@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ArchiveHeadResult, ArchiveStore } from '../archive/archive.ts';
 import { pruneKeyframeBatch } from '../persistence/keyframe-retention.ts';
@@ -142,7 +143,7 @@ async function truncatedThrough(doc: SealDoc): Promise<number> {
 
 describe('the prune pass', () => {
   test('a document with few bytes but more than two blocks of rows is due, and the pass cuts one block of rows', async () => {
-    const doc = await createSealDoc(fixture, 'many-small-edits');
+    const doc = await createSealDoc(fixture, storedDocumentPath('many-small-edits.md'));
     await appendRows(doc, 20_500, 500, 16);
     await sealAll(doc);
 
@@ -156,7 +157,7 @@ describe('the prune pass', () => {
   });
 
   test('once a row cut leaves 20,000 small edits, retention keeps the cut, the first keyframe of each 10,000-row block and of each byte block above it, and the newest two', async () => {
-    const doc = await createSealDoc(fixture, 'long-small-edits');
+    const doc = await createSealDoc(fixture, storedDocumentPath('long-small-edits.md'));
     await appendRows(doc, 40_000, 500, 16);
     await sealAll(doc);
 
@@ -180,7 +181,7 @@ describe('the prune pass', () => {
   });
 
   test('a seal that leaves a document prunable makes pruning due, and the next pass cuts it', async () => {
-    const doc = await createSealDoc(fixture, 'idle');
+    const doc = await createSealDoc(fixture, storedDocumentPath('idle.md'));
     await appendRows(doc, 40, 8);
     expect(await pruneDue()).toBeNull();
 
@@ -198,7 +199,7 @@ describe('the prune pass', () => {
   test.each(['seal-only', 'seal-and-prune'] as const)(
     'in %s, a repeat pass with nothing due reads in one transaction and writes nothing',
     async (mode) => {
-      const doc = await createSealDoc(fixture, 'settled');
+      const doc = await createSealDoc(fixture, storedDocumentPath('settled.md'));
       await appendRows(doc, 4, null);
       await sealAll(doc);
       await pass(mode);
@@ -216,7 +217,7 @@ describe('the prune pass', () => {
   );
 
   test('a document parked after repeated errors wakes a day later, prunes once the archive answers, and the success resets its backoff', async () => {
-    const doc = await createSealDoc(fixture, 'erroring');
+    const doc = await createSealDoc(fixture, storedDocumentPath('erroring.md'));
     await appendRows(doc, 40, 8);
     await sealAll(doc);
     headAnswer = () => {
@@ -258,7 +259,7 @@ describe('the prune pass', () => {
   });
 
   test('a document whose prune keeps dying before it finishes is held too large with an event, and a day later it prunes', async () => {
-    const doc = await createSealDoc(fixture, 'dying');
+    const doc = await createSealDoc(fixture, storedDocumentPath('dying.md'));
     await appendRows(doc, 40, 8);
     await sealAll(doc);
     for (let crash = 1; crash <= 3; crash++) {
@@ -302,7 +303,7 @@ describe('the prune pass', () => {
   });
 
   test('a document woken from a repeated-errors park backs off when it next fails in a fresh shared run', async () => {
-    const parked = await createSealDoc(fixture, 'parked');
+    const parked = await createSealDoc(fixture, storedDocumentPath('parked.md'));
     await appendRows(parked, 40, 8);
     await sealAll(parked);
     headAnswer = () => {
@@ -316,7 +317,7 @@ describe('the prune pass', () => {
     }
     expect(result.prune).toMatchObject({ outcome: 'gave-up', docId: parked.docId });
     const wake = at + DAY;
-    const other = await createSealDoc(fixture, 'other');
+    const other = await createSealDoc(fixture, storedDocumentPath('other.md'));
     await appendRows(other, 40, 8);
     await sealAll(other);
     expect((await pass('seal-and-prune', wake - 1)).prune).toMatchObject({
@@ -331,7 +332,7 @@ describe('the prune pass', () => {
   });
 
   test('a pass counts the documents over 1.5 T or two row blocks that are waiting for a cuttable keyframe', async () => {
-    const waiting = await createSealDoc(fixture, 'waiting');
+    const waiting = await createSealDoc(fixture, storedDocumentPath('waiting.md'));
     await appendRows(waiting, 40, null);
     await sealAll(waiting);
 
@@ -342,7 +343,7 @@ describe('the prune pass', () => {
   });
 
   test('a refused prune puts its document off on the backoff instead of being due again at once', async () => {
-    const doc = await createSealDoc(fixture, 'refused');
+    const doc = await createSealDoc(fixture, storedDocumentPath('refused.md'));
     await appendRows(doc, 40, 8);
     await sealAll(doc);
     const refused = await runArchivePrunePass({
@@ -371,7 +372,7 @@ describe('the prune pass', () => {
   });
 
   test('a prune refused again waits longer than the first refusal did', async () => {
-    const doc = await createSealDoc(fixture, 'refused-twice');
+    const doc = await createSealDoc(fixture, storedDocumentPath('refused-twice.md'));
     await appendRows(doc, 40, 8);
     await sealAll(doc);
     const refuseAt = (at: number) =>
@@ -400,7 +401,7 @@ describe('the prune pass', () => {
   });
 
   test('a document waiting for a keyframe is not due, and becomes due once one is written', async () => {
-    const doc = await createSealDoc(fixture, 'waiting');
+    const doc = await createSealDoc(fixture, storedDocumentPath('waiting.md'));
     await appendRows(doc, 40, null);
     await sealAll(doc);
     const settled = await pass('seal-and-prune');
@@ -420,8 +421,8 @@ describe('the prune pass', () => {
   });
 
   test('an over-budget brain prunes its largest document first, cutting below T', async () => {
-    const small = await createSealDoc(fixture, 'small');
-    const large = await createSealDoc(fixture, 'large');
+    const small = await createSealDoc(fixture, storedDocumentPath('small.md'));
+    const large = await createSealDoc(fixture, storedDocumentPath('large.md'));
     await appendRows(small, 12, 4);
     await appendRows(large, 20, 4);
     await sealAll(small);
@@ -436,7 +437,7 @@ describe('the prune pass', () => {
   });
 
   test('an over-budget brain with nothing prunable reports it once per interval', async () => {
-    const doc = await createSealDoc(fixture, 'unsealed');
+    const doc = await createSealDoc(fixture, storedDocumentPath('unsealed.md'));
     await appendRows(doc, 4, null);
 
     const first = await pass('seal-and-prune', T0, ROW);
@@ -449,7 +450,7 @@ describe('the prune pass', () => {
   });
 
   test('in seal-only, the check and the dry run share one watermark, so each object is HEADed once', async () => {
-    const doc = await createSealDoc(fixture, 'checked');
+    const doc = await createSealDoc(fixture, storedDocumentPath('checked.md'));
     await appendRows(doc, 40, 8);
     await sealAll(doc);
     const rowObjects = (
@@ -475,7 +476,7 @@ describe('the prune pass', () => {
   });
 
   test('an archive that cannot answer backs the document off, and pruning is due again at its retry', async () => {
-    const doc = await createSealDoc(fixture, 'flaky');
+    const doc = await createSealDoc(fixture, storedDocumentPath('flaky.md'));
     await appendRows(doc, 40, 8);
     await sealAll(doc);
     headAnswer = () => ({ ok: false, reason: 'unavailable' });
@@ -493,7 +494,7 @@ describe('the prune pass', () => {
   });
 
   test('a missing object parks the document and pruning stops being due for it', async () => {
-    const doc = await createSealDoc(fixture, 'lost');
+    const doc = await createSealDoc(fixture, storedDocumentPath('lost.md'));
     await appendRows(doc, 40, 8);
     await sealAll(doc);
     headAnswer = () => ({ ok: false, reason: 'not-found' });
@@ -508,7 +509,7 @@ describe('the prune pass', () => {
   });
 
   test('under continuous rewrites, local history stays within 1.5 T plus a block and a row', async () => {
-    const doc = await createSealDoc(fixture, 'rewritten');
+    const doc = await createSealDoc(fixture, storedDocumentPath('rewritten.md'));
     let most = 0;
     for (let round = 0; round < 12; round++) {
       await appendRows(doc, 8, 8);
@@ -534,9 +535,9 @@ describe('the prune pass', () => {
 
   test('in seal-only, an unreachable archive while seals keep committing parks nothing, and every document checks once it recovers', async () => {
     const docs = [
-      await createSealDoc(fixture, 'a'),
-      await createSealDoc(fixture, 'b'),
-      await createSealDoc(fixture, 'c'),
+      await createSealDoc(fixture, storedDocumentPath('a.md')),
+      await createSealDoc(fixture, storedDocumentPath('b.md')),
+      await createSealDoc(fixture, storedDocumentPath('c.md')),
     ];
     headAnswer = () => ({ ok: false, reason: 'unavailable' });
     let clock = T0;
@@ -572,7 +573,7 @@ describe('the prune pass', () => {
   });
 
   test('an over-budget brain becomes due again when a seal archives a cut point', async () => {
-    const doc = await createSealDoc(fixture, 'catching-up');
+    const doc = await createSealDoc(fixture, storedDocumentPath('catching-up.md'));
     await appendRows(doc, 12, 4);
     expect((await pass('seal-and-prune', T0, ROW)).prune).toEqual({
       outcome: 'over-budget',

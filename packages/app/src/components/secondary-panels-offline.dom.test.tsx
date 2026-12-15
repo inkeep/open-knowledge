@@ -19,7 +19,7 @@ vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }))
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     activeProvider: null,
-    activeDocName: 'notes',
+    activeDocName: 'notes.md',
     systemProvider: null,
   }),
   useDocumentTransition: () => ({ openTargetTransition: () => {} }),
@@ -41,7 +41,7 @@ let requestCount = 0;
 
 beforeEach(() => {
   setBrowserBrainId('0195ca00-0000-7000-8000-000000000001');
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
   window.history.replaceState(null, '', '/');
   failure = new TypeError('Failed to fetch');
   requestCount = 0;
@@ -76,7 +76,7 @@ const surfaces: { name: string; ui: () => ReactElement; existing: string | null 
     ui: () => (
       <TimelineDiffPane
         view={{
-          docName: 'notes',
+          docName: 'notes.md',
           version: 'a'.repeat(40),
           parentVersion: null,
           laterEdits: 0,

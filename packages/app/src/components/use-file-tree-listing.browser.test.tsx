@@ -30,11 +30,11 @@ const folderFirst: DirectorySortSpec = {
   reverse: false,
 };
 
-function documentEntry(docName: string, modified = '2026-01-01T00:00:00.000Z'): FileEntry {
+function documentEntry(path: string, modified = '2026-01-01T00:00:00.000Z'): FileEntry {
   return {
     kind: 'document',
-    entryKey: `doc:${docName}`,
-    docName,
+    entryKey: `doc:${path}`,
+    docName: path,
     docExt: '.md',
     size: 1,
     modified,
@@ -186,11 +186,11 @@ afterEach(() => {
 
 describe('useFileTreeListing with the namespace source', () => {
   test('transforms the controller current entries and returns the committed visible result', async () => {
-    const fake = createFakeNamespace([documentEntry('first')]);
+    const fake = createFakeNamespace([documentEntry('first.md')]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
-    const fresh = documentEntry('fresh');
-    const copy = documentEntry('first copy');
+    const fresh = documentEntry('fresh.md');
+    const copy = documentEntry('first copy.md');
 
     act(() => {
       result.current.setDocuments((current) => [...current, fresh]);
@@ -207,8 +207,8 @@ describe('useFileTreeListing with the namespace source', () => {
     const fake = createFakeNamespace([
       folderEntry('a'),
       folderEntry('b'),
-      documentEntry('a/one'),
-      documentEntry('top'),
+      documentEntry('a/one.md'),
+      documentEntry('top.md'),
     ]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -221,9 +221,9 @@ describe('useFileTreeListing with the namespace source', () => {
       folderEntry('a'),
       folderEntry('b'),
       folderEntry('c'),
-      documentEntry('a/one'),
-      documentEntry('b/two'),
-      documentEntry('c/three'),
+      documentEntry('a/one.md'),
+      documentEntry('b/two.md'),
+      documentEntry('c/three.md'),
     ]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -240,7 +240,7 @@ describe('useFileTreeListing with the namespace source', () => {
   });
 
   test('re-expanding a cached folder makes no request until it is invalidated', async () => {
-    const fake = createFakeNamespace([folderEntry('a'), documentEntry('a/one')]);
+    const fake = createFakeNamespace([folderEntry('a'), documentEntry('a/one.md')]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => result.current.observeExpandedFolderPaths(['a/']));
@@ -252,7 +252,7 @@ describe('useFileTreeListing with the namespace source', () => {
     await act(async () => {});
     expect(fake.requests).toEqual([]);
 
-    fake.add(documentEntry('a/two'));
+    fake.add(documentEntry('a/two.md'));
     act(() => result.current.observeExpandedFolderPaths([]));
     act(() => emitDocumentsChanged(['files'], { dirs: ['a'] }));
     await act(async () => {});
@@ -267,9 +267,9 @@ describe('useFileTreeListing with the namespace source', () => {
       folderEntry('a'),
       folderEntry('b'),
       folderEntry('c'),
-      documentEntry('a/one'),
-      documentEntry('b/two'),
-      documentEntry('c/three'),
+      documentEntry('a/one.md'),
+      documentEntry('b/two.md'),
+      documentEntry('c/three.md'),
     ]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -277,14 +277,14 @@ describe('useFileTreeListing with the namespace source', () => {
     await waitFor(() => expect(names(result.current.documents)).toContain('b/two.md'));
     fake.clear();
 
-    fake.add(documentEntry('b/new'));
+    fake.add(documentEntry('b/new.md'));
     act(() => emitDocumentsChanged(['files'], { dirs: ['b', 'c/unloaded'] }));
     await waitFor(() => expect(names(result.current.documents)).toContain('b/new.md'));
     expect(fake.requests.map((request) => request.path)).toEqual(['b']);
   });
 
   test('a signal for a folder its loaded parent does not list yet refreshes that parent once', async () => {
-    const fake = createFakeNamespace([folderEntry('a'), documentEntry('a/one')]);
+    const fake = createFakeNamespace([folderEntry('a'), documentEntry('a/one.md')]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => result.current.observeExpandedFolderPaths(['a/']));
@@ -292,21 +292,21 @@ describe('useFileTreeListing with the namespace source', () => {
     fake.clear();
 
     fake.add(folderEntry('a/new'));
-    fake.add(documentEntry('a/new/deep/doc'));
+    fake.add(documentEntry('a/new/deep/doc.md'));
     act(() => emitDocumentsChanged(['files'], { dirs: ['a/new/deep'] }));
     await waitFor(() => expect(names(result.current.documents)).toContain('a/new/'));
     expect(fake.requests.map((request) => request.path)).toEqual(['a']);
   });
 
   test('an expanded empty folder loads files that arrive after it was expanded', async () => {
-    const fake = createFakeNamespace([folderEntry('empty', false), documentEntry('top')]);
+    const fake = createFakeNamespace([folderEntry('empty', false), documentEntry('top.md')]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => result.current.observeExpandedFolderPaths(['empty/']));
     await act(async () => {});
     fake.clear();
 
-    fake.add(documentEntry('empty/arrived'));
+    fake.add(documentEntry('empty/arrived.md'));
     act(() => emitDocumentsChanged(['files'], { dirs: ['empty'] }));
     await waitFor(() => expect(names(result.current.documents)).toContain('empty/arrived.md'));
     expect(fake.requests.map((request) => request.path)).toEqual(['empty']);
@@ -316,7 +316,7 @@ describe('useFileTreeListing with the namespace source', () => {
     const fake = createFakeNamespace([
       folderEntry('parent'),
       folderEntry('parent/child'),
-      documentEntry('parent/child/old'),
+      documentEntry('parent/child/old.md'),
     ]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -326,7 +326,7 @@ describe('useFileTreeListing with the namespace source', () => {
     await waitFor(() => expect(names(result.current.documents)).toContain('parent/child/old.md'));
 
     act(() => result.current.observeExpandedFolderPaths(['parent/child/']));
-    fake.add(documentEntry('parent/child/fresh'));
+    fake.add(documentEntry('parent/child/fresh.md'));
     act(() => emitDocumentsChanged(['files'], { dirs: ['parent/child'] }));
     await act(async () => {});
     fake.clear();
@@ -341,7 +341,7 @@ describe('useFileTreeListing with the namespace source', () => {
     const gate: { release?: () => void } = {};
     const fake = createFakeNamespace(
       Array.from({ length: 30 }, (_, index) =>
-        documentEntry(`doc-${String(index).padStart(2, '0')}`),
+        documentEntry(`doc-${String(index).padStart(2, '0')}.md`),
       ),
     );
     const gated: DirectoryListingSource = {
@@ -369,9 +369,9 @@ describe('useFileTreeListing with the namespace source', () => {
       folderEntry('big'),
       folderEntry('other'),
       ...Array.from({ length: 30 }, (_, index) =>
-        documentEntry(`big/item-${String(index).padStart(2, '0')}`),
+        documentEntry(`big/item-${String(index).padStart(2, '0')}.md`),
       ),
-      ...Array.from({ length: 12 }, (_, index) => documentEntry(`other/doc-${index}`)),
+      ...Array.from({ length: 12 }, (_, index) => documentEntry(`other/doc-${index}.md`)),
     ]);
     const { result } = renderListing(fake.source, { pageSize: 5, retainedEntryBudget: 30 });
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -381,7 +381,7 @@ describe('useFileTreeListing with the namespace source', () => {
       act(() => result.current.loadMore('big/'));
       await act(async () => {});
     }
-    fake.add(documentEntry('big/item-zz'));
+    fake.add(documentEntry('big/item-zz.md'));
     act(() => emitDocumentsChanged(['files'], { dirs: ['big'] }));
     await waitFor(() => expect(names(result.current.documents)).toContain('big/item-19.md'));
 
@@ -409,7 +409,7 @@ describe('useFileTreeListing with the namespace source', () => {
     const fake = createFakeNamespace([
       folderEntry('huge'),
       ...Array.from({ length: 40 }, (_, index) =>
-        documentEntry(`huge/item-${String(index).padStart(2, '0')}`),
+        documentEntry(`huge/item-${String(index).padStart(2, '0')}.md`),
       ),
     ]);
     const { result } = renderListing(fake.source, { pageSize: 5, retainedEntryBudget: 20 });
@@ -429,9 +429,9 @@ describe('useFileTreeListing with the namespace source', () => {
   test('a loaded child folder deleted beyond a partial parent window is pruned', async () => {
     const fake = createFakeNamespace([
       folderEntry('zz-child'),
-      documentEntry('zz-child/doc'),
+      documentEntry('zz-child/doc.md'),
       ...Array.from({ length: 12 }, (_, index) =>
-        documentEntry(`root-${String(index).padStart(2, '0')}`),
+        documentEntry(`root-${String(index).padStart(2, '0')}.md`),
       ),
     ]);
     const { result } = renderListing(fake.source, { pageSize: 5 });
@@ -449,7 +449,7 @@ describe('useFileTreeListing with the namespace source', () => {
   });
 
   test('concurrent unscoped signals share one revisions read plus one trailing read', async () => {
-    const fake = createFakeNamespace([folderEntry('a'), documentEntry('a/one')]);
+    const fake = createFakeNamespace([folderEntry('a'), documentEntry('a/one.md')]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
     fake.clear();
@@ -465,8 +465,8 @@ describe('useFileTreeListing with the namespace source', () => {
     const fake = createFakeNamespace([
       folderEntry('a'),
       folderEntry('b'),
-      documentEntry('a/one'),
-      documentEntry('b/two'),
+      documentEntry('a/one.md'),
+      documentEntry('b/two.md'),
     ]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -487,7 +487,7 @@ describe('useFileTreeListing with the namespace source', () => {
   test('pages a large directory on demand and stops at the last page', async () => {
     const fake = createFakeNamespace(
       Array.from({ length: 450 }, (_, index) =>
-        documentEntry(`doc-${String(index).padStart(3, '0')}`),
+        documentEntry(`doc-${String(index).padStart(3, '0')}.md`),
       ),
     );
     const { result } = renderListing(fake.source);
@@ -508,9 +508,9 @@ describe('useFileTreeListing with the namespace source', () => {
   test('a stale cursor restarts only that directory and keeps the loaded window size', async () => {
     const fake = createFakeNamespace([
       folderEntry('big'),
-      documentEntry('root-doc'),
+      documentEntry('root-doc.md'),
       ...Array.from({ length: 300 }, (_, index) =>
-        documentEntry(`big/item-${String(index).padStart(3, '0')}`),
+        documentEntry(`big/item-${String(index).padStart(3, '0')}.md`),
       ),
     ]);
     const { result } = renderListing(fake.source, { pageSize: 100 });
@@ -521,7 +521,7 @@ describe('useFileTreeListing with the namespace source', () => {
     await waitFor(() => expect(result.current.documents).toHaveLength(202));
     fake.clear();
 
-    fake.add(documentEntry('big/aaa-new'));
+    fake.add(documentEntry('big/aaa-new.md'));
     act(() => result.current.loadMore('big/'));
     await waitFor(() => expect(names(result.current.documents)).toContain('big/aaa-new.md'));
     expect(fake.requests.map((request) => [request.path, request.cursor, request.limit])).toEqual([
@@ -535,8 +535,8 @@ describe('useFileTreeListing with the namespace source', () => {
   test('changing the sort refetches only partially loaded directories', async () => {
     const fake = createFakeNamespace([
       folderEntry('small'),
-      documentEntry('small/one'),
-      ...Array.from({ length: 150 }, (_, index) => documentEntry(`doc-${index}`)),
+      documentEntry('small/one.md'),
+      ...Array.from({ length: 150 }, (_, index) => documentEntry(`doc-${index}.md`)),
     ]);
     const { result, rerender } = renderListing(fake.source, { pageSize: 100 });
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -556,7 +556,7 @@ describe('useFileTreeListing with the namespace source', () => {
     const fake = createFakeNamespace([
       ...folders.map((folder) => folderEntry(folder)),
       ...folders.flatMap((folder) =>
-        Array.from({ length: 100 }, (_, index) => documentEntry(`${folder}/doc-${index}`)),
+        Array.from({ length: 100 }, (_, index) => documentEntry(`${folder}/doc-${index}.md`)),
       ),
     ]);
     const { result } = renderListing(fake.source, { retainedEntryBudget: 350, pageSize: 100 });
@@ -581,7 +581,7 @@ describe('useFileTreeListing with the namespace source', () => {
       ...Array.from({ length: 30 }, (_, index) => folderEntry(`aaa-${index}`)),
       folderEntry('zzz'),
       folderEntry('zzz/inner'),
-      documentEntry('zzz/inner/target'),
+      documentEntry('zzz/inner/target.md'),
     ]);
     const { result } = renderListing(fake.source, { pageSize: 10 });
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -599,7 +599,7 @@ describe('useFileTreeListing with the namespace source', () => {
   });
 
   test('prunes a directory the server reports missing', async () => {
-    const fake = createFakeNamespace([folderEntry('gone'), documentEntry('gone/doc')]);
+    const fake = createFakeNamespace([folderEntry('gone'), documentEntry('gone/doc.md')]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => result.current.observeExpandedFolderPaths(['gone/']));
@@ -617,8 +617,8 @@ describe('useFileTreeListing with the namespace source', () => {
 
   test('keeps paging past a page whose entries are all hidden', async () => {
     const fake = createFakeNamespace([
-      ...Array.from({ length: 5 }, (_, index) => documentEntry(`.hidden-${index}`)),
-      documentEntry('visible'),
+      ...Array.from({ length: 5 }, (_, index) => documentEntry(`.hidden-${index}.md`)),
+      documentEntry('visible.md'),
     ]);
     const { result } = renderListing(fake.source, { pageSize: 5 });
     await waitFor(() => expect(names(result.current.documents)).toEqual(['visible.md']));
@@ -626,10 +626,10 @@ describe('useFileTreeListing with the namespace source', () => {
   });
 
   test('keeps a recent optimistic add through a refresh that does not list it yet', async () => {
-    const fake = createFakeNamespace([documentEntry('existing')]);
+    const fake = createFakeNamespace([documentEntry('existing.md')]);
     const { result } = renderListing(fake.source);
     await waitFor(() => expect(result.current.loading).toBe(false));
-    const optimistic = documentEntry('just-created');
+    const optimistic = documentEntry('just-created.md');
     act(() => {
       result.current.recordOptimisticAdd(optimistic);
       result.current.setDocuments((current) => [...current, optimistic]);
@@ -644,7 +644,7 @@ describe('useFileTreeListing with the namespace source', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       relaunchState.inFlight = true;
-      const fake = createFakeNamespace([documentEntry('doc')]);
+      const fake = createFakeNamespace([documentEntry('doc.md')]);
       fake.failNextPage({ kind: 'network-error', cause: new Error('connection refused') });
       const { result } = renderListing(fake.source);
       await waitFor(() => expect(result.current.reconnecting).toBe(true));
@@ -668,7 +668,7 @@ describe('file listing connection recovery', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
-        const fake = createFakeNamespace([documentEntry('recovered')]);
+        const fake = createFakeNamespace([documentEntry('recovered.md')]);
         fake.failNextPage({ kind: 'network-error', cause: new TypeError('offline') });
         const { result } = renderListing(fake.source);
         await waitFor(() => expect(result.current.error).toBe(messages.couldNotReachServerTitle));
@@ -692,7 +692,7 @@ describe('file listing connection recovery', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const fake = createFakeNamespace([documentEntry('doc')]);
+      const fake = createFakeNamespace([documentEntry('doc.md')]);
       fake.failNextPage({ kind: 'http-error', title: 'Unauthorized' });
       const { result } = renderListing(fake.source);
       await waitFor(() => expect(result.current.error).toBe('Unauthorized'));
@@ -711,7 +711,7 @@ describe('file listing connection recovery', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const fake = createFakeNamespace([documentEntry('doc')]);
+      const fake = createFakeNamespace([documentEntry('doc.md')]);
       fake.failNextPage({ kind: 'network-error', cause: new TypeError('offline') });
       const { result, unmount } = renderListing(fake.source);
       await waitFor(() => expect(result.current.error).toBe(messages.couldNotReachServerTitle));

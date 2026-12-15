@@ -108,19 +108,19 @@ test('a folder swap committed but not yet published neither serves nor attaches 
   const server = await startSwapServer();
   const registry = server.localBrain?.storage.docRegistry;
   if (registry === undefined) throw new Error('the store-backed host exposes no registry');
-  const fromA = registry.idForName('a/page');
-  const fromB = registry.idForName('b/page');
+  const fromA = registry.idForPath('a/page.md');
+  const fromB = registry.idForPath('b/page.md');
   expect(fromA).toEqual(expect.any(String));
   expect(fromB).toEqual(expect.any(String));
   expect(fromA).not.toBe(fromB);
-  const tab = await createTestClient(server.port, 'a/page', {
+  const tab = await createTestClient(server.port, 'a/page.md', {
     createOnStoreBacked: false,
     resetOnCleanup: false,
   });
   registerCleanup(() => tab.cleanup());
-  expect(server.hocuspocus.documents.has('c')).toBe(false);
+  expect(server.hocuspocus.documents.has('c.md')).toBe(false);
 
-  const replay = holdThirdResidentLookup(server, 'c');
+  const replay = holdThirdResidentLookup(server, 'c.md');
   const client = await connectFetchMcpClient(`http://127.0.0.1:${server.port}/brain-mcp`, fetch);
   registerCleanup(() => client.close());
   const executing = client.callTool({ name: 'exec', arguments: { command: SWAP } });
@@ -142,8 +142,8 @@ test('a folder swap committed but not yet published neither serves nor attaches 
 
   expect(await folderOf(server, fromA)).toEqual(['b']);
   expect(await folderOf(server, fromB)).toEqual(['a']);
-  expect(registry.idForName('a/page')).toBe(fromA);
-  expect(registry.idForName('b/page')).toBe(fromB);
+  expect(registry.idForPath('a/page.md')).toBe(fromA);
+  expect(registry.idForPath('b/page.md')).toBe(fromB);
 
   const midHold = await readContent(server, 'a/page.md');
   expect(midHold).toMatchObject({
@@ -154,7 +154,7 @@ test('a folder swap committed but not yet published neither serves nor attaches 
     },
   });
   expect(midHold.retryAfter).not.toBeNull();
-  const fresh = [subscribe(server, 'a/page'), subscribe(server, 'b/page')];
+  const fresh = [subscribe(server, 'a/page.md'), subscribe(server, 'b/page.md')];
   expect(await Promise.all(fresh.map(({ answer }) => answer))).toEqual([
     { kind: 'refused', reason: 'temporarily-unavailable' },
     { kind: 'refused', reason: 'temporarily-unavailable' },
@@ -162,12 +162,12 @@ test('a folder swap committed but not yet published neither serves nor attaches 
 
   replay.release();
   expect((await executing).isError).not.toBe(true);
-  expect(registry.idForName('a/page')).toBe(fromB);
-  expect(registry.idForName('b/page')).toBe(fromA);
+  expect(registry.idForPath('a/page.md')).toBe(fromB);
+  expect(registry.idForPath('b/page.md')).toBe(fromA);
 
   const published = await readContent(server, 'a/page.md');
   expect(published).toMatchObject({ status: 200, body: { content: 'B\n' } });
-  const retry = subscribe(server, 'a/page');
+  const retry = subscribe(server, 'a/page.md');
   expect(await retry.answer).toEqual({ kind: 'synced' });
   expect(identifiedLineageOfLoadedDoc(retry.doc)?.docId).toBe(fromB);
   expect(retry.doc.getText('source').toString()).toBe('B\n');

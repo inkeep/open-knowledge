@@ -22,6 +22,7 @@ import {
   sha256Hex,
   UPLOAD_PROBLEM_TITLES,
   type UploadLifecycleProblemType,
+  uploadParentNotFoundMessage,
   uploadProblemName,
   uploadProblemStatus,
 } from '@inkeep/openknowledge-core/uploads';
@@ -133,6 +134,10 @@ function storeUploadRefusal(
     case 'reserved-destination':
       return refusal('urn:openknowledge:error:invalid-request', {
         message: `The destination is a folder reserved for brain state. Choose another \`folder\`. ${NOTHING_SAVED}`,
+      });
+    case 'parent-not-found':
+      return refusal('urn:openknowledge:error:doc-not-found', {
+        message: `${uploadParentNotFoundMessage(outcome.parentDocName)} ${NOTHING_SAVED}`,
       });
     case 'name-refused':
       return refusal('urn:openknowledge:error:asset-name-refused', { nameReason: outcome.reason });
@@ -259,6 +264,7 @@ export interface LocalAssetsOptions {
   readonly assetStore: AssetStore;
   readonly contentFilter: AssetServeFilter;
   readonly assertContentPath: (path: string) => void;
+  readonly documentAt: (path: string) => boolean;
   readonly getAttachmentFolderPath: () => Promise<string>;
   readonly log: PinoLogger;
   readonly afterUpload?: (path: string) => Promise<void>;
@@ -309,6 +315,7 @@ export function createLocalAssets(options: LocalAssetsOptions): LocalAssets {
     uploadStagingDir,
     getAssetStore: () => folderWrites,
     assertContentPath,
+    documentAt: options.documentAt,
     isPathIgnored: (relativePath) => contentFilter.isPathIgnored(relativePath),
     isPathWithheldFromReads,
     getAttachmentFolderPath: options.getAttachmentFolderPath,
@@ -455,6 +462,7 @@ export function createLocalAssets(options: LocalAssetsOptions): LocalAssets {
     documentIdFor: options.documentIdFor,
     assetPathFor: options.assetPathFor,
     canonicalTargetIsReserved,
+    documentAt: options.documentAt,
     storeRefusal: (outcome, size) =>
       localUploadRefusal(storeUploadRefusal(outcome, log, size, 'brains_uploads_complete')),
     pausedFolderRefusal: () => {

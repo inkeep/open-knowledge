@@ -65,7 +65,7 @@ async function seedDocument(path: string): Promise<string> {
   const created = await fetch(`${host.url}/api/create-page`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ path: `${path}.md` }),
+    body: JSON.stringify({ path }),
   });
   expect(created.status, await created.clone().text()).toBe(200);
   const document = new Y.Doc();
@@ -163,7 +163,7 @@ afterAll(async () => {
 });
 
 test('an agent reply in a thread the person wrote in reaches the person’s brain window', async () => {
-  const docId = await seedDocument('plans/q3');
+  const docId = await seedDocument('plans/q3.md');
   const threadId = await personStartsThread(docId, 'Can you check the numbers?');
   const before = agentReplies().length;
 
@@ -181,7 +181,7 @@ test('an agent reply in a thread the person wrote in reaches the person’s brai
 });
 
 test('an agent reply in a thread only agents wrote in reaches no one', async () => {
-  await seedDocument('notes');
+  await seedDocument('notes.md');
   const threadId = await agentComments({
     kind: 'create',
     path: 'notes.md',
@@ -199,7 +199,7 @@ test('an agent reply in a thread only agents wrote in reaches no one', async () 
 });
 
 test('the person’s own reply and an agent starting a thread announce nothing', async () => {
-  const docId = await seedDocument('handbook');
+  const docId = await seedDocument('handbook.md');
   const threadId = await personStartsThread(docId, 'Draft the intro.');
   const before = agentReplies().length;
 

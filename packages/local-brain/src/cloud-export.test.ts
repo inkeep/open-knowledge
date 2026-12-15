@@ -118,7 +118,7 @@ async function startRuntime(): Promise<LocalBrainRuntime> {
 
 async function seedV1Comment(active: LocalBrainRuntime): Promise<void> {
   const db = active.project.db;
-  const docId = (await documentIdsByName(db)).get('note');
+  const docId = (await documentIdsByName(db)).get('note.md');
   if (docId === undefined) throw new Error('note was not imported');
   await db.query(
     "INSERT OR IGNORE INTO principals (principal_id, display_name, display_email, source) VALUES (?, 'Me', NULL, 'git-config')",
@@ -416,10 +416,10 @@ test('export after the server stopped captures offline edits and replays into a 
   expect(exported.keptAttachments).toEqual([]);
   expect(exported.seeds.map((seed) => [seed.relPath, seed.docName])).toEqual([
     ['data.json', 'data.json'],
-    ['guides/setup.md', 'guides/setup'],
-    ['note.md', 'note'],
+    ['guides/setup.md', 'guides/setup.md'],
+    ['note.md', 'note.md'],
   ]);
-  const note = exported.seeds.find((seed) => seed.docName === 'note');
+  const note = exported.seeds.find((seed) => seed.docName === 'note.md');
   expect(new TextDecoder().decode(note?.baseBytes)).toBe(
     '# Note\n\nEdited while the app was closed.\n',
   );
@@ -574,7 +574,7 @@ test('a latest-only export keeps one attributed update per document and drops co
   expect(new Set(scratch.updates.map((row) => row.principal_id)).size).toBe(1);
   expect(scratch.updates.every((row) => row.principal_id !== null)).toBe(true);
   expect(scratch.updates.map((row) => row.seq)).toEqual([1, 1, 1]);
-  const note = exported.seeds.find((seed) => seed.docName === 'note');
+  const note = exported.seeds.find((seed) => seed.docName === 'note.md');
   expect(new TextDecoder().decode(note?.baseBytes)).toBe('# Note\n\nSecond edit.\n');
 });
 
@@ -915,7 +915,7 @@ async function growNoteHistoryPastStateLimit(brainId: string): Promise<string> {
   });
   const payload = new Y.Doc();
   try {
-    const noteId = (await documentIdsByName(db)).get('note');
+    const noteId = (await documentIdsByName(db)).get('note.md');
     const epoch = (
       await db.query<{ current_epoch: string }>('SELECT current_epoch FROM docs WHERE doc_id = ?', [
         noteId,
@@ -975,7 +975,7 @@ test('a page whose encoded history is over the state limit moves as its current 
     );
   const updates = noteRows('doc_updates');
   expect(updates).toEqual([expect.objectContaining({ seq: 1, chunk_count: 1 })]);
-  const seed = exported.seeds.find((entry) => entry.docName === 'note');
+  const seed = exported.seeds.find((entry) => entry.docName === 'note.md');
   if (seed === undefined) throw new Error('note was not seeded');
   const head = updates[0]?.bytes0;
   if (typeof head !== 'object' || head === null) throw new Error('missing update bytes');

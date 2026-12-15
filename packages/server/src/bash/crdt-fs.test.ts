@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { Bash, type IFileSystem, InMemoryFs, MountableFs } from 'just-bash/browser';
 import { describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -73,7 +74,7 @@ describe('CrdtFileSystem reads', () => {
     await bash.exec('cat notes/plan.md src/a.ts');
 
     expect(fs.readLog()).toEqual([
-      { path: 'notes/plan.md', docName: 'notes/plan', version: { epoch: 'e1', seq: 1 } },
+      { path: 'notes/plan.md', docName: 'notes/plan.md', version: { epoch: 'e1', seq: 1 } },
       { path: 'src/a.ts', docName: 'src/a.ts', version: { epoch: 'e1', seq: 1 } },
     ]);
   });
@@ -86,7 +87,7 @@ describe('CrdtFileSystem reads', () => {
     expect((await bash.exec('cat fresh.md')).stdout).toBe('just written\n');
     expect(store.counts.headReads).toBe(1);
     expect(fs.readLog()).toEqual([
-      { path: 'fresh.md', docName: 'fresh', version: { epoch: 'e1', seq: 1 } },
+      { path: 'fresh.md', docName: 'fresh.md', version: { epoch: 'e1', seq: 1 } },
     ]);
   });
 
@@ -97,14 +98,17 @@ describe('CrdtFileSystem reads', () => {
     'an expected head with a different $name cannot read an older mirror',
     async ({ expected }) => {
       const store = memoryStore({ 'todo.md': 'first\n' });
-      store.editAfterMirror('todo', (text) => text.insert(text.length, 'appended\n'));
-      const fs = new CrdtFileSystem({ ...store, expectedHeads: new Map([['todo', expected]]) });
+      store.editAfterMirror('todo.md', (text) => text.insert(text.length, 'appended\n'));
+      const fs = new CrdtFileSystem({
+        ...store,
+        expectedHeads: new Map([[storedDocumentPath('todo.md'), expected]]),
+      });
       const bash = mountAtWorkspace(fs);
 
       expect((await bash.exec('cat todo.md')).stdout).toBe('first\nappended\n');
       expect(store.counts.headReads).toBe(1);
       expect(fs.readLog()).toEqual([
-        { path: 'todo.md', docName: 'todo', version: { epoch: 'e1', seq: 2 } },
+        { path: 'todo.md', docName: 'todo.md', version: { epoch: 'e1', seq: 2 } },
       ]);
     },
   );
@@ -113,7 +117,7 @@ describe('CrdtFileSystem reads', () => {
     const store = memoryStore({ 'todo.md': 'first\n' });
     const fs = new CrdtFileSystem({
       ...store,
-      expectedHeads: new Map([['todo', { epoch: 'e1', seq: 1 }]]),
+      expectedHeads: new Map([[storedDocumentPath('todo.md'), { epoch: 'e1', seq: 1 }]]),
     });
     const bash = mountAtWorkspace(fs);
 
@@ -123,10 +127,10 @@ describe('CrdtFileSystem reads', () => {
 
   test('a path this connection wrote recently reads the head, not the lagging mirror', async () => {
     const store = memoryStore({ 'todo.md': 'first\n', 'other.md': 'other\n' });
-    store.editAfterMirror('todo', (text) => text.insert(text.length, 'appended\n'));
-    store.editAfterMirror('other', (text) => text.insert(text.length, 'unseen\n'));
-    store.recordWrite('conn-a', 'todo');
-    store.recordWrite('conn-b', 'other');
+    store.editAfterMirror('todo.md', (text) => text.insert(text.length, 'appended\n'));
+    store.editAfterMirror('other.md', (text) => text.insert(text.length, 'unseen\n'));
+    store.recordWrite('conn-a', 'todo.md');
+    store.recordWrite('conn-b', 'other.md');
     const connection = { id: 'conn-a', views: new ConnectionViews() };
     const fs = new CrdtFileSystem({ ...store, connection });
     const bash = mountAtWorkspace(fs);
@@ -135,15 +139,15 @@ describe('CrdtFileSystem reads', () => {
 
     expect(result.stdout).toBe('first\nappended\nother\n');
     expect(fs.readLog()).toEqual([
-      { path: 'todo.md', docName: 'todo', version: { epoch: 'e1', seq: 2 } },
-      { path: 'other.md', docName: 'other', version: { epoch: 'e1', seq: 1 } },
+      { path: 'todo.md', docName: 'todo.md', version: { epoch: 'e1', seq: 2 } },
+      { path: 'other.md', docName: 'other.md', version: { epoch: 'e1', seq: 1 } },
     ]);
   });
 
   test('without a connection every mirrored read comes from the mirror', async () => {
     const store = memoryStore({ 'todo.md': 'first\n' });
-    store.editAfterMirror('todo', (text) => text.insert(text.length, 'appended\n'));
-    store.recordWrite('conn-a', 'todo');
+    store.editAfterMirror('todo.md', (text) => text.insert(text.length, 'appended\n'));
+    store.recordWrite('conn-a', 'todo.md');
     const bash = mountAtWorkspace(new CrdtFileSystem(store));
 
     expect((await bash.exec('cat todo.md')).stdout).toBe('first\n');
@@ -307,26 +311,26 @@ describe('CrdtFileSystem staged writes', () => {
     );
 
     expect(result.exitCode).toBe(0);
-    expect(store.headText('a')).toBe('alpha\n');
-    expect(store.headText('b')).toBe('beta\n');
-    expect(store.registry.catalogSnapshot().map((entry) => entry.name)).toEqual(['a', 'b']);
+    expect(store.headText('a.md')).toBe('alpha\n');
+    expect(store.headText('b.md')).toBe('beta\n');
+    expect(store.registry.catalogSnapshot().map((entry) => entry.path)).toEqual(['a.md', 'b.md']);
   });
 
   test('a rewrite of a file read at a lagging version merges with the edit made since', async () => {
     const store = memoryStore({ 'plan.md': 'one\ntwo\n' });
     const fs = new CrdtFileSystem(store);
     const bash = mountAtWorkspace(fs);
-    store.editAfterMirror('plan', (text) => text.insert(text.length, 'three from a human\n'));
+    store.editAfterMirror('plan.md', (text) => text.insert(text.length, 'three from a human\n'));
 
     await bash.exec("sed -i 's/one/ONE/' plan.md");
 
     const [document] = fs.stagedChanges().documents;
     expect(document).toMatchObject({
       path: 'plan.md',
-      docName: 'plan',
+      docName: 'plan.md',
       baseVersion: { epoch: 'e1', seq: 1 },
     });
-    expect(store.applyToHead('plan', await store.stagedUpdateOf(document))).toBe(
+    expect(store.applyToHead('plan.md', await store.stagedUpdateOf(document))).toBe(
       'ONE\ntwo\nthree from a human\n',
     );
   });
@@ -335,13 +339,13 @@ describe('CrdtFileSystem staged writes', () => {
     const store = memoryStore({ 'log.md': 'first\n' });
     const fs = new CrdtFileSystem(store);
     const bash = mountAtWorkspace(fs);
-    store.editAfterMirror('log', (text) => text.insert(text.length, 'second\n'));
+    store.editAfterMirror('log.md', (text) => text.insert(text.length, 'second\n'));
 
     await bash.exec('echo third >> log.md');
 
     const [document] = fs.stagedChanges().documents;
     expect(document?.baseVersion).toEqual({ epoch: 'e1', seq: 2 });
-    expect(store.applyToHead('log', await store.stagedUpdateOf(document))).toBe(
+    expect(store.applyToHead('log.md', await store.stagedUpdateOf(document))).toBe(
       'first\nsecond\nthird\n',
     );
   });
@@ -373,7 +377,7 @@ describe('CrdtFileSystem staged writes', () => {
     await bash.exec("sed -i 's/^line 1234 of/LINE 1234 OF/' big.md");
 
     const { stagedBytes } = fs.stagedChanges();
-    expect(store.headText('big').length).toBeGreaterThan(100_000);
+    expect(store.headText('big.md').length).toBeGreaterThan(100_000);
     expect(stagedBytes).toBeGreaterThan(0);
     expect(stagedBytes).toBeLessThan(1024);
   });
@@ -388,7 +392,7 @@ describe('CrdtFileSystem staged writes', () => {
 
     const { documents, stagedBytes } = fs.stagedChanges();
     expect(blob.length).toBe(102_400);
-    expect(store.applyToHead('.tmp-chunks', await store.stagedUpdateOf(documents[0]))).toBe(
+    expect(store.applyToHead('.tmp-chunks.md', await store.stagedUpdateOf(documents[0]))).toBe(
       `${blob}x`,
     );
     expect(stagedBytes).toBeLessThan(1024);
@@ -438,32 +442,32 @@ describe('CrdtFileSystem staged deletions', () => {
 
   test('an append to a document with a long deletion history stages none of the old deletions', async () => {
     const store = memoryStore({ 'notes.md': list });
-    churn(store, 'notes', 100);
-    const head = store.headText('notes');
+    churn(store, 'notes.md', 100);
+    const head = store.headText('notes.md');
     const fs = new CrdtFileSystem(store);
 
     await mountAtWorkspace(fs).exec("echo 'one more' >> notes.md");
 
     const [document] = fs.stagedChanges().documents;
     const update = await store.stagedUpdateOf(document);
-    expect(store.applyToHead('notes', update)).toBe(`${head}one more\n`);
+    expect(store.applyToHead('notes.md', update)).toBe(`${head}one more\n`);
     expect(Y.decodeUpdate(update).ds.clients.size).toBe(0);
     expect(update.byteLength).toBeLessThan(64);
   });
 
   test('an edit to a document with a long deletion history stages only the deletions it makes', async () => {
     const store = memoryStore({ 'notes.md': list });
-    churn(store, 'notes', 100);
-    const head = store.headText('notes');
+    churn(store, 'notes.md', 100);
+    const head = store.headText('notes.md');
     const fs = new CrdtFileSystem(store);
 
     await mountAtWorkspace(fs).exec("sed -i '$d' notes.md && echo 'last' >> notes.md");
 
     const [document] = fs.stagedChanges().documents;
     const update = await store.stagedUpdateOf(document);
-    const seed = replay(store.log('notes'));
+    const seed = replay(store.log('notes.md'));
     const lines = head.split('\n');
-    expect(store.applyToHead('notes', update)).toBe(`${lines.slice(0, -2).join('\n')}\nlast\n`);
+    expect(store.applyToHead('notes.md', update)).toBe(`${lines.slice(0, -2).join('\n')}\nlast\n`);
     expect(Y.decodeUpdate(update).ds.clients.size).toBeGreaterThan(0);
     expect(redeletedUnits(seed, update)).toBe(0);
     expect(update.byteLength).toBeLessThan(256);
@@ -474,7 +478,7 @@ describe('CrdtFileSystem staged deletions', () => {
     for (let run = 0; run < 40; run++) {
       const random = seededRandom(run + 1);
       const store = memoryStore({ 'doc.md': list.slice(0, 600) });
-      const fullDeleteSetLog: Uint8Array[] = [...store.log('doc')];
+      const fullDeleteSetLog: Uint8Array[] = [...store.log('doc.md')];
       const commands = [
         () => `sed -i '${1 + random(8)}d' doc.md`,
         () => `sed -i '${1 + random(8)}s/item/ITEM ${random(99)}/' doc.md`,
@@ -485,13 +489,13 @@ describe('CrdtFileSystem staged deletions', () => {
       ];
       for (let step = 0; step < 12; step++) {
         if (random(3) === 0) {
-          store.editAfterMirror('doc', (text) => {
+          store.editAfterMirror('doc.md', (text) => {
             const at = random(Math.max(1, text.length));
             text.delete(at, Math.min(1 + random(6), text.length - at));
             text.insert(at, `h${step}`);
           });
-          fullDeleteSetLog.push(store.log('doc').at(-1) ?? new Uint8Array());
-          if (random(2) === 0) store.catchUpMirror('doc');
+          fullDeleteSetLog.push(store.log('doc.md').at(-1) ?? new Uint8Array());
+          if (random(2) === 0) store.catchUpMirror('doc.md');
           continue;
         }
         const fs = new CrdtFileSystem(store);
@@ -501,7 +505,7 @@ describe('CrdtFileSystem staged deletions', () => {
         if (!document) continue;
         const seedSeq = document.baseVersion?.seq ?? 0;
         const update = await store.stagedUpdateOf(document);
-        const seed = replay(store.log('doc').slice(0, seedSeq));
+        const seed = replay(store.log('doc.md').slice(0, seedSeq));
         expect(redeletedUnits(seed, update)).toBe(0);
         const oracle = new InMemoryFs();
         oracle.writeFileSync('/doc.md', seed.getText('source').toString());
@@ -514,11 +518,11 @@ describe('CrdtFileSystem staged deletions', () => {
         Y.applyUpdate(oldSeed, update);
         const fullDeleteSetRow = Y.encodeStateAsUpdate(oldSeed, oldVector);
         oldSeed.destroy();
-        store.commit('doc', update);
+        store.commit('doc.md', update);
         fullDeleteSetLog.push(fullDeleteSetRow);
-        if (random(2) === 0) store.catchUpMirror('doc');
+        if (random(2) === 0) store.catchUpMirror('doc.md');
       }
-      const log = store.log('doc');
+      const log = store.log('doc.md');
       const replayed = replay(log);
       const replayedReference = replay(fullDeleteSetLog);
       const cut = 1 + random(log.length);
@@ -684,12 +688,12 @@ describe('CrdtFileSystem mutation set', () => {
       ...NO_CATALOG_CHANGES,
       renamedFolders: [{ from: 'notes', to: 'archive' }],
       renamedDocs: [
-        { from: 'loose', fromPath: 'loose.md', to: 'archive/deep/loose.md' },
-        { from: 'notes/b', fromPath: 'notes/b.md', to: 'b.md' },
+        { from: 'loose.md', to: 'archive/deep/loose.md' },
+        { from: 'notes/b.md', to: 'b.md' },
       ],
       createdFolders: ['notes'],
     });
-    expect(changes.documents).toMatchObject([{ path: 'archive/a.md', docName: 'notes/a' }]);
+    expect(changes.documents).toMatchObject([{ path: 'archive/a.md', docName: 'notes/a.md' }]);
   });
 
   test('a folder moved inside a moved folder stages its own rename, and a folder swap stages both', async () => {
@@ -717,13 +721,13 @@ describe('CrdtFileSystem mutation set', () => {
     const recreated = await run({ 'a/one.md': '1\n' }, 'rm -r a && mkdir a');
     expect(recreated.changes.catalog).toEqual({
       ...NO_CATALOG_CHANGES,
-      deletedDocs: [{ name: 'a/one', path: 'a/one.md' }],
+      deletedDocs: [{ path: 'a/one.md' }],
     });
 
     const replaced = await run({ 'a/one.md': '1\n', 'b/two.md': '2\n' }, 'rm -r b && mv a b');
     expect(replaced.changes.catalog).toEqual({
       ...NO_CATALOG_CHANGES,
-      deletedDocs: [{ name: 'b/two', path: 'b/two.md' }],
+      deletedDocs: [{ path: 'b/two.md' }],
       deletedFolders: ['b'],
       renamedFolders: [{ from: 'a', to: 'b' }],
     });
@@ -736,7 +740,7 @@ describe('CrdtFileSystem mutation set', () => {
       { path: 'b.md', op: 'rename', from: 'a.md' },
       { path: 'b.md', op: 'update', bytes: 4 },
     ]);
-    expect(changes.documents).toMatchObject([{ path: 'b.md', docName: 'a' }]);
+    expect(changes.documents).toMatchObject([{ path: 'b.md', docName: 'a.md' }]);
   });
 
   test('moving onto an existing document writes into it and deletes the moved one', async () => {
@@ -747,8 +751,8 @@ describe('CrdtFileSystem mutation set', () => {
       { path: 'b.md', op: 'update', bytes: 2 },
     ]);
     expect(result.changes.catalog.renamedDocs).toEqual([]);
-    expect(result.changes.catalog.deletedDocs).toEqual([{ name: 'a', path: 'a.md' }]);
-    expect(result.changes.documents.map((document) => document.docName)).toEqual(['b']);
+    expect(result.changes.catalog.deletedDocs).toEqual([{ path: 'a.md' }]);
+    expect(result.changes.documents.map((document) => document.docName)).toEqual(['b.md']);
   });
 
   test.each([
@@ -763,7 +767,7 @@ describe('CrdtFileSystem mutation set', () => {
 
     expect(changes.wrote).toEqual([{ path: 'b.md', op: 'update', bytes: 4 }]);
     expect(changes.catalog.deletedDocs).toEqual([]);
-    expect(changes.documents.map((document) => document.docName)).toEqual(['b']);
+    expect(changes.documents.map((document) => document.docName)).toEqual(['b.md']);
   });
 
   test('the catalog plan names deleted documents by stored name and only the outermost deleted folder', async () => {
@@ -777,10 +781,7 @@ describe('CrdtFileSystem mutation set', () => {
       ...changes.catalog,
       deletedFolders: [...changes.catalog.deletedFolders].sort(),
     }).toEqual({
-      deletedDocs: [
-        { name: 'old/x.ts', path: 'old/x.ts' },
-        { name: 'gone', path: 'gone.md' },
-      ],
+      deletedDocs: [{ path: 'old/x.ts' }, { path: 'gone.md' }],
       renamedDocs: [],
       deletedFolders: ['old'],
       createdFolders: ['fresh', 'fresh/sub'],
@@ -1149,7 +1150,7 @@ describe('CrdtFileSystem over assets', () => {
     expect((await bash.exec('cat data.csv')).stdout).toBe('a,b\n');
     await bash.exec('rm data.csv');
     expect(fs.stagedChanges().catalog).toMatchObject({
-      deletedDocs: [{ name: 'data.csv', path: 'data.csv' }],
+      deletedDocs: [{ path: 'data.csv' }],
       deletedAssets: [],
     });
   });
@@ -1431,7 +1432,7 @@ describe('CrdtFileSystem refuses writes it cannot honor', () => {
         : expectedRefusal,
     ]);
     expect(await fs.readFile(`/${path}`).catch(() => '')).toBe(files[path] ?? '');
-    expect(store.headText('notes')).toBe('text\n');
+    expect(store.headText('notes.md')).toBe('text\n');
   });
 
   test('stored non-ASCII text copies through a byte-level command without a refusal', async () => {
@@ -1649,12 +1650,12 @@ describe('CrdtFileSystem refuses writes it cannot honor', () => {
     const { refusals, store } = await run(
       { 'a.md': 'keep me\n' },
       'awk \'BEGIN{print "x" >> "a.md"}\'',
-      { failingReads: ['a'] },
+      { failingReads: ['a.md'] },
     );
 
     expect(refusals).toContainEqual(refusal('read-failed', 'open', 'a.md'));
     expect(refusals.filter((entry) => entry.code !== 'read-failed')).toEqual([]);
-    expect(store.headText('a')).toBe('keep me\n');
+    expect(store.headText('a.md')).toBe('keep me\n');
   });
 
   test.each([
@@ -1663,7 +1664,9 @@ describe('CrdtFileSystem refuses writes it cannot honor', () => {
   ])(
     '%s against a failing store fails the command with a retryable refusal',
     async (command, op) => {
-      const { result, refusals } = await run({ 'a.md': 'a\n' }, command, { failingReads: ['a'] });
+      const { result, refusals } = await run({ 'a.md': 'a\n' }, command, {
+        failingReads: ['a.md'],
+      });
 
       expect(result.exitCode).not.toBe(0);
       expect(refusals).toEqual([refusal('read-failed', op, 'a.md')]);
@@ -2385,7 +2388,7 @@ describe('a stored file an exec move makes from a document', () => {
     const changes = fs.stagedChanges();
     return {
       files: changes.files.map((file) => ({ path: file.path, replaces: file.replacesDocument })),
-      deletedDocs: changes.catalog.deletedDocs.map((doc) => doc.name),
+      deletedDocs: changes.catalog.deletedDocs.map((doc) => doc.path),
       documents: changes.documents.map((doc) => doc.path),
     };
   }

@@ -11,8 +11,7 @@ import {
 import { implement, ORPCError, type ORPCErrorConstructorMap } from '@orpc/server';
 import { z } from 'zod';
 import type { BrainActionAccess, DocumentRequestAccess } from '../brain-action-authority.ts';
-import { admissibleName } from '../brain-document-name.ts';
-import type { DocExtensions } from '../doc-extensions.ts';
+import { admissiblePath } from '../brain-document-name.ts';
 import { requireEffectiveDocumentAuthority } from '../document-action-authority.ts';
 import { parseDocId } from '../storage/doc-id.ts';
 import type { DocumentReadService } from '../storage/document-read-service.ts';
@@ -72,8 +71,7 @@ export function createDocumentAccessPublicApi(
     BrainCallSemanticsOptions &
     BrainIdOptions &
     Pick<BrainAbandonedWorkOptions, 'capacity'> & {
-      docExtensions: Pick<DocExtensions, 'canonicalDocName'>;
-      registry: Pick<DocRegistry, 'idForName'> & Partial<Pick<DocRegistry, 'pathForId'>>;
+      registry: Pick<DocRegistry, 'idForPath'> & Partial<Pick<DocRegistry, 'pathForId'>>;
       documents: Pick<DocumentReadService, 'exists'>;
       contentScopeOf?: (docName: string) => 'in-scope' | 'retired' | 'out-of-scope';
     },
@@ -129,12 +127,12 @@ export function createDocumentAccessPublicApi(
   };
   const target = (documentId: string) => {
     const path = options.registry.pathForId?.(parseDocId(documentId));
-    const name = path ? admissibleName(options.docExtensions, path) : null;
+    const admitted = path ? admissiblePath(path) : null;
     if (
-      !name ||
-      options.registry.idForName(name) !== documentId ||
-      !options.documents.exists(name) ||
-      (options.contentScopeOf?.(name) ?? 'in-scope') !== 'in-scope'
+      !admitted ||
+      options.registry.idForPath(admitted) !== documentId ||
+      !options.documents.exists(admitted) ||
+      (options.contentScopeOf?.(admitted) ?? 'in-scope') !== 'in-scope'
     )
       return false;
     return true;

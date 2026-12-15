@@ -195,19 +195,19 @@ export type CloudDispatchRequest =
   | { readonly kind: 'unbind-folder'; readonly brainUrl: string }
   | { readonly kind: 'open-folder'; readonly brainUrl: string }
   | { readonly kind: 'get-folder-state'; readonly brainUrl: string }
-  | { readonly kind: 'folder-retry-doc'; readonly brainUrl: string; readonly docName: string }
-  | { readonly kind: 'folder-repair-doc'; readonly brainUrl: string; readonly docName: string }
+  | { readonly kind: 'folder-retry-doc'; readonly brainUrl: string; readonly path: string }
+  | { readonly kind: 'folder-repair-doc'; readonly brainUrl: string; readonly path: string }
   | {
       readonly kind: 'folder-resolve-doc';
       readonly brainUrl: string;
-      readonly docName: string;
+      readonly path: string;
       readonly resolution: CloudFolderResolution;
       readonly revision?: string;
     }
   | {
       readonly kind: 'folder-conflict-content';
       readonly brainUrl: string;
-      readonly docName: string;
+      readonly path: string;
     }
   | { readonly kind: 'folder-history'; readonly brainUrl: string }
   | { readonly kind: 'folder-repair'; readonly brainUrl: string }

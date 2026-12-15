@@ -82,17 +82,12 @@ function resolvedPath(linkPath: string, target: string): string {
   return segments.join('/');
 }
 
-function isMarkdownExtension(docExt: string): boolean {
-  return /^\.mdx?$/i.test(docExt);
+function isPageFixturePath(path: string): boolean {
+  return /\.mdx?$/i.test(path);
 }
 
 function pathOf(entry: DocumentListEntry): string | undefined {
-  if (entry.kind !== 'document') return entry.path ?? entry.docName;
-  if (entry.docName === undefined) return undefined;
-  const docExt = entry.docExt ?? '.md';
-  return isMarkdownExtension(docExt) || !entry.docName.endsWith(docExt)
-    ? `${entry.docName}${docExt}`
-    : entry.docName;
+  return entry.kind === 'document' ? entry.docName : (entry.path ?? entry.docName);
 }
 
 function linkItem(
@@ -141,8 +136,8 @@ function itemOf(entry: DocumentListEntry, path: string): ListedFile {
       path,
       createdAt: FIXTURE_CREATED_AT,
       updatedAt,
-      title: leafOf(entry.docName ?? path),
-      documentType: isMarkdownExtension(entry.docExt ?? '.md') ? 'markdown' : 'text',
+      title: leafOf(path).replace(/\.mdx?$/i, ''),
+      documentType: isPageFixturePath(path) ? 'markdown' : 'text',
       size: entry.size ?? 0,
       version: 'fixture.1',
       executable: false,
@@ -480,7 +475,7 @@ export function fixtureFileItem(
       ...recorded,
       updatedAt: FIXTURE_CREATED_AT,
       title: leafOf(path).replace(/\.mdx?$/i, ''),
-      documentType: /\.mdx?$/i.test(path) ? 'markdown' : 'text',
+      documentType: isPageFixturePath(path) ? 'markdown' : 'text',
       size: 0,
       version: 'fixture.1',
       executable: false,

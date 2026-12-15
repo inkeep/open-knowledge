@@ -14,15 +14,12 @@ import {
   AgentSessionManager,
   applyAgentMarkdownWrite,
 } from './agent-sessions.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { mdManager as productionMdManager } from './md-manager.ts';
 import {
   type AgentWritePosition,
   type PreDrainVerdict,
   planPreDrain,
 } from './pre-drain-discriminator.ts';
-
-const docExtensions = createDocExtensions();
 
 const schema = getSchema(sharedExtensions);
 const EMPTY_UPDATE_META = () => ({ mapping: new Map(), isOMark: new Map() });
@@ -107,7 +104,6 @@ export async function createDiscriminatorRig(baseMd: string): Promise<Discrimina
     agentWrite: (markdown, position) => {
       doc.transact(() => {
         applyAgentMarkdownWrite(
-          docExtensions,
           doc,
           markdown,
           position,

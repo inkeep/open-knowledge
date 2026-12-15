@@ -1,4 +1,5 @@
 import { Document } from '@hocuspocus/server';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { createBridgeRaceRig } from './bridge-race-rig.test-helper.ts';
@@ -19,6 +20,9 @@ import type { ResidentReconciliation } from './storage/providers.ts';
 
 const DOC = parseDocId('doc-page');
 const OTHER = parseDocId('doc-other');
+const PAGE = storedDocumentPath('page.md');
+const OTHER_PAGE = storedDocumentPath('other.md');
+const WITNESS_PAGE = storedDocumentPath('witness-defer.md');
 const lineage = { id: DOC, epoch: 'epoch-1' };
 
 function manualTimers() {
@@ -79,16 +83,16 @@ function createHarness(
   } = {},
 ) {
   const clock = manualTimers();
-  const ids = new Map<string, DocId>([
-    ['page', DOC],
-    ['other', OTHER],
+  const ids = new Map<DocumentPath, DocId>([
+    [PAGE, DOC],
+    [OTHER_PAGE, OTHER],
   ]);
   const admission = new DocumentAdmission({
     registry: {
-      idForName: (name) => ids.get(name),
-      nameForId: (id) => [...ids].find(([, value]) => value === id)?.[0],
+      idForPath: (name) => ids.get(name),
+      pathForId: (id) => [...ids].find(([, value]) => value === id)?.[0],
       list: () => [...ids.keys()],
-      currentEpochForName: (name) => (ids.has(name) ? lineage.epoch : undefined),
+      currentEpochForPath: (name) => (ids.has(name) ? lineage.epoch : undefined),
     },
     persistence: {
       settleDocument: async (_lineage, _timeoutMs, settleOptions) =>
@@ -102,16 +106,16 @@ function createHarness(
     },
     timers: clock.timers,
   });
-  const document = new Document('page');
+  const document = new Document(PAGE);
   admission.loaded(document, lineage, 3);
-  return { admission, document, clock, keys: admission.keysForName('page') };
+  return { admission, document, clock, keys: admission.keysForName(PAGE) };
 }
 
 async function inspectExclusively(
   admission: DocumentAdmission,
   docId: DocId,
 ): Promise<DocumentWitnessResult> {
-  return admission.exclusive(admission.keysForDocument(docId, 'page'), async () =>
+  return admission.exclusive(admission.keysForDocument(docId, PAGE), async () =>
     admission.inspect(docId),
   );
 }
@@ -120,7 +124,7 @@ describe('document admission', () => {
   test('an owned unload closes agent sessions and connections before retiring the exact resident', async () => {
     const { admission, document } = createHarness();
     const order: string[] = [];
-    const documents = new Map([['page', document]]);
+    const documents = new Map<string, Document>([[PAGE, document]]);
     const hocuspocus = {
       documents,
       loadingDocuments: new Map(),
@@ -140,7 +144,7 @@ describe('document admission', () => {
     await expect(
       withConditionalDocuments(
         { admission, hocuspocus, closeSessions },
-        { docs: [{ id: DOC, name: 'page' }] },
+        { docs: [{ id: DOC, name: PAGE }] },
         async (owned) => {
           await owned.unload(DOC);
         },
@@ -148,7 +152,7 @@ describe('document admission', () => {
     ).resolves.toEqual({ ok: true, value: undefined });
 
     expect(order).toEqual(['sessions', 'connections', 'resident']);
-    expect(documents.has('page')).toBe(false);
+    expect(documents.has(PAGE)).toBe(false);
     expect(admission.residentRecord(DOC)).toBeUndefined();
   });
 
@@ -227,7 +231,7 @@ describe('document admission', () => {
   test('a resident keeps the lineage it was loaded with until it is forgotten', () => {
     const { admission, document } = createHarness();
     expect(admission.residentLineage(document)).toMatchObject({ id: DOC, epoch: 'epoch-1' });
-    expect(admission.residentLineage(new Document('page'))).toBeUndefined();
+    expect(admission.residentLineage(new Document(PAGE))).toBeUndefined();
     admission.forgetResident(document);
     expect(admission.residentLineage(document)).toBeUndefined();
   });
@@ -316,7 +320,7 @@ describe('document admission', () => {
 
   test('exclusive commands over overlapping sets acquire in sorted order without deadlock', async () => {
     const { admission } = createHarness();
-    const both = [...admission.keysForName('page'), ...admission.keysForName('other')];
+    const both = [...admission.keysForName(PAGE), ...admission.keysForName(OTHER_PAGE)];
     const reversed = [...both].reverse();
     const order: string[] = [];
     const first = Promise.withResolvers<void>();
@@ -337,10 +341,10 @@ describe('document admission', () => {
   test('inherited ownership must cover its targets and a borrowed owner never releases the lender', async () => {
     const { admission, keys } = createHarness();
     const owner = await admission.admit(keys, 'mutation');
-    expect(() => admission.inherit(owner, admission.keysForName('other'), 'mutation')).toThrow(
+    expect(() => admission.inherit(owner, admission.keysForName(OTHER_PAGE), 'mutation')).toThrow(
       'does not cover',
     );
-    expect(() => admission.inherit(owner, admission.keysForName('other'), 'mutation')).toThrow(
+    expect(() => admission.inherit(owner, admission.keysForName(OTHER_PAGE), 'mutation')).toThrow(
       DocumentAdmissionRefusedError,
     );
     const borrowed = await admission.acquire(owner, keys, 'mutation');
@@ -423,7 +427,7 @@ describe('document admission', () => {
       ok: true,
       witness: { head: { seq: 4 } },
     });
-    expect(document.name).toBe('page');
+    expect(document.name).toBe(PAGE);
   });
 
   test('a parked segment refuses the witness as recovery-required', async () => {
@@ -667,7 +671,7 @@ describe('document admission', () => {
     admission.failed(document, lineage, 'residual-append-failed');
 
     reconciled.resolve({ ok: true, seq: 9 });
-    await admission.exclusive(admission.keysForDocument(DOC, 'page'), async () => {});
+    await admission.exclusive(admission.keysForDocument(DOC, PAGE), async () => {});
     expect(admission.recoveryStatus(DOC)).toMatchObject({ cause: 'residual-append-failed' });
 
     clock.fireAll();
@@ -717,9 +721,9 @@ describe('document admission over real bridge observers', () => {
       const document = rig.doc;
       const admission = new DocumentAdmission({
         registry: {
-          idForName: () => DOC,
-          nameForId: () => 'witness-defer',
-          list: () => ['witness-defer'],
+          idForPath: () => DOC,
+          pathForId: () => WITNESS_PAGE,
+          list: () => [WITNESS_PAGE],
         },
         bridge: {
           state: (doc) => readObservedBridgeState(doc) ?? 'attaching',
@@ -728,7 +732,7 @@ describe('document admission over real bridge observers', () => {
         timers: manualTimers().timers,
       });
       admission.loaded(document, lineage, 0);
-      const keys = admission.keysForDocument(DOC, 'witness-defer');
+      const keys = admission.keysForDocument(DOC, WITNESS_PAGE);
       const owned = <T>(work: () => T) => admission.run(keys, 'mutation', async () => work());
       const inspect = () => admission.exclusive(keys, async () => admission.inspect(DOC));
 

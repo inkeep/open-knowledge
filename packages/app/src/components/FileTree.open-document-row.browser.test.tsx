@@ -33,7 +33,7 @@ const LISTED: readonly DocumentListEntry[] = [
   storedFile('bare/Makefile', 'file'),
   {
     kind: 'document',
-    docName: 'bare/page',
+    docName: 'bare/page.md',
     docExt: '.md',
     path: 'bare/page.md',
     size: 64,

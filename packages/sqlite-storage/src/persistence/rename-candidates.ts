@@ -1,5 +1,5 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
-  DocName,
   RenameCandidateReader,
   RenameCandidates,
   StoredHeadEntry,
@@ -28,7 +28,7 @@ const RENAME_CANDIDATE_READ_BATCH = 64;
 
 interface Candidate {
   readonly docId: string;
-  readonly name: DocName;
+  readonly name: DocumentPath;
 }
 
 interface LaggingCandidate extends Candidate {
@@ -110,7 +110,7 @@ function planCandidates(
     const known = linking.has(row.doc_id) || queuedIds.has(row.doc_id);
     if (!known && counted > query.maxDocs) continue;
     if (!linkRewriteAdmitted(tx, row.doc_id, row.epoch)) continue;
-    const name = registry.nameForId(parseDocId(row.doc_id));
+    const name = registry.pathForId(parseDocId(row.doc_id));
     if (name === undefined) {
       unnamed++;
       continue;
@@ -123,7 +123,7 @@ function planCandidates(
     const candidates: Candidate[] = [];
     for (const docId of ids) {
       if (laggingIds.has(docId)) continue;
-      const name = registry.nameForId(parseDocId(docId));
+      const name = registry.pathForId(parseDocId(docId));
       if (name === undefined) unnamed++;
       else candidates.push({ docId, name });
     }

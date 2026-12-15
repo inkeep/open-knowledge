@@ -1,10 +1,12 @@
 import { Trans } from '@lingui/react/macro';
 import { Copy, FolderOpen, Link2, Link2Off } from 'lucide-react';
 import { useState } from 'react';
+import { useOptionalPageList } from '@/components/PageListContext';
 import { Button } from '@/components/ui/base-button';
 import { authoredText } from '../utils/authored-text.ts';
 import { useEmbeddingDocumentTakesEdits, useJsxComponentHost } from './jsx-host-context.tsx';
 import { LIVE_DOC_POOL_MAX } from './live-doc-pool.ts';
+import { mirrorSourcePath } from './mirror-source-pages.ts';
 import { useMirrorSource } from './use-mirror-source.ts';
 
 interface MirrorProps {
@@ -79,7 +81,9 @@ export function Mirror(props: MirrorProps) {
   const src = authoredText(props.src);
   const name = authoredText(props.name);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const status = useMirrorSource(src, name, loadAttempt);
+  const pageList = useOptionalPageList();
+  const sourcePath = mirrorSourcePath(src, pageList?.pages) ?? src;
+  const status = useMirrorSource(sourcePath, name, loadAttempt);
   const takesEdits = useEmbeddingDocumentTakesEdits();
 
   if (status.kind === 'empty-props') {

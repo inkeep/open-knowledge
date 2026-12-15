@@ -25,7 +25,7 @@ test('the right terminal shares the row, leaves the editor width alone as it res
   const opened = await openBrainWindow({
     terminal,
     viewport: { width: 2000, height: 900 },
-    documents: ['note'],
+    documents: ['note.md'],
     threads: [],
     beforeStart: () => {
       const bridge = window.okDesktop;

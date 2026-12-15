@@ -63,7 +63,7 @@ async function renderEditor(surface: 'browser' | 'desktop') {
 test('the browser title follows the focused item and clears when the editor leaves it', async () => {
   const { router } = await renderEditor('browser');
 
-  act(() => editor.openTarget(docNavigationTarget('notes/launch-burndown', 'plain')));
+  act(() => editor.openTarget(docNavigationTarget('notes/launch-burndown.md', 'plain')));
   expect(document.title).toBe('launch-burndown · Roadmap · Acme · OpenKnowledge');
 
   act(() => editor.openTarget(docNavigationTarget('data/totals.csv', 'plain')));
@@ -81,10 +81,10 @@ test('the browser title follows the focused item and clears when the editor leav
   act(() => editor.openTarget({ kind: 'folder', target: '', folderPath: '' }));
   expect(document.title).toBe('Roadmap · Acme · OpenKnowledge');
 
-  const page = docTabId('notes/launch-burndown');
+  const page = docTabId('notes/launch-burndown.md');
   act(() => editor.activateTab(page));
   expect(document.title).toBe('launch-burndown · Roadmap · Acme · OpenKnowledge');
-  act(() => editor.remapTabIds((id) => (id === page ? docTabId('notes/Launch update') : id)));
+  act(() => editor.remapTabIds((id) => (id === page ? docTabId('notes/Launch update.md') : id)));
   expect(document.title).toBe('Launch update · Roadmap · Acme · OpenKnowledge');
 
   act(() => markPageAddressNotFound(currentRoute()));
@@ -104,7 +104,7 @@ test('the browser title displays direction controls in filenames as visible esca
 
 test('the browser title shows the skill name in Studio', async () => {
   await renderEditor('browser');
-  act(() => editor.openTarget(docNavigationTarget('.agents/skills/triage/SKILL', 'studio')));
+  act(() => editor.openTarget(docNavigationTarget('.agents/skills/triage/SKILL.md', 'studio')));
   expect(document.title).toBe('triage · Roadmap · Acme · OpenKnowledge');
 });
 
@@ -132,7 +132,7 @@ test('the desktop window keeps the brain title when a page is focused', async ()
     },
   });
   await renderEditor('desktop');
-  const page = docNavigationTarget('notes/launch-burndown', 'plain');
+  const page = docNavigationTarget('notes/launch-burndown.md', 'plain');
   act(() => editor.openTarget(page));
   expect(editor.activeTarget).toEqual(page);
   expect(document.title).toBe('Roadmap · Acme · OpenKnowledge');

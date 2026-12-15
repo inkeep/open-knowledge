@@ -32,7 +32,7 @@ const LIMIT = 10_000;
 const WARN_AT = 8_000;
 
 beforeEach(() => {
-  window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/docs/note`);
+  window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/docs/note.md`);
   installTestCloudUploadQueue();
   warnings.length = 0;
 });
@@ -63,7 +63,7 @@ function cover(name: string): File {
 }
 
 async function upload(name: string): Promise<void> {
-  await uploadFile(cover(name), ['image/png'], { docName: 'docs/note' });
+  await uploadFile(cover(name), ['image/png'], { docName: 'docs/note.md' });
 }
 
 test('an upload whose create crosses 80% of the storage limit warns once with a localized title and the English detail', async () => {

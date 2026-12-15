@@ -4,7 +4,6 @@ import {
   storedUploadChannel,
   type UploadDigest,
 } from '@inkeep/openknowledge-core/uploads';
-import { stripDocExtension } from '@inkeep/openknowledge-server/doc-extensions';
 import { z } from 'zod';
 import type { BrainTransaction } from '../../db/contract.ts';
 import { releaseUnusedFile } from '../../doclog/erase-assets.ts';
@@ -435,15 +434,11 @@ export function sqlDeletedDocumentAt(
   parentFolderId: string | null,
   fileName: string,
 ): string | null {
-  const documentName = stripDocExtension(fileName);
-  if (documentName.length === 0) return null;
-  const candidate = fileName.slice(documentName.length).toLowerCase();
-  const suffix = candidate === '.md' || candidate === '.mdx' ? candidate : '';
   const row = conn.query<{ doc_id: string }>(
     `SELECT doc_id FROM docs
      WHERE brain_id = $1 AND parent_folder_id IS $2 AND name = $3 AND deleted_at IS NOT NULL
      ORDER BY deleted_at DESC, doc_id LIMIT 1`,
-    [brainId, parentFolderId, `${documentName}${suffix}`],
+    [brainId, parentFolderId, fileName],
   ).rows[0];
   return row?.doc_id ?? null;
 }

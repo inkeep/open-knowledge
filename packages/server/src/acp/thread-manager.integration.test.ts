@@ -52,7 +52,6 @@ import * as bundledSkills from '../build-skill-zip.ts';
 import { resolveBundledSkillDir } from '../build-skill-zip.ts';
 import type { LocalApiDispatch } from '../http/local-api-dispatch.ts';
 import { resolveActor } from '../identity/resolve-actor.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger, PinoLogger } from '../logger.ts';
 import { MCP_SESSION_ID_HEADER } from '../mcp/agent-identity.ts';
 import { brainCaller } from '../mcp/brain/shared/caller.ts';
@@ -193,7 +192,6 @@ function makeManager(
 ): AcpThreadManager {
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir,
     localDir,
     testAgentsFile: join(localDir, 'acp-agents.json'),
@@ -4684,17 +4682,10 @@ describe('confineToContentDir', () => {
   test('names a document for Markdown, Mermaid, Excalidraw and text files, and none for other files', async () => {
     const contentDir = tmp();
     const docNameOf = async (rel: string) =>
-      (
-        await confineToContentDir(
-          localDocExtensions,
-          contentDir,
-          join(contentDir, rel),
-          () => false,
-        )
-      ).docName;
+      (await confineToContentDir(contentDir, join(contentDir, rel), () => false)).docName;
 
-    expect(await docNameOf('notes/a.md')).toBe('notes/a');
-    expect(await docNameOf('notes/b.mdx')).toBe('notes/b');
+    expect(await docNameOf('notes/a.md')).toBe('notes/a.md');
+    expect(await docNameOf('notes/b.mdx')).toBe('notes/b.mdx');
     expect(await docNameOf('diagrams/flow.mmd')).toBe('diagrams/flow.mmd');
     expect(await docNameOf('boards/plan.excalidraw')).toBe('boards/plan.excalidraw');
     expect(await docNameOf('notes/todo.txt')).toBe('notes/todo.txt');
@@ -4704,7 +4695,6 @@ describe('confineToContentDir', () => {
   test('names no document for a path the content filter excludes', async () => {
     const contentDir = tmp();
     const confined = await confineToContentDir(
-      localDocExtensions,
       contentDir,
       join(contentDir, '.github', 'notes.md'),
       (rel) => rel.startsWith('.github/'),
@@ -4776,7 +4766,7 @@ describe('handleFsWrite through the agent write route', () => {
         method: 'POST',
         path: '/internal/acp/document-write',
         body: {
-          docName: 'notes/shared',
+          docName: 'notes/shared.mdx',
           file: 'notes/shared.mdx',
           markdown: '# Shared\n',
           extension: '.mdx',
@@ -4871,7 +4861,7 @@ describe('handleFsWrite through the session manager when no route is wired', () 
   test('holds the session through the write and releases it afterwards', async () => {
     const contentDir = tmp();
     const sessionManager = createSessionManager();
-    const session = await sessionManager.getSession('notes/shared', 'agent-a');
+    const session = await sessionManager.getSession('notes/shared.md', 'agent-a');
     const evictionAttempts: Promise<boolean>[] = [];
     const activity = session.dc.document.getMap('agent-flash');
     session.dc.document.transact(() => {
@@ -4880,7 +4870,7 @@ describe('handleFsWrite through the session manager when no route is wired', () 
     activity.observe(() => {
       evictionAttempts.push(
         sessionManager.unloadIdleDocumentsUntil(
-          () => !sessionManager.hasSession('notes/shared', 'agent-a'),
+          () => !sessionManager.hasSession('notes/shared.md', 'agent-a'),
         ),
       );
     });
@@ -4900,12 +4890,12 @@ describe('handleFsWrite through the session manager when no route is wired', () 
 
     expect([...activity.keys()]).toEqual(['agent-a']);
     expect(await Promise.all(evictionAttempts)).toEqual([false]);
-    expect(sessionManager.hasSession('notes/shared', 'agent-a')).toBe(true);
+    expect(sessionManager.hasSession('notes/shared.md', 'agent-a')).toBe(true);
     expect(session.dc.document.getText('source').toString()).toBe('# From A\n');
     expect(session.um.canUndo()).toBe(true);
     await expect(
       sessionManager.unloadIdleDocumentsUntil(
-        () => !sessionManager.hasSession('notes/shared', 'agent-a'),
+        () => !sessionManager.hasSession('notes/shared.md', 'agent-a'),
       ),
     ).resolves.toBe(true);
   });
@@ -4923,7 +4913,7 @@ describe('handleFsWrite through the session manager when no route is wired', () 
     });
 
     expect(await fsWrite(record('agent-a'), path, '# From A\n')).toEqual({});
-    const document = (await sessionManager.getSession('notes/shared', 'agent-a')).dc.document;
+    const document = (await sessionManager.getSession('notes/shared.md', 'agent-a')).dc.document;
     const before = document.getText('source').toString();
     expect(before).toBe('# From A\n');
     const error = await fsWrite(record('agent-b'), path, '# From B\n').then(
@@ -4948,8 +4938,8 @@ describe('handleFsWrite through the session manager when no route is wired', () 
     await expect(
       sessionManager.unloadIdleDocumentsUntil(
         () =>
-          !sessionManager.hasSession('notes/shared', 'agent-a') &&
-          !sessionManager.hasSession('notes/shared', 'agent-b'),
+          !sessionManager.hasSession('notes/shared.md', 'agent-a') &&
+          !sessionManager.hasSession('notes/shared.md', 'agent-b'),
       ),
     ).resolves.toBe(true);
   });
@@ -10199,7 +10189,7 @@ describe('AcpThreadManager agent presence', () => {
     expect(followedAgentId({ agentId: published[0]?.key ?? '' }, null)).toBe(
       threadAgentSessionId(info.threadId),
     );
-    expect(published[0]?.entry.currentDoc).toBe('notes/planted');
+    expect(published[0]?.entry.currentDoc).toBe('notes/planted.md');
     expect(published[0]?.entry.mode).toBe('writing');
     expect(published[0]?.entry.icon).toBe('openai');
     expect(published[0]?.entry.displayName).toBe('Codex');

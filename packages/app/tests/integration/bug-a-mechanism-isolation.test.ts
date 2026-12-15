@@ -47,7 +47,7 @@ function captureServerState(
 describe('Bug-A mechanism isolation: server stomp via syncTextToFragment', () => {
   let server: TestServer;
 
-  const DOC_NAME = 'test-doc';
+  const DOC_NAME = 'test-doc.md';
 
   async function runBugAScenario(delayMs: number): Promise<{
     delay: number;

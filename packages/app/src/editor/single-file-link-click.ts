@@ -3,10 +3,16 @@ import {
   type LoneFileLinkOutcome,
   type LoneFileLinkRequest,
   loneFileLinkPathAsWritten,
-  loneFileLinkRelativePath,
 } from '@inkeep/openknowledge-core/shell-bridge';
-import { classifyMarkdownHref } from '@inkeep/openknowledge-core/utils/link-targets';
+import {
+  classifyMarkdownHref,
+  classifyWikiLinkTarget,
+} from '@inkeep/openknowledge-core/utils/link-targets';
 import { toWikiLinkSlug } from '@inkeep/openknowledge-core/utils/slug';
+import {
+  createTargetNamespace,
+  resolveName,
+} from '@inkeep/openknowledge-core/utils/target-namespace';
 import {
   buildPagesByBasenameIndex,
   buildPagesBySlugIndex,
@@ -35,11 +41,11 @@ const REVEAL_REFUSALS = {
 } as const satisfies Record<RevealRefusalReason, LoneFileLinkRefusal>;
 
 function namesThisNote(link: LoneFileLinkRequest, noteDocName: string): boolean {
+  const pages = createTargetNamespace('document', [noteDocName]);
   if (link.kind === 'markdown') {
     const target = classifyMarkdownHref(link.text, noteDocName);
-    return target?.kind === 'doc' && target.docName === noteDocName;
+    return target?.kind === 'doc' && resolveName(pages, target.docName) === noteDocName;
   }
-  const pages = new Set([noteDocName]);
   const resolved = resolveWikiLinkTargetDocName(link.text, {
     pages,
     pagesBySlug: buildPagesBySlugIndex(pages, toWikiLinkSlug),
@@ -67,6 +73,14 @@ function leafName(path: string, linkText: string): string {
 function refusalMessage(outcome: LoneFileLinkRefusal, name: string) {
   const fileName = renderEntityName(name);
   switch (outcome) {
+    case 'ambiguous':
+      return renderLocalizedMessage(
+        msg({
+          message:
+            "Couldn't open {fileName}. Multiple files match. Include the extension in the link.",
+        }),
+        { fileName },
+      );
     case 'not-found':
       return renderLocalizedMessage(msg({ message: "Couldn't find {fileName}." }), { fileName });
     case 'blocked':
@@ -194,11 +208,10 @@ export async function showFileLinkOpening(
   linkedName: string,
   open: () => Promise<LoneFileLinkOutcome>,
   refusedNameOf: (outcome: LoneFileLinkRefusal) => string = () => linkedName,
+  opensNote: boolean = MARKDOWN_FILE_RE.test(linkedName),
 ): Promise<void> {
   const fileName = renderEntityName(linkedName);
-  const progress = MARKDOWN_FILE_RE.test(linkedName)
-    ? showMarkdownOpeningNotice(fileName)
-    : undefined;
+  const progress = opensNote ? showMarkdownOpeningNotice(fileName) : undefined;
   const outcome = await (progress === undefined ? open() : progress.presented.then(open));
   if (outcome === 'opened') {
     if (progress !== undefined) toast.clear(progress.id);
@@ -211,13 +224,19 @@ export async function showFileLinkOpening(
   });
 }
 
+function linksToNote(link: LoneFileLinkRequest, linkedName: string): boolean {
+  return link.kind === 'wiki'
+    ? classifyWikiLinkTarget(link.text, null)?.kind === 'doc'
+    : MARKDOWN_FILE_RE.test(linkedName);
+}
+
 export async function openLinkedFile(link: LoneFileLinkRequest): Promise<void> {
-  const linkedName = leafName(loneFileLinkRelativePath(link), link.text);
+  const linkedName = leafName(loneFileLinkPathAsWritten(link), link.text);
   await showFileLinkOpening(
     linkedName,
     () => requestOpen(link),
-    (outcome) =>
-      outcome === 'blocked' ? leafName(loneFileLinkPathAsWritten(link), link.text) : linkedName,
+    () => linkedName,
+    linksToNote(link, linkedName),
   );
 }
 

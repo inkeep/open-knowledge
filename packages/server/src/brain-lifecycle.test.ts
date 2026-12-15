@@ -1,5 +1,6 @@
 import { Document } from '@hocuspocus/server';
 import { LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentSessionManager, DocumentClosingError } from './agent-sessions.ts';
 import {
@@ -11,8 +12,6 @@ import {
   createBrainLifecycle,
   type ResidentClosing,
 } from './brain-lifecycle.ts';
-import { isTextOnlyDoc } from './cc1-broadcast.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { RecentlyRemovedDocs } from './recently-removed-docs.ts';
 import {
   createResidentRetirementOwner,
@@ -24,24 +23,11 @@ import { HOSTED_READ_ONLY_SKILL_NAMES } from './skill-bundles.ts';
 import { parseDocId } from './storage/doc-id.ts';
 import type { DocLifetime, ResidentBinding } from './storage/providers.ts';
 
-const docExtensions = createDocExtensions();
-
 const attribution = { actor: 'principal-test', session: 'test', summary: undefined };
 const documents = new Map<string, Document>();
 afterEach(() => {
   for (const document of documents.values()) document.destroy();
   documents.clear();
-  for (const name of [
-    'a',
-    'b',
-    'folder/a',
-    'folder/b',
-    'target/a',
-    'target/b',
-    'logo.png',
-    'icon.svg',
-  ])
-    docExtensions.forgetDocExtension(name);
 });
 
 function fixture() {
@@ -60,9 +46,7 @@ function fixture() {
   const onDocumentsDeleted = vi.fn<NonNullable<BrainLifecycleOptions['onDocumentsDeleted']>>(
     async () => {},
   );
-  const storedPaths = new Map<string, string>();
   const options: BrainLifecycleOptions = {
-    docExtensions,
     hocuspocus: { documents, closeConnections, shouldUnloadDocument: () => true, unloadDocument },
     sessionManager: {
       closeAllForDoc,
@@ -70,14 +54,14 @@ function fixture() {
       holdClosingDocuments: () => () => {},
     },
     docRegistry: {
-      list: () => [...documents.keys()],
+      list: () => [...documents.keys()].map(storedDocumentPath),
       rename,
       delete: remove,
       create,
       restoreDeleted,
       swapAssetForDocument,
-      pathForId: (id) => storedPaths.get(id),
-      idForName: (name) => (storedPaths.has(name) ? parseDocId(name) : undefined),
+      pathForId: () => undefined,
+      idForPath: () => undefined,
     },
     recentlyRemovedDocs: new RecentlyRemovedDocs(),
     signal,
@@ -91,7 +75,6 @@ function fixture() {
     create,
     restoreDeleted,
     swapAssetForDocument,
-    storedPaths,
     onDocumentsDeleted,
     closeConnections,
     unloadDocument,
@@ -115,39 +98,35 @@ function document(name: string) {
 describe('brain lifecycle', () => {
   it('settles committed exec mutations through lifecycle cleanup without repeating catalog writes', async () => {
     const rig = fixture();
-    const removed = document('a');
-    const renamed = document('folder/a');
-    docExtensions.registerDocExtension('folder/a', '.mdx');
-    rig.storedPaths.set('target/a', 'target/a.mdx');
+    const removed = document('a.md');
+    const renamed = document('folder/a.md');
     await rig.lifecycle.settleExecCommit?.({
-      deleted: [{ id: parseDocId('id-a'), name: 'a' }],
-      renamed: [{ from: 'folder/a', to: 'target/a' }],
-      created: ['b'],
+      deleted: [{ id: parseDocId('id-a'), path: storedDocumentPath('a.md') }],
+      renamed: [{ from: storedDocumentPath('folder/a.md'), to: storedDocumentPath('target/a.md') }],
+      created: [storedDocumentPath('b.md')],
       changedFolders: ['fresh/sub'],
     });
     expect(rig.rename).not.toHaveBeenCalled();
     expect(rig.remove).not.toHaveBeenCalled();
     expect(removed.getMap('lifecycle').get('status')).toBe('deleted-upstream');
     expect(renamed.getMap('lifecycle').get('status')).toBe('renamed');
-    expect(rig.closeConnections).toHaveBeenCalledWith('a');
-    expect(rig.closeConnections).toHaveBeenCalledWith('folder/a');
-    expect(rig.removeDerivedDocument).toHaveBeenCalledWith('a');
-    expect(rig.removeDerivedDocument).toHaveBeenCalledWith('folder/a');
-    expect(docExtensions.getDocExtension('target/a')).toBe('.mdx');
+    expect(rig.closeConnections).toHaveBeenCalledWith('a.md');
+    expect(rig.closeConnections).toHaveBeenCalledWith('folder/a.md');
+    expect(rig.removeDerivedDocument).toHaveBeenCalledWith('a.md');
+    expect(rig.removeDerivedDocument).toHaveBeenCalledWith('folder/a.md');
     expect(rig.signal).toHaveBeenCalledWith('files', { dirs: ['', 'folder', 'target', 'fresh'] });
   });
 
   it('does not close a replacement page by name after its old document was retired under ownership', async () => {
     const rig = fixture();
-    const replacement = document('a');
-    rig.storedPaths.set('a', 'a.md');
-    const retired = { id: parseDocId('id-old'), name: 'a' };
+    const replacement = document('a.md');
+    const retired = { id: parseDocId('id-old'), path: storedDocumentPath('a.md') };
 
     await rig.lifecycle.settleExecCommit?.({
       deleted: [retired],
       ownedRetirements: [retired],
       renamed: [],
-      created: ['a'],
+      created: [storedDocumentPath('a.md')],
       changedAssets: ['a'],
     });
 
@@ -155,24 +134,7 @@ describe('brain lifecycle', () => {
     expect(rig.closeAllForDoc).not.toHaveBeenCalled();
     expect(rig.unloadDocument).not.toHaveBeenCalled();
     expect(replacement.getMap('lifecycle').get('status')).toBeUndefined();
-    expect(rig.removeDerivedDocument).toHaveBeenCalledWith('a');
-    expect(docExtensions.isRegisteredMarkdownDocName('a')).toBe(true);
-  });
-
-  it('registers each renamed and created exec page under the suffix the registry stored', async () => {
-    const rig = fixture();
-    document('a');
-    rig.storedPaths.set('logo.png', 'logo.png.md');
-    rig.storedPaths.set('icon.svg', 'icon.svg.md');
-    await rig.lifecycle.settleExecCommit?.({
-      deleted: [],
-      renamed: [{ from: 'a', to: 'logo.png' }],
-      created: ['icon.svg'],
-    });
-    for (const name of ['logo.png', 'icon.svg']) {
-      expect(docExtensions.isRegisteredMarkdownDocName(name)).toBe(true);
-      expect(isTextOnlyDoc(docExtensions, name)).toBe(false);
-    }
+    expect(rig.removeDerivedDocument).toHaveBeenCalledWith('a.md');
   });
 
   it('settles a read-only exec without refreshing any view', async () => {
@@ -194,7 +156,7 @@ describe('brain lifecycle', () => {
       renamed: [],
       created: [],
       changedFolders: [],
-      written: ['notes/standup', 'notes/plan'],
+      written: [storedDocumentPath('notes/standup.md'), storedDocumentPath('notes/plan.md')],
     });
     expect(signalledChannels(rig.signal)).toEqual([
       'backlinks',
@@ -210,7 +172,10 @@ describe('brain lifecycle', () => {
       deleted: [],
       renamed: [],
       created: [],
-      written: ['.agents/skills/pdf/SKILL', 'notes/plan'],
+      written: [
+        storedDocumentPath('.agents/skills/pdf/SKILL.md'),
+        storedDocumentPath('notes/plan.md'),
+      ],
     });
     expect(rig.signal).toHaveBeenCalledWith('files', { dirs: ['.agents/skills/pdf'] });
     expect(signalledChannels(rig.signal)).not.toContain('comments');
@@ -221,8 +186,8 @@ describe('brain lifecycle', () => {
     await rig.lifecycle.settleExecCommit?.({
       deleted: [],
       renamed: [],
-      created: ['notes/new'],
-      written: ['notes/new'],
+      created: [storedDocumentPath('notes/new.md')],
+      written: [storedDocumentPath('notes/new.md')],
     });
     expect(rig.signal).toHaveBeenCalledWith('files', { dirs: ['notes'] });
     expect(signalledChannels(rig.signal)).toContain('backlinks');
@@ -230,8 +195,20 @@ describe('brain lifecycle', () => {
   });
 
   it.each([
-    ['a delete', { deleted: [{ id: parseDocId('id-old'), name: 'notes/old' }] }, ['notes']],
-    ['a rename', { renamed: [{ from: 'notes/old', to: 'archive/old' }] }, ['notes', 'archive']],
+    [
+      'a delete',
+      { deleted: [{ id: parseDocId('id-old'), path: storedDocumentPath('notes/old.md') }] },
+      ['notes'],
+    ],
+    [
+      'a rename',
+      {
+        renamed: [
+          { from: storedDocumentPath('notes/old.md'), to: storedDocumentPath('archive/old.md') },
+        ],
+      },
+      ['notes', 'archive'],
+    ],
     ['a new folder', { changedFolders: ['notes/sub'] }, ['notes']],
   ])('refreshes the scoped files listing and comments after %s', async (_label, change, dirs) => {
     const rig = fixture();
@@ -247,8 +224,12 @@ describe('brain lifecycle', () => {
       change: 'creating a document',
       comments: false,
       run: async (rig: ReturnType<typeof fixture>) => {
-        rig.create.mockResolvedValue({ ok: true, name: 'notes/new', id: parseDocId('id-new') });
-        await rig.lifecycle.createDocument?.('notes/new', '', attribution);
+        rig.create.mockResolvedValue({
+          ok: true,
+          path: storedDocumentPath('notes/new.md'),
+          id: parseDocId('id-new'),
+        });
+        await rig.lifecycle.createDocument?.(storedDocumentPath('notes/new.md'), attribution);
       },
     },
     {
@@ -258,8 +239,7 @@ describe('brain lifecycle', () => {
         rig.swapAssetForDocument.mockResolvedValue({
           ok: true,
           id: parseDocId('id-new'),
-          name: 'notes/new',
-          path: 'notes/new.md',
+          path: storedDocumentPath('notes/new.md'),
           state: 'created',
         });
         await rig.lifecycle.swapAssetForDocument?.({ path: 'notes/new.md', attribution });
@@ -271,9 +251,20 @@ describe('brain lifecycle', () => {
       run: async (rig: ReturnType<typeof fixture>) => {
         rig.rename.mockResolvedValue({
           ok: true,
-          renamed: [{ id: parseDocId('id-a'), from: 'notes/a', to: 'notes/b' }],
+          renamed: [
+            {
+              id: parseDocId('id-a'),
+              from: storedDocumentPath('notes/a.md'),
+              to: storedDocumentPath('notes/b.md'),
+            },
+          ],
         });
-        await rig.lifecycle.rename?.({ scope: 'doc', from: 'notes/a', to: 'notes/b', attribution });
+        await rig.lifecycle.rename?.({
+          scope: 'doc',
+          from: storedDocumentPath('notes/a.md'),
+          to: storedDocumentPath('notes/b.md'),
+          attribution,
+        });
       },
     },
     {
@@ -282,9 +273,13 @@ describe('brain lifecycle', () => {
       run: async (rig: ReturnType<typeof fixture>) => {
         rig.remove.mockResolvedValue({
           ok: true,
-          deleted: [{ id: parseDocId('id-a'), name: 'notes/a' }],
+          deleted: [{ id: parseDocId('id-a'), path: storedDocumentPath('notes/a.md') }],
         });
-        await rig.lifecycle.delete?.({ scope: 'doc', name: 'notes/a', attribution });
+        await rig.lifecycle.delete?.({
+          scope: 'doc',
+          path: storedDocumentPath('notes/a.md'),
+          attribution,
+        });
       },
     },
     {
@@ -293,7 +288,7 @@ describe('brain lifecycle', () => {
       run: async (rig: ReturnType<typeof fixture>) => {
         rig.restoreDeleted.mockResolvedValue({
           ok: true,
-          restored: [{ id: parseDocId('id-a'), name: 'notes/a' }],
+          restored: [{ id: parseDocId('id-a'), path: storedDocumentPath('notes/a.md') }],
           state: 'restored',
         });
         await rig.lifecycle.restore?.({
@@ -309,8 +304,7 @@ describe('brain lifecycle', () => {
         rig.swapAssetForDocument.mockResolvedValue({
           ok: true,
           id: parseDocId('id-a'),
-          name: 'notes/a',
-          path: 'notes/a.md',
+          path: storedDocumentPath('notes/a.md'),
           state: 'restored',
         });
         await rig.lifecycle.swapAssetForDocument?.({
@@ -347,88 +341,112 @@ describe('brain lifecycle', () => {
       expect(rig.closeConnections).not.toHaveBeenCalled();
       expect(rig.removeDerivedDocument).not.toHaveBeenCalled();
       expect(neighbour.getMap('lifecycle').get('status')).toBeUndefined();
-      for (const path of changedAssets) expect(rig.recentlyRemovedDocs.has(path)).toBe(false);
+      for (const path of changedAssets)
+        expect(rig.recentlyRemovedDocs.has(storedDocumentPath(path))).toBe(false);
     },
   );
 
-  it('waits for catalog completion before freezing clients and preserves moved extensions', async () => {
+  it('waits for catalog completion before freezing clients', async () => {
     const rig = fixture();
-    const doc = document('a');
-    docExtensions.registerDocExtension('a', '.mdx');
-    rig.storedPaths.set('id-a', 'b.mdx');
+    const doc = document('a.md');
     let commit: (() => void) | undefined;
     rig.rename.mockImplementation(async () => {
       const { promise, resolve } = Promise.withResolvers<void>();
       commit = resolve;
       await promise;
-      return { ok: true, renamed: [{ id: parseDocId('id-a'), from: 'a', to: 'b' }] };
+      return {
+        ok: true,
+        renamed: [
+          {
+            id: parseDocId('id-a'),
+            from: storedDocumentPath('a.md'),
+            to: storedDocumentPath('b.md'),
+          },
+        ],
+      };
     });
-    const pending = rig.lifecycle.rename?.({ scope: 'doc', from: 'a', to: 'b', attribution });
+    const pending = rig.lifecycle.rename?.({
+      scope: 'doc',
+      from: storedDocumentPath('a.md'),
+      to: storedDocumentPath('b.md'),
+      attribution,
+    });
     expect(doc.getMap('lifecycle').get('status')).toBeUndefined();
     expect(rig.closeAllForDoc).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(rig.rename).toHaveBeenCalledOnce());
     commit?.();
     await pending;
     expect(doc.getMap('lifecycle').get('status')).toBe('renamed');
-    expect(rig.recentlyRemovedDocs.peek('a')).toMatchObject({ kind: 'renamed', newDocName: 'b' });
-    expect(docExtensions.getDocExtension('b')).toBe('.mdx');
-    expect(rig.closeConnections).toHaveBeenCalledWith('a');
-    expect(rig.removeDerivedDocument).toHaveBeenCalledWith('a');
+    expect(rig.recentlyRemovedDocs.peek(storedDocumentPath('a.md'))).toMatchObject({
+      kind: 'renamed',
+      newDocName: 'b.md',
+    });
+    expect(rig.closeConnections).toHaveBeenCalledWith('a.md');
+    expect(rig.removeDerivedDocument).toHaveBeenCalledWith('a.md');
     expect(rig.signal).toHaveBeenCalledWith('backlinks');
   });
 
   it('does not close clients or remove indexes when catalog commit fails', async () => {
     const rig = fixture();
-    const doc = document('a');
+    const doc = document('a.md');
     rig.remove.mockRejectedValue(new Error('storage unavailable'));
-    await expect(rig.lifecycle.delete?.({ scope: 'doc', name: 'a', attribution })).rejects.toThrow(
-      'storage unavailable',
-    );
+    await expect(
+      rig.lifecycle.delete?.({ scope: 'doc', path: storedDocumentPath('a.md'), attribution }),
+    ).rejects.toThrow('storage unavailable');
     expect(doc.getMap('lifecycle').get('status')).toBeUndefined();
     expect(rig.closeAllForDoc).not.toHaveBeenCalled();
     expect(rig.removeDerivedDocument).not.toHaveBeenCalled();
-    expect(rig.recentlyRemovedDocs.has('a')).toBe(false);
+    expect(rig.recentlyRemovedDocs.has(storedDocumentPath('a.md'))).toBe(false);
   });
 
   it('reports a committed deletion as applied with the cleanup failure attached when one session fails to close', async () => {
     const rig = fixture();
-    document('folder/a');
-    document('folder/b');
+    document('folder/a.md');
+    document('folder/b.md');
     rig.remove.mockResolvedValue({
       ok: true,
       deleted: [
-        { id: parseDocId('id-a'), name: 'folder/a' },
-        { id: parseDocId('id-b'), name: 'folder/b' },
+        { id: parseDocId('id-a'), path: storedDocumentPath('folder/a.md') },
+        { id: parseDocId('id-b'), path: storedDocumentPath('folder/b.md') },
       ],
     });
     rig.closeAllForDoc.mockRejectedValueOnce(new Error('session cleanup failed'));
-    const result = await rig.lifecycle.delete?.({ scope: 'subtree', name: 'folder', attribution });
+    const result = await rig.lifecycle.delete?.({ scope: 'subtree', path: 'folder', attribution });
     expect(result).toMatchObject({ ok: true });
-    expect(result?.ok ? result.deleted.map(({ name }) => name) : []).toEqual([
-      'folder/a',
-      'folder/b',
+    expect(result?.ok ? result.deleted.map(({ path }) => path) : []).toEqual([
+      'folder/a.md',
+      'folder/b.md',
     ]);
     expect(result?.ok ? result.cleanupFailures.map(({ step }) => step) : []).toEqual([
       'close-documents',
     ]);
-    expect(rig.closeConnections.mock.calls.map(([name]) => name)).toEqual(['folder/a', 'folder/b']);
+    expect(rig.closeConnections.mock.calls.map(([name]) => name)).toEqual([
+      'folder/a.md',
+      'folder/b.md',
+    ]);
     expect(rig.unloadDocument).toHaveBeenCalledTimes(2);
     expect(rig.removeDerivedDocument).toHaveBeenCalledTimes(2);
     expect(rig.signal).toHaveBeenCalledWith('files', { dirs: [''] });
-    expect(rig.recentlyRemovedDocs.peek('folder/b')).toMatchObject({ kind: 'deleted' });
+    expect(rig.recentlyRemovedDocs.peek(storedDocumentPath('folder/b.md'))).toMatchObject({
+      kind: 'deleted',
+    });
   });
 
   it('reports every document a committed deletion removed, by id, and nothing for a refused one', async () => {
     const rig = fixture();
     const deleted = [
-      { id: parseDocId('id-a'), name: 'folder/a' },
-      { id: parseDocId('id-b'), name: 'folder/b' },
+      { id: parseDocId('id-a'), path: storedDocumentPath('folder/a.md') },
+      { id: parseDocId('id-b'), path: storedDocumentPath('folder/b.md') },
     ];
     rig.remove.mockResolvedValueOnce({ ok: true, deleted });
     rig.remove.mockResolvedValueOnce({ ok: false, reason: 'not-found' });
-    await rig.lifecycle.delete?.({ scope: 'subtree', name: 'folder', attribution });
+    await rig.lifecycle.delete?.({ scope: 'subtree', path: 'folder', attribution });
     expect(rig.onDocumentsDeleted.mock.calls).toEqual([[deleted]]);
-    await rig.lifecycle.delete?.({ scope: 'doc', name: 'missing', attribution });
+    await rig.lifecycle.delete?.({
+      scope: 'doc',
+      path: storedDocumentPath('missing.md'),
+      attribution,
+    });
     expect(rig.onDocumentsDeleted).toHaveBeenCalledOnce();
   });
 
@@ -440,10 +458,13 @@ describe('brain lifecycle', () => {
       reported = resolve;
       return promise;
     });
-    rig.remove.mockResolvedValue({ ok: true, deleted: [{ id: parseDocId('id-a'), name: 'a' }] });
+    rig.remove.mockResolvedValue({
+      ok: true,
+      deleted: [{ id: parseDocId('id-a'), path: storedDocumentPath('a.md') }],
+    });
     let settled = false;
     const pending = rig.lifecycle
-      .delete?.({ scope: 'doc', name: 'a', attribution })
+      .delete?.({ scope: 'doc', path: storedDocumentPath('a.md'), attribution })
       .then((result) => {
         settled = true;
         return result;
@@ -457,11 +478,11 @@ describe('brain lifecycle', () => {
 
   it('reports the documents an exec command deleted and nothing for one that deleted none', async () => {
     const rig = fixture();
-    const deleted = [{ id: parseDocId('id-old'), name: 'notes/old' }];
+    const deleted = [{ id: parseDocId('id-old'), path: storedDocumentPath('notes/old.md') }];
     await rig.lifecycle.settleExecCommit?.({
       deleted: [],
-      renamed: [{ from: 'notes/a', to: 'notes/b' }],
-      created: ['notes/c'],
+      renamed: [{ from: storedDocumentPath('notes/a.md'), to: storedDocumentPath('notes/b.md') }],
+      created: [storedDocumentPath('notes/c.md')],
     });
     expect(rig.onDocumentsDeleted).not.toHaveBeenCalled();
     await rig.lifecycle.settleExecCommit?.({ deleted, renamed: [], created: [] });
@@ -470,44 +491,54 @@ describe('brain lifecycle', () => {
 
   it('freezes every affected document before asynchronous session shutdown begins', async () => {
     const rig = fixture();
-    document('a');
-    const other = document('b');
+    document('a.md');
+    const other = document('b.md');
     rig.closeAllForDoc.mockImplementation(async () => {
       expect(other.getMap('lifecycle').get('status')).toBe('deleted-upstream');
     });
-    await closeBrainDocuments(rig.hocuspocus, rig.sessionManager, ['a', 'b'], 'deleted-upstream');
+    await closeBrainDocuments(
+      rig.hocuspocus,
+      rig.sessionManager,
+      [storedDocumentPath('a.md'), storedDocumentPath('b.md')],
+      'deleted-upstream',
+    );
   });
 
   it('refuses agent sessions on the documents it closes until it finishes, even when it fails', async () => {
     const rig = fixture();
-    document('a');
+    document('a.md');
     const sessions = new AgentSessionManager(rig.hocuspocus as never);
     let refusal: unknown;
     rig.unloadDocument.mockImplementationOnce(async () => {
-      refusal = await sessions.getSession('a', 'agent-racing').catch((error: unknown) => error);
+      refusal = await sessions.getSession('a.md', 'agent-racing').catch((error: unknown) => error);
       throw new Error('unload failed');
     });
     await expect(
-      closeBrainDocuments(rig.hocuspocus, sessions, ['a'], 'deleted-upstream'),
+      closeBrainDocuments(
+        rig.hocuspocus,
+        sessions,
+        [storedDocumentPath('a.md')],
+        'deleted-upstream',
+      ),
     ).rejects.toBeInstanceOf(AggregateError);
     expect(refusal).toBeInstanceOf(DocumentClosingError);
-    expect(sessions.isClosingDocument('a')).toBe(false);
+    expect(sessions.isClosingDocument('a.md')).toBe(false);
   });
 
   it('a resident unload closes the document and forces its unload while connections remain', async () => {
     const rig = fixture();
-    const target = document('a');
+    const target = document('a.md');
     rig.hocuspocus.shouldUnloadDocument = () => false;
     let unloadAllowed: boolean | undefined;
     rig.unloadDocument.mockImplementationOnce(async () => {
       unloadAllowed = rig.hocuspocus.shouldUnloadDocument(target);
     });
-    await brainResidentUnload(rig.hocuspocus, rig.sessionManager)('a', {
+    await brainResidentUnload(rig.hocuspocus, rig.sessionManager)(storedDocumentPath('a.md'), {
       status: 'renamed',
       newPath: 'b.md',
     });
-    expect(rig.closeAllForDoc).toHaveBeenCalledWith('a');
-    expect(rig.closeConnections).toHaveBeenCalledWith('a');
+    expect(rig.closeAllForDoc).toHaveBeenCalledWith('a.md');
+    expect(rig.closeConnections).toHaveBeenCalledWith('a.md');
     expect(unloadAllowed).toBe(true);
     expect(target.getMap('lifecycle').get('status')).toBe('renamed');
     expect(target.getMap('lifecycle').get('newPath')).toBe('b.md');
@@ -573,23 +604,33 @@ describe('closing exact resident lifetimes', () => {
   it('closes a resident only when both the page and the epoch it removed match, never a later epoch of the same page', async () => {
     const rig = fixture();
     const lifetimes = ledger();
-    const later = document('a');
+    const later = document('a.md');
     lifetimes.bind(later, { docId: parseDocId('id-a'), epoch: 'later' });
     const closeForDocument = vi.fn(async (_document: Document) => {});
     const sessions = { ...rig.sessionManager, closeForDocument };
     const owner = closing(rig, lifetimes, sessions);
 
-    await closeRemovedResidents(rig.hocuspocus, sessions, owner, ['a'], 'deleted-upstream', [
-      { id: parseDocId('id-a'), name: 'a', epoch: 'removed' },
-    ]);
+    await closeRemovedResidents(
+      rig.hocuspocus,
+      sessions,
+      owner,
+      [storedDocumentPath('a.md')],
+      'deleted-upstream',
+      [{ id: parseDocId('id-a'), path: storedDocumentPath('a.md'), epoch: 'removed' }],
+    );
     expect(later.getMap('lifecycle').get('status')).toBeUndefined();
     expect(lifetimes.retired.has(later)).toBe(false);
     expect(closeForDocument).not.toHaveBeenCalled();
     expect(rig.unloadDocument).not.toHaveBeenCalled();
 
-    await closeRemovedResidents(rig.hocuspocus, sessions, owner, ['a'], 'deleted-upstream', [
-      { id: parseDocId('id-a'), name: 'a', epoch: 'later' },
-    ]);
+    await closeRemovedResidents(
+      rig.hocuspocus,
+      sessions,
+      owner,
+      [storedDocumentPath('a.md')],
+      'deleted-upstream',
+      [{ id: parseDocId('id-a'), path: storedDocumentPath('a.md'), epoch: 'later' }],
+    );
     expect(later.getMap('lifecycle').get('status')).toBe('deleted-upstream');
     expect(lifetimes.retired.has(later)).toBe(true);
     expect(closeForDocument).toHaveBeenCalledWith(later);
@@ -602,7 +643,7 @@ describe('closing exact resident lifetimes', () => {
   it("closing one lifetime leaves a later lifetime's sessions and closings alone", async () => {
     const rig = fixture();
     const lifetimes = ledger();
-    const later = document('a');
+    const later = document('a.md');
     lifetimes.bind(later, { docId: parseDocId('id-a'), epoch: 'later' });
     const disconnected: string[] = [];
     const gate = Promise.withResolvers<void>();
@@ -617,24 +658,24 @@ describe('closing exact resident lifetimes', () => {
       }),
     } as never);
     try {
-      await sessions.getSession('a', 'agent-live');
-      await sessions.getSession('a', 'agent-closing');
-      const closingLater = sessions.closeSession('a', 'agent-closing');
+      await sessions.getSession('a.md', 'agent-live');
+      await sessions.getSession('a.md', 'agent-closing');
+      const closingLater = sessions.closeSession('a.md', 'agent-closing');
 
       let closed = false;
       const pending = closeRemovedResidents(
         rig.hocuspocus,
         sessions,
         closing(rig, lifetimes, sessions),
-        ['a'],
+        [storedDocumentPath('a.md')],
         'deleted-upstream',
-        [{ id: parseDocId('id-a'), name: 'a', epoch: 'removed' }],
+        [{ id: parseDocId('id-a'), path: storedDocumentPath('a.md'), epoch: 'removed' }],
       ).then(() => {
         closed = true;
       });
       await settle();
       expect(closed).toBe(true);
-      expect(sessions.hasSession('a', 'agent-live')).toBe(true);
+      expect(sessions.hasSession('a.md', 'agent-live')).toBe(true);
       expect(disconnected).toEqual([]);
       expect(later.getMap('lifecycle').get('status')).toBeUndefined();
       expect(lifetimes.retired.has(later)).toBe(false);
@@ -653,7 +694,7 @@ describe('closing exact resident lifetimes', () => {
   it('closing an old lifetime after its sessions settle never closes or unloads a replacement', async () => {
     const rig = fixture();
     const lifetimes = ledger();
-    const old = document('a');
+    const old = document('a.md');
     lifetimes.bind(old, { docId: parseDocId('id-a'), epoch: 'old' });
     const oldSocket = socket(old);
     let replacementSocket: ReturnType<typeof socket> | undefined;
@@ -663,36 +704,36 @@ describe('closing exact resident lifetimes', () => {
       openDirectConnection: async () => ({
         document: old,
         disconnect: async () => {
-          documents.delete('a');
-          replacement = document('a');
+          documents.delete('a.md');
+          replacement = document('a.md');
           lifetimes.bind(replacement, { docId: parseDocId('id-a'), epoch: 'new' });
           replacementSocket = socket(replacement);
         },
       }),
     } as never);
     try {
-      await sessions.getSession('a', 'agent-old');
+      await sessions.getSession('a.md', 'agent-old');
       const owner = closing(rig, lifetimes, sessions);
 
       const pending = await closeRemovedResidents(
         rig.hocuspocus,
         sessions,
         owner,
-        ['a'],
+        [storedDocumentPath('a.md')],
         'deleted-upstream',
-        [{ id: parseDocId('id-a'), name: 'a', epoch: 'old' }],
+        [{ id: parseDocId('id-a'), path: storedDocumentPath('a.md'), epoch: 'old' }],
       ).catch((error: unknown) => error);
 
       expect(pending).toBeInstanceOf(ResidentRetirementError);
       if (!(pending instanceof ResidentRetirementError)) throw pending;
       expect(pending.blocked).toEqual([
-        expect.objectContaining({ name: 'a', docId: 'id-a', epoch: 'old', faults: 1 }),
+        expect.objectContaining({ name: 'a.md', docId: 'id-a', epoch: 'old', faults: 1 }),
       ]);
       expect(pending.message).toBe(
-        'Documents could not close while their resident retirement is held (documents whose retirement is pending (retried by the next file sync pass): a)',
+        'Documents could not close while their resident retirement is held (documents whose retirement is pending (retried by the next file sync pass): a.md)',
       );
       expect(replacement).toBeDefined();
-      expect(documents.get('a')).toBe(replacement);
+      expect(documents.get('a.md')).toBe(replacement);
       expect(replacementSocket?.close).not.toHaveBeenCalled();
       expect(replacement?.getConnections()).toEqual([replacementSocket]);
       expect(replacement?.getMap('lifecycle').get('status')).toBeUndefined();
@@ -704,8 +745,8 @@ describe('closing exact resident lifetimes', () => {
       expect(lifetimes.retired.has(old)).toBe(true);
 
       old.destroy();
-      await expect(owner.retirement.drain()).resolves.toEqual({ retired: ['a'], blocked: [] });
-      expect(documents.get('a')).toBe(replacement);
+      await expect(owner.retirement.drain()).resolves.toEqual({ retired: ['a.md'], blocked: [] });
+      expect(documents.get('a.md')).toBe(replacement);
       expect(replacement?.isDestroyed).toBe(false);
     } finally {
       await sessions.closeAll();
@@ -718,7 +759,7 @@ describe('closing exact resident lifetimes', () => {
   it('a disk removal closes the exact lifetime it removed with its removal while connections remain', async () => {
     const rig = fixture();
     const lifetimes = ledger();
-    const target = document('a');
+    const target = document('a.md');
     lifetimes.bind(target, { docId: parseDocId('id-a'), epoch: 'e1' });
     const connection = socket(target);
     rig.hocuspocus.shouldUnloadDocument = () => false;
@@ -732,7 +773,7 @@ describe('closing exact resident lifetimes', () => {
     });
     try {
       await brainResidentUnload(rig.hocuspocus, sessions, owner)(
-        'a',
+        storedDocumentPath('a.md'),
         { status: 'renamed', newPath: 'b.md' },
         { docId: parseDocId('id-a'), epoch: 'e1' },
       );
@@ -753,13 +794,17 @@ describe('closing exact resident lifetimes', () => {
   it('a close without a removal still retires and unloads the document it captured', async () => {
     const rig = fixture();
     const lifetimes = ledger();
-    const target = document('a');
+    const target = document('a.md');
     lifetimes.bind(target, { docId: parseDocId('id-a'), epoch: 'e1' });
     const connection = socket(target);
     const closeForDocument = vi.fn(async (_document: Document) => {});
     const sessions = { ...rig.sessionManager, closeForDocument };
     try {
-      await brainResidentUnload(rig.hocuspocus, sessions, closing(rig, lifetimes, sessions))('a');
+      await brainResidentUnload(
+        rig.hocuspocus,
+        sessions,
+        closing(rig, lifetimes, sessions),
+      )(storedDocumentPath('a.md'));
 
       expect(lifetimes.retired.has(target)).toBe(true);
       expect(closeForDocument).toHaveBeenCalledWith(target);
@@ -776,20 +821,26 @@ describe('closing exact resident lifetimes', () => {
   it('an unload that carries the lifetime it settles leaves a replacement that took the name alone', async () => {
     const rig = fixture();
     const lifetimes = ledger();
-    const replacement = document('a');
+    const replacement = document('a.md');
     lifetimes.bind(replacement, { docId: parseDocId('id-a'), epoch: 'replacement' });
     const connection = socket(replacement);
     const closeForDocument = vi.fn(async (_document: Document) => {});
     const sessions = { ...rig.sessionManager, closeForDocument };
     const unload = brainResidentUnload(rig.hocuspocus, sessions, closing(rig, lifetimes, sessions));
     try {
-      await unload('a', undefined, { docId: parseDocId('id-a'), epoch: 'settled' });
+      await unload(storedDocumentPath('a.md'), undefined, {
+        docId: parseDocId('id-a'),
+        epoch: 'settled',
+      });
       expect(lifetimes.retired.has(replacement)).toBe(false);
       expect(closeForDocument).not.toHaveBeenCalled();
       expect(connection.close).not.toHaveBeenCalled();
       expect(rig.unloadDocument).not.toHaveBeenCalled();
 
-      await unload('a', undefined, { docId: parseDocId('id-a'), epoch: 'replacement' });
+      await unload(storedDocumentPath('a.md'), undefined, {
+        docId: parseDocId('id-a'),
+        epoch: 'replacement',
+      });
       expect(lifetimes.retired.has(replacement)).toBe(true);
       expect(closeForDocument).toHaveBeenCalledWith(replacement);
       expect(connection.close).toHaveBeenCalledTimes(1);
@@ -803,21 +854,26 @@ describe('closing exact resident lifetimes', () => {
   it('a removal that does not carry the exact lifetime it removed is refused before it touches anything', async () => {
     const rig = fixture();
     const lifetimes = ledger();
-    const target = document('a');
+    const target = document('a.md');
     lifetimes.bind(target, { docId: parseDocId('id-a'), epoch: 'e1' });
     const owner = closing(rig, lifetimes, rig.sessionManager);
 
     await expect(
-      closeRemovedResidents(rig.hocuspocus, rig.sessionManager, owner, ['a'], 'deleted-upstream', [
-        { id: parseDocId('id-a'), name: 'a' },
-      ]),
+      closeRemovedResidents(
+        rig.hocuspocus,
+        rig.sessionManager,
+        owner,
+        [storedDocumentPath('a.md')],
+        'deleted-upstream',
+        [{ id: parseDocId('id-a'), path: storedDocumentPath('a.md') }],
+      ),
     ).rejects.toThrow('does not carry the exact lifetime it removed');
     await expect(
       brainResidentUnload(
         rig.hocuspocus,
         rig.sessionManager,
         owner,
-      )('a', {
+      )(storedDocumentPath('a.md'), {
         status: 'deleted-upstream',
       }),
     ).rejects.toThrow('does not carry the exact lifetime it removed');
@@ -830,16 +886,19 @@ describe('closing exact resident lifetimes', () => {
   it('closes and retires an unbound destination resident without marking it removed, while leaving a current destination resident alone', async () => {
     const rig = fixture();
     const lifetimes = ledger();
-    const unbound = document('dest');
+    const unbound = document('dest.md');
     const unboundSocket = socket(unbound);
-    const current = document('already-live');
+    const current = document('already-live.md');
     lifetimes.bind(current, { docId: parseDocId('id-live'), epoch: 'e-live' });
     const currentSocket = socket(current);
     const closeForDocument = vi.fn(async (_document: Document) => {});
     const sessions = { ...rig.sessionManager, closeForDocument };
     const owner = closing(rig, lifetimes, sessions);
     try {
-      await closeUnboundResidents(rig.hocuspocus, sessions, owner, ['dest', 'already-live']);
+      await closeUnboundResidents(rig.hocuspocus, sessions, owner, [
+        storedDocumentPath('dest.md'),
+        storedDocumentPath('already-live.md'),
+      ]);
 
       expect(lifetimes.retired.has(unbound)).toBe(true);
       expect(unbound.getMap('lifecycle').get('status')).toBeUndefined();
@@ -862,7 +921,7 @@ describe('closing exact resident lifetimes', () => {
   it('tracks a blocked unbound destination retirement without borrowing a moved page lineage', async () => {
     const rig = fixture();
     const lifetimes = ledger();
-    const unbound = document('dest');
+    const unbound = document('dest.md');
     const unboundSocket = socket(unbound);
     const closeForDocument = vi.fn(async (_document: Document) => {});
     const sessions = { ...rig.sessionManager, closeForDocument };
@@ -872,16 +931,16 @@ describe('closing exact resident lifetimes', () => {
       if (!vetoed) unloads(rig, doc);
     });
     try {
-      const failure = await closeUnboundResidents(rig.hocuspocus, sessions, owner, ['dest']).catch(
-        (error: unknown) => error,
-      );
+      const failure = await closeUnboundResidents(rig.hocuspocus, sessions, owner, [
+        storedDocumentPath('dest.md'),
+      ]).catch((error: unknown) => error);
 
       expect(failure).toBeInstanceOf(ResidentRetirementError);
       if (!(failure instanceof ResidentRetirementError)) throw failure;
       expect(isRecognizedResidentRetirement(failure)).toBe(true);
       expect(failure.blocked).toEqual([
         expect.objectContaining({
-          name: 'dest',
+          name: 'dest.md',
           docId: undefined,
           epoch: undefined,
           removal: undefined,
@@ -894,7 +953,10 @@ describe('closing exact resident lifetimes', () => {
       expect(unboundSocket.close).toHaveBeenCalledWith({ code: 4205, reason: 'Reset Connection' });
 
       vetoed = false;
-      await expect(owner.retirement.drain()).resolves.toEqual({ retired: ['dest'], blocked: [] });
+      await expect(owner.retirement.drain()).resolves.toEqual({
+        retired: ['dest.md'],
+        blocked: [],
+      });
       expect(unbound.isDestroyed).toBe(true);
     } finally {
       detachSockets(unbound);
@@ -903,48 +965,48 @@ describe('closing exact resident lifetimes', () => {
 
   it('closes only unstamped destination residents when resident closing is absent', async () => {
     const rig = fixture();
-    const unbound = document('dest');
-    const stamped = document('already-live');
+    const unbound = document('dest.md');
+    const stamped = document('already-live.md');
     stamped.getMap('lifecycle').set(LINEAGE_DOC_ID_KEY, 'id-live');
 
     await closeUnboundResidents(rig.hocuspocus, rig.sessionManager, undefined, [
-      'dest',
-      'already-live',
+      storedDocumentPath('dest.md'),
+      storedDocumentPath('already-live.md'),
     ]);
 
-    expect(rig.closeAllForDoc).toHaveBeenCalledWith('dest');
-    expect(rig.closeConnections).toHaveBeenCalledWith('dest');
+    expect(rig.closeAllForDoc).toHaveBeenCalledWith('dest.md');
+    expect(rig.closeConnections).toHaveBeenCalledWith('dest.md');
     expect(rig.unloadDocument).toHaveBeenCalledWith(unbound);
     expect(unbound.getMap('lifecycle').get('status')).toBeUndefined();
-    expect(rig.closeAllForDoc).not.toHaveBeenCalledWith('already-live');
-    expect(rig.closeConnections).not.toHaveBeenCalledWith('already-live');
+    expect(rig.closeAllForDoc).not.toHaveBeenCalledWith('already-live.md');
+    expect(rig.closeConnections).not.toHaveBeenCalledWith('already-live.md');
     expect(rig.unloadDocument).not.toHaveBeenCalledWith(stamped);
   });
 });
 
 describe('creating a page inside the write-skill', () => {
-  const path = '.agents/skills/openknowledge-write-skill/references/notes';
+  const path = storedDocumentPath('.agents/skills/openknowledge-write-skill/references/notes.md');
 
   it('is admitted on a brain whose read-only skills leave the write-skill editable', async () => {
     const rig = fixture();
-    rig.create.mockImplementation(async (name) => ({ ok: true, name, id: parseDocId('id-new') }));
+    rig.create.mockImplementation(async (created) => ({
+      ok: true,
+      path: created,
+      id: parseDocId('id-new'),
+    }));
     const lifecycle = createBrainLifecycle({
       ...rig,
       exactCreateNames: true,
       readOnlySkillNames: HOSTED_READ_ONLY_SKILL_NAMES,
     });
-    try {
-      await lifecycle.createDocument?.(path, '.md', attribution);
-      expect(rig.create).toHaveBeenCalledWith(path, '.md', attribution, undefined);
-    } finally {
-      docExtensions.forgetDocExtension(path);
-    }
+    await lifecycle.createDocument?.(path, attribution);
+    expect(rig.create).toHaveBeenCalledWith(path, attribution, undefined);
   });
 
   it('is refused on a brain that keeps both built-in skills read-only', async () => {
     const rig = fixture();
     const lifecycle = createBrainLifecycle({ ...rig, exactCreateNames: true });
-    await expect(lifecycle.createDocument?.(path, '.md', attribution)).rejects.toMatchObject({
+    await expect(lifecycle.createDocument?.(path, attribution)).rejects.toMatchObject({
       problem: { status: 400, type: 'urn:openknowledge:error:reserved-doc-name' },
     });
     expect(rig.create).not.toHaveBeenCalled();

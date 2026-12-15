@@ -79,10 +79,10 @@ describe('rename write-amplification — no-content-change rename writes destina
     let client: Awaited<ReturnType<typeof createTestClient>> | undefined;
     try {
       writeFileSync(join(server.contentDir, 'alpha.md'), '# Hello\n\nworld\n', 'utf-8');
-      await awaitFileWatcherIndexed(server, 'alpha');
+      await awaitFileWatcherIndexed(server, 'alpha.md');
 
-      client = await createTestClient(server.port, 'alpha');
-      await pollUntil(() => getServerState(server, 'alpha') !== null, 8000, 25);
+      client = await createTestClient(server.port, 'alpha.md');
+      await pollUntil(() => getServerState(server, 'alpha.md') !== null, 8000, 25);
       await wait(700);
 
       spanExporter.reset();
@@ -113,7 +113,7 @@ describe('rename write-amplification — no-content-change rename writes destina
     const server = await createTestServer({ debounce: 200, maxDebounce: 1000 });
     try {
       writeFileSync(join(server.contentDir, 'gamma.md'), '# Hello\n\nworld\n', 'utf-8');
-      await awaitFileWatcherIndexed(server, 'gamma');
+      await awaitFileWatcherIndexed(server, 'gamma.md');
       await wait(400);
 
       spanExporter.reset();
@@ -141,10 +141,10 @@ describe('rename write-amplification — no-content-change rename writes destina
     let client: Awaited<ReturnType<typeof createTestClient>> | undefined;
     try {
       writeFileSync(join(server.contentDir, 'alpha.md'), '# Self\n\nlink to [[alpha]]\n', 'utf-8');
-      await awaitFileWatcherIndexed(server, 'alpha');
+      await awaitFileWatcherIndexed(server, 'alpha.md');
 
-      client = await createTestClient(server.port, 'alpha');
-      await pollUntil(() => getServerState(server, 'alpha') !== null, 8000, 25);
+      client = await createTestClient(server.port, 'alpha.md');
+      await pollUntil(() => getServerState(server, 'alpha.md') !== null, 8000, 25);
       await wait(700);
 
       expect(await renamePath(server, 'alpha.md', 'bravo.md')).toBe(200);
@@ -164,8 +164,8 @@ describe('rename write-amplification — no-content-change rename writes destina
     try {
       writeFileSync(join(server.contentDir, 'target.md'), '# Target\n\nbody\n', 'utf-8');
       writeFileSync(join(server.contentDir, 'referrer.md'), '# Ref\n\nsee [[target]]\n', 'utf-8');
-      await awaitFileWatcherIndexed(server, 'target');
-      await awaitFileWatcherIndexed(server, 'referrer');
+      await awaitFileWatcherIndexed(server, 'target.md');
+      await awaitFileWatcherIndexed(server, 'referrer.md');
       await wait(500);
 
       spanExporter.reset();

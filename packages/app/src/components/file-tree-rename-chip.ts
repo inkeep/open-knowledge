@@ -1,7 +1,5 @@
-import {
-  getFileExtension,
-  hasSupportedDocumentExtension,
-} from '@/components/file-tree-rename-validation';
+import { getFileExtension } from '@/components/file-tree-rename-validation';
+import { isPagePath } from '@/lib/listed-entry';
 
 export const OK_RENAMING_ATTR = 'data-ok-renaming';
 const RENAME_SELECTION_MARKER = 'data-ok-rename-selection-applied';
@@ -63,7 +61,7 @@ export function applyRenameInputAffordance(root: ParentNode): void {
   const treePath = row.dataset.itemPath ?? '';
   if (treePath.endsWith('/')) return;
   const extension = getFileExtension(treePath);
-  if (hasSupportedDocumentExtension(treePath)) setActiveRenameExt(extension);
+  if (isPagePath(extension)) setActiveRenameExt(extension);
 
   if (input.hasAttribute(RENAME_SELECTION_MARKER)) return;
   selectFilenameStem(input);

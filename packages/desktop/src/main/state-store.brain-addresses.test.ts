@@ -58,7 +58,7 @@ const savedByEarlierBuild = {
   terminalDockStates: { [EARLIER]: DOCK },
   pendingWindowRestore: [
     { kind: 'cloud', projectUrl: EARLIER },
-    { kind: 'doc', projectPath: EARLIER, docName: 'intro' },
+    { kind: 'doc', projectPath: EARLIER, path: 'intro.md' },
     { kind: 'project', projectPath: LOCAL },
   ],
   cloudFolders: [BINDING],

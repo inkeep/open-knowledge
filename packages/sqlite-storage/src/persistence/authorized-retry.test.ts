@@ -825,7 +825,7 @@ test('socket authority revoked after admission commits nothing, logs no closing 
   const frame = {
     type: 2,
     payload: f.before,
-    documentName: 'notes',
+    documentName: 'notes.md',
     context: SOCKET_EDITOR_CONTEXT,
     document: server,
     authority,
@@ -875,7 +875,7 @@ test('an authorized socket frame that loses the fence fails once without parking
   const frame = {
     type: 2,
     payload: f.before,
-    documentName: 'notes',
+    documentName: 'notes.md',
     context: SOCKET_EDITOR_CONTEXT,
     document: server,
     authority: { assertCurrent() {} },
@@ -884,7 +884,7 @@ test('an authorized socket frame that loses the fence fails once without parking
     await expect(hook(frame)).rejects.toBe(failure);
     expect(fault).toHaveBeenCalledTimes(1);
     expect(error).toHaveBeenCalledWith(
-      expect.objectContaining({ err: failure, documentName: 'notes' }),
+      expect.objectContaining({ err: failure, documentName: 'notes.md' }),
       'cloud socket append failed; closing connection',
     );
     expect(appender.isRefusing(f.id, f.epoch)).toBe(false);

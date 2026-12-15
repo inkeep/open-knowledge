@@ -34,7 +34,7 @@ async function waitForPageSynced(page: Page, docName: string): Promise<void> {
   await page.waitForFunction((name) => {
     const provider = window.__activeProvider;
     return provider?.configuration.name === name && provider.isSynced;
-  }, docName);
+  }, `${docName}.md`);
 }
 
 async function clickAndLand(page: Page, link: Locator): Promise<void> {

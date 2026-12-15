@@ -8,12 +8,7 @@ const MoveReasonSchema = z.string().min(1);
 
 const MoveReceiptSchema = RenamePathSuccessSchema.extend({
   skippedDocs: z.array(
-    z
-      .object({
-        docName: z.string().min(1),
-        reason: MoveReasonSchema,
-      })
-      .loose(),
+    RenamePathSuccessSchema.shape.skippedDocs.element.extend({ reason: MoveReasonSchema }),
   ),
   linksNotRewritten: z
     .object({

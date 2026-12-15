@@ -75,15 +75,15 @@ describe('effect boundaries recheck the binding safety gate', () => {
   });
 
   async function seedSyncedDoc(workspaceId: string, body: string): Promise<string> {
-    const docName = `safety-${crypto.randomUUID()}`;
-    writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
+    const docName = `safety-${crypto.randomUUID()}.md`;
+    writeFileSync(join(server.contentDir, docName), body, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
     custody.commit({
       key: { workspaceId, docId: docName },
       seq: 1,
       replicaUpdate: encoder.encode(`replica:${body}`),
       baseBytes: encoder.encode(body),
-      mapping: { relPath: `${docName}.md`, contentHash: contentHash(body), size: body.length },
+      mapping: { relPath: docName, contentHash: contentHash(body), size: body.length },
     });
     return docName;
   }
@@ -129,12 +129,12 @@ describe('effect boundaries recheck the binding safety gate', () => {
     const { client, deletes } = interceptedServer(() => {});
 
     const outcome = await deleteSyncWith(workspaceId, client).resolveLocalDelete(
-      { docId: docName, relPath: `${docName}.md` },
+      { docId: docName, relPath: docName },
       2,
     );
 
     expect(outcome).toEqual({ kind: 'propagated' });
-    expect(deletes).toEqual([`${docName}.md`]);
+    expect(deletes).toEqual([docName]);
     await pollUntil(async () => !(await listCloudDocNames(server.baseUrl)).includes(docName));
   });
 
@@ -145,7 +145,7 @@ describe('effect boundaries recheck the binding safety gate', () => {
     const { client, deletes } = interceptedServer(() => gate.revoke('raw-signal'));
 
     const attempt = deleteSyncWith(workspaceId, client).resolveLocalDelete(
-      { docId: docName, relPath: `${docName}.md` },
+      { docId: docName, relPath: docName },
       2,
     );
 
@@ -153,7 +153,7 @@ describe('effect boundaries recheck the binding safety gate', () => {
     expect(deletes).toEqual([]);
     expect(await listCloudDocNames(server.baseUrl)).toContain(docName);
     expect(await cloudDocumentText(server.baseUrl, docName)).toBe(body);
-    expect(custody.findMappingByPath(workspaceId, `${docName}.md`)?.docId).toBe(docName);
+    expect(custody.findMappingByPath(workspaceId, docName)?.docId).toBe(docName);
   });
 
   test('the folder moving away between the comparison and the delete request keeps the cloud document and holds the binding', async () => {
@@ -163,7 +163,7 @@ describe('effect boundaries recheck the binding safety gate', () => {
     const { client, deletes } = interceptedServer(() => renameSync(folder, moved));
 
     const attempt = deleteSyncWith(workspaceId, client).resolveLocalDelete(
-      { docId: docName, relPath: `${docName}.md` },
+      { docId: docName, relPath: docName },
       2,
     );
 

@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { User } from '@inkeep/openknowledge-core/public-api/schemas';
 import { SYSTEM_ACTOR } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -121,13 +122,18 @@ async function sealAndCut(doc: SealDoc, seq: number) {
 
 test('a version whose period was pruned is credited from the writer values the archive kept', async () => {
   const history = historyOver();
-  const doc = await createSealDoc(fixture, 'credited');
+  const doc = await createSealDoc(fixture, storedDocumentPath('credited.md'));
   await write(doc, T0, directly, 'Outlined the intro');
   await write(doc, T0 + 1_000, claudeChat, 'Fixed typos');
   await write(doc, T0 + 2_000, claudeChat);
   await write(doc, T0 + 200_000, directly);
   const version = encodeSqliteVersionId(doc.epoch, 3);
-  const read = () => history.readVersionContent({ doc: 'credited', version, withEntry: true });
+  const read = () =>
+    history.readVersionContent({
+      doc: storedDocumentPath('credited.md'),
+      version,
+      withEntry: true,
+    });
   const before = await read();
   expect(before).toMatchObject({
     ok: true,
@@ -147,7 +153,7 @@ test('a version whose period was pruned is credited from the writer values the a
 });
 
 test('a version above the cut whose earlier writes the archive cannot give keeps its content and is credited to its own row', async () => {
-  const doc = await createSealDoc(fixture, 'outage');
+  const doc = await createSealDoc(fixture, storedDocumentPath('outage.md'));
   await write(doc, T0, directly, 'Outlined the intro');
   await write(doc, T0 + 1_000, directly);
   await write(doc, T0 + 2_000, directly);
@@ -161,7 +167,7 @@ test('a version above the cut whose earlier writes the archive cannot give keeps
   };
 
   const read = await historyOver(down).readVersionContent({
-    doc: 'outage',
+    doc: storedDocumentPath('outage.md'),
     version: encodeSqliteVersionId(doc.epoch, 4),
     withEntry: true,
   });
@@ -180,7 +186,7 @@ test('a version above the cut whose earlier writes the archive cannot give keeps
 
 test('a period of a write and two OpenKnowledge echoes a minute apart is credited the same after pruning', async () => {
   const history = historyOver();
-  const doc = await createSealDoc(fixture, 'echoes');
+  const doc = await createSealDoc(fixture, storedDocumentPath('echoes.md'));
   await write(doc, T0, directly);
   for (const at of [T0 + 10_000, T0 + 100_000]) {
     await appendEdit(
@@ -195,7 +201,8 @@ test('a period of a write and two OpenKnowledge echoes a minute apart is credite
   }
   await write(doc, T0 + 300_000, directly);
   const version = encodeSqliteVersionId(doc.epoch, 3);
-  const read = () => history.readVersionContent({ doc: 'echoes', version, withEntry: true });
+  const read = () =>
+    history.readVersionContent({ doc: storedDocumentPath('echoes.md'), version, withEntry: true });
   const before = await read();
   expect(before).toMatchObject({ ok: true, entry: { version } });
 
@@ -219,7 +226,7 @@ function failingAfter(gets: number): ArchiveStore & { gets(): number } {
 }
 
 test('a pruned OpenKnowledge echo whose earlier writes the archive cannot give is still credited to OpenKnowledge', async () => {
-  const doc = await createSealDoc(fixture, 'pruned-echo');
+  const doc = await createSealDoc(fixture, storedDocumentPath('pruned-echo.md'));
   await write(doc, T0, directly, 'Outlined the intro');
   for (const at of [T0 + 10_000, T0 + 20_000]) {
     await appendEdit(
@@ -236,11 +243,14 @@ test('a pruned OpenKnowledge echo whose earlier writes the archive cannot give i
   await sealAndCut(doc, 4);
   const version = encodeSqliteVersionId(doc.epoch, 3);
   const contentOnly = failingAfter(Number.MAX_SAFE_INTEGER);
-  const plain = await historyOver(contentOnly).readVersionContent({ doc: 'pruned-echo', version });
+  const plain = await historyOver(contentOnly).readVersionContent({
+    doc: storedDocumentPath('pruned-echo.md'),
+    version,
+  });
   expect(plain.ok).toBe(true);
 
   const read = await historyOver(failingAfter(contentOnly.gets())).readVersionContent({
-    doc: 'pruned-echo',
+    doc: storedDocumentPath('pruned-echo.md'),
     version,
     withEntry: true,
   });
@@ -258,7 +268,7 @@ test('a pruned OpenKnowledge echo whose earlier writes the archive cannot give i
 });
 
 test('the version at the prune cut, whose earlier writes the archive cannot give, keeps its own writer', async () => {
-  const doc = await createSealDoc(fixture, 'at-cut');
+  const doc = await createSealDoc(fixture, storedDocumentPath('at-cut.md'));
   await write(doc, T0, directly, 'Outlined the intro');
   await write(doc, T0 + 1_000, claudeChat, 'Fixed typos');
   await write(doc, T0 + 300_000, directly);
@@ -266,12 +276,17 @@ test('the version at the prune cut, whose earlier writes the archive cannot give
 
   const version = encodeSqliteVersionId(doc.epoch, 2);
   const contentOnly = failingAfter(Number.MAX_SAFE_INTEGER);
-  expect((await historyOver(contentOnly).readVersionContent({ doc: 'at-cut', version })).ok).toBe(
-    true,
-  );
+  expect(
+    (
+      await historyOver(contentOnly).readVersionContent({
+        doc: storedDocumentPath('at-cut.md'),
+        version,
+      })
+    ).ok,
+  ).toBe(true);
 
   const read = await historyOver(failingAfter(contentOnly.gets())).readVersionContent({
-    doc: 'at-cut',
+    doc: storedDocumentPath('at-cut.md'),
     version,
     withEntry: true,
   });

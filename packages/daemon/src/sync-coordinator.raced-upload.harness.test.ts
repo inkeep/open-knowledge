@@ -70,8 +70,6 @@ describe('an upload acknowledged only after a collaborator edit reached the daem
           : nested
             ? `${toDir}/${prefix}.md`
             : fromRel;
-      const fromDoc = fromRel.replace(/\.md$/, '');
-      const toDoc = toRel.replace(/\.md$/, '');
       const fromAbs = join(folder, fromRel);
       const toAbs = join(folder, toRel);
       const earlier = '# Status\n\nthe page is a draft\n';
@@ -141,7 +139,7 @@ describe('an upload acknowledged only after a collaborator edit reached the daem
           reconcileIntervalMs: 600_000,
           inventoryIntervalMs: 600_000,
           failureInjector: (site, target) => {
-            if (!failServerChanges || site !== 'server-change' || target.docName !== fromDoc)
+            if (!failServerChanges || site !== 'server-change' || target.docName !== fromRel)
               return null;
             failedServerChanges += 1;
             return FAILURE_FIXTURES.internal();
@@ -196,12 +194,12 @@ describe('an upload acknowledged only after a collaborator edit reached the daem
       ]);
       await pollUntil(() => settlementHeld, 20_000, 100, 'the upload to reach its settlement read');
       await pollUntil(
-        async () => (await cloudDocumentText(server.baseUrl, fromDoc)) === uploaded,
+        async () => (await cloudDocumentText(server.baseUrl, fromRel)) === uploaded,
         20_000,
         100,
         'the cloud to hold the upload',
       );
-      const collaborator = await createTestClient(server.port, fromDoc, {
+      const collaborator = await createTestClient(server.port, fromRel, {
         skipInvariantWatcher: true,
       });
       clients.push(collaborator);
@@ -209,8 +207,8 @@ describe('an upload acknowledged only after a collaborator edit reached the daem
         collaborator.ytext.delete(0, collaborator.ytext.length);
         collaborator.ytext.insert(0, edited);
       });
-      const connection = bound.get(fromDoc);
-      if (connection === undefined) throw new Error(`the daemon never bound ${fromDoc}`);
+      const connection = bound.get(fromRel);
+      if (connection === undefined) throw new Error(`the daemon never bound ${fromRel}`);
       await pollUntil(
         () => connection.readSource() === edited,
         20_000,
@@ -250,7 +248,7 @@ describe('an upload acknowledged only after a collaborator edit reached the daem
         await pollUntil(
           async () => {
             const listed = await listCloudDocNames(server.baseUrl);
-            return listed.includes(toDoc) && !listed.includes(fromDoc);
+            return listed.includes(toRel) && !listed.includes(fromRel);
           },
           30_000,
           100,
@@ -270,7 +268,7 @@ describe('an upload acknowledged only after a collaborator edit reached the daem
         () => expect(landing()).toEqual({ file: edited, base: edited, refusals: [] }),
         { timeout: 30_000, interval: 100 },
       );
-      expect(await cloudDocumentText(server.baseUrl, toDoc)).toBe(edited);
+      expect(await cloudDocumentText(server.baseUrl, toRel)).toBe(edited);
     },
     120_000,
   );

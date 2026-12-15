@@ -51,7 +51,7 @@ function pageNames(port: number): Promise<string[]> {
 
 describe('exact dotted document names on a local brain', () => {
   test(
-    'creating x.md.md beside x.md makes a separate document named x.md',
+    'creating x.md.md beside x.md makes a separate document named x.md.md',
     async () => {
       const server = await bootLocal();
       expect(await createPage(server.port, 'notes/beta.md')).toMatchObject({
@@ -63,12 +63,11 @@ describe('exact dotted document names on a local brain', () => {
         body: { document: { path: 'notes/beta.md.md' } },
       });
       for (const [docName, markdown] of [
-        ['notes/beta', '# Plain\n'],
-        ['notes/beta.md', '# Dotted\n'],
+        ['notes/beta.md', '# Plain\n'],
+        ['notes/beta.md.md', '# Dotted\n'],
       ]) {
         const written = await agentWriteMdRequest(server.port, {
           docName,
-          extension: '.md',
           markdown,
           position: 'replace',
         });
@@ -76,7 +75,7 @@ describe('exact dotted document names on a local brain', () => {
       }
 
       expect(await pageNames(server.port)).toEqual(
-        expect.arrayContaining(['notes/beta', 'notes/beta.md']),
+        expect.arrayContaining(['notes/beta.md', 'notes/beta.md.md']),
       );
       expect(await readDocument(server.port, 'notes/beta.md')).toEqual({
         status: 200,

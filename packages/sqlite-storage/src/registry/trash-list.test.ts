@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
@@ -33,8 +35,8 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function page(name: string, suffix: '.md' | '.mdx' = '.md'): Promise<void> {
-  const created = await registry.create(name, suffix, attribution);
+async function page(name: DocumentPath): Promise<void> {
+  const created = await registry.create(name, attribution);
   if (!created.ok) throw new Error(`create ${name} failed`);
 }
 
@@ -53,19 +55,23 @@ async function upload(folder: string, filename: string, byteLength: number): Pro
   if (!created.ok) throw new Error(`upload ${filename} failed: ${created.reason}`);
 }
 
-async function remove(scope: 'doc' | 'subtree', name: string, permanent?: true) {
+async function remove(
+  target:
+    | { readonly scope: 'doc'; readonly path: DocumentPath }
+    | { readonly scope: 'subtree'; readonly path: string },
+  permanent?: true,
+) {
   const result = await registry.delete({
-    scope,
-    name,
+    ...target,
     attribution,
     ...(permanent ? { permanent } : {}),
   });
-  if (!result.ok || result.tombstone === undefined) throw new Error(`delete ${name} failed`);
+  if (!result.ok || result.tombstone === undefined) throw new Error(`delete ${target.path} failed`);
   return result.tombstone;
 }
 
 async function folder(name: string): Promise<void> {
-  const created = await registry.createFolder({ name, attribution });
+  const created = await registry.createFolder({ path: name, attribution });
   if (!created.ok) throw new Error(`folder ${name} failed`);
 }
 
@@ -74,12 +80,12 @@ function at(time: number): void {
 }
 
 test('a folder delete is one entry holding everything deleted with it', async () => {
-  await page('trip/notes');
-  await page('trip/days/monday', '.mdx');
+  await page(storedDocumentPath('trip/notes.md'));
+  await page(storedDocumentPath('trip/days/monday.mdx'));
   await upload('trip', 'map.png', 300);
   at(T0 + 10);
 
-  const tombstone = await remove('subtree', 'trip');
+  const tombstone = await remove({ scope: 'subtree', path: 'trip' });
   if (tombstone.scope !== 'subtree') throw new Error('a folder delete answered a page tombstone');
 
   expect(await registry.listTrash()).toEqual([
@@ -96,13 +102,13 @@ test('a folder delete is one entry holding everything deleted with it', async ()
 });
 
 test('a page and an attachment deleted on their own are entries named by their paths', async () => {
-  await page('notes/plan');
-  await page('notes/idea', '.mdx');
+  await page(storedDocumentPath('notes/plan.md'));
+  await page(storedDocumentPath('notes/idea.mdx'));
   await upload('notes', 'map.png', 300);
   at(T0 + 10);
-  await remove('doc', 'notes/plan');
+  await remove({ scope: 'doc', path: storedDocumentPath('notes/plan.md') });
   at(T0 + 20);
-  await remove('doc', 'notes/idea');
+  await remove({ scope: 'doc', path: storedDocumentPath('notes/idea.mdx') });
   at(T0 + 30);
   const deleted = await registry.deleteAssetRecord({ path: 'notes/map.png', attribution });
   if (!deleted.ok) throw new Error('asset delete failed');
@@ -129,7 +135,7 @@ test('an empty folder that is deleted is an entry', async () => {
   await folder('empty');
   at(T0 + 10);
 
-  await remove('subtree', 'empty');
+  await remove({ scope: 'subtree', path: 'empty' });
 
   expect(
     (await registry.listTrash()).map(({ kind, path, fileCount }) => ({
@@ -141,12 +147,12 @@ test('an empty folder that is deleted is an entry', async () => {
 });
 
 test('a page deleted before its folder stays its own entry', async () => {
-  await page('trip/notes');
-  await page('trip/plan');
+  await page(storedDocumentPath('trip/notes.md'));
+  await page(storedDocumentPath('trip/plan.md'));
   at(T0 + 10);
-  await remove('doc', 'trip/plan');
+  await remove({ scope: 'doc', path: storedDocumentPath('trip/plan.md') });
   at(T0 + 20);
-  await remove('subtree', 'trip');
+  await remove({ scope: 'subtree', path: 'trip' });
 
   expect(
     (await registry.listTrash()).map(({ kind, path, fileCount }) => ({
@@ -161,10 +167,10 @@ test('a page deleted before its folder stays its own entry', async () => {
 });
 
 test('an entry shows the current name of a folder renamed after the delete', async () => {
-  await page('drafts/plan');
-  await page('drafts/kept');
+  await page(storedDocumentPath('drafts/plan.md'));
+  await page(storedDocumentPath('drafts/kept.md'));
   at(T0 + 10);
-  await remove('doc', 'drafts/plan');
+  await remove({ scope: 'doc', path: storedDocumentPath('drafts/plan.md') });
 
   const renamed = await registry.rename({
     scope: 'subtree',
@@ -178,15 +184,15 @@ test('an entry shows the current name of a folder renamed after the delete', asy
 });
 
 test('restoring and deleting again replaces the old entry with a new one', async () => {
-  await page('plan');
+  await page(storedDocumentPath('plan.md'));
   at(T0 + 10);
-  const first = await remove('doc', 'plan');
+  const first = await remove({ scope: 'doc', path: storedDocumentPath('plan.md') });
   const [before] = await registry.listTrash();
   expect(await registry.restoreDeleted({ tombstone: first, attribution })).toMatchObject({
     ok: true,
   });
   at(T0 + 20);
-  await remove('doc', 'plan');
+  await remove({ scope: 'doc', path: storedDocumentPath('plan.md') });
 
   const after = await registry.listTrash();
 
@@ -196,14 +202,14 @@ test('restoring and deleting again replaces the old entry with a new one', async
 });
 
 test('permanent deletes and entries past their lifetime are not in the trash', async () => {
-  await page('gone');
-  await page('old');
-  await page('fresh');
+  await page(storedDocumentPath('gone.md'));
+  await page(storedDocumentPath('old.md'));
+  await page(storedDocumentPath('fresh.md'));
   at(T0 + 10);
-  await remove('doc', 'gone', true);
-  await remove('doc', 'old');
+  await remove({ scope: 'doc', path: storedDocumentPath('gone.md') }, true);
+  await remove({ scope: 'doc', path: storedDocumentPath('old.md') });
   at(T0 + 20);
-  await remove('doc', 'fresh');
+  await remove({ scope: 'doc', path: storedDocumentPath('fresh.md') });
 
   at(T0 + 10 + CLOUD_TRASH_LIFETIME_MS);
 

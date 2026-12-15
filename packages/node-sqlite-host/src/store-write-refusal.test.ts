@@ -1,6 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   BrainActionDeniedError,
   type BrainLimitStatuses,
@@ -11,11 +13,7 @@ import type {
   RequestPrincipalBindings,
   ResolvedPrincipalResolution,
 } from '@inkeep/openknowledge-server';
-import {
-  type BrainRuntime,
-  createBrainRuntime,
-  createDocExtensions,
-} from '@inkeep/openknowledge-server/brain-runtime';
+import { type BrainRuntime, createBrainRuntime } from '@inkeep/openknowledge-server/brain-runtime';
 import { publicBrainHandle } from '@inkeep/openknowledge-server/public-brain-actions';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
@@ -56,7 +54,6 @@ async function startRuntime(): Promise<BrainRuntime> {
   const runtime = await createBrainRuntime({
     websiteTransport: { fetch: globalThis.fetch },
 
-    docExtensions: createDocExtensions(),
     projectId: BRAIN_ID,
     acceptLocalAlias: true,
     storage,
@@ -102,13 +99,8 @@ async function signedInPrincipal(): Promise<ResolvedPrincipalResolution> {
   return principal;
 }
 
-async function seed(runtime: BrainRuntime, name: string, content: string): Promise<void> {
-  const created = await runtime.application.createDocumentWithContent?.(
-    name,
-    '.md',
-    ATTRIBUTION,
-    content,
-  );
+async function seed(runtime: BrainRuntime, path: DocumentPath, content: string): Promise<void> {
+  const created = await runtime.application.createDocumentWithContent?.(path, ATTRIBUTION, content);
   expect(created?.ok).toBe(true);
 }
 
@@ -130,14 +122,14 @@ function accessDecision(
   });
 }
 
-async function read(runtime: BrainRuntime, name: string): Promise<string | null> {
+async function read(runtime: BrainRuntime, name: DocumentPath): Promise<string | null> {
   const result = await runtime.application.documentReadService.readDoc(name);
   return result.ok ? result.content : null;
 }
 
 test('a Viewer denied by the brain answers the permission refusal on every /v1 write, not a server error', async () => {
   const runtime = await startRuntime();
-  await seed(runtime, 'alpha', '# Alpha\n');
+  await seed(runtime, storedDocumentPath('alpha.md'), '# Alpha\n');
   const metadata = await call(runtime, 'documents/lookup?path=alpha.md');
   expect(metadata.status, await metadata.clone().text()).toBe(200);
   const { id: alphaId } = (await metadata.json()) as { id: string };
@@ -172,8 +164,8 @@ test('a Viewer denied by the brain answers the permission refusal on every /v1 w
     expect(response.status, `${path}: ${await response.clone().text()}`).toBe(403);
     expect(await response.json()).toEqual(expected);
   }
-  expect(await read(runtime, 'alpha')).toBe('# Alpha\n');
-  expect(await read(runtime, 'beta')).toBeNull();
+  expect(await read(runtime, storedDocumentPath('alpha.md'))).toBe('# Alpha\n');
+  expect(await read(runtime, storedDocumentPath('beta.md'))).toBeNull();
 });
 
 const editor: Pick<RequestPrincipalBindings, 'actionAccess'> = {
@@ -225,7 +217,7 @@ test('the brain action guard refuses a Viewer creating a document before the rou
 
 test('a superseded access read on a guarded write answers as the write refusal, not as the principal read', async () => {
   const runtime = await startRuntime();
-  await seed(runtime, 'alpha', '# Alpha\n');
+  await seed(runtime, storedDocumentPath('alpha.md'), '# Alpha\n');
   const metadata = await call(runtime, 'documents/lookup?path=alpha.md');
   expect(metadata.status, await metadata.clone().text()).toBe(200);
   const { id: alphaId } = (await metadata.json()) as { id: string };
@@ -250,5 +242,5 @@ test('a superseded access read on a guarded write answers as the write refusal, 
     code: 'BRAIN_ACTION_SUPERSEDED',
     data: { permission: 'can_edit' },
   });
-  expect(await read(runtime, 'alpha')).toBe('# Alpha\n');
+  expect(await read(runtime, storedDocumentPath('alpha.md'))).toBe('# Alpha\n');
 });

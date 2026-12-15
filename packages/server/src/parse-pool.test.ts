@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { applyAgentMarkdownWrite, prepareAgentMarkdownParse } from './agent-sessions.ts';
 import { composeAndWriteRawBody, replaceRawBody } from './bridge-intake.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { mdManager, schema } from './md-manager.ts';
 import {
   _overrideParseTaskTimeoutForTests,
@@ -17,8 +16,6 @@ import {
   PARSE_OFFLOAD_MIN_BYTES,
   precomputeParse,
 } from './parse-pool.ts';
-
-const docExtensions = createDocExtensions();
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -137,7 +134,7 @@ describe('worker parse equivalence', () => {
     const resolver = {
       resolveEmbed: (target: string) => (target === 'photo.png' ? 'assets/photo.png' : null),
       resolveSize: (target: string) => (target === 'photo.png' ? 12_345 : null),
-      sourcePath: 'docs/page',
+      sourcePath: 'docs/page.md',
     };
     const inline = mdManager.parseWithFallback(md, { ...resolver });
     const offloaded = await offloadParse(md, resolver);
@@ -150,10 +147,10 @@ describe('worker parse equivalence', () => {
       resolveEmbed: () => {
         throw new Error('resolver must not be consulted for an embed-free doc');
       },
-      sourcePath: 'docs/page',
+      sourcePath: 'docs/page.md',
     };
     const inline = mdManager.parseWithFallback(md, {
-      sourcePath: 'docs/page',
+      sourcePath: 'docs/page.md',
       resolveEmbed: () => null,
     });
     const offloaded = await offloadParse(md, resolver);
@@ -258,7 +255,6 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
     const prepared = new Y.Doc();
     try {
       const inlinePreparation = await prepareAgentMarkdownParse(
-        docExtensions,
         asDocument(inline),
         markdown,
         'replace',
@@ -266,7 +262,6 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
       expect(inlinePreparation).toBeUndefined();
       inline.transact(() => {
         applyAgentMarkdownWrite(
-          docExtensions,
           asDocument(inline),
           markdown,
           'replace',
@@ -275,7 +270,6 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
         );
       }, TEST_ORIGIN);
       const offloadPreparation = await prepareAgentMarkdownParse(
-        docExtensions,
         asDocument(prepared),
         markdown,
         'replace',
@@ -285,7 +279,6 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
       expect(offloadPreparation).toBeDefined();
       prepared.transact(() => {
         applyAgentMarkdownWrite(
-          docExtensions,
           asDocument(prepared),
           markdown,
           'replace',
@@ -306,7 +299,6 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
     const prepared = new Y.Doc();
     const preparedDoc = asDocument(prepared);
     const precomputed = await prepareAgentMarkdownParse(
-      docExtensions,
       preparedDoc,
       md,
       'replace',
@@ -315,13 +307,13 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
     );
     expect(precomputed).toBeDefined();
     prepared.transact(() => {
-      applyAgentMarkdownWrite(docExtensions, preparedDoc, md, 'replace', undefined, precomputed);
+      applyAgentMarkdownWrite(preparedDoc, md, 'replace', undefined, precomputed);
     }, TEST_ORIGIN);
 
     const control = new Y.Doc();
     const controlDoc = asDocument(control);
     control.transact(() => {
-      applyAgentMarkdownWrite(docExtensions, controlDoc, md, 'replace');
+      applyAgentMarkdownWrite(controlDoc, md, 'replace');
     }, TEST_ORIGIN);
 
     expect(prepared.getText('source').toString()).toBe(control.getText('source').toString());
@@ -333,7 +325,6 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
     const ydoc = new Y.Doc();
     const doc = asDocument(ydoc);
     const precomputed = await prepareAgentMarkdownParse(
-      docExtensions,
       doc,
       md,
       'append',
@@ -345,7 +336,7 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
       ydoc.getText('source').insert(0, '# Raced-in heading\n\n');
     }, TEST_ORIGIN);
     ydoc.transact(() => {
-      applyAgentMarkdownWrite(docExtensions, doc, md, 'append', undefined, precomputed);
+      applyAgentMarkdownWrite(doc, md, 'append', undefined, precomputed);
     }, TEST_ORIGIN);
 
     const control = new Y.Doc();
@@ -354,7 +345,7 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
       control.getText('source').insert(0, '# Raced-in heading\n\n');
     }, TEST_ORIGIN);
     control.transact(() => {
-      applyAgentMarkdownWrite(docExtensions, controlDoc, md, 'append');
+      applyAgentMarkdownWrite(controlDoc, md, 'append');
     }, TEST_ORIGIN);
 
     expect(ydoc.getText('source').toString()).toBe(control.getText('source').toString());
@@ -363,7 +354,7 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
 
   test('no-op composition (empty append) returns undefined without dispatching', async () => {
     const ydoc = new Y.Doc();
-    const result = await prepareAgentMarkdownParse(docExtensions, asDocument(ydoc), '', 'append');
+    const result = await prepareAgentMarkdownParse(asDocument(ydoc), '', 'append');
     expect(result).toBeUndefined();
   });
 });

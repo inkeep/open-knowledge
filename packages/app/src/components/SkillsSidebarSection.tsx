@@ -139,8 +139,7 @@ export function SkillsSidebarSection({ dockExpanded = false }: { dockExpanded?: 
   const openSkillDoc = (docName: string) => {
     const target = docNavigationTarget(docName, 'studio');
     openTarget(target, { disposition: tabDisposition });
-    const hash = hashFromDocNavigationTarget(target);
-    if (hash !== null) pushHashWithoutNavigation(hash, tabDisposition);
+    pushHashWithoutNavigation(hashFromDocNavigationTarget(target), tabDisposition);
   };
   const readsOverHttp = (skill: SkillsListEntry): boolean => skill.scope === 'global';
   const openSkillMd = (skill: SkillsListEntry) => {

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { type DocId, setRuntimeLoggerFactory } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, onTestFinished, vi } from 'vitest';
 import * as Y from 'yjs';
@@ -115,21 +117,23 @@ export function useQueueFixture(options: { readonly trashLifetimeMs?: number } =
 
 export async function seedHub(): Promise<void> {
   for (let index = 0; index < 300; index++)
-    await createPage(`refs/r-${String(index).padStart(3, '0')}`, `# Ref\n\n[[hub]]\n`);
+    await createPage(
+      storedDocumentPath(`refs/r-${String(index).padStart(3, '0')}.md`),
+      `# Ref\n\n[[hub]]\n`,
+    );
   await mirrorAll();
-  await createPage('hub', '# Hub\n');
+  await createPage(storedDocumentPath('hub.md'), '# Hub\n');
 }
 
 export const attribution = { actor: 'agent-links', session: 'link-queue-test', summary: undefined };
 
 export const HOLD_FROM = 1_000_000;
 
-export async function createPage(name: string, text: string): Promise<DocId> {
+export async function createPage(name: DocumentPath, text: string): Promise<DocId> {
   const source = new Y.Doc();
   source.getText('source').insert(0, text);
   const created = await fx.storage.docRegistry.createSeeded(
     name,
-    '.md',
     attribution,
     Y.encodeStateAsUpdate(source),
   );
@@ -240,9 +244,9 @@ export async function edges(
 }
 
 export async function seed(): Promise<void> {
-  await createPage('notes/target', '# Target\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
   await createPage(
-    'notes/guide',
+    storedDocumentPath('notes/guide.md'),
     [
       '# Guide',
       '',
@@ -252,8 +256,8 @@ export async function seed(): Promise<void> {
       '',
     ].join('\n'),
   );
-  await createPage('other/linker', '# Linker\n\nBasename [[target]].\n');
-  await createPage('other/plain', '# Plain\n');
+  await createPage(storedDocumentPath('other/linker.md'), '# Linker\n\nBasename [[target]].\n');
+  await createPage(storedDocumentPath('other/plain.md'), '# Plain\n');
   await mirror();
 }
 
@@ -297,10 +301,13 @@ export async function waiting(): Promise<{ pending: boolean; wait: string | null
 export async function seedBigFolder(pages: number): Promise<void> {
   for (let index = 0; index < pages; index++)
     await createPage(
-      `big/p-${String(index).padStart(3, '0')}`,
+      storedDocumentPath(`big/p-${String(index).padStart(3, '0')}.md`),
       `# Page ${index}\n\nNext [[big/p-${String((index + 1) % pages).padStart(3, '0')}]].\n`,
     );
-  await createPage('outside/watcher', '# Watcher\n\nBasename [[p-399]] and path [[big/p-398]].\n');
+  await createPage(
+    storedDocumentPath('outside/watcher.md'),
+    '# Watcher\n\nBasename [[p-399]] and path [[big/p-398]].\n',
+  );
   await mirrorAll();
 }
 

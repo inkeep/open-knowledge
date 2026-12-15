@@ -9,7 +9,7 @@ import { hashFromAssetPath, hashFromDocPath, hashFromFolderPath } from '@/lib/do
 export const OK_SIDEBAR_DRAG_MIME = 'application/x-openknowledge-sidebar-item+json';
 
 export type SidebarDragPayload =
-  | { v: 2; kind: 'doc'; docName: string; path: DocumentPath; size: number | null }
+  | { v: 2; kind: 'doc'; path: DocumentPath; size: number | null }
   | { v: 2; kind: 'folder'; folderPath: string }
   | { v: 2; kind: 'asset'; assetPath: string; mediaKind: InlineAssetMediaKind | null };
 
@@ -91,10 +91,10 @@ export function navigationForSidebarDragPayload(payload: SidebarDragPayload): {
     };
   }
   return {
-    target: largeFileNavigationTarget(payload.docName, payload.size) ?? {
+    target: largeFileNavigationTarget(payload.path, payload.size) ?? {
       kind: 'doc',
-      target: payload.docName,
-      docName: payload.docName,
+      target: payload.path,
+      docName: payload.path,
     },
     hash: hashFromDocPath(payload.path),
   };
@@ -121,12 +121,11 @@ function parseSerializedSidebarDragPayload(raw: string): SidebarDragPayload | nu
   if (!isRecord(parsed) || parsed.v !== 2 || typeof parsed.kind !== 'string') return null;
 
   if (parsed.kind === 'doc') {
-    if (typeof parsed.docName !== 'string' || parsed.docName.length === 0) return null;
     const path = DocumentPathSchema.safeParse(parsed.path);
     if (!path.success) return null;
     const size = parsed.size;
     if (size !== null && typeof size !== 'number') return null;
-    return { v: 2, kind: 'doc', docName: parsed.docName, path: path.data, size };
+    return { v: 2, kind: 'doc', path: path.data, size };
   }
 
   if (parsed.kind === 'folder') {

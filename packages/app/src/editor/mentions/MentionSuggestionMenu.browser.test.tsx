@@ -34,7 +34,7 @@ test('keeps file and date details even when they match their titles', () => {
       items={[
         {
           kind: 'file',
-          page: { kind: 'page', docName: 'notes', title: 'notes.md', path: 'notes.md' },
+          page: { kind: 'page', docName: 'notes.md', title: 'notes.md' },
         },
         { kind: 'date', label: '2026-11-20', text: '2026-11-20' },
       ]}

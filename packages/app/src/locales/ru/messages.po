@@ -4761,6 +4761,9 @@ msgstr "Не удалось открыть файл {fileName}."
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "Не удалось открыть файл {fileName}. Проверьте подключение к OpenKnowledge и повторите попытку."
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "Не удалось открыть {fileName}. Найдено несколько файлов с таким именем. Добавьте расширение в ссылку."
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "Не удалось открыть файл {fileName}. Повторите попытку чуть позже."
 
@@ -4853,9 +4856,6 @@ msgstr "Не удалось прочитать файл {fileName}."
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "Не удалось прочитать файл {fileName}. Возможно, он был перемещён, удалён или ещё не скачан до конца. Попробуйте добавить его снова."
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "Не удалось прочитать файлы навыка. Повторите попытку чуть позже."
 
 msgid "Couldn't read the spelling languages."
 msgstr "Не удалось прочитать языки проверки орфографии."
@@ -5000,6 +5000,9 @@ msgstr "Не удалось отправить отчёт"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "Не удалось отправить запрос. Повторите попытку."
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "Не удалось отложить черновик. Попробуйте ещё раз."
 
 msgid "Couldn't set up"
 msgstr "Не удалось настроить"
@@ -12804,6 +12807,9 @@ msgstr "Службы"
 msgid "Sessions"
 msgstr "Сеансы"
 
+msgid "Set draft aside"
+msgstr "Отложить черновик"
+
 msgid "Set up a workspace"
 msgstr "Настроить рабочее пространство"
 
@@ -14748,6 +14754,9 @@ msgstr "Страница не совпадает с этой версией. В�
 msgid "The page link is still being prepared."
 msgstr "Ссылка на страницу ещё готовится."
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "Страница, на которую был добавлен этот файл, больше не существует. Откройте страницу снова и добавьте файл."
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "Тем временем страницу опубликовали снова, поэтому она остаётся доступной."
 
@@ -16074,6 +16083,9 @@ msgstr "Эту версию больше не удаётся прочитать.
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "Сейчас не удаётся показать эту версию: {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "Эта версия не может прочитать сохранённый черновик. Отложите его, чтобы продолжить писать. Черновик останется на этом устройстве."
 
 msgid "This version can't save to the cloud anymore"
 msgstr "Эта версия больше не может сохранять в облако"

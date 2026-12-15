@@ -15,7 +15,7 @@ import {
 
 describe('parseSkillTabDocName', () => {
   test('parses a project skill content doc (SKILL-level, rel null)', () => {
-    expect(parseSkillTabDocName('.openknowledge/skills/demo/SKILL')).toEqual({
+    expect(parseSkillTabDocName('.openknowledge/skills/demo/SKILL.md')).toEqual({
       scope: 'project',
       name: 'demo',
       rel: null,
@@ -31,10 +31,10 @@ describe('parseSkillTabDocName', () => {
   });
 
   test('parses a project skill reference FILE doc (carries rel)', () => {
-    expect(parseSkillTabDocName('.openknowledge/skills/demo/references/notes')).toEqual({
+    expect(parseSkillTabDocName('.openknowledge/skills/demo/references/notes.md')).toEqual({
       scope: 'project',
       name: 'demo',
-      rel: 'notes',
+      rel: 'notes.md',
     });
   });
 
@@ -45,8 +45,8 @@ describe('parseSkillTabDocName', () => {
   });
 
   test('rejects a non-skill doc (plain page, template content doc)', () => {
-    expect(parseSkillTabDocName('notes/standup')).toBeNull();
-    expect(parseSkillTabDocName('notes/.openknowledge/templates/daily')).toBeNull();
+    expect(parseSkillTabDocName('notes/standup.md')).toBeNull();
+    expect(parseSkillTabDocName('notes/.openknowledge/templates/daily.md')).toBeNull();
   });
 });
 
@@ -81,9 +81,9 @@ describe('tabIdsForSkillFile', () => {
       name: 'demo',
       path: 'scripts/run.sh',
     });
-    const refDocTab = '.agents/skills/demo/references/notes';
-    const siblingRefTab = '.agents/skills/demo/references/other';
-    const skillTab = '.agents/skills/demo/SKILL';
+    const refDocTab = '.agents/skills/demo/references/notes.md';
+    const siblingRefTab = '.agents/skills/demo/references/other.md';
+    const skillTab = '.agents/skills/demo/SKILL.md';
 
     expect(
       tabIdsForSkillFile([scriptTab, refDocTab, siblingRefTab, skillTab], skill, 'scripts/run.sh'),
@@ -108,42 +108,59 @@ describe('skillFileForDocName', () => {
   };
 
   test('resolves an editable reference doc tab back to its skill and bundle path', () => {
-    expect(skillFileForDocName('.agents/skills/demo/references/notes', [demo], '.md')).toEqual({
+    expect(skillFileForDocName('.agents/skills/demo/references/notes.md', [demo])).toEqual({
       skill: demo,
       filePath: 'references/notes.md',
     });
   });
 
-  test('carries a .mdx extension through, from the SAME doc name', () => {
-    expect(skillFileForDocName('.agents/skills/demo/references/notes', [demo], '.mdx')).toEqual({
+  test('keeps the .mdx extension of a reference named by its path', () => {
+    expect(skillFileForDocName('.agents/skills/demo/references/notes.mdx', [demo])).toEqual({
       skill: demo,
       filePath: 'references/notes.mdx',
     });
   });
 
+  test('resolves a global reference to the bundle file the skill lists', () => {
+    const machineSkill: SkillsListEntry = {
+      ...demo,
+      scope: 'global',
+      path: '.claude/skills/demo/SKILL.md',
+      filePaths: ['references/notes.mdx', 'scripts/run.sh'],
+    };
+    expect(
+      skillFileForDocName(skillFileLiveDocName('global', 'demo', 'references/notes.mdx'), [
+        machineSkill,
+      ]),
+    ).toEqual({ skill: machineSkill, filePath: 'references/notes.mdx' });
+    expect(
+      skillFileForDocName(skillFileLiveDocName('global', 'demo', 'references/gone.md'), [
+        machineSkill,
+      ]),
+    ).toBeNull();
+  });
+
   test('declines the SKILL doc, an unknown skill, and a plain page', () => {
-    expect(skillFileForDocName('.agents/skills/demo/SKILL', [demo], '.md')).toBeNull();
-    expect(skillFileForDocName('.agents/skills/other/references/notes', [demo], '.md')).toBeNull();
-    expect(skillFileForDocName('notes/standup', [demo], '.md')).toBeNull();
+    expect(skillFileForDocName('.agents/skills/demo/SKILL.md', [demo])).toBeNull();
+    expect(skillFileForDocName('.agents/skills/other/references/notes.md', [demo])).toBeNull();
+    expect(skillFileForDocName('notes/standup.md', [demo])).toBeNull();
   });
 
   test('declines a managed built-in (read-only, no mutate menu)', () => {
     const builtin: SkillsListEntry = { ...demo, managed: true };
-    expect(
-      skillFileForDocName('.agents/skills/demo/references/notes', [builtin], '.md'),
-    ).toBeNull();
+    expect(skillFileForDocName('.agents/skills/demo/references/notes.md', [builtin])).toBeNull();
   });
 
   test('declines when the skill dir does not round-trip to the doc name', () => {
     const moved: SkillsListEntry = { ...demo, path: '.claude/skills/demo/SKILL.md' };
-    expect(skillFileForDocName('.agents/skills/demo/references/notes', [moved], '.md')).toBeNull();
+    expect(skillFileForDocName('.agents/skills/demo/references/notes.md', [moved])).toBeNull();
   });
 });
 
 describe('computeSkillTabReconcile', () => {
   test('leaves a tab whose skill still exists at its scope untouched', () => {
     const actions = computeSkillTabReconcile(
-      ['.openknowledge/skills/demo/SKILL', 'notes/standup'],
+      ['.openknowledge/skills/demo/SKILL.md', 'notes/standup.md'],
       [{ scope: 'project', name: 'demo', path: '.agents/skills/demo/SKILL.md' }],
     );
     expect(actions).toEqual([]);
@@ -151,7 +168,7 @@ describe('computeSkillTabReconcile', () => {
 
   test('leaves a reference FILE tab whose skill still exists untouched', () => {
     const actions = computeSkillTabReconcile(
-      ['.openknowledge/skills/demo/references/notes'],
+      ['.openknowledge/skills/demo/references/notes.md'],
       [{ scope: 'project', name: 'demo', path: '.agents/skills/demo/SKILL.md' }],
     );
     expect(actions).toEqual([]);
@@ -166,22 +183,26 @@ describe('computeSkillTabReconcile', () => {
     } as const;
     expect(
       computeSkillTabReconcile(
-        ['.claude/skills/demo/SKILL', '.claude/skills/demo/references/notes', 'notes/standup'],
+        [
+          '.claude/skills/demo/SKILL.md',
+          '.claude/skills/demo/references/notes.md',
+          'notes/standup.md',
+        ],
         [moved],
       ),
     ).toEqual([
       {
         kind: 'retarget',
-        fromDocName: '.claude/skills/demo/SKILL',
-        toDocName: '.agents/skills/demo/SKILL',
+        fromDocName: '.claude/skills/demo/SKILL.md',
+        toDocName: '.agents/skills/demo/SKILL.md',
       },
       {
         kind: 'retarget',
-        fromDocName: '.claude/skills/demo/references/notes',
-        toDocName: '.agents/skills/demo/references/notes',
+        fromDocName: '.claude/skills/demo/references/notes.md',
+        toDocName: '.agents/skills/demo/references/notes.md',
       },
     ]);
-    expect(computeSkillTabReconcile(['.claude/skills/demo/SKILL'], [moved], () => true)).toEqual(
+    expect(computeSkillTabReconcile(['.claude/skills/demo/SKILL.md'], [moved], () => true)).toEqual(
       [],
     );
   });
@@ -189,7 +210,7 @@ describe('computeSkillTabReconcile', () => {
   test('a tab on a different same-named skill in another folder stays where it is', () => {
     expect(
       computeSkillTabReconcile(
-        ['.claude/skills/demo/SKILL'],
+        ['.claude/skills/demo/SKILL.md'],
         [
           {
             scope: 'project',
@@ -204,13 +225,13 @@ describe('computeSkillTabReconcile', () => {
 
   test('retargets an orphaned project SKILL tab to the OTHER scope when the skill moved there', () => {
     const actions = computeSkillTabReconcile(
-      ['.openknowledge/skills/demo/SKILL'],
+      ['.openknowledge/skills/demo/SKILL.md'],
       [{ scope: 'global', name: 'demo', path: '~/.claude/skills/demo/SKILL.md' }],
     );
     expect(actions).toEqual([
       {
         kind: 'retarget',
-        fromDocName: '.openknowledge/skills/demo/SKILL',
+        fromDocName: '.openknowledge/skills/demo/SKILL.md',
         toDocName: skillLiveDocName('global', 'demo'),
       },
     ]);
@@ -225,66 +246,72 @@ describe('computeSkillTabReconcile', () => {
       {
         kind: 'retarget',
         fromDocName: skillLiveDocName('global', 'demo'),
-        toDocName: '.agents/skills/demo/SKILL',
+        toDocName: '.agents/skills/demo/SKILL.md',
       },
     ]);
   });
 
   test('closes an orphaned SKILL tab when the skill is gone from both scopes', () => {
     const actions = computeSkillTabReconcile(
-      ['.openknowledge/skills/gone/SKILL'],
+      ['.openknowledge/skills/gone/SKILL.md'],
       [{ scope: 'project', name: 'other', path: '.agents/skills/other/SKILL.md' }],
     );
-    expect(actions).toEqual([{ kind: 'close', docName: '.openknowledge/skills/gone/SKILL' }]);
+    expect(actions).toEqual([{ kind: 'close', docName: '.openknowledge/skills/gone/SKILL.md' }]);
   });
 
   test('keeps a skill folder page open as a plain page when it is still in the brain after the skill stops being one', () => {
-    const listed = new Set(['.claude/skills/demo/NOTES', '.claude/skills/demo/references/guide']);
+    const listed = new Set([
+      '.claude/skills/demo/NOTES.md',
+      '.claude/skills/demo/references/guide.md',
+    ]);
     const actions = computeSkillTabReconcile(
       [
-        '.claude/skills/demo/NOTES',
-        '.claude/skills/demo/references/guide',
-        '.claude/skills/gone/SKILL',
+        '.claude/skills/demo/NOTES.md',
+        '.claude/skills/demo/references/guide.md',
+        '.claude/skills/gone/SKILL.md',
       ],
       [],
       () => false,
       () => false,
       (docName) => listed.has(docName),
     );
-    expect(actions).toEqual([{ kind: 'close', docName: '.claude/skills/gone/SKILL' }]);
+    expect(actions).toEqual([{ kind: 'close', docName: '.claude/skills/gone/SKILL.md' }]);
   });
 
   test('closes a reference FILE tab when its skill is deleted (§2.4)', () => {
-    const actions = computeSkillTabReconcile(['.openknowledge/skills/demo/references/notes'], []);
+    const actions = computeSkillTabReconcile(
+      ['.openknowledge/skills/demo/references/notes.md'],
+      [],
+    );
     expect(actions).toEqual([
-      { kind: 'close', docName: '.openknowledge/skills/demo/references/notes' },
+      { kind: 'close', docName: '.openknowledge/skills/demo/references/notes.md' },
     ]);
   });
 
   test('closes a reference FILE tab when its skill moved scope and the SKILL tab carries it', () => {
     const actions = computeSkillTabReconcile(
-      ['.openknowledge/skills/demo/SKILL', '.openknowledge/skills/demo/references/notes'],
+      ['.openknowledge/skills/demo/SKILL.md', '.openknowledge/skills/demo/references/notes.md'],
       [{ scope: 'global', name: 'demo', path: '~/.claude/skills/demo/SKILL.md' }],
     );
     expect(actions).toEqual([
       {
         kind: 'retarget',
-        fromDocName: '.openknowledge/skills/demo/SKILL',
+        fromDocName: '.openknowledge/skills/demo/SKILL.md',
         toDocName: skillLiveDocName('global', 'demo'),
       },
-      { kind: 'close', docName: '.openknowledge/skills/demo/references/notes' },
+      { kind: 'close', docName: '.openknowledge/skills/demo/references/notes.md' },
     ]);
   });
 
   test('retargets a lone bundle FILE tab to the new scope SKILL doc on a scope move', () => {
     const actions = computeSkillTabReconcile(
-      ['.claude/skills/demo/mocking'],
+      ['.claude/skills/demo/mocking.md'],
       [{ scope: 'global', name: 'demo', path: '~/.claude/skills/demo/SKILL.md' }],
     );
     expect(actions).toEqual([
       {
         kind: 'retarget',
-        fromDocName: '.claude/skills/demo/mocking',
+        fromDocName: '.claude/skills/demo/mocking.md',
         toDocName: skillLiveDocName('global', 'demo'),
       },
     ]);
@@ -292,22 +319,22 @@ describe('computeSkillTabReconcile', () => {
 
   test('promotes only ONE of several lone bundle FILE tabs, closing the rest', () => {
     const actions = computeSkillTabReconcile(
-      ['.claude/skills/demo/mocking', '.claude/skills/demo/tests'],
+      ['.claude/skills/demo/mocking.md', '.claude/skills/demo/tests.md'],
       [{ scope: 'global', name: 'demo', path: '~/.claude/skills/demo/SKILL.md' }],
     );
     expect(actions).toEqual([
       {
         kind: 'retarget',
-        fromDocName: '.claude/skills/demo/mocking',
+        fromDocName: '.claude/skills/demo/mocking.md',
         toDocName: skillLiveDocName('global', 'demo'),
       },
-      { kind: 'close', docName: '.claude/skills/demo/tests' },
+      { kind: 'close', docName: '.claude/skills/demo/tests.md' },
     ]);
   });
 
   test('closes a companion bundle tab when its skill is deleted', () => {
-    expect(computeSkillTabReconcile(['.claude/skills/demo/mocking'], [])).toEqual([
-      { kind: 'close', docName: '.claude/skills/demo/mocking' },
+    expect(computeSkillTabReconcile(['.claude/skills/demo/mocking.md'], [])).toEqual([
+      { kind: 'close', docName: '.claude/skills/demo/mocking.md' },
     ]);
     expect(computeSkillTabReconcile(['__skill__/global/demo/mocking'], [])).toEqual([
       { kind: 'close', docName: '__skill__/global/demo/mocking' },
@@ -317,7 +344,7 @@ describe('computeSkillTabReconcile', () => {
   test('leaves a companion bundle tab alone while its skill still exists', () => {
     expect(
       computeSkillTabReconcile(
-        ['.claude/skills/demo/mocking'],
+        ['.claude/skills/demo/mocking.md'],
         [{ scope: 'project', name: 'demo', path: '.claude/skills/demo/SKILL.md' }],
       ),
     ).toEqual([]);
@@ -325,7 +352,7 @@ describe('computeSkillTabReconcile', () => {
 
   test('ignores non-skill tabs entirely', () => {
     const actions = computeSkillTabReconcile(
-      ['notes/standup', 'notes/.openknowledge/templates/daily'],
+      ['notes/standup.md', 'notes/.openknowledge/templates/daily.md'],
       [],
     );
     expect(actions).toEqual([]);
@@ -333,7 +360,7 @@ describe('computeSkillTabReconcile', () => {
 });
 
 describe('scope-move window', () => {
-  const brainTab = '.claude/skills/grill-me/SKILL';
+  const brainTab = '.claude/skills/grill-me/SKILL.md';
 
   test('does NOT close a skill tab while its move is still in flight', () => {
     const actions = computeSkillTabReconcile([brainTab], [], () => true);
@@ -346,7 +373,7 @@ describe('scope-move window', () => {
   });
 
   test('leaves a tab the server renamed to the rename redirect instead of closing it', () => {
-    const renamed = `${brainTab.slice(0, -'/SKILL'.length)}/references/notes`;
+    const renamed = `${brainTab.slice(0, -'/SKILL.md'.length)}/references/notes.md`;
     const actions = computeSkillTabReconcile(
       [brainTab, renamed],
       [],
@@ -371,13 +398,13 @@ describe('scope-move window', () => {
 describe('computeSkillTabReconcile round-trip (brain -> global -> brain)', () => {
   test('outbound hop retargets the open tab to the global doc', () => {
     const actions = computeSkillTabReconcile(
-      ['.agents/skills/demo/SKILL'],
+      ['.agents/skills/demo/SKILL.md'],
       [{ scope: 'global', name: 'demo', path: '.agents/skills/demo/SKILL.md' }],
     );
     expect(actions).toHaveLength(1);
     expect(actions[0]).toMatchObject({
       kind: 'retarget',
-      fromDocName: '.agents/skills/demo/SKILL',
+      fromDocName: '.agents/skills/demo/SKILL.md',
     });
   });
 
@@ -390,31 +417,31 @@ describe('computeSkillTabReconcile round-trip (brain -> global -> brain)', () =>
     expect(actions[0]).toMatchObject({
       kind: 'retarget',
       fromDocName: '__skill__/global/demo',
-      toDocName: '.agents/skills/demo/SKILL',
+      toDocName: '.agents/skills/demo/SKILL.md',
     });
   });
 
   test('after the return hop settles, the followed tab is untouched — never closed', () => {
     const actions = computeSkillTabReconcile(
-      ['.agents/skills/demo/SKILL'],
+      ['.agents/skills/demo/SKILL.md'],
       [{ scope: 'project', name: 'demo', path: '.agents/skills/demo/SKILL.md' }],
     );
     expect(actions).toEqual([]);
   });
 
   test('a mid-flight snapshot with the skill at NEITHER scope defers while a write is pending', () => {
-    const actions = computeSkillTabReconcile(['.agents/skills/demo/SKILL'], [], () => true);
+    const actions = computeSkillTabReconcile(['.agents/skills/demo/SKILL.md'], [], () => true);
     expect(actions).toEqual([]);
   });
 
   test('the same mid-flight snapshot with NO pending write closes (delete semantics preserved)', () => {
-    const actions = computeSkillTabReconcile(['.agents/skills/demo/SKILL'], [], () => false);
-    expect(actions).toEqual([{ kind: 'close', docName: '.agents/skills/demo/SKILL' }]);
+    const actions = computeSkillTabReconcile(['.agents/skills/demo/SKILL.md'], [], () => false);
+    expect(actions).toEqual([{ kind: 'close', docName: '.agents/skills/demo/SKILL.md' }]);
   });
 });
 
 test('closes a residual source companion when the destination skill root is already open', () => {
-  const companion = '.agents/skills/demo/references/guide';
+  const companion = '.agents/skills/demo/references/guide.md';
   const destination = skillFileTabId({ scope: 'global', name: 'demo', path: 'SKILL.md' });
   expect(
     computeSkillTabReconcile(

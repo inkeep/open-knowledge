@@ -5,7 +5,6 @@ import type { BrainActionAccess } from '../brain-action-authority.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { liveDocument } from '../brain-asset-reference.test-helper.ts';
 import { ConcurrentOverwriteRefusedError } from '../concurrent-overwrite-refused-error.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { RebuildBusyError, StaleDocumentLoadError } from '../document-admission.ts';
 import { QuarantinedPageOpenError } from '../resident-limit.ts';
 import {
@@ -28,8 +27,8 @@ function brainWithReplacedPage(
   refuse: () => Error = () => new StaleDocumentLoadError(),
 ) {
   const documents = new Map<string, Document>([
-    ['a', liveDocument(LINKED)],
-    ['b', liveDocument(LINKED)],
+    ['a.md', liveDocument(LINKED)],
+    ['b.md', liveDocument(LINKED)],
   ]);
   const refusals: unknown[] = [];
   const getSession = async (docName: string) => {
@@ -77,7 +76,6 @@ function brainWithReplacedPage(
     },
     signal: () => {},
     hocuspocus: { documents, loadingDocuments: new Map() },
-    docExtensions: createDocExtensions(),
   } as unknown as BrainApplication;
   return { application, documents, refusals };
 }
@@ -114,7 +112,7 @@ function rewrite(
       body: JSON.stringify({
         fromPath: 'notes/beach.png',
         toPath: 'notes/dusk.png',
-        docNames: ['a', 'b'],
+        documentPaths: ['a.md', 'b.md'],
       }),
     }),
   );
@@ -122,27 +120,27 @@ function rewrite(
 
 test.each([
   ['an earlier page lifetime', StaleDocumentLoadError, () => new StaleDocumentLoadError()],
-  ['another large page loading', RebuildBusyError, () => new RebuildBusyError('b')],
+  ['another large page loading', RebuildBusyError, () => new RebuildBusyError('b.md')],
 ] as const)(
   'a rewrite whose page open is refused for %s answers busy and retryable with the pages it already rewrote',
   async (_why, kind, refuse) => {
-    const { application, documents, refusals } = brainWithReplacedPage('b', refuse);
+    const { application, documents, refusals } = brainWithReplacedPage('b.md', refuse);
 
     const response = await rewrite(application);
 
     expect(refusals).toEqual([expect.any(kind)]);
-    expect(documents.get('a')?.getText('source').toString()).toBe(RELINKED);
-    expect(documents.get('b')?.getText('source').toString()).toBe(LINKED);
+    expect(documents.get('a.md')?.getText('source').toString()).toBe(RELINKED);
+    expect(documents.get('b.md')?.getText('source').toString()).toBe(LINKED);
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
-      data: { rewrittenDocs: [{ docName: 'a', rewrites: 1 }], failedDoc: 'b' },
+      data: { rewrittenDocs: [{ path: 'a.md', rewrites: 1 }], failedDoc: 'b.md' },
     });
   },
 );
 
 test('a rewrite stopped at a page refused after rebuild crashes says so, not that the page is over a size limit', async () => {
-  const { application } = brainWithReplacedPage('b', () => new QuarantinedPageOpenError('b'));
+  const { application } = brainWithReplacedPage('b.md', () => new QuarantinedPageOpenError('b.md'));
 
   const response = await rewrite(application);
   const body = (await response.json()) as {
@@ -152,7 +150,7 @@ test('a rewrite stopped at a page refused after rebuild crashes says so, not tha
   };
 
   expect(response.status).toBe(413);
-  expect(body).toMatchObject({ code: 'PAYLOAD_TOO_LARGE', data: { failedDoc: 'b' } });
+  expect(body).toMatchObject({ code: 'PAYLOAD_TOO_LARGE', data: { failedDoc: 'b.md' } });
   expect(body.message).toContain(QUARANTINED_PAGE_DETAIL);
   expect(body.message).not.toContain('512 KiB');
 });
@@ -162,7 +160,7 @@ test('a rewrite whose write to a quarantined page is refused says so, not that t
   const refusing = {
     ...application,
     writeContent: async (...[session, docName, attribution, mutate]) => {
-      if (docName === 'b') throw new QuarantinedDocumentError();
+      if (docName === 'b.md') throw new QuarantinedDocumentError();
       return application.writeContent(session, docName, attribution, mutate);
     },
   } as BrainApplication;
@@ -173,7 +171,7 @@ test('a rewrite whose write to a quarantined page is refused says so, not that t
     data: { failedDoc?: string };
   };
 
-  expect(body).toMatchObject({ code: 'PAYLOAD_TOO_LARGE', data: { failedDoc: 'b' } });
+  expect(body).toMatchObject({ code: 'PAYLOAD_TOO_LARGE', data: { failedDoc: 'b.md' } });
   expect(body.message).toContain(QUARANTINED_PAGE_DETAIL);
 });
 
@@ -182,7 +180,7 @@ test('a rewrite stopped by a concurrent overwrite of one page answers a retryabl
   const refusing = {
     ...application,
     writeContent: async (...[session, docName, attribution, mutate]) => {
-      if (docName === 'b') throw new ConcurrentOverwriteRefusedError('b.md');
+      if (docName === 'b.md') throw new ConcurrentOverwriteRefusedError('b.md');
       return application.writeContent(session, docName, attribution, mutate);
     },
   } satisfies Pick<BrainApplication, 'writeContent'> as BrainApplication;
@@ -193,7 +191,7 @@ test('a rewrite stopped by a concurrent overwrite of one page answers a retryabl
   expect(response.headers.get('retry-after')).toBe('3');
   expect(await response.json()).toMatchObject({
     code: 'CONCURRENT_OVERWRITE_REFUSED',
-    data: { rewrittenDocs: [{ docName: 'a', rewrites: 1 }], failedDoc: 'b' },
+    data: { rewrittenDocs: [{ path: 'a.md', rewrites: 1 }], failedDoc: 'b.md' },
   });
 });
 
@@ -202,7 +200,7 @@ test('a rewrite stopped by the workspace storage limit answers STORAGE_LIMIT_REA
   const refusing = {
     ...application,
     writeContent: async (...[session, docName, attribution, mutate]) => {
-      if (docName === 'b') throw new StorageLimitReachedError('documentStorage');
+      if (docName === 'b.md') throw new StorageLimitReachedError('documentStorage');
       return application.writeContent(session, docName, attribution, mutate);
     },
   } satisfies Pick<BrainApplication, 'writeContent'> as BrainApplication;
@@ -212,7 +210,7 @@ test('a rewrite stopped by the workspace storage limit answers STORAGE_LIMIT_REA
   expect(response.status).toBe(507);
   expect(await response.json()).toMatchObject({
     code: 'STORAGE_LIMIT_REACHED',
-    data: { rewrittenDocs: [{ docName: 'a', rewrites: 1 }], failedDoc: 'b' },
+    data: { rewrittenDocs: [{ path: 'a.md', rewrites: 1 }], failedDoc: 'b.md' },
   });
 });
 
@@ -228,7 +226,7 @@ test('a rewrite stopped by a full brain answers 507 STORAGE_FULL with the pages 
   const refusing = {
     ...application,
     writeContent: async (...[session, docName, attribution, mutate]) => {
-      if (docName === 'b') throw new BrainStorageFullError('agent-write', full);
+      if (docName === 'b.md') throw new BrainStorageFullError('agent-write', full);
       return application.writeContent(session, docName, attribution, mutate);
     },
   } satisfies Pick<BrainApplication, 'writeContent'> as BrainApplication;
@@ -243,8 +241,8 @@ test('a rewrite stopped by a full brain answers 507 STORAGE_FULL with the pages 
     code: 'STORAGE_FULL',
     message,
     data: {
-      rewrittenDocs: [{ docName: 'a', rewrites: 1 }],
-      failedDoc: 'b',
+      rewrittenDocs: [{ path: 'a.md', rewrites: 1 }],
+      failedDoc: 'b.md',
       capacity: {
         state: 'full',
         usedBytes: 960_000,

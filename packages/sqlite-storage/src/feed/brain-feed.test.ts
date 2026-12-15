@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type DocId,
   type DocTombstone,
@@ -154,12 +156,11 @@ async function appendCanonical(docId: string, text: string): Promise<void> {
   });
 }
 
-async function createSeeded(name: string, text: string): Promise<DocId | undefined> {
+async function createSeeded(name: DocumentPath, text: string): Promise<DocId | undefined> {
   const seed = new Y.Doc();
   seed.getText('source').insert(0, text);
   const created = await storage.docRegistry.createSeeded(
     name,
-    '.md',
     attribution,
     Y.encodeStateAsUpdate(seed),
   );
@@ -294,15 +295,15 @@ function prng(seed: number): () => number {
 
 test('local storage writes leave the feed disabled and empty', async () => {
   await setup(false);
-  const created = await storage.docRegistry.create('notes/local');
+  const created = await storage.docRegistry.create(storedDocumentPath('notes/local.md'));
   if (!created.ok) throw new Error('create failed');
   await appendCanonical(created.id, 'local body');
   await appendThroughAppender(created.id, 'local body two');
-  await storage.docRegistry.createFolder({ name: 'archive', attribution });
+  await storage.docRegistry.createFolder({ path: 'archive', attribution });
   await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/local',
-    to: 'archive/local',
+    from: storedDocumentPath('notes/local.md'),
+    to: storedDocumentPath('archive/local.md'),
     attribution,
   });
   await storage.docRegistry.createAsset({
@@ -319,7 +320,11 @@ test('local storage writes leave the feed disabled and empty', async () => {
   await expect
     .poll(async () => (await db.query('SELECT doc_id FROM doc_md_heads')).rows.length)
     .toBe(1);
-  await storage.docRegistry.delete({ scope: 'doc', name: 'archive/local', attribution });
+  await storage.docRegistry.delete({
+    scope: 'doc',
+    path: storedDocumentPath('archive/local.md'),
+    attribution,
+  });
 
   expect((await db.query('SELECT id FROM brain_feed_state')).rows).toEqual([]);
   expect(await feedRows()).toEqual([]);
@@ -327,7 +332,7 @@ test('local storage writes leave the feed disabled and empty', async () => {
 
 test('stamping ignores log-state and mirror updates that leave the version unchanged', async () => {
   await setup(true);
-  const doc = await createSeeded('notes/a', 'alpha');
+  const doc = await createSeeded(storedDocumentPath('notes/a.md'), 'alpha');
   if (!doc) throw new Error('create failed');
   await runProjection();
   await enable();
@@ -348,8 +353,9 @@ test('stamping ignores log-state and mirror updates that leave the version uncha
 
 test('enabling rotates the feed, clears consumers and backfills in key order across batches', async () => {
   await setup(true);
-  await storage.docRegistry.createFolder({ name: 'f', attribution });
-  for (const name of ['f/a', 'f/b', 'c']) await storage.docRegistry.create(name);
+  await storage.docRegistry.createFolder({ path: 'f', attribution });
+  for (const path of ['f/a.md', 'f/b.md', 'c.md'])
+    await storage.docRegistry.create(storedDocumentPath(path));
   await db.query("INSERT INTO brain_feed_state (id, feed_id, enabled) VALUES (1, 'stale', 0)");
   await db.query(
     "INSERT INTO brain_feed_consumers (name, role, gen, acked_pos, last_pull_at) VALUES ('old', 'search', 1, 0, 0)",
@@ -406,7 +412,7 @@ test('a hard delete leaves a tombstone', async () => {
   await setup(true);
   await enable();
   await backfillToCompletion();
-  const created = await storage.docRegistry.create('gone');
+  const created = await storage.docRegistry.create(storedDocumentPath('gone.md'));
   if (!created.ok) throw new Error('create failed');
   await db.transaction((tx) => purgeDocument(tx, created.id));
   expect(await feedRows()).toEqual([{ kind: 'doc', entity_id: created.id, deleted: 1 }]);
@@ -416,7 +422,7 @@ test('import begin suspends stamping and seal or wipe rotates only a feed that w
   await setup(true);
   await db.transaction((tx) => suspendBrainFeedForImport(tx));
   expect(await db.transaction((tx) => ensureBrainFeedEnabled(tx))).toBe('deferred-to-import-seal');
-  await storage.docRegistry.create('imported');
+  await storage.docRegistry.create(storedDocumentPath('imported.md'));
   expect(await feedRows()).toEqual([]);
   expect(await headPos()).toBe(0);
   const suspended = await db.transaction((tx) => readBrainFeedState(tx));
@@ -448,7 +454,7 @@ test('disabling stops stamping and pulls, and enabling again rotates and restart
   await setup(true);
   expect(await db.transaction((tx) => disableBrainFeed(tx))).toBe('already-disabled');
   expect((await db.query('SELECT id FROM brain_feed_state')).rows).toEqual([]);
-  const kept = await storage.docRegistry.create('kept');
+  const kept = await storage.docRegistry.create(storedDocumentPath('kept.md'));
   if (!kept.ok) throw new Error('create failed');
   await enable();
   await backfillToCompletion();
@@ -457,9 +463,14 @@ test('disabling stops stamping and pulls, and enabling again rotates and restart
 
   expect(await db.transaction((tx) => disableBrainFeed(tx))).toBe('disabled');
   expect(await db.transaction((tx) => disableBrainFeed(tx))).toBe('already-disabled');
-  const unstamped = await storage.docRegistry.create('unstamped');
+  const unstamped = await storage.docRegistry.create(storedDocumentPath('unstamped.md'));
   if (!unstamped.ok) throw new Error('create failed');
-  await storage.docRegistry.rename({ scope: 'doc', from: 'kept', to: 'moved', attribution });
+  await storage.docRegistry.rename({
+    scope: 'doc',
+    from: storedDocumentPath('kept.md'),
+    to: storedDocumentPath('moved.md'),
+    attribution,
+  });
   expect(await db.transaction((tx) => readBrainFeedState(tx))).toEqual({
     ...enabled,
     enabled: false,
@@ -507,22 +518,22 @@ test('a disabled feed stays disabled across an import suspend and seal', async (
     enabled: false,
     suspended: false,
   });
-  await storage.docRegistry.create('after-import');
+  await storage.docRegistry.create(storedDocumentPath('after-import.md'));
   expect(await feedRows()).toEqual([]);
   expect(await headPos()).toBe(0);
 });
 
 test('a document moved back to an admitted path is queued to rebuild its mirror', async () => {
   await setup(true);
-  const doc = await createSeeded('notes/a', 'alpha body');
+  const doc = await createSeeded(storedDocumentPath('notes/a.md'), 'alpha body');
   if (!doc) throw new Error('create failed');
   await runProjection();
   expect((await db.query('SELECT seq FROM doc_md_heads')).rows).toEqual([{ seq: 1 }]);
 
   const hidden = await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/a',
-    to: '.claude/skills/notes/SKILL',
+    from: storedDocumentPath('notes/a.md'),
+    to: storedDocumentPath('.claude/skills/notes/SKILL.md'),
     attribution,
   });
   expect(hidden).toMatchObject({ ok: true });
@@ -532,8 +543,8 @@ test('a document moved back to an admitted path is queued to rebuild its mirror'
 
   await storage.docRegistry.rename({
     scope: 'doc',
-    from: '.claude/skills/notes/SKILL',
-    to: 'notes/a',
+    from: storedDocumentPath('.claude/skills/notes/SKILL.md'),
+    to: storedDocumentPath('notes/a.md'),
     attribution,
   });
   expect((await db.query('SELECT doc_id, through_seq FROM search_jobs')).rows).toEqual([
@@ -545,8 +556,8 @@ test('a document moved back to an admitted path is queued to rebuild its mirror'
     (
       await storage.docRegistry.rename({
         scope: 'doc',
-        from: 'notes/a',
-        to: 'notes/b',
+        from: storedDocumentPath('notes/a.md'),
+        to: storedDocumentPath('notes/b.md'),
         attribution,
       })
     ).ok,
@@ -580,13 +591,13 @@ function purgeDocument(tx: BrainTransaction, docId: string): void {
   tx.query('DELETE FROM docs WHERE doc_id = ?', [docId]);
 }
 
-async function liveDocs(): Promise<Array<{ id: string; name: string }>> {
+async function liveDocs(): Promise<Array<{ id: string; path: DocumentPath }>> {
   const rows = (
     await db.query<{ doc_id: string }>('SELECT doc_id FROM docs WHERE deleted_at IS NULL')
   ).rows;
   return rows.flatMap((row) => {
-    const name = storage.docRegistry.nameForId(parseDocId(row.doc_id));
-    return name === undefined ? [] : [{ id: row.doc_id, name }];
+    const path = storage.docRegistry.pathForId(parseDocId(row.doc_id));
+    return path === undefined ? [] : [{ id: row.doc_id, path }];
   });
 }
 
@@ -608,8 +619,8 @@ async function runRandomSequence(seed: number, steps: number): Promise<CursorCon
         : `${pick(FOLDER_NAMES)}/${pick(FOLDER_NAMES)}`;
   const docPath = () => {
     const folder = folderPath();
-    const leaf = `n${Math.floor(random() * 8)}`;
-    return folder ? `${folder}/${leaf}` : leaf;
+    const leaf = `n${Math.floor(random() * 8)}.md`;
+    return storedDocumentPath(folder ? `${folder}/${leaf}` : leaf);
   };
   const text = () => `body ${Math.floor(random() * 1_000_000).toString(36)}`;
   const tombstones: DocTombstone[] = [];
@@ -619,7 +630,7 @@ async function runRandomSequence(seed: number, steps: number): Promise<CursorCon
   const ops: Array<readonly [number, () => Promise<unknown>]> = [
     [6, () => storage.docRegistry.create(docPath())],
     [3, () => createSeeded(docPath(), text())],
-    [2, () => storage.docRegistry.createFolder({ name: folderPath() || 'alpha', attribution })],
+    [2, () => storage.docRegistry.createFolder({ path: folderPath() || 'alpha', attribution })],
     [
       6,
       async () => {
@@ -640,8 +651,10 @@ async function runRandomSequence(seed: number, steps: number): Promise<CursorCon
         const doc = pick(await liveDocs());
         if (!doc) return;
         const to =
-          random() < 0.25 ? `.claude/skills/k${Math.floor(random() * 3)}/SKILL` : docPath();
-        await storage.docRegistry.rename({ scope: 'doc', from: doc.name, to, attribution });
+          random() < 0.25
+            ? storedDocumentPath(`.claude/skills/k${Math.floor(random() * 3)}/SKILL.md`)
+            : docPath();
+        await storage.docRegistry.rename({ scope: 'doc', from: doc.path, to, attribution });
       },
     ],
     [
@@ -664,7 +677,7 @@ async function runRandomSequence(seed: number, steps: number): Promise<CursorCon
         if (!doc) return;
         const deleted = await storage.docRegistry.delete({
           scope: 'doc',
-          name: doc.name,
+          path: doc.path,
           attribution,
         });
         if (deleted.ok && deleted.tombstone) tombstones.push(deleted.tombstone);
@@ -675,7 +688,11 @@ async function runRandomSequence(seed: number, steps: number): Promise<CursorCon
       async () => {
         const name = pick(await livePaths('paths'));
         if (!name) return;
-        const deleted = await storage.docRegistry.delete({ scope: 'subtree', name, attribution });
+        const deleted = await storage.docRegistry.delete({
+          scope: 'subtree',
+          path: name,
+          attribution,
+        });
         if (deleted.ok && deleted.tombstone) tombstones.push(deleted.tombstone);
       },
     ],
@@ -862,7 +879,7 @@ test('a cursor consumer pulling at random points converges on the live catalog, 
 test('rotation discards every feed row so a reader starting from zero sees only restamped entities', async () => {
   await setup(true);
   await enable();
-  await storage.docRegistry.create('kept');
+  await storage.docRegistry.create(storedDocumentPath('kept.md'));
   expect(await feedRows()).toHaveLength(1);
   await db.transaction((tx) => rotateBrainFeed(tx));
   expect(await feedRows()).toEqual([]);

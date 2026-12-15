@@ -1,3 +1,5 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocMutationAttribution } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ARCHIVE_UNAVAILABLE, type ArchiveStore } from '../archive/archive.ts';
@@ -46,7 +48,10 @@ afterEach(() => {
   fixture.close();
 });
 
-async function edited(name: string, edits: readonly (readonly [chars: number, at: number])[]) {
+async function edited(
+  name: DocumentPath,
+  edits: readonly (readonly [chars: number, at: number])[],
+) {
   const doc = await createSealDoc(fixture, name);
   await editAgain(doc, edits);
   return doc;
@@ -137,7 +142,7 @@ describe('a live document is sealed by the first pass at or after the moment a t
       T0 + DAY,
     ],
   ] as const)('%s', async (_trigger, edits, dueAt) => {
-    const doc = await edited('notes', edits);
+    const doc = await edited(storedDocumentPath('notes.md'), edits);
 
     expect(await nextDue()).toBe(dueAt);
     expect(outcomeOf(await passAt(dueAt - 1))).toBe('idle');
@@ -154,21 +159,27 @@ describe('a live document is sealed by the first pass at or after the moment a t
 });
 
 test('passes run at each next due time seal every live, unblocked document within 24 h of its oldest pending row, one document per pass', async () => {
-  const quiet = await edited('quiet', [[40, T0]]);
-  const busy = await edited('busy', [
+  const quiet = await edited(storedDocumentPath('quiet.md'), [[40, T0]]);
+  const busy = await edited(storedDocumentPath('busy.md'), [
     [30 * KIB, T0 + 5 * MINUTE],
     [40 * KIB, T0 + 6 * MINUTE],
   ]);
-  const late = await edited('late', [
+  const late = await edited(storedDocumentPath('late.md'), [
     [10, T0 + 3 * 60 * MINUTE],
     [10, T0 + 20 * 60 * MINUTE],
   ]);
-  const large = await edited('large', [[MIB + 1, T0 + 9 * 60 * MINUTE]]);
-  const blocked = await edited('blocked', [[16, T0]]);
+  const large = await edited(storedDocumentPath('large.md'), [[MIB + 1, T0 + 9 * 60 * MINUTE]]);
+  const blocked = await edited(storedDocumentPath('blocked.md'), [[16, T0]]);
   await fixture.db.transaction((tx) => blockLog(tx, blocked.docId, blocked.epoch, 'gap'));
-  const deleted = await edited('deleted', [[16, T0]]);
+  const deleted = await edited(storedDocumentPath('deleted.md'), [[16, T0]]);
   expect(
-    (await fixture.registry.delete({ scope: 'doc', name: 'deleted', attribution: ATTRIBUTION })).ok,
+    (
+      await fixture.registry.delete({
+        scope: 'doc',
+        path: storedDocumentPath('deleted.md'),
+        attribution: ATTRIBUTION,
+      })
+    ).ok,
   ).toBe(true);
   await expect(editAgain(deleted, [[16, T0 + 1]])).rejects.toBeInstanceOf(StaleLineageAppendError);
 
@@ -203,7 +214,7 @@ test('passes run at each next due time seal every live, unblocked document withi
 
 describe('while the archive is unavailable', () => {
   test('a pass records a growing backoff for the document instead of throwing, the next due time waits for it, and the first commit clears it', async () => {
-    const doc = await edited('notes', [[MIB + 1, T0]]);
+    const doc = await edited(storedDocumentPath('notes.md'), [[MIB + 1, T0]]);
     const archive = new FaultInjectingArchive(fixture.archive);
     archive.failNext(8);
 
@@ -236,7 +247,7 @@ describe('while the archive is unavailable', () => {
   });
 
   test('the backoff stops growing at its ceiling', async () => {
-    await edited('notes', [[MIB + 1, T0]]);
+    await edited(storedDocumentPath('notes.md'), [[MIB + 1, T0]]);
     const archive = new FaultInjectingArchive(fixture.archive);
     archive.failNext(Number.MAX_SAFE_INTEGER);
     const backoffSettings = { initialMs: 1_000, maxMs: 5_000 };
@@ -275,7 +286,7 @@ function refusingPuts(doc: Pick<SealDoc, 'docId'>, answers?: ('throw' | 'unavail
 }
 
 test('a seal that throws backs off with an event instead of escaping the pass, and does not count toward too large', async () => {
-  const doc = await edited('notes', [[MIB + 1, T0]]);
+  const doc = await edited(storedDocumentPath('notes.md'), [[MIB + 1, T0]]);
   const refusing = refusingPuts(doc);
 
   let clock = T0;
@@ -313,7 +324,7 @@ test('a seal that throws backs off with an event instead of escaping the pass, a
 });
 
 test('a seal error is logged with its own cause even when recording it fails too', async () => {
-  const doc = await edited('notes', [[MIB + 1, T0]]);
+  const doc = await edited(storedDocumentPath('notes.md'), [[MIB + 1, T0]]);
   let sealThrew = false;
   const throwing: ArchiveStore = {
     ...refusingPuts(doc),
@@ -343,8 +354,8 @@ test('a seal error is logged with its own cause even when recording it fails too
 });
 
 test('a document the archive keeps answering unavailable never holds the next due document back, and is never given up on', async () => {
-  const failing = await edited('stuck', [[MIB + 1, T0]]);
-  const other = await edited('other', [[MIB + 1, T0 + MINUTE]]);
+  const failing = await edited(storedDocumentPath('stuck.md'), [[MIB + 1, T0]]);
+  const other = await edited(storedDocumentPath('other.md'), [[MIB + 1, T0 + MINUTE]]);
   const archive = refusingPuts(failing, Array<'unavailable'>(20).fill('unavailable'));
 
   const passes: string[] = [];
@@ -372,7 +383,7 @@ test('a document the archive keeps answering unavailable never holds the next du
 });
 
 test('a lone document the archive keeps answering unavailable is named at error level from its third answer in a row, is never given up on, and seals once the archive answers', async () => {
-  const doc = await edited('stuck', [[MIB + 1, T0]]);
+  const doc = await edited(storedDocumentPath('stuck.md'), [[MIB + 1, T0]]);
   let unavailable = true;
   const archive: ArchiveStore = {
     state: 'on',
@@ -441,9 +452,11 @@ function nextDueUnder(thresholds: SealThresholds): Promise<number | null> {
 test('a healthy document behind more failing documents than any fetch bound seals after one try of each, even when their retries come due first', async () => {
   const failing: string[] = [];
   for (let index = 0; index < 70; index++) {
-    failing.push((await edited(`failing-${index}`, [[16, T0 + index]])).docId);
+    failing.push(
+      (await edited(storedDocumentPath(`failing-${index}.md`), [[16, T0 + index]])).docId,
+    );
   }
-  const healthy = await edited('healthy', [[16, T0 + 100]]);
+  const healthy = await edited(storedDocumentPath('healthy.md'), [[16, T0 + 100]]);
   const archive: ArchiveStore = {
     state: 'on',
     put: async (key, bytes, metadata) =>
@@ -472,7 +485,7 @@ test('a healthy document behind more failing documents than any fetch bound seal
 test('a seeded partial outage across always-due documents gives none of them up, and every one seals once the archive answers', async () => {
   const docs = new Map<string, SealDoc>();
   for (let index = 0; index < 6; index++) {
-    const doc = await edited(`doc-${index}`, [[16, T0 + index]]);
+    const doc = await edited(storedDocumentPath(`doc-${index}.md`), [[16, T0 + index]]);
     docs.set(doc.docId, doc);
   }
   const random = mulberry32(0x0ff1ce);
@@ -519,8 +532,8 @@ test('a seeded partial outage across always-due documents gives none of them up,
 });
 
 test('a brain-wide outage gives no document up, and every due document seals once the archive answers', async () => {
-  const first = await edited('first', [[MIB + 1, T0]]);
-  const second = await edited('second', [[MIB + 1, T0]]);
+  const first = await edited(storedDocumentPath('first.md'), [[MIB + 1, T0]]);
+  const second = await edited(storedDocumentPath('second.md'), [[MIB + 1, T0]]);
   const archive = new FaultInjectingArchive(fixture.archive);
   archive.failNext(12);
 
@@ -543,8 +556,8 @@ test('a brain-wide outage gives no document up, and every due document seals onc
 });
 
 test('a document whose seal throws every time is given up on after repeated errors, and the document pending after it seals meanwhile', async () => {
-  const failing = await edited('failing', [[MIB + 1, T0]]);
-  const waiting = await edited('waiting', [[MIB + 1, T0 + MINUTE]]);
+  const failing = await edited(storedDocumentPath('failing.md'), [[MIB + 1, T0]]);
+  const waiting = await edited(storedDocumentPath('waiting.md'), [[MIB + 1, T0 + MINUTE]]);
   const archive = refusingPuts(failing);
 
   const passes: string[] = [];
@@ -583,7 +596,7 @@ test('a document whose seal throws every time is given up on after repeated erro
 });
 
 test('a document that seals starts its error count again, so only consecutive errors give it up', async () => {
-  const doc = await edited('flaky', [[MIB + 1, T0]]);
+  const doc = await edited(storedDocumentPath('flaky.md'), [[MIB + 1, T0]]);
   const answers: ('throw' | 'unavailable')[] = ['throw', 'throw'];
   const archive = refusingPuts(doc, answers);
 
@@ -606,7 +619,7 @@ test('a document that seals starts its error count again, so only consecutive er
 });
 
 test('a document whose seal keeps committing incomplete receipts backs off and is then given up on', async () => {
-  const doc = await edited('short', [[MIB + 1, T0]]);
+  const doc = await edited(storedDocumentPath('short.md'), [[MIB + 1, T0]]);
   const strayReceipt = () =>
     fixture.db.transaction((tx) => {
       tx.query(
@@ -680,7 +693,7 @@ test('a document whose seal keeps committing incomplete receipts backs off and i
 });
 
 test('seals fenced out at commit do not count toward too large', async () => {
-  const doc = await edited('notes', [[MIB + 1, T0]]);
+  const doc = await edited(storedDocumentPath('notes.md'), [[MIB + 1, T0]]);
   const archive = new FaultInjectingArchive(fixture.archive);
   const lease = new SqliteLease({
     db: fixture.db,
@@ -719,7 +732,7 @@ function keyframesOf(doc: Pick<SealDoc, 'docId' | 'epoch'>) {
 }
 
 test('a document whose stored state is over 8 MiB is archived on its first pass rather than deferred', async () => {
-  const big = await createSealDoc(fixture, 'big');
+  const big = await createSealDoc(fixture, storedDocumentPath('big.md'));
   big.source.clientID = 7;
   await editAgain(big, [[8 * MIB + 1, T0]]);
 
@@ -736,8 +749,8 @@ test('a document whose stored state is over 8 MiB is archived on its first pass 
 });
 
 test('a document whose seal keeps dying before it finishes is marked too large with an event, and the next pass seals another document', async () => {
-  const dying = await edited('dying', [[MIB + 1, T0]]);
-  const other = await edited('other', [[MIB + 1, T0 + 1]]);
+  const dying = await edited(storedDocumentPath('dying.md'), [[MIB + 1, T0]]);
+  const other = await edited(storedDocumentPath('other.md'), [[MIB + 1, T0 + 1]]);
 
   for (let crash = 1; crash <= 3; crash++) {
     const { promise: built, resolve: reached } = Promise.withResolvers<void>();
@@ -781,7 +794,7 @@ test('the next due time and the due set agree on every document state', async ()
   const thresholds = { pendingBytes: 300, idleMs: 1_000, idleMinBytes: 100, maxWaitMs: 10_000 };
   const random = mulberry32(0x5ea1);
   for (let round = 0; round < 40; round++) {
-    const doc = await createSealDoc(fixture, `round-${round}`);
+    const doc = await createSealDoc(fixture, storedDocumentPath(`round-${round}.md`));
     const base = T0 + round * 100_000;
     let at = base;
     const edits = 1 + Math.floor(random() * 3);
@@ -857,7 +870,7 @@ async function passesUntil(
 test('a thrown error on every put across many due documents is paced as one cause: none is given up on, and seal attempts stay bounded until the archive works again', async () => {
   const docs: SealDoc[] = [];
   for (let index = 0; index < 20; index++) {
-    docs.push(await edited(`doc-${index}`, [[16, T0 + index]]));
+    docs.push(await edited(storedDocumentPath(`doc-${index}.md`), [[16, T0 + index]]));
   }
   let failing = true;
   const { archive, calls } = countingArchive(() => (failing ? 'throw' : 'store'));
@@ -880,7 +893,7 @@ test('a thrown error on every put across many due documents is paced as one caus
 test('a total outage across more due documents than one pass handles builds a bounded number of seals while it lasts, names it at error level by the third failure, and seals everything once the archive answers', async () => {
   const docs: SealDoc[] = [];
   for (let index = 0; index < 40; index++) {
-    docs.push(await edited(`doc-${index}`, [[16, T0 + index]]));
+    docs.push(await edited(storedDocumentPath(`doc-${index}.md`), [[16, T0 + index]]));
   }
   let down = true;
   const { archive, calls } = countingArchive(() => (down ? 'unavailable' : 'store'));
@@ -907,7 +920,7 @@ test('a total outage across more due documents than one pass handles builds a bo
 });
 
 test('unavailable answers between thrown errors neither count toward nor reset the error count that gives a document up', async () => {
-  const doc = await edited('mixed', [[16, T0]]);
+  const doc = await edited(storedDocumentPath('mixed.md'), [[16, T0]]);
   const answers: ('throw' | 'unavailable')[] = [
     'throw',
     'unavailable',
@@ -983,13 +996,13 @@ async function outcomesOf(passes: number, archive: ArchiveStore, from: number) {
 }
 
 test('a document that throws alone after another was given up on is given up on at its own third error', async () => {
-  const first = await edited('first', [[16, T0]]);
+  const first = await edited(storedDocumentPath('first.md'), [[16, T0]]);
   const { archive } = scriptedArchive(() => 'throw');
   const before = await outcomesOf(3, archive, T0);
   expect(before.outcomes).toEqual(['error 1', 'error 2', 'gave-up 3']);
   expect(await readBlock(first)).toBe('repeated-errors');
 
-  const second = await edited('second', [[16, before.clock + 1_000]]);
+  const second = await edited(storedDocumentPath('second.md'), [[16, before.clock + 1_000]]);
   const after = await outcomesOf(3, archive, before.clock + 1_000);
 
   expect(after.outcomes).toEqual(['error 1', 'error 2', 'gave-up 3']);
@@ -1005,8 +1018,8 @@ test('a document that throws alone after another was given up on is given up on 
 });
 
 test('after every document in a run across documents seals, a document that then throws alone is given up on at its third error without pausing the pass', async () => {
-  const a = await edited('a', [[16, T0]]);
-  const b = await edited('b', [[16, T0 + 1]]);
+  const a = await edited(storedDocumentPath('a.md'), [[16, T0]]);
+  const b = await edited(storedDocumentPath('b.md'), [[16, T0 + 1]]);
   let failing = new Set<string>([a.docId, b.docId]);
   const { archive } = scriptedArchive((docId) =>
     failing.has(docId)
@@ -1022,7 +1035,7 @@ test('after every document in a run across documents seals, a document that then
   const recovered = await outcomesOf(10, archive, run.clock);
   expect(recovered.outcomes).toEqual(['ran:committed', 'ran:committed']);
 
-  const d = await edited('d', [[16, recovered.clock]]);
+  const d = await edited(storedDocumentPath('d.md'), [[16, recovered.clock]]);
   failing = new Set([d.docId]);
   const after = await outcomesOf(3, archive, recovered.clock);
 
@@ -1031,9 +1044,9 @@ test('after every document in a run across documents seals, a document that then
 });
 
 test('a success ends a run across documents, so the next error of a document still failing in it counts toward giving it up', async () => {
-  const thrower = await edited('thrower', [[16, T0]]);
-  const unreachable = await edited('unreachable', [[16, T0 + 1]]);
-  const healthy = await edited('healthy', [[16, T0 + 2]]);
+  const thrower = await edited(storedDocumentPath('thrower.md'), [[16, T0]]);
+  const unreachable = await edited(storedDocumentPath('unreachable.md'), [[16, T0 + 1]]);
+  const healthy = await edited(storedDocumentPath('healthy.md'), [[16, T0 + 2]]);
   const { archive } = scriptedArchive((docId) =>
     docId === thrower.docId ? 'throw' : docId === unreachable.docId ? 'unavailable' : 'store',
   );
@@ -1056,8 +1069,8 @@ test('a success ends a run across documents, so the next error of a document sti
 });
 
 test('two documents that keep throwing with nothing else due form one run: neither is given up on, and their seals are paced', async () => {
-  const a = await edited('a', [[16, T0]]);
-  const b = await edited('b', [[16, T0 + 1]]);
+  const a = await edited(storedDocumentPath('a.md'), [[16, T0]]);
+  const b = await edited(storedDocumentPath('b.md'), [[16, T0 + 1]]);
   const { archive, calls } = scriptedArchive(() => 'throw');
 
   await passesUntil(T0 + DAY, archive);
@@ -1078,8 +1091,8 @@ test('two documents that keep throwing with nothing else due form one run: neith
 });
 
 test('a pass that starts while a run across documents is paced waits and makes no archive call', async () => {
-  await edited('a', [[16, T0]]);
-  await edited('b', [[16, T0 + 1]]);
+  await edited(storedDocumentPath('a.md'), [[16, T0]]);
+  await edited(storedDocumentPath('b.md'), [[16, T0 + 1]]);
   const { archive, calls } = scriptedArchive(() => 'unavailable');
   await passAt(T0 + 10, { archive, thresholds: SMALL_THRESHOLDS });
   const paced = await passAt(T0 + 10, { archive, thresholds: SMALL_THRESHOLDS });
@@ -1093,8 +1106,8 @@ test('a pass that starts while a run across documents is paced waits and makes n
 });
 
 test('a failure that comes long after the run it would join starts a new run, so it is charged to its own document', async () => {
-  const a = await edited('a', [[16, T0]]);
-  const b = await edited('b', [[16, T0 + 1]]);
+  const a = await edited(storedDocumentPath('a.md'), [[16, T0]]);
+  const b = await edited(storedDocumentPath('b.md'), [[16, T0 + 1]]);
   const { archive } = scriptedArchive((docId) => (docId === a.docId ? 'unavailable' : 'throw'));
   expect(await passAt(T0 + 10, { archive, thresholds: SMALL_THRESHOLDS })).toMatchObject({
     outcome: 'backed-off',
@@ -1146,8 +1159,8 @@ test.each(
 )(
   'a document left alone in a run across documents is given up on at its own third error once its partner is $removal, when $order',
   async ({ remove, before }) => {
-    const survivor = await edited('survivor', [[16, T0]]);
-    const partner = await edited('partner', [[16, T0 + 5_000]]);
+    const survivor = await edited(storedDocumentPath('survivor.md'), [[16, T0]]);
+    const partner = await edited(storedDocumentPath('partner.md'), [[16, T0 + 5_000]]);
     const { archive } = scriptedArchive(() => 'throw');
     const run = await outcomesOf(before.length, archive, T0 + 10);
     expect(run.outcomes).toEqual(before);
@@ -1166,7 +1179,8 @@ test.each(
 );
 
 test('a document that has not failed waits behind documents that have already failed for at most one paced wait, however many there are', async () => {
-  for (let index = 0; index < 5; index++) await edited(`failing-${index}`, [[16, T0 + index]]);
+  for (let index = 0; index < 5; index++)
+    await edited(storedDocumentPath(`failing-${index}.md`), [[16, T0 + index]]);
   let healthy: SealDoc | undefined;
   const { archive } = scriptedArchive((docId) =>
     docId === healthy?.docId ? 'store' : 'unavailable',
@@ -1174,7 +1188,7 @@ test('a document that has not failed waits behind documents that have already fa
   const failingUntil = await passesUntil(T0 + 2 * 60 * MINUTE, archive);
 
   const editedAt = failingUntil + 1;
-  healthy = await edited('healthy', [[16, editedAt]]);
+  healthy = await edited(storedDocumentPath('healthy.md'), [[16, editedAt]]);
   let sealedAt = Number.POSITIVE_INFINITY;
   await passesUntil(editedAt + 2 * 60 * MINUTE, archive, async (docId, clock) => {
     if (docId === healthy?.docId) sealedAt = Math.min(sealedAt, clock);
@@ -1186,9 +1200,11 @@ test('a document that has not failed waits behind documents that have already fa
 test('a document that has not failed waits one paced wait for each document due before it that fails on its first try, the waits doubling from 30 seconds to 15 minutes', async () => {
   const untried = new Set<string>();
   for (let index = 0; index < 8; index++) {
-    untried.add((await edited(`untried-${index}`, [[16, T0 + index]])).docId);
+    untried.add(
+      (await edited(storedDocumentPath(`untried-${index}.md`), [[16, T0 + index]])).docId,
+    );
   }
-  const healthy = await edited('healthy', [[16, T0 + 8]]);
+  const healthy = await edited(storedDocumentPath('healthy.md'), [[16, T0 + 8]]);
   const { archive } = scriptedArchive((docId) => (untried.has(docId) ? 'unavailable' : 'store'));
   let sealedAt = Number.POSITIVE_INFINITY;
 
@@ -1200,7 +1216,7 @@ test('a document that has not failed waits one paced wait for each document due 
 });
 
 test('a lone document retried a little late at its backoff ceiling keeps one run, so its run failures keep counting', async () => {
-  await edited('stuck', [[16, T0]]);
+  await edited(storedDocumentPath('stuck.md'), [[16, T0]]);
   const { archive } = scriptedArchive(() => 'unavailable');
 
   let clock = T0;
@@ -1246,7 +1262,7 @@ async function dieAt(at: number): Promise<void> {
 
 describe('a block from crashes or repeated errors backs off instead of persisting', () => {
   test('a too-large document wakes a day after it was marked, retries with no unfinished starts, and its seal resets the backoff', async () => {
-    const doc = await edited('dying', [[MIB + 1, T0]]);
+    const doc = await edited(storedDocumentPath('dying.md'), [[MIB + 1, T0]]);
     for (let crash = 1; crash <= 3; crash++) await dieAt(T0 + crash);
     const markedAt = T0 + 10;
     expect(await passAt(markedAt)).toMatchObject({ outcome: 'ran', run: { outcome: 'too-large' } });
@@ -1263,7 +1279,7 @@ describe('a block from crashes or repeated errors backs off instead of persistin
   });
 
   test('a too-large document that keeps dying after each wake waits twice as long each time', async () => {
-    const doc = await edited('dying', [[MIB + 1, T0]]);
+    const doc = await edited(storedDocumentPath('dying.md'), [[MIB + 1, T0]]);
     let at = T0;
     const waits: number[] = [];
     for (let block = 0; block < 3; block++) {
@@ -1278,7 +1294,7 @@ describe('a block from crashes or repeated errors backs off instead of persistin
   });
 
   test('a document given up on after repeated errors wakes a day later and seals once the archive answers', async () => {
-    const doc = await edited('failing', [[MIB + 1, T0]]);
+    const doc = await edited(storedDocumentPath('failing.md'), [[MIB + 1, T0]]);
     const archive = refusingPuts(doc);
     let clock = T0;
     let result = await passAt(clock, { archive });
@@ -1302,7 +1318,7 @@ describe('a block from crashes or repeated errors backs off instead of persistin
   });
 
   test('a document woken from repeated errors backs off when it next fails in a fresh shared run', async () => {
-    const held = await edited('held', [[MIB + 1, T0]]);
+    const held = await edited(storedDocumentPath('held.md'), [[MIB + 1, T0]]);
     let clock = T0;
     let result = await passAt(clock, { archive: refusingPuts(held) });
     while (result.outcome === 'backed-off') {
@@ -1311,7 +1327,7 @@ describe('a block from crashes or repeated errors backs off instead of persistin
     }
     expect(result.outcome).toBe('gave-up');
     const wake = clock + DAY;
-    const other = await edited('other', [[MIB + 1, clock]]);
+    const other = await edited(storedDocumentPath('other.md'), [[MIB + 1, clock]]);
     const { archive } = scriptedArchive(() => 'throw');
     expect(await passAt(wake - 1, { archive })).toMatchObject({
       outcome: 'backed-off',
@@ -1326,7 +1342,7 @@ describe('a block from crashes or repeated errors backs off instead of persistin
   });
 
   test('a document woken from repeated errors that fails again on its own is held twice as long', async () => {
-    const held = await edited('held', [[MIB + 1, T0]]);
+    const held = await edited(storedDocumentPath('held.md'), [[MIB + 1, T0]]);
     const archive = refusingPuts(held);
     let clock = T0;
     let result = await passAt(clock, { archive });
@@ -1348,7 +1364,7 @@ describe('a block from crashes or repeated errors backs off instead of persistin
   test.each(['gap', 'verify-failed', 'archive-conflict'] as const)(
     'a %s block never wakes on its own',
     async (cause) => {
-      const doc = await edited('held', [[MIB + 1, T0]]);
+      const doc = await edited(storedDocumentPath('held.md'), [[MIB + 1, T0]]);
       await fixture.db.transaction((tx) => blockLog(tx, doc.docId, doc.epoch, cause));
 
       expect(await nextDue()).toBeNull();
@@ -1358,8 +1374,8 @@ describe('a block from crashes or repeated errors backs off instead of persistin
   );
 
   test('documents that keep throwing together are given up on only once their shared failure has lasted 24 hours', async () => {
-    const a = await edited('a', [[16, T0]]);
-    const b = await edited('b', [[16, T0 + 1]]);
+    const a = await edited(storedDocumentPath('a.md'), [[16, T0]]);
+    const b = await edited(storedDocumentPath('b.md'), [[16, T0 + 1]]);
     const { archive } = scriptedArchive(() => 'throw');
 
     await passesUntil(T0 + DAY - MINUTE, archive);

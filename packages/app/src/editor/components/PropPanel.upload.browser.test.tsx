@@ -336,21 +336,21 @@ describe('PropPanel — a prop upload in a Web tab that went offline', () => {
       '/projects/12345678-1234-4234-8234-123456789012#/docs/note.md',
     );
     setPageListCache({
-      pages: new Set(['docs/note']),
+      pages: new Set(['docs/note.md']),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
       documentIndex: documentIndexOf(
-        new Map([['docs/note', storedDocumentPath('docs/note.md')]]),
+        new Map([['docs/note.md', storedDocumentPath('docs/note.md')]]),
         true,
       ),
     });
     setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: true }, true);
     page = new Editor({ element: document.createElement('div'), extensions: sharedExtensions });
-    registerEditor('docs/note', page);
+    registerEditor('docs/note.md', page);
   });
 
   afterEach(() => {
-    unregisterEditor('docs/note', page);
+    unregisterEditor('docs/note.md', page);
     if (!page.isDestroyed) page.destroy();
     __resetCloudUploadQueueForTests();
     __resetFileOpsCapabilityStoreForTests();

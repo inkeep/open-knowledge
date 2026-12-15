@@ -1,3 +1,7 @@
+import type {
+  RenamedAssetMapping,
+  RenamedDocMapping,
+} from '@inkeep/openknowledge-core/schemas/api';
 import type { TreeMove } from '@/lib/content-trash';
 
 function movedTreePath(path: string, move: TreeMove): string | null {
@@ -5,6 +9,21 @@ function movedTreePath(path: string, move: TreeMove): string | null {
     return path.startsWith(move.from) ? `${move.to}${path.slice(move.from.length)}` : null;
   }
   return path === move.from ? move.to : null;
+}
+
+export function treeMovesToConfirmedPaths(
+  moves: readonly TreeMove[],
+  renamed: readonly RenamedDocMapping[],
+  renamedAssets: readonly RenamedAssetMapping[],
+): TreeMove[] {
+  const confirmed = new Map([
+    ...renamed.map((entry) => [entry.fromPath, entry.toPath] as const),
+    ...renamedAssets.map((entry) => [entry.fromPath, entry.toPath] as const),
+  ]);
+  return moves.map((move) => {
+    const to = confirmed.get(move.from);
+    return to === undefined || to === move.to ? move : { from: move.from, to };
+  });
 }
 
 export function withPendingTreeMoves(

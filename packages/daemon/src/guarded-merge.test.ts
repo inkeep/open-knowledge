@@ -1,6 +1,5 @@
 import { APPLY_FAST_DIFF_MAX_BYTES } from '@inkeep/openknowledge-core';
 import { reconcile as reconcileWithFidelity } from '@inkeep/openknowledge-server';
-import { createDocExtensions } from '@inkeep/openknowledge-server/doc-extensions';
 import { reconcile } from '@inkeep/openknowledge-server/merge';
 import { describe, expect, test } from 'vitest';
 import { decideApply } from './apply-decision.ts';
@@ -13,7 +12,7 @@ import {
   type ReconcileOutcome,
 } from './guarded-merge.ts';
 
-const DOC = 'daemon-doc';
+const DOC = 'daemon-doc.md';
 
 function input(base: string, ours: string, theirs: string): ReconcileInput {
   return { docName: DOC, base, ours, theirs };
@@ -488,14 +487,13 @@ describe('keeping both versions instead of a conflict', () => {
 });
 
 describe('the fidelity check the single-file server runs before keeping both', () => {
-  const documentFacts = createDocExtensions();
   const SAVED = '# Doc\n\nA\n\nB\n\nC\n';
   const EDITED_HERE = '# Doc\n\nA\n\nX\n\nB edited\n\nC\n';
   const EDITED_OUTSIDE = '# Doc\n\nA\n\nX\n\nB\n\nC\n';
 
   test('the single-file server refuses this input on a repeated block', () => {
     expect(
-      reconcileWithFidelity(documentFacts, {
+      reconcileWithFidelity({
         docName: DOC,
         base: SAVED,
         ours: EDITED_HERE,

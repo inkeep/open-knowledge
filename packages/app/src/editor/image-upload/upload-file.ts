@@ -154,7 +154,7 @@ async function uploadThroughQueue(
   let leftPage = false;
   const handle = cloudUploadQueue().enqueue(
     file,
-    { parentDocName: `${docName}.md` },
+    { parentDocName: docName },
     onWaiting === undefined ? {} : { onWaiting },
   );
   const leave = () => {

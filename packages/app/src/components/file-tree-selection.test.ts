@@ -15,15 +15,15 @@ describe('resolveFileTreeSelection', () => {
       resolveFileTreeSelection(
         {
           kind: 'doc',
-          target: 'reports/index',
-          docName: 'reports/index',
+          target: 'reports/index.md',
+          docName: 'reports/index.md',
         },
-        'reports/index',
+        'reports/index.md',
       ),
     ).toEqual({
-      selectedFilePath: 'reports/index',
+      selectedFilePath: 'reports/index.md',
       selectedFolderPath: null,
-      navigationPath: 'reports/index',
+      navigationPath: 'reports/index.md',
     });
   });
 
@@ -32,15 +32,15 @@ describe('resolveFileTreeSelection', () => {
       resolveFileTreeSelection(
         {
           kind: 'doc',
-          target: 'AGENTS',
-          docName: 'AGENTS',
+          target: 'AGENTS.md',
+          docName: 'AGENTS.md',
         },
-        'CLAUDE',
+        'CLAUDE.md',
       ),
     ).toEqual({
-      selectedFilePath: 'CLAUDE',
+      selectedFilePath: 'CLAUDE.md',
       selectedFolderPath: null,
-      navigationPath: 'CLAUDE',
+      navigationPath: 'CLAUDE.md',
     });
   });
 
@@ -51,15 +51,15 @@ describe('resolveFileTreeSelection', () => {
           kind: 'folder-index',
           target: 'reports',
           folderPath: 'reports',
-          docName: 'reports/index',
+          docName: 'reports/index.md',
           noteKind: 'canonical-index',
         },
-        'CLAUDE',
+        'CLAUDE.md',
       ),
     ).toEqual({
-      selectedFilePath: 'CLAUDE',
+      selectedFilePath: 'CLAUDE.md',
       selectedFolderPath: null,
-      navigationPath: 'CLAUDE',
+      navigationPath: 'CLAUDE.md',
     });
   });
 
@@ -70,10 +70,10 @@ describe('resolveFileTreeSelection', () => {
           kind: 'folder-index',
           target: 'reports',
           folderPath: 'reports',
-          docName: 'reports/index',
+          docName: 'reports/index.md',
           noteKind: 'canonical-index',
         },
-        'reports/index',
+        'reports/index.md',
       ),
     ).toEqual({
       selectedFilePath: null,
@@ -104,9 +104,9 @@ describe('resolveFileTreeSelection', () => {
       resolveFileTreeSelection(
         {
           kind: 'missing',
-          target: 'reports',
+          target: 'reports.md',
         },
-        'reports',
+        'reports.md',
       ),
     ).toEqual({
       selectedFilePath: null,
@@ -120,17 +120,17 @@ describe('resolveFileTreeSelection', () => {
       resolveFileTreeSelection(
         {
           kind: 'missing',
-          target: 'CLAUDE',
+          target: 'CLAUDE.md',
         },
-        'CLAUDE',
+        'CLAUDE.md',
         {
-          isKnownDocument: (docName) => docName === 'CLAUDE',
+          isKnownDocument: (docName) => docName === 'CLAUDE.md',
         },
       ),
     ).toEqual({
-      selectedFilePath: 'CLAUDE',
+      selectedFilePath: 'CLAUDE.md',
       selectedFolderPath: null,
-      navigationPath: 'CLAUDE',
+      navigationPath: 'CLAUDE.md',
     });
   });
 });
@@ -183,47 +183,47 @@ describe('resolveFileTreeSelectionAction', () => {
       resolveFileTreeSelectionAction('docs/guide.md', [
         {
           kind: 'document',
-          docName: 'docs/guide',
+          docName: 'docs/guide.md',
           size: 0,
           modified: '',
         },
       ]),
     ).toEqual({
       kind: 'document',
-      path: 'docs/guide',
+      path: 'docs/guide.md',
     });
   });
 
   test('opens the base file from its own row when a doubled extension is listed first', () => {
     const doubled: FileEntry = {
       kind: 'document',
-      docName: 'name.md',
+      docName: 'name.md.md',
       docExt: '.md',
       size: 20,
       modified: '',
     };
     const base: FileEntry = {
       kind: 'document',
-      docName: 'name',
+      docName: 'name.md',
       docExt: '.md',
       size: 10,
       modified: '',
     };
     expect(resolveFileTreeSelectionAction('name.md', [doubled, base])).toEqual({
       kind: 'document',
-      path: 'name',
+      path: 'name.md',
     });
     expect(resolveFileTreeSelectionAction('name.md.md', [doubled, base])).toEqual({
       kind: 'document',
-      path: 'name.md',
+      path: 'name.md.md',
     });
     expect(resolveFileTreeSelectionAction('name.md', [base, doubled])).toEqual({
       kind: 'document',
-      path: 'name',
+      path: 'name.md',
     });
     expect(resolveFileTreeSelectionAction('name.md.md', [base, doubled])).toEqual({
       kind: 'document',
-      path: 'name.md',
+      path: 'name.md.md',
     });
   });
 
@@ -241,57 +241,6 @@ describe('resolveFileTreeSelectionAction', () => {
     ).toEqual({
       kind: 'document',
       path: 'docs/guide.mdx',
-    });
-  });
-
-  test('routes an extension row beside the opposite document extension as an exact document', () => {
-    expect(
-      resolveFileTreeSelectionAction('docs/guide.md', [
-        {
-          kind: 'document',
-          docName: 'docs/guide',
-          docExt: '.mdx',
-          size: 0,
-          modified: '',
-        },
-        {
-          kind: 'asset',
-          path: 'docs/guide.md',
-          assetExt: 'md',
-          mediaKind: null,
-          size: 0,
-          modified: '',
-        },
-      ]),
-    ).toEqual({
-      kind: 'document',
-      path: 'docs/guide.md',
-    });
-  });
-
-  test('routes same-stem markdown generic rows as exact document identities', () => {
-    expect(
-      resolveFileTreeSelectionAction('docs/guide.md', [
-        {
-          kind: 'asset',
-          path: 'docs/guide.md',
-          assetExt: 'md',
-          mediaKind: null,
-          size: 0,
-          modified: '',
-        },
-        {
-          kind: 'asset',
-          path: 'docs/guide.mdx',
-          assetExt: 'mdx',
-          mediaKind: null,
-          size: 0,
-          modified: '',
-        },
-      ]),
-    ).toEqual({
-      kind: 'document',
-      path: 'docs/guide.md',
     });
   });
 
@@ -317,11 +266,11 @@ describe('resolveFileTreeSelectionAction', () => {
   });
 });
 
-describe('documents whose name already carries the extension (docExt empty)', () => {
+describe('text documents and pages', () => {
   const entries: FileEntry[] = [
     { kind: 'document', docName: 'notes.txt', docExt: '', size: 0, modified: '' },
     { kind: 'document', docName: 'LICENSE', docExt: '', size: 0, modified: '' },
-    { kind: 'document', docName: 'notes', docExt: '.md', size: 0, modified: '' },
+    { kind: 'document', docName: 'notes.md', docExt: '.md', size: 0, modified: '' },
   ];
 
   test('list under their own name and open as that doc', () => {
@@ -336,7 +285,7 @@ describe('documents whose name already carries the extension (docExt empty)', ()
     });
     expect(resolveFileTreeSelectionAction('notes.md', entries)).toEqual({
       kind: 'document',
-      path: 'notes',
+      path: 'notes.md',
     });
   });
 });
@@ -396,13 +345,13 @@ describe('resolveFileTreeSelectionAction — editable text assets', () => {
     'a %s file beside its own page stays on the asset viewer instead of opening the page',
     (path, assetExt) => {
       const entries: FileEntry[] = [
-        { kind: 'document', docName: path, docExt: '.md', size: 0, modified: '' },
+        { kind: 'document', docName: `${path}.md`, docExt: '.md', size: 0, modified: '' },
         { kind: 'asset', path, assetExt, mediaKind: 'text', size: 10, modified: '' },
       ];
       expect(resolveFileTreeSelectionAction(path, entries)).toMatchObject({ kind: 'asset', path });
       expect(resolveFileTreeSelectionAction(`${path}.md`, entries)).toEqual({
         kind: 'document',
-        path,
+        path: `${path}.md`,
       });
     },
   );
@@ -447,10 +396,10 @@ describe('resolveFileTreeSelectionAction — a host whose catalog decides docume
     expect(
       resolveFileTreeSelectionAction(
         'docs/guide.md',
-        [{ kind: 'document', docName: 'docs/guide', size: 0, modified: '' }],
+        [{ kind: 'document', docName: 'docs/guide.md', size: 0, modified: '' }],
         onCloud,
       ),
-    ).toEqual({ kind: 'document', path: 'docs/guide' });
+    ).toEqual({ kind: 'document', path: 'docs/guide.md' });
   });
 
   test.each(['src/app.ts', 'config.json', 'flows/flow.mmd', 'boards/board.excalidraw', 'Makefile'])(
@@ -491,7 +440,7 @@ describe('resolveFileTreeSelectionAction — a host whose catalog decides docume
 
   test('a stored README beside its page opens its own bytes, and the page opens the page', () => {
     const entries: FileEntry[] = [
-      { kind: 'document', docName: 'README', docExt: '.md', size: 0, modified: '' },
+      { kind: 'document', docName: 'README.md', docExt: '.md', size: 0, modified: '' },
       stored('README', 10),
     ];
     expect(resolveFileTreeSelectionAction('README', entries, onCloud)).toMatchObject({
@@ -500,7 +449,7 @@ describe('resolveFileTreeSelectionAction — a host whose catalog decides docume
     });
     expect(resolveFileTreeSelectionAction('README.md', entries, onCloud)).toEqual({
       kind: 'document',
-      path: 'README',
+      path: 'README.md',
     });
   });
 
@@ -584,14 +533,14 @@ describe('resolveFileTreeSelectionAction — a local host and allowlisted bare-n
 });
 
 describe('previewTabIdForTreePath', () => {
-  test('a markdown row resolves to its extension-less document tab', () => {
+  test('a markdown row resolves to its document tab', () => {
     expect(
       previewTabIdForTreePath(
         'docs/guide.md',
-        [{ kind: 'document', docName: 'docs/guide', size: 0, modified: '' }],
+        [{ kind: 'document', docName: 'docs/guide.md', size: 0, modified: '' }],
         new Set<string>(),
       ),
-    ).toBe(docTabId('docs/guide'));
+    ).toBe(docTabId('docs/guide.md'));
   });
 
   test('on the cloud a stored code row and a stored diagram row both resolve to their asset tabs', () => {
@@ -697,7 +646,7 @@ describe('previewTabIdForTreePath — revealed .openknowledge rows', () => {
         [
           {
             kind: 'document',
-            docName: '.openknowledge/notes/scratch',
+            docName: '.openknowledge/notes/scratch.md',
             docExt: '.md',
             size: 0,
             modified: '',
@@ -715,15 +664,15 @@ describe('previewTabIdForTreePath — revealed .openknowledge rows', () => {
         [
           {
             kind: 'document',
-            docName: '.openknowledge/skills/thing/SKILL',
+            docName: '.openknowledge/skills/thing/SKILL.md',
             docExt: '.md',
             size: 0,
             modified: '',
           },
         ],
-        new Set<string>(['.openknowledge/skills/thing/SKILL']),
+        new Set<string>(['.openknowledge/skills/thing/SKILL.md']),
       ),
-    ).toBe(docTabId('.openknowledge/skills/thing/SKILL'));
+    ).toBe(docTabId('.openknowledge/skills/thing/SKILL.md'));
   });
 });
 
@@ -748,11 +697,11 @@ describe('a stored text file the local tree opens as a document', () => {
 
     expect(
       reconcileTabWithKnownTargets(tabId, {
-        pages: new Set(['alpha', 'gamma']),
+        pages: new Set(['alpha.md', 'gamma.md']),
         folderPaths: new Set<string>(),
         assetPaths: new Set(['latin1.txt']),
         filePaths: new Set<string>(),
-        keepHashDocName: 'alpha',
+        keepHashDocName: 'alpha.md',
       }),
     ).toBe(tabId);
   });

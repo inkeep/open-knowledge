@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { createTempDirFactory } from '../../../test-support/temp-dir.test-helper.ts';
 import { RecentlyRemovedDocs } from './recently-removed-docs.ts';
@@ -19,22 +20,22 @@ describe('removed-docs journal — round trip', () => {
   test('save + load preserves entries, kinds, targets, timestamps, and order', () => {
     const brainDir = makeBrainDir();
     const cache = new RecentlyRemovedDocs(10, { now: () => 1111 });
-    cache.setDeleted('notes/gone');
-    cache.setRenamed('old-name', 'new-name');
+    cache.setDeleted(storedDocumentPath('notes/gone.md'));
+    cache.setRenamed(storedDocumentPath('old-name.md'), storedDocumentPath('new-name.md'));
 
     saveRemovedDocsJournal(brainDir, cache.entries());
     const loaded = loadRemovedDocsJournal(brainDir);
 
     expect(loaded).toEqual([
-      ['notes/gone', { kind: 'deleted', addedAt: 1111 }],
-      ['old-name', { kind: 'renamed', newDocName: 'new-name', addedAt: 1111 }],
+      ['notes/gone.md', { kind: 'deleted', addedAt: 1111 }],
+      ['old-name.md', { kind: 'renamed', newDocName: 'new-name.md', addedAt: 1111 }],
     ]);
   });
 
   test('restore() re-populates a cache verbatim (addedAt preserved, unlike setDeleted)', () => {
     const brainDir = makeBrainDir();
     const original = new RecentlyRemovedDocs(10, { now: () => 2222 });
-    original.setDeleted('doomed');
+    original.setDeleted(storedDocumentPath('doomed.md'));
     saveRemovedDocsJournal(brainDir, original.entries());
 
     const reloaded = new RecentlyRemovedDocs(10, { now: () => 9999 });
@@ -42,7 +43,10 @@ describe('removed-docs journal — round trip', () => {
       reloaded.restore(docName, entry);
     }
 
-    expect(reloaded.get('doomed')).toEqual({ kind: 'deleted', addedAt: 2222 });
+    expect(reloaded.get(storedDocumentPath('doomed.md'))).toEqual({
+      kind: 'deleted',
+      addedAt: 2222,
+    });
   });
 
   test('missing journal file loads as empty', () => {
@@ -68,19 +72,19 @@ describe('removed-docs journal — round trip', () => {
     writeFileSync(
       path,
       JSON.stringify({
-        version: 1,
+        version: 2,
         entries: [
-          { docName: 'ok-entry', kind: 'deleted', addedAt: 5 },
+          { docName: 'ok-entry.md', kind: 'deleted', addedAt: 5 },
           { docName: '', kind: 'deleted', addedAt: 5 },
-          { docName: 'no-kind', addedAt: 5 },
-          { docName: 'renamed-no-target', kind: 'renamed', addedAt: 5 },
+          { docName: 'no-kind.md', addedAt: 5 },
+          { docName: 'renamed-no-target.md', kind: 'renamed', addedAt: 5 },
           'not-an-object',
         ],
       }),
       'utf-8',
     );
     expect(loadRemovedDocsJournal(brainDir)).toEqual([
-      ['ok-entry', { kind: 'deleted', addedAt: 5 }],
+      ['ok-entry.md', { kind: 'deleted', addedAt: 5 }],
     ]);
   });
 });
@@ -88,7 +92,9 @@ describe('removed-docs journal — round trip', () => {
 describe('removed-docs journal — missing project folder', () => {
   test('saving for a project folder that no longer exists creates nothing', () => {
     const brainDir = join(makeBrainDir(), 'moved-away');
-    saveRemovedDocsJournal(brainDir, [['gone', { kind: 'deleted', addedAt: 1 }]]);
+    saveRemovedDocsJournal(brainDir, [
+      [storedDocumentPath('gone.md'), { kind: 'deleted', addedAt: 1 }],
+    ]);
     expect(existsSync(brainDir)).toBe(false);
   });
 });
@@ -98,22 +104,22 @@ describe('RecentlyRemovedDocs — onMutate hook (journal wiring point)', () => {
     let mutations = 0;
     const cache = new RecentlyRemovedDocs(10, { onMutate: () => mutations++ });
 
-    cache.setDeleted('a');
+    cache.setDeleted(storedDocumentPath('a.md'));
     expect(mutations).toBe(1);
-    cache.setRenamed('b', 'c');
+    cache.setRenamed(storedDocumentPath('b.md'), storedDocumentPath('c.md'));
     expect(mutations).toBe(2);
-    cache.restore('d', { kind: 'deleted', addedAt: 1 });
+    cache.restore(storedDocumentPath('d.md'), { kind: 'deleted', addedAt: 1 });
     expect(mutations).toBe(3);
 
-    cache.get('a');
-    cache.has('a');
-    cache.peek('a');
+    cache.get(storedDocumentPath('a.md'));
+    cache.has(storedDocumentPath('a.md'));
+    cache.peek(storedDocumentPath('a.md'));
     cache.entries();
     expect(mutations).toBe(3);
 
-    cache.delete('a');
+    cache.delete(storedDocumentPath('a.md'));
     expect(mutations).toBe(4);
-    cache.delete('a');
+    cache.delete(storedDocumentPath('a.md'));
     expect(mutations).toBe(4);
   });
 });

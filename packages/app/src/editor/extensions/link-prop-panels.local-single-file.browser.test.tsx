@@ -21,7 +21,7 @@ import { InternalLinkPropPanel } from './InternalLinkPropPanel';
 import { findMarkIdAt, markIdentityPlugin } from './mark-identity';
 import { WikiLinkPropPanel } from './WikiLinkPropPanel';
 
-const NOTE = 'trip-notes';
+const NOTE = 'trip-notes.md';
 const BROWSER_NOTE = "This link won't open in the browser.";
 
 const SHARED_FILE: FileAccess = {

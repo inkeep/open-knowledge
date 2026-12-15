@@ -12,6 +12,7 @@ export {
   commentFileToken,
   commentMentionToken,
   escapeCommentTokenText,
+  isCommentFileTarget,
   parseCommentTokens,
   rewriteCommentFileLinks,
   serializeCommentDraft,

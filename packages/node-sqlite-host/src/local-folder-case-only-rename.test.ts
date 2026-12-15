@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { readdir, readFile, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { ATOMIC_TEMP_PATH_RE } from '@inkeep/openknowledge-core/server';
 import { getLogger } from '@inkeep/openknowledge-server';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -131,7 +132,7 @@ async function savedPage(options: { holdNewSpelling?: boolean } = {}) {
   onTestFinished(() => sandbox.close());
   const held = new Set(options.holdNewSpelling === true ? ['Old.md'] : []);
   const host = await sandbox.start({ holdPublication: (relPath) => held.has(relPath) });
-  const page = host.localBrain.storage.docRegistry.idForName('old');
+  const page = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('old.md'));
   if (page === undefined) throw new Error('old.md was not taken in');
   const version = await newestVersion(host, 'old.md');
   const renameToNewSpelling = () => move(host, 'file', 'old.md', 'Old.md');
@@ -385,8 +386,10 @@ async function savedFolder() {
   );
   onTestFinished(() => sandbox.close());
   const host = await sandbox.start();
-  const page = host.localBrain.storage.docRegistry.idForName('sub/page');
-  const deep = host.localBrain.storage.docRegistry.idForName('sub/child/deep');
+  const page = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/page.md'));
+  const deep = host.localBrain.storage.docRegistry.idForPath(
+    storedDocumentPath('sub/child/deep.md'),
+  );
   if (page === undefined || deep === undefined) throw new Error('sub was not taken in');
   const version = await newestVersion(host, 'sub/page.md');
   const renameToNewSpelling = () => move(host, 'folder', 'sub', 'Sub');
@@ -435,8 +438,12 @@ test.runIf(CASE_INSENSITIVE_TMP)(
       'Sub/page.md': PAGE,
       'other.md': OTHER,
     });
-    expect(host.localBrain.storage.docRegistry.idForName('Sub/page')).toBe(page);
-    expect(host.localBrain.storage.docRegistry.idForName('Sub/child/deep')).toBe(deep);
+    expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('Sub/page.md'))).toBe(
+      page,
+    );
+    expect(
+      host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('Sub/child/deep.md')),
+    ).toBe(deep);
 
     expect(await write('Sub/page', EDITED)).toMatchObject({ outcome: 'applied', saved: true });
     expect(await write('other', EDITED)).toMatchObject({ outcome: 'applied', saved: true });
@@ -493,7 +500,9 @@ test.runIf(CASE_INSENSITIVE_TMP)(
       'Sub/page.md': EDITED,
       'other.md': OTHER,
     });
-    expect(host.localBrain.storage.docRegistry.idForName('Sub/page')).toBe(page);
+    expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('Sub/page.md'))).toBe(
+      page,
+    );
     await expectSettledFolder(host);
     expect(busyWarnings()).toBe(1);
 
@@ -504,7 +513,9 @@ test.runIf(CASE_INSENSITIVE_TMP)(
     busy.clear();
     await passes(2);
     expect(await readdir(sandbox.folder)).toContain('SUB');
-    expect(host.localBrain.storage.docRegistry.idForName('SUB/page')).toBe(page);
+    expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('SUB/page.md'))).toBe(
+      page,
+    );
   },
 );
 
@@ -521,8 +532,12 @@ test.runIf(!CASE_INSENSITIVE_TMP)(
       'Sub/page.md': PAGE,
       'other.md': OTHER,
     });
-    expect(host.localBrain.storage.docRegistry.idForName('Sub/page')).toBe(page);
-    expect(host.localBrain.storage.docRegistry.idForName('Sub/child/deep')).toBe(deep);
+    expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('Sub/page.md'))).toBe(
+      page,
+    );
+    expect(
+      host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('Sub/child/deep.md')),
+    ).toBe(deep);
     expect(await write('Sub/page', EDITED)).toMatchObject({ outcome: 'applied', saved: true });
     await passes(1);
     expect(await folderTree(sandbox.folder)).toMatchObject({ 'Sub/page.md': EDITED });

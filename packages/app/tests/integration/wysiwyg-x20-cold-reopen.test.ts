@@ -28,8 +28,8 @@ function fragmentVisibleText(fragment: Y.XmlFragment): string {
 describe('WYSIWYG &#x20; literal after close + cold reopen (the reported bug)', () => {
   test('agent write of a boundary space, cold restart, reopen: shows a space, bytes stable', async () => {
     let server = await createRestartableServer({ debounce: 100, maxDebounce: 400 });
-    const docName = `x20-restart-${crypto.randomUUID()}`;
-    const docFile = join(server.contentDir, `${docName}.md`);
+    const docName = `x20-restart-${crypto.randomUUID()}.md`;
+    const docFile = join(server.contentDir, docName);
     try {
       await agentWriteMd(server.port, 'before&#x20;', {
         docName,
@@ -80,8 +80,8 @@ describe('WYSIWYG &#x20; literal — pure cold load of a doc already stored with
 
   test('cold load shows a real space, not literal &#x20;, and bytes are byte-stable', async () => {
     dir = mkdtempSync(join(tmpdir(), 'ok-x20-coldload-'));
-    const docName = `x20-${crypto.randomUUID()}`;
-    writeFileSync(join(dir, `${docName}.md`), 'alpha&#x20;\n', 'utf-8');
+    const docName = `x20-${crypto.randomUUID()}.md`;
+    writeFileSync(join(dir, docName), 'alpha&#x20;\n', 'utf-8');
 
     server = await createTestServer({ contentDir: dir, keepContentDir: true });
     const client = await createTestClient(server.port, docName);
@@ -99,7 +99,7 @@ describe('WYSIWYG &#x20; literal — pure cold load of a doc already stored with
       expect(shown).toContain('alpha ');
 
       const disk = await pollDiskContentStable(
-        join(dir, `${docName}.md`),
+        join(dir, docName),
         (c) => c.includes('alpha&#x20;'),
         { timeoutMs: 5000, settleMs: 300 },
       );
@@ -111,8 +111,8 @@ describe('WYSIWYG &#x20; literal — pure cold load of a doc already stored with
 
   test('cold load of ADJACENT refs shows multiple spaces and keeps bytes byte-stable', async () => {
     dir = mkdtempSync(join(tmpdir(), 'ok-x20-adjacent-'));
-    const docName = `x20adj-${crypto.randomUUID()}`;
-    writeFileSync(join(dir, `${docName}.md`), 'gamma&#x20;&#x20;delta\n', 'utf-8');
+    const docName = `x20adj-${crypto.randomUUID()}.md`;
+    writeFileSync(join(dir, docName), 'gamma&#x20;&#x20;delta\n', 'utf-8');
 
     server = await createTestServer({ contentDir: dir, keepContentDir: true });
     const client = await createTestClient(server.port, docName);
@@ -130,7 +130,7 @@ describe('WYSIWYG &#x20; literal — pure cold load of a doc already stored with
       expect(shown).toContain('gamma  delta');
 
       const disk = await pollDiskContentStable(
-        join(dir, `${docName}.md`),
+        join(dir, docName),
         (c) => c.includes('gamma&#x20;&#x20;delta'),
         { timeoutMs: 5000, settleMs: 300 },
       );

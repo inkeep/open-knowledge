@@ -50,7 +50,7 @@ async function settle(predicate: () => boolean, timeoutMs: number): Promise<bool
 }
 
 async function seedDocument(raw: string, fragmentBody = raw): Promise<TestClient[]> {
-  const docName = `qa-inv-${crypto.randomUUID()}`;
+  const docName = `qa-inv-${crypto.randomUUID()}.md`;
   const clients = await createTestClients(server.port, {
     count: 2,
     docName,

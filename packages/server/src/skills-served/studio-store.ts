@@ -67,7 +67,7 @@ export function studioSkillStores(
   const { runSkillCommand, readStoredHead, skillCopies: copies, recordSkillBaseline } = host;
   if (!catalog || !runSkillCommand || !readStoredHead) return undefined;
   const documentPaths = () =>
-    (application.docRegistry.catalogSnapshot?.() ?? []).map((entry) => entry.canonicalPath);
+    (application.docRegistry.catalogSnapshot?.() ?? []).map((entry) => entry.path);
   return ({
     id,
     refusalHandler,
@@ -154,7 +154,6 @@ export function studioSkillStores(
           ...(suppliedWriterId === undefined ? {} : { suppliedWriterId }),
           ...written,
         },
-        application.docExtensions,
       ),
       exclusive: host.exclusiveSkillWrite ?? ((write) => write()),
       ...(host.localSkills === undefined ? {} : { local: host.localSkills }),

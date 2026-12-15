@@ -1,6 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   BrainActionDeniedError,
   causeError,
@@ -11,7 +12,6 @@ import type {
   CommentsApiProviders,
   CommentsProviderFailure,
 } from '../../../../comments/providers.ts';
-import { createDocExtensions } from '../../../../doc-extensions.ts';
 import {
   InvalidLinkQueryError,
   LinkIndexBuildingError,
@@ -129,9 +129,9 @@ function links(
     registry: {
       resolvePath: (path) =>
         path === 'guides/setup.md'
-          ? { ok: true, id: 'doc-setup', name: 'guides/setup' }
+          ? { ok: true, id: 'doc-setup', path: storedDocumentPath('guides/setup.md') }
           : { ok: false, reason: 'not-found' },
-      pathForId: (id) => (id === 'doc-setup' ? 'guides/setup.md' : undefined),
+      pathForId: (id) => (id === 'doc-setup' ? storedDocumentPath('guides/setup.md') : undefined),
     },
     authorize: async () => ({
       outcome: 'resolved',
@@ -214,8 +214,8 @@ function comments(
     projectId: 'local',
     providers,
     registry: {
-      resolvePath: () => ({ ok: true, id: 'document-1', name: 'notes/a' }),
-      nameForId: () => 'notes/a',
+      resolvePath: () => ({ ok: true, id: 'document-1', path: storedDocumentPath('notes/a.md') }),
+      pathForId: () => storedDocumentPath('notes/a.md'),
     },
     documents: {
       readDoc: async () =>
@@ -312,17 +312,16 @@ const MISSING_ID = 'doc_01jcx3r7m8e9fq2v5w6yz0zzzz';
 
 function versions(op: Record<string, unknown>, history: BrainVersionHistory) {
   const serve = createBrainDocumentsPublicApi({
-    docExtensions: createDocExtensions(),
     projectId: 'local',
     documents: {
-      exists: (name) => name === 'notes/a',
+      exists: (name) => name === 'notes/a.md',
       readDoc: async () =>
         ({ ok: true, content: '# A\n', docExt: '.md', lifecycle: null }) as never,
     },
     registry: {
-      list: () => ['notes/a'],
-      idForName: (name) => (name === 'notes/a' ? parseDocId(NOTES_ID) : undefined),
-      nameForId: (id) => (id === NOTES_ID ? 'notes/a' : undefined),
+      list: () => [storedDocumentPath('notes/a.md')],
+      idForPath: (name) => (name === 'notes/a.md' ? parseDocId(NOTES_ID) : undefined),
+      pathForId: (id) => (id === NOTES_ID ? storedDocumentPath('notes/a.md') : undefined),
       folderGraph: () => [],
     },
     history,

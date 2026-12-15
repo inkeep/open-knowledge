@@ -4,6 +4,7 @@ import {
   growsPastPageLine,
   textSiblingOfPage,
 } from '@inkeep/openknowledge-core';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   earlierSpelledFolderSyncOperationKind,
   type FolderSyncGuardResource,
@@ -16,7 +17,7 @@ import { withDerivedFragment } from '../bash/commit-staged.ts';
 import { AssetRenameTooManyReferencesError } from '../brain-asset-reference-rewrite.ts';
 import { isReservedForUserTree } from '../cc1-broadcast.ts';
 import type { OwnedConditionalDocuments } from '../conditional-documents.ts';
-import { splitDocFilename } from '../doc-extensions.ts';
+import { isSupportedDocFile } from '../doc-extensions.ts';
 import { getLogger } from '../runtime-logger.ts';
 import type { ExecCommitSettlement } from '../services/exec-settlement.ts';
 import { STAGED_SOURCE_ORIGIN } from '../staged-write-origin.ts';
@@ -26,7 +27,6 @@ import type { DocId } from '../storage/doc-id.ts';
 import { LinkCandidatesOverCapError } from '../storage/document-corpus-read-service.ts';
 import type { FolderSyncDocumentObservation } from '../storage/folder-sync-store.ts';
 import {
-  type DocName,
   type ExecCatalogPlan,
   type ExecCatalogRequest,
   type StagedDocumentWrite,
@@ -78,10 +78,10 @@ interface PreparedEffect {
   readonly catalog: ExecCatalogRequest;
   readonly writes: (plan: OkPlan) => StagedDocumentWrite[];
   readonly expectedHeads: readonly {
-    readonly name: DocName;
+    readonly name: DocumentPath;
     readonly version: StoredHeadVersion;
   }[];
-  readonly resident: (name: DocName) => Y.Doc | undefined;
+  readonly resident: (name: DocumentPath) => Y.Doc | undefined;
   readonly cleanup: 'pending' | 'complete';
   readonly receipt: (transaction: unknown, plan: OkPlan) => FolderSyncReceipt;
   readonly settlement: ExecCommitSettlement;
@@ -118,7 +118,7 @@ export type FolderSyncCommitRefusal =
   | 'symlink_into_own_ancestor';
 
 interface DocumentPlan {
-  readonly docs: readonly { readonly id: DocId; readonly name?: DocName }[];
+  readonly docs: readonly { readonly id: DocId; readonly name?: DocumentPath }[];
   readonly namespaces: readonly string[];
   readonly references?: (owned: OwnedConditionalDocuments) => Promise<Map<string, string>>;
   readonly beforeAdmission?: () => Promise<void>;
@@ -266,7 +266,7 @@ async function commitEffect(
   | {
       readonly kind: 'committed';
       readonly unsettled: readonly UnsettledResident[];
-      readonly notReplayed: readonly DocName[];
+      readonly notReplayed: readonly DocumentPath[];
     }
   | {
       readonly kind: 'mismatch';
@@ -348,7 +348,7 @@ export async function decideRefusal(
 
 function documentSizeVerdict(
   host: FolderSyncHost,
-  name: DocName,
+  name: DocumentPath,
   beforeBytes: number,
   source: string,
 ): DocumentSizeVerdict {
@@ -376,7 +376,7 @@ function unreplayedPreparation(
 
 function sizeRefusal(
   job: FolderSyncJob,
-  name: DocName,
+  name: DocumentPath,
   beforeBytes: number,
   source: string,
 ): Preparation | undefined {
@@ -501,7 +501,7 @@ function unavailableCause(reason: Parameters<typeof admissionUnavailable>[0]) {
 function residentSettled(docId: DocId) {
   return (host: FolderSyncHost) => {
     const resident = host.residentName(docId);
-    return resident === undefined || resident === host.registry.nameForId(docId);
+    return resident === undefined || resident === host.registry.pathForId(docId);
   };
 }
 
@@ -512,14 +512,14 @@ function updatePlan(
   const docId = operation.item.resource.itemId as DocId;
   const source = job.source ?? '';
   return {
-    docs: [{ id: docId, name: job.host.registry.nameForId(docId) }],
+    docs: [{ id: docId, name: job.host.registry.pathForId(docId) }],
     namespaces: [],
     async prepare(owned) {
       const observed = await observeDocument(job, docId);
       if (observed === undefined || observed.deleted) return { kind: 'decide' };
       const head = durableHead(owned, observed);
       if (head === undefined) return { kind: 'unavailable', cause: 'dirty' };
-      const name = observed.name;
+      const name = storedDocumentPath(observed.path);
       const resident = owned.resident(docId);
       const scratch = new Y.Doc();
       try {
@@ -537,7 +537,7 @@ function updatePlan(
           source,
         );
         if (tooLarge !== undefined) return tooLarge;
-        const textOnly = splitDocFilename(observed.path).suffix === '';
+        const textOnly = !isSupportedDocFile(name);
         const staged = stageSource(scratch, source, textOnly);
         const update =
           resident && !textOnly
@@ -600,7 +600,7 @@ function ordinaryCreatePlan(
   job: FolderSyncJob,
   operation: Extract<FolderSyncOperation, { kind: 'document_create' }>,
 ): DocumentPlan {
-  const { name, suffix } = splitDocFilename(operation.path);
+  const name = storedDocumentPath(operation.path);
   const folders = operation.effects.createsFolders;
   const source = job.source ?? '';
   return {
@@ -612,7 +612,7 @@ function ordinaryCreatePlan(
       const scratch = new Y.Doc();
       let update: Uint8Array;
       try {
-        update = stageSource(scratch, source, suffix === '');
+        update = stageSource(scratch, source, !isSupportedDocFile(name));
       } finally {
         scratch.destroy();
       }
@@ -622,7 +622,7 @@ function ordinaryCreatePlan(
           catalog: {
             ...emptyCatalog(job),
             createdFolders: folders,
-            createdDocs: [{ name, suffix }],
+            createdDocs: [name],
           },
           writes: () => [{ documentName: name, update }],
           expectedHeads: [],
@@ -662,10 +662,10 @@ function createPageOverTextSiblingPlan(
   siblingPath: string,
   siblingId: DocId,
 ): DocumentPlan {
-  const { name, suffix } = splitDocFilename(operation.path);
+  const name = storedDocumentPath(operation.path);
   const folders = operation.effects.createsFolders;
   const pageSource = job.source ?? '';
-  const siblingName = job.host.registry.nameForId(siblingId);
+  const siblingName = job.host.registry.pathForId(siblingId);
   return {
     docs: [{ id: siblingId, name: siblingName }],
     namespaces: [name, ...folders],
@@ -678,13 +678,14 @@ function createPageOverTextSiblingPlan(
       const observed = await observeDocument(job, siblingId);
       if (observed === undefined || observed.deleted || observed.path !== siblingPath)
         return { kind: 'decide' };
+      const sibling = storedDocumentPath(observed.path);
       const head = durableHead(owned, observed);
       if (head === undefined) return { kind: 'unavailable', cause: 'dirty' };
       const resident = owned.resident(siblingId);
       let siblingSource: string;
       if (resident !== undefined) siblingSource = resident.getText('source').toString();
       else {
-        const stored = await job.host.persistence.readStoredHead(observed.name);
+        const stored = await job.host.persistence.readStoredHead(sibling);
         if (!stored.ok || stored.version === undefined || !sameHead(stored.version, observed))
           return { kind: 'unavailable', cause: 'storage' };
         siblingSource = stored.content;
@@ -708,9 +709,9 @@ function createPageOverTextSiblingPlan(
         effect: {
           catalog: {
             ...emptyCatalog(job),
-            deletedDocs: [observed.name],
+            deletedDocs: [sibling],
             createdFolders: folders,
-            createdDocs: [{ name, suffix }],
+            createdDocs: [name],
             importedAssets: [
               {
                 path: siblingPath,
@@ -718,12 +719,12 @@ function createPageOverTextSiblingPlan(
                 ext: file.assetClass,
                 byteLength: file.bytes.byteLength,
                 contentType: file.contentType,
-                replacesDocument: observed.name,
+                replacesDocument: sibling,
               },
             ],
           },
           writes: () => [{ documentName: name, update }],
-          expectedHeads: [{ name: observed.name, version: head }],
+          expectedHeads: [{ name: sibling, version: head }],
           resident: () => undefined,
           cleanup: resident === undefined ? 'complete' : 'pending',
           receipt: (transaction, plan) => {
@@ -749,8 +750,8 @@ function createPageOverTextSiblingPlan(
             };
           },
           settlement: {
-            deleted: [{ id: siblingId, name: observed.name }],
-            ownedRetirements: [{ id: siblingId, name: observed.name }],
+            deleted: [{ id: siblingId, path: sibling }],
+            ownedRetirements: [{ id: siblingId, path: sibling }],
             renamed: [],
             created: [name],
             changedFolders: folders,
@@ -770,18 +771,18 @@ function renameReferences(
   job: FolderSyncJob,
   operation: Extract<FolderSyncOperation, { kind: 'document_rename' }>,
   docId: DocId,
-  to: DocName,
+  to: DocumentPath,
 ) {
   return async (): Promise<Map<string, string>> => {
     const digests = new Map<string, string>();
     const preview = job.host.renameReferences;
-    const from = job.host.registry.nameForId(docId);
+    const from = job.host.registry.pathForId(docId);
     for (const { resource } of operation.guards) {
       if (resource.kind !== 'references' || preview === undefined || from === undefined) continue;
       if (resource.target.kind !== 'document' || resource.target.itemId !== docId) continue;
       try {
         const { candidates } = await preview({ from, to });
-        const referrers = candidates.flatMap((name) => job.host.registry.idForName(name) ?? []);
+        const referrers = candidates.flatMap((name) => job.host.registry.idForPath(name) ?? []);
         digests.set(
           referenceDigestKey(resource.target),
           referenceSetDigest(docId, operation.toPath, referrers),
@@ -810,20 +811,20 @@ function renamePlan(
   operation: Extract<FolderSyncOperation, { kind: 'document_rename' }>,
 ): DocumentPlan {
   const docId = operation.item.resource.itemId as DocId;
-  const to = splitDocFilename(operation.toPath);
+  const to = storedDocumentPath(operation.toPath);
   const folders = operation.effects.createsFolders;
   return {
-    docs: [{ id: docId, name: job.host.registry.nameForId(docId) }],
-    namespaces: [to.name, ...folders],
-    references: renameReferences(job, operation, docId, to.name),
+    docs: [{ id: docId, name: job.host.registry.pathForId(docId) }],
+    namespaces: [to, ...folders],
+    references: renameReferences(job, operation, docId, to),
     async prepare(owned) {
       const observed = await observeDocument(job, docId);
       if (observed === undefined || observed.deleted) return { kind: 'decide' };
       const head = durableHead(owned, observed);
       if (head === undefined) return { kind: 'unavailable', cause: 'dirty' };
-      const from = observed.name;
+      const from = storedDocumentPath(observed.path);
       const resident = owned.resident(docId);
-      const textOnlyTransition = splitDocFilename(observed.path).suffix !== '' && to.suffix === '';
+      const textOnlyTransition = isSupportedDocFile(from) && !isSupportedDocFile(to);
       let update: Uint8Array | undefined;
       if (textOnlyTransition) {
         const scratch = new Y.Doc();
@@ -846,11 +847,11 @@ function renamePlan(
           catalog: {
             ...emptyCatalog(job),
             createdFolders: folders,
-            renamedDocs: [{ from, to: to.name, suffix: to.suffix }],
+            renamedDocs: [{ from, to }],
           },
-          writes: () => (update === undefined ? [] : [{ documentName: to.name, update }]),
+          writes: () => (update === undefined ? [] : [{ documentName: to, update }]),
           expectedHeads: [{ name: from, version: head }],
-          resident: (target) => (!textOnlyTransition && target === to.name ? resident : undefined),
+          resident: (target) => (!textOnlyTransition && target === to ? resident : undefined),
           cleanup: resident ? 'pending' : 'complete',
           receipt: (transaction) => {
             const after = observedOrThrow(job, transaction, docId);
@@ -872,7 +873,7 @@ function renamePlan(
           },
           settlement: {
             deleted: [],
-            renamed: [{ from, to: to.name, id: docId, epoch: observed.epoch }],
+            renamed: [{ from, to, id: docId, epoch: observed.epoch }],
             created: [],
             changedFolders: folders,
           },
@@ -897,20 +898,21 @@ function deletePlan(
 ): DocumentPlan {
   const docId = operation.item.resource.itemId as DocId;
   return {
-    docs: [{ id: docId, name: job.host.registry.nameForId(docId) }],
+    docs: [{ id: docId, name: job.host.registry.pathForId(docId) }],
     namespaces: [],
     async prepare(owned) {
       const observed = await observeDocument(job, docId);
       if (observed === undefined || observed.deleted) return { kind: 'decide' };
       const head = durableHead(owned, observed);
       if (head === undefined) return { kind: 'unavailable', cause: 'dirty' };
+      const path = storedDocumentPath(observed.path);
       const resident = owned.resident(docId) !== undefined;
       return {
         kind: 'ready',
         effect: {
-          catalog: { ...emptyCatalog(job), deletedDocs: [observed.name] },
+          catalog: { ...emptyCatalog(job), deletedDocs: [path] },
           writes: () => [],
-          expectedHeads: [{ name: observed.name, version: head }],
+          expectedHeads: [{ name: path, version: head }],
           resident: () => undefined,
           cleanup: resident ? 'pending' : 'complete',
           receipt: (transaction) => {
@@ -927,7 +929,7 @@ function deletePlan(
             };
           },
           settlement: {
-            deleted: [{ id: docId, name: observed.name, epoch: observed.epoch }],
+            deleted: [{ id: docId, path, epoch: observed.epoch }],
             renamed: [],
             created: [],
           },
@@ -964,11 +966,10 @@ async function retryDocumentCleanup(
           resource.kind === 'path' && textSiblingOfPage(resource.path) === siblingPath,
       )?.resource;
       if (pagePath?.kind !== 'path') return;
-      const pageName = splitDocFilename(pagePath.path).name;
       const held = await host.conditional(
         {
-          docs: [{ id: docId, name: siblingPath }],
-          namespaces: [pageName],
+          docs: [{ id: docId, name: storedDocumentPath(siblingPath) }],
+          namespaces: [pagePath.path],
           ...(host.admissionDeadlineMs === undefined
             ? {}
             : { deadlineMs: host.admissionDeadlineMs }),
@@ -984,7 +985,7 @@ async function retryDocumentCleanup(
     if (record.kind === 'document_update') {
       const held = await host.conditional(
         {
-          docs: [{ id: docId, name: host.registry.nameForId(docId) }],
+          docs: [{ id: docId, name: host.registry.pathForId(docId) }],
           ...(host.admissionDeadlineMs === undefined
             ? {}
             : { deadlineMs: host.admissionDeadlineMs }),
@@ -994,7 +995,7 @@ async function retryDocumentCleanup(
       if (held.ok && held.value) await completeCleanup(host, ref);
       return;
     }
-    const current = host.registry.nameForId(docId);
+    const current = host.registry.pathForId(docId);
     const resident = host.residentName(docId);
     if (resident !== undefined && resident !== current) await host.unloadResident(resident);
     const remaining = host.residentName(docId);

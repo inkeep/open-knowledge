@@ -14,6 +14,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   CustodyStore,
   daemonFsAdapter,
@@ -1473,7 +1475,7 @@ async function folderSyncFixture(
         },
       );
     },
-    moveDocExec: async (from: string, to: string) => {
+    moveDocExec: async (from: DocumentPath, to: DocumentPath) => {
       await storage.docRegistry.runExecCommit(
         async (plan) => {
           if (!plan.ok) throw new Error(`Doc move admission refused: ${plan.reason}`);
@@ -1484,7 +1486,7 @@ async function folderSyncFixture(
           origin: 'exec',
           deletedDocs: [],
           deletedFolders: [],
-          renamedDocs: [{ from, to, suffix: '.md' }],
+          renamedDocs: [{ from, to }],
           renamedFolders: [],
           createdFolders: [],
           createdDocs: [],
@@ -2167,7 +2169,7 @@ test('a canonical folder delete leaves its mapping while a skipped document bene
   const mapping = await f.folderMapping('a');
   expect(mapping).toBeDefined();
 
-  await f.moveDocExec('a/doc', 'b/moved');
+  await f.moveDocExec(storedDocumentPath('a/doc.md'), storedDocumentPath('b/moved.md'));
   await f.deleteFolderExec('a');
   await f.edit('b', ' b canonical\n');
   rmSync(join(f.folder, 'a'), { recursive: true, force: true });
@@ -2221,8 +2223,10 @@ test('a targeted refresh of a document under a replaced folder refuses to publis
   await f.sync.reconcile();
   f.swapWithOriginalInside('a', 'replacement bytes');
   writeFileSync(join(f.folder, 'a/doc.md'), 'a outside edit\n');
+  const name = f.storage.docRegistry.pathForId(parseDocId(f.docId('a')));
+  if (name === undefined) throw new Error('Missing fixture document name');
 
-  await expect(f.sync.recheckDocuments(['a/doc.md'])).rejects.toThrow(/replaced folder a\b/);
+  await expect(f.sync.recheckDocuments([name])).rejects.toThrow(/replaced folder a\b/);
   expect(await f.publication('a')).toBeNull();
   expect(f.disk('a/doc.md')).toBe('a outside edit\n');
   expect(f.disk('a/planted.txt')).toBe('replacement bytes');
@@ -2234,7 +2238,7 @@ test('restoring disk acks leaves out documents under a replaced folder', async (
   await f.edit('a', 'a canonical\n');
   await f.edit('b', 'b canonical\n');
   await f.sync.reconcile();
-  const nameOf = (folder: string) => f.storage.docRegistry.nameForId(parseDocId(f.docId(folder)));
+  const nameOf = (folder: string) => f.storage.docRegistry.pathForId(parseDocId(f.docId(folder)));
   const healthy: string[] = [];
   await f.sync.restoreDiskAcks((name) => healthy.push(name));
   expect(healthy).toEqual(expect.arrayContaining([nameOf('a'), nameOf('b')]));
@@ -2488,11 +2492,11 @@ test('a targeted refresh after file sync stops is refused instead of reported as
   const f = await folderSyncFixture();
   await f.sync.reconcile();
   writeFileSync(join(f.folder, 'a/doc.md'), 'a outside edit\n');
+  const name = f.storage.docRegistry.pathForId(parseDocId(f.docId('a')));
+  if (name === undefined) throw new Error('Missing fixture document name');
   f.sync.stopProjection();
 
-  await expect(f.sync.recheckDocuments(['a/doc.md'])).rejects.toThrow(
-    /projection stopped for shutdown/,
-  );
+  await expect(f.sync.recheckDocuments([name])).rejects.toThrow(/projection stopped for shutdown/);
   expect(f.disk('a/doc.md')).toBe('a outside edit\n');
 });
 
@@ -3317,7 +3321,7 @@ async function folderHostStoppedByAStaleSave() {
   await f.sync.reconcile();
   const workspaceId = `${f.bindingId}:${f.generation}:1`;
   const page = f.docId('a');
-  await f.moveDocExec('a/doc', 'b/moved');
+  await f.moveDocExec(storedDocumentPath('a/doc.md'), storedDocumentPath('b/moved.md'));
   await f.db.query(`CREATE TRIGGER interrupt_settlement BEFORE UPDATE OF settled_at ON local_projection_obligations
     WHEN NEW.settled_at IS NOT NULL AND NEW.rel_path = 'b/moved.md'
     BEGIN SELECT RAISE(ABORT, 'settlement unavailable'); END`);
@@ -3331,7 +3335,7 @@ async function folderHostStoppedByAStaleSave() {
       [to, workspaceId, page, from],
     );
   await parkRecord(PUBLICATION_OP_ID, 'parked-publication');
-  await f.moveDocExec('b/moved', 'c/moved');
+  await f.moveDocExec(storedDocumentPath('b/moved.md'), storedDocumentPath('c/moved.md'));
   expect(await f.projector.drain({ skip: (relPath) => relPath === 'b/moved.md' })).toMatchObject({
     conflicts: [],
   });
@@ -3371,7 +3375,9 @@ test.each([
     text: 'a edited outside\n',
     beforePass: async (f: Awaited<ReturnType<typeof folderSyncFixture>>) => {
       writeFileSync(join(f.folder, 'c', 'moved.md'), 'a edited outside\n');
-      expect(await f.sync.takeInBeforeAgentWrite('c/moved', 5000)).toMatchObject({
+      expect(
+        await f.sync.takeInBeforeAgentWrite(storedDocumentPath('c/moved.md'), 5000),
+      ).toMatchObject({
         kind: 'taken-in',
       });
       const mapped = (
@@ -3429,7 +3435,7 @@ test.each([
 test("a folder host stopped by a save older than its page's recorded file, whose page is edited and moved back to that save's path before the next pass, removes the copy that save wrote and lands the edit there", async () => {
   const { f, stale } = await folderHostStoppedByAStaleSave();
   await f.edit('a', 'a edited in c\n');
-  await f.moveDocExec('c/moved', 'b/moved');
+  await f.moveDocExec(storedDocumentPath('c/moved.md'), storedDocumentPath('b/moved.md'));
 
   const first = await f.sync.reconcile();
   await f.edit('b', 'b edited after\n');
@@ -3480,7 +3486,7 @@ test('in the folder host, a page moved into a child folder and then its parent r
   await f.sync.reconcile();
   madeOrWritten.length = 0;
 
-  await f.moveDocExec('b/doc', 'a/x/moved');
+  await f.moveDocExec(storedDocumentPath('b/doc.md'), storedDocumentPath('a/x/moved.md'));
   await f.edit('b', 'b edited after the move\n');
   await f.renameFolderExec('a', 'dest');
   const pass = await f.sync.reconcile();

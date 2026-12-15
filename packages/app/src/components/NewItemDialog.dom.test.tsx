@@ -1,6 +1,5 @@
-import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
 import { pageListDouble } from '@/components/page-list-double.test-helper';
 
@@ -15,9 +14,7 @@ vi.doMock('@/components/PageListContext', () => ({
 vi.doMock('@/lib/runtime-profile', () => ({ useHasProjectRuntime: () => false }));
 
 const { NewItemDialog } = await import('./NewItemDialog');
-const { documentIndexOf } = await import('@/editor/document-index');
-const { __resetPageListCacheForTests, beginPageListRefresh, endPageListRefresh, setPageListCache } =
-  await import('@/editor/page-list-cache');
+const { __resetPageListCacheForTests } = await import('@/editor/page-list-cache');
 
 afterEach(() => {
   cleanup();
@@ -72,11 +69,9 @@ describe('NewItemDialog creation', () => {
     const onOpenChange = vi.fn();
     const onCreated = vi.fn();
     window.history.replaceState(null, '', '#/original.md');
-    const refresh = beginPageListRefresh();
-    onTestFinished(() => endPageListRefresh(refresh));
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json({ docName: 'server/Chosen Name' })),
+      vi.fn(async () => Response.json({ docName: 'server/Chosen Name.mdx' })),
     );
     render(
       <NewItemDialog
@@ -89,19 +84,9 @@ describe('NewItemDialog creation', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('server/Chosen Name'));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('server/Chosen Name.mdx'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(addPage).toHaveBeenCalledWith('server/Chosen Name', undefined, undefined);
-    expect(window.location.hash).toBe('#/original.md');
-    setPageListCache({
-      pages: new Set(['server/Chosen Name']),
-      folderPaths: new Set(),
-      pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(
-        new Map([['server/Chosen Name', storedDocumentPath('server/Chosen Name.mdx')]]),
-        true,
-      ),
-    });
+    expect(addPage).toHaveBeenCalledWith('server/Chosen Name.mdx');
     expect(window.location.hash).toBe('#/server/Chosen%20Name.mdx');
     expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/create-page', {
       method: 'POST',

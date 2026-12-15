@@ -81,13 +81,13 @@ test('a Markdown content hit opens the listed page and stays in recents', async 
   workerServer,
 }) => {
   const documents = [
-    { docName: 'notes/handbook', title: 'Fixture handbook', query: 'Marigold' },
-    { docName: 'notes/handbook.md', title: 'Fixture supplement', query: 'Delphinium' },
+    { path: 'notes/handbook.md', title: 'Fixture handbook', query: 'Marigold' },
+    { path: 'notes/handbook.md.md', title: 'Fixture supplement', query: 'Delphinium' },
   ].map((doc) => ({ ...doc, body: `${doc.query} fixture.` }));
   await api.seedDocs([
     { name: 'palette-search-home', markdown: '# Inventory home\n' },
-    ...documents.map(({ docName, title, body }) => ({
-      name: `${docName}.md`,
+    ...documents.map(({ path, title, body }) => ({
+      name: path,
       markdown: `# ${title}\n\n${body}\n`,
     })),
   ]);
@@ -100,15 +100,14 @@ test('a Markdown content hit opens the listed page and stays in recents', async 
       .getByRole('button', { name: /^Search(\s|$)/ })
       .click();
   const input = palette.getByRole('combobox');
-  const documentUrl = (docName: string) => `${workerServer.baseURL}/#/${docName}.md`;
+  const documentUrl = (path: string) => `${workerServer.baseURL}/#/${path}`;
   const listed = await readBrainListing(workerServer.baseURL);
   expect(listedDocumentNames(listed)).toEqual(
-    expect.arrayContaining(documents.map(({ docName }) => docName)),
+    expect.arrayContaining(documents.map(({ path }) => path)),
   );
 
-  for (const { body, docName, query, title } of documents) {
-    await test.step(`Open ${docName} from content search`, async () => {
-      const filename = `${docName}.md`;
+  for (const { body, path, query, title } of documents) {
+    await test.step(`Open ${path} from content search`, async () => {
       await expect
         .poll(
           async () => {
@@ -124,11 +123,11 @@ test('a Markdown content hit opens the listed page and stays in recents', async 
               snippet?: string;
             }>(searched);
             return items?.find(
-              (hit) => hit.kind === 'document' && hit.path === filename && hit.title === title,
+              (hit) => hit.kind === 'document' && hit.path === path && hit.title === title,
             )?.snippet;
           },
           {
-            message: `The search service should return a body snippet for ${filename} before the palette searches`,
+            message: `The search service should return a body snippet for ${path} before the palette searches`,
           },
         )
         .toContain(body);
@@ -158,20 +157,20 @@ test('a Markdown content hit opens the listed page and stays in recents', async 
         contentType: 'application/json',
       });
       await palette.getByRole('option').filter({ hasText: body }).click();
-      await expect(page).toHaveURL(documentUrl(docName));
+      await expect(page).toHaveURL(documentUrl(path));
       await expect(page.getByText(body, { exact: true })).toBeVisible();
     });
   }
 
   await page.goto(home);
   await page.reload();
-  for (const { body, docName } of documents) {
-    await test.step(`Reopen ${docName} from recents`, async () => {
+  for (const { body, path } of documents) {
+    await test.step(`Reopen ${path} from recents`, async () => {
       await openPalette();
       await expect(input).toHaveValue('');
       await expect(palette.getByText('Recently opened', { exact: true })).toBeVisible();
-      await palette.getByTestId(`command-palette-nav-file-${docName}`).click();
-      await expect(page).toHaveURL(documentUrl(docName));
+      await palette.getByTestId(`command-palette-nav-file-${path}`).click();
+      await expect(page).toHaveURL(documentUrl(path));
       await expect(page.getByText(body, { exact: true })).toBeVisible();
       await page.goto(home);
     });

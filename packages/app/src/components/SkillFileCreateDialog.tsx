@@ -1,3 +1,4 @@
+import { fileNameTitle } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import type { SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { t } from '@lingui/core/macro';
@@ -95,14 +96,7 @@ export function SkillFileCreateDialog({
       name: target.skill.name,
       ...(host !== undefined ? { host } : {}),
       path: effective,
-      content: isMd
-        ? `# ${
-            effective
-              .split('/')
-              .pop()
-              ?.replace(/\.mdx?$/i, '') ?? ''
-          }\n`
-        : '',
+      content: isMd ? `# ${fileNameTitle(effective.split('/').pop() ?? '')}\n` : '',
       createOnly: true,
     });
     setSaving(false);

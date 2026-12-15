@@ -9,7 +9,6 @@ import {
 } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import { MCP_SESSION_ID_HEADER, MCP_SESSION_NAME_HEADER } from '../mcp/agent-identity.ts';
 import { agentSpawnPath } from './launch.ts';
@@ -92,7 +91,6 @@ function makeManager(
   const localDir = tmp();
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     ...pi,
     contentDir: tmp(),
     localDir,

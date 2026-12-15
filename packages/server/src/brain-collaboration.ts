@@ -18,7 +18,6 @@ export class DocumentOpenFailedError extends Error {
 
 export interface BrainCollaborationOptions {
   readonly persistence: Pick<CollaborationPersistence, 'extension'>;
-  readonly canonicalizeName: (name: string) => string;
   readonly quiet?: boolean;
   readonly debounce?: number;
   readonly maxDebounce?: number;
@@ -38,7 +37,7 @@ export function createBrainCollaboration(options: BrainCollaborationOptions): Ho
     installCollaborationAdmission(hocuspocus, options.admission, options.segmentRefusalCause);
   const open = hocuspocus.openDirectConnection.bind(hocuspocus);
   hocuspocus.openDirectConnection = (name, context) =>
-    open(options.canonicalizeName(name), context).catch((error: unknown) => {
+    open(name, context).catch((error: unknown) => {
       if (error instanceof DocumentOpenFailedError) throw error.cause;
       throw error;
     });

@@ -39,7 +39,7 @@ beforeAll(async () => {
   writeFileSync(join(contentDir, '__system__.md'), '# Should not leak\n');
 
   server = await createTestServer({ contentDir, keepContentDir: false });
-  await awaitFileWatcherIndexed(server, 'README');
+  await awaitFileWatcherIndexed(server, 'README.md');
 }, HARNESS_BOOT_TIMEOUT_MS);
 
 afterAll(async () => {
@@ -52,13 +52,13 @@ describe('brain listing', () => {
 
     const docNames = body.items.filter((e) => e.kind === 'document').map((e) => e.docName);
 
-    expect(docNames).toContain('README');
-    expect(docNames).toContain('docs/guide');
+    expect(docNames).toContain('README.md');
+    expect(docNames).toContain('docs/guide.md');
 
-    expect(docNames).not.toContain('secrets/api-key');
-    expect(docNames).not.toContain('build/compiled');
+    expect(docNames).not.toContain('secrets/api-key.md');
+    expect(docNames).not.toContain('build/compiled.md');
 
-    expect(docNames).not.toContain('node_modules/pkg/README');
+    expect(docNames).not.toContain('node_modules/pkg/README.md');
   });
 
   test('the listing names non-md text and code files as the text documents the brain holds', async () => {
@@ -97,11 +97,11 @@ describe('brain listing', () => {
 
     const docNames = body.items.filter((e) => e.kind === 'document').map((e) => e.docName);
     expect(docNames).not.toContain('__system__');
+    expect(docNames).toContain('__system__.md');
 
     for (const entry of body.items) {
       const ref = listingEntryPath(entry);
       expect(ref).not.toBe('__system__');
-      expect(ref).not.toBe('__system__.md');
     }
   });
 });

@@ -63,14 +63,14 @@ function captureDownloads() {
 test('the protected recovery notice downloads its stored bytes and discards only that copy', async () => {
   const markdown = 'Preserved 😀 draft\n';
   const edit = await saveRecoveredEdit(scope, {
-    docName: 'draft',
+    docName: 'draft.md',
     branch: 'main',
     markdown,
     reason: 'document-deleted',
     editorKind: undefined,
   });
   const other = await saveRecoveredEdit(scope, {
-    docName: 'other',
+    docName: 'other.md',
     branch: 'main',
     markdown: 'Different bytes',
     editorKind: undefined,
@@ -128,7 +128,7 @@ test('the protected recovery notice downloads its stored bytes and discards only
 
 test('an unsuccessful save leaves the rendered retry and discard buttons reachable', async () => {
   const edit = await saveRecoveredEdit(scope, {
-    docName: 'offline',
+    docName: 'offline.md',
     branch: 'main',
     markdown: 'draft',
     editorKind: undefined,
@@ -197,7 +197,7 @@ test('a persisted refused edit can be downloaded from the sync status after the 
   const markdown = 'Preserved 😀 source';
   const shownScope = { namespace: resolveStorageNamespace(), storageScope: localBrainScope() };
   const edit = await saveRecoveredEdit(shownScope, {
-    docName: 'Fieldwork/refused',
+    docName: 'Fieldwork/refused.md',
     branch: 'main',
     markdown,
     reason: 'edit-refused',
@@ -205,7 +205,7 @@ test('a persisted refused edit can be downloaded from the sync status after the 
   });
   onTestFinished(() => removeRecoveredEdit(shownScope, edit.id));
   const other = await saveRecoveredEdit(shownScope, {
-    docName: 'Planning/refused',
+    docName: 'Planning/refused.md',
     branch: 'main',
     markdown: 'Different field notes',
     reason: 'edit-refused',
@@ -264,7 +264,7 @@ test('a persisted refused edit can be downloaded from the sync status after the 
 
 test('two stored versions of one path identify the chosen text before it is discarded', async () => {
   const shownScope = { namespace: resolveStorageNamespace(), storageScope: localBrainScope() };
-  const docName = 'Fieldwork/Plan (final)';
+  const docName = 'Fieldwork/Plan (final).md';
   const create = (markdown: string) =>
     saveRecoveredEdit(shownScope, {
       docName,

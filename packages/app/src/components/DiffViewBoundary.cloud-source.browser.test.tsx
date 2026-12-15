@@ -26,8 +26,8 @@ function issued<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('a fixture value was refused');
   return value;
 }
-const DOC = 'notes/plan';
-const FILE = 'notes/plan.md';
+const DOC = 'notes/plan.md';
+const FILE = DOC;
 
 interface ContentRead {
   projectUrl: string;
@@ -58,7 +58,7 @@ function sidesOf(
 }
 
 function serveShape(shape: CloudFolderConflictShape): void {
-  contentFor = ({ docName }) => sidesOf(shape, docName, docName === DOC ? FILE : `${docName}.md`);
+  contentFor = ({ docName }) => sidesOf(shape, docName, docName);
 }
 
 function installCloudWindow(): void {
@@ -201,8 +201,13 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
   });
 
   test('an .mdx conflict loads its sides under its own file name', async () => {
-    contentFor = ({ docName }) => sidesOf('both-modified', docName, 'notes/plan.mdx');
-    render(<DiffViewBoundary docName={DOC} conflict={entry({ file: 'notes/plan.mdx' })} />);
+    contentFor = ({ docName }) => sidesOf('both-modified', docName, docName);
+    render(
+      <DiffViewBoundary
+        docName="notes/plan.mdx"
+        conflict={entry({ docName: 'notes/plan.mdx', file: 'notes/plan.mdx' })}
+      />,
+    );
 
     expect(
       await screen.findByRole('region', { name: 'Conflict diff for notes/plan.mdx' }),
@@ -212,8 +217,8 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
 
   test('sides that cannot be read leave a readable fallback that offers no resolution', async () => {
     contentFor = () => null;
-    const docName = `notes/${'longname'.repeat(16)}plan`;
-    const file = `${docName}.md`;
+    const docName = `notes/${'longname'.repeat(16)}plan.md`;
+    const file = docName;
     const view = render(
       <div style={{ width: 320 }}>
         <DiffViewBoundary docName={docName} conflict={entry({ docName, file })} />

@@ -6,7 +6,6 @@ import type {
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger, type PinoLogger } from '../logger.ts';
 import { waitWithinTestBudget } from '../wait-within-test-budget.test-helper.ts';
 import {
@@ -54,7 +53,6 @@ function heldManager(held: HeldInstallRegistry, managerLog: PinoLogger = log): A
   };
   return new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir,
     localDir,
     globalDir: null,

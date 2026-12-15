@@ -392,7 +392,7 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Full document path, such as `notes/plan.md` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass the value unchanged when dismissing the notice."
+            "description": "Full document path such as `notes/plan.mdx` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass this value unchanged when dismissing the notice."
           },
           "file": {
             "type": "string",
@@ -453,7 +453,7 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Full document path, such as `notes/plan.md` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass the value unchanged when dismissing the notice."
+            "description": "Full document path such as `notes/plan.mdx` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass this value unchanged when dismissing the notice."
           },
           "file": {
             "type": "string",
@@ -534,7 +534,7 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Full document path, such as `notes/plan.md` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass the value unchanged when dismissing the notice."
+            "description": "Full document path such as `notes/plan.mdx` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass this value unchanged when dismissing the notice."
           },
           "file": {
             "type": "string",
@@ -1250,10 +1250,10 @@
         "items": {
           "type": "object",
           "properties": {
-            "docName": {
+            "path": {
               "type": "string",
               "minLength": 1,
-              "description": "Name of the document that changed."
+              "description": "Full path of the document that changed, including the file extension."
             },
             "rewrites": {
               "type": "integer",
@@ -1262,7 +1262,7 @@
               "description": "How many links, embeds and cover images changed in this document."
             }
           },
-          "required": ["docName", "rewrites"],
+          "required": ["path", "rewrites"],
           "additionalProperties": {}
         },
         "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
@@ -15244,7 +15244,7 @@
                   "path": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Full document path, such as `notes/plan.md` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass the value unchanged when dismissing the notice."
+                    "description": "Full document path such as `notes/plan.mdx` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass this value unchanged when dismissing the notice."
                   },
                   "id": {
                     "type": "string",

@@ -94,27 +94,27 @@ describe('initial folder scan at first bind', () => {
   test('files seeded before bind sync without being touched', async () => {
     const prefix = `scanseed-${crypto.randomUUID().slice(0, 8)}`;
     const docs = new Map<string, string>([
-      [`${prefix}-top`, '# Top\n\npre-existing\n'],
-      [`${prefix}-nested/inner`, '# Inner\n\nnested pre-existing\n'],
-      [`${prefix}-nested/deep/leaf`, '# Leaf\n\ndeep pre-existing\n'],
+      [`${prefix}-top.md`, '# Top\n\npre-existing\n'],
+      [`${prefix}-nested/inner.md`, '# Inner\n\nnested pre-existing\n'],
+      [`${prefix}-nested/deep/leaf.md`, '# Leaf\n\ndeep pre-existing\n'],
       [
-        `.agents/skills/${prefix}/SKILL`,
+        `.agents/skills/${prefix}/SKILL.md`,
         `---\nname: ${prefix}\ndescription: Test project skill\n---\n\n# Skill\n`,
       ],
     ]);
     mkdirSync(join(folder, `${prefix}-nested/deep`), { recursive: true });
     for (const [name, body] of docs) {
-      mkdirSync(dirname(join(folder, `${name}.md`)), { recursive: true });
-      writeFileSync(join(folder, `${name}.md`), body, 'utf-8');
+      mkdirSync(dirname(join(folder, name)), { recursive: true });
+      writeFileSync(join(folder, name), body, 'utf-8');
     }
     writeFileSync(join(folder, `${prefix}-skip.png`), 'not markdown', 'utf-8');
     const noise = new Map<string, string>([
-      [`node_modules/${prefix}-dep/README`, '# Dep\n\nvendored readme\n'],
-      [`dist/${prefix}-built`, '# Built\n\ngenerated output\n'],
+      [`node_modules/${prefix}-dep/README.md`, '# Dep\n\nvendored readme\n'],
+      [`dist/${prefix}-built.md`, '# Built\n\ngenerated output\n'],
     ]);
     for (const [rel, body] of noise) {
       mkdirSync(join(folder, rel, '..'), { recursive: true });
-      writeFileSync(join(folder, `${rel}.md`), body, 'utf-8');
+      writeFileSync(join(folder, rel), body, 'utf-8');
     }
 
     const coordinator = await startCoordinator(prefix);
@@ -127,12 +127,12 @@ describe('initial folder scan at first bind', () => {
 
     const edited = '# Top\n\nedited after the scan\n';
     writeFileSync(join(folder, `${prefix}-top.md`), edited, 'utf-8');
-    await pollUntil(async () => (await serverText(`${prefix}-top`)) === edited, 20_000);
+    await pollUntil(async () => (await serverText(`${prefix}-top.md`)) === edited, 20_000);
 
     const editedSkill = `---\nname: ${prefix}\ndescription: Test project skill\n---\n\n# Edited skill\n`;
     writeFileSync(join(folder, `.agents/skills/${prefix}/SKILL.md`), editedSkill, 'utf-8');
     await pollUntil(
-      async () => (await serverText(`.agents/skills/${prefix}/SKILL`)) === editedSkill,
+      async () => (await serverText(`.agents/skills/${prefix}/SKILL.md`)) === editedSkill,
       20_000,
     );
 
@@ -142,7 +142,7 @@ describe('initial folder scan at first bind', () => {
     writeFileSync(join(folder, `.agents/skills/${laterSkill}/SKILL.md`), laterBody, 'utf-8');
     await coordinator.reconcileServerIndex();
     await pollUntil(
-      async () => (await serverText(`.agents/skills/${laterSkill}/SKILL`)) === laterBody,
+      async () => (await serverText(`.agents/skills/${laterSkill}/SKILL.md`)) === laterBody,
       20_000,
     );
   }, 120_000);
@@ -151,10 +151,10 @@ describe('initial folder scan at first bind', () => {
     const prefix = `scanchunk-${crypto.randomUUID().slice(0, 8)}`;
     const docs = new Map<string, string>();
     for (let i = 0; i < 10; i++) {
-      const name = `${prefix}-${String(i).padStart(2, '0')}`;
+      const name = `${prefix}-${String(i).padStart(2, '0')}.md`;
       const body = `# Doc ${i}\n\nseeded before bind\n`;
       docs.set(name, body);
-      writeFileSync(join(folder, `${name}.md`), body, 'utf-8');
+      writeFileSync(join(folder, name), body, 'utf-8');
     }
 
     const coordinator = await SyncCoordinator.start({
@@ -181,10 +181,10 @@ describe('initial folder scan at first bind', () => {
     const prefix = `scanstop-${crypto.randomUUID().slice(0, 8)}`;
     const docs = new Map<string, string>();
     for (let i = 0; i < 30; i++) {
-      const name = `${prefix}-${String(i).padStart(2, '0')}`;
+      const name = `${prefix}-${String(i).padStart(2, '0')}.md`;
       const body = `# Doc ${i}\n\nseeded before bind\n`;
       docs.set(name, body);
-      writeFileSync(join(folder, `${name}.md`), body, 'utf-8');
+      writeFileSync(join(folder, name), body, 'utf-8');
     }
 
     let coordinator: SyncCoordinator | undefined;
@@ -256,16 +256,16 @@ describe('initial folder scan at first bind', () => {
       () =>
         cloudDocumentsMatch(
           server.baseUrl,
-          Array.from({ length: 20 }, (_, i) => [`${prefix}-${i}`, `# ${i}\n`] as const),
+          Array.from({ length: 20 }, (_, i) => [`${prefix}-${i}.md`, `# ${i}\n`] as const),
         ),
       30_000,
     );
 
-    const evictedDoc = `${prefix}-19`;
+    const evictedDoc = `${prefix}-19.md`;
     const remote = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName: evictedDoc,
-      path: `${evictedDoc}.md`,
+      path: evictedDoc,
     });
     remote.transactSource((source) => {
       source.delete(0, source.length);
@@ -275,16 +275,16 @@ describe('initial folder scan at first bind', () => {
     remote.destroy();
     for (let attempt = 0; attempt < 5; attempt++) {
       await second.reconcileServerIndex();
-      if (readFileSync(join(folder, `${evictedDoc}.md`), 'utf-8') === '# Remote edit\n') break;
+      if (readFileSync(join(folder, evictedDoc), 'utf-8') === '# Remote edit\n') break;
     }
-    expect(readFileSync(join(folder, `${evictedDoc}.md`), 'utf-8')).toBe('# Remote edit\n');
+    expect(readFileSync(join(folder, evictedDoc), 'utf-8')).toBe('# Remote edit\n');
     expect(second.residentBindingCount).toBeLessThanOrEqual(3);
   }, 120_000);
 
   test('an oversized document stays unchanged on disk, creates no page and goes to the file lane', async () => {
     const prefix = `scantoolarge-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-doc`;
-    const relPath = `${docName}.md`;
+    const docName = `${prefix}-doc.md`;
+    const relPath = docName;
     const body = 'x'.repeat(CLOUD_DOCUMENT_MAX_BYTES + 1);
     const path = join(folder, relPath);
     writeFileSync(path, body, 'utf-8');
@@ -312,11 +312,11 @@ describe('initial folder scan at first bind', () => {
 
   test('a first-bind collision with differing bytes moves the local file to a conflict copy that syncs as a file, and never clobbers either side', async () => {
     const prefix = `scanclash-${crypto.randomUUID().slice(0, 8)}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const serverBody = '# Server\n\nthe server had this first\n';
     const localBody = '# Local\n\nthe folder had this first\n';
-    writeFileSync(join(server.contentDir, `${doc}.md`), serverBody, 'utf-8');
-    writeFileSync(join(folder, `${doc}.md`), localBody, 'utf-8');
+    writeFileSync(join(server.contentDir, doc), serverBody, 'utf-8');
+    writeFileSync(join(folder, doc), localBody, 'utf-8');
 
     const coordinator = await startCoordinator(prefix, {
       reconcileIntervalMs: 2_000,
@@ -325,17 +325,16 @@ describe('initial folder scan at first bind', () => {
     await coordinator.initialScanSettled;
 
     const copyName = new RegExp(
-      `^${doc}\\.md\\.sync-conflict-\\d{8}-\\d{6}-${bindingActor(realpathSync(stateDir))}$`,
+      `^${prefix}-doc\\.md\\.sync-conflict-\\d{8}-\\d{6}-${bindingActor(realpathSync(stateDir))}$`,
     );
     await pollUntil(() => readdirSync(folder).some((f) => copyName.test(f)), 30_000);
     const copy = readdirSync(folder).find((f) => copyName.test(f)) as string;
     expect(readFileSync(join(folder, copy), 'utf-8')).toBe(localBody);
 
-    expect(readFileSync(join(server.contentDir, `${doc}.md`), 'utf-8')).toBe(serverBody);
+    expect(readFileSync(join(server.contentDir, doc), 'utf-8')).toBe(serverBody);
     await pollUntil(
       () =>
-        existsSync(join(folder, `${doc}.md`)) &&
-        readFileSync(join(folder, `${doc}.md`), 'utf-8') === serverBody,
+        existsSync(join(folder, doc)) && readFileSync(join(folder, doc), 'utf-8') === serverBody,
       30_000,
     );
     await pollUntil(() => uploadRowAt(`ws-${prefix}`, copy), 20_000);
@@ -344,12 +343,12 @@ describe('initial folder scan at first bind', () => {
         .filter(
           (f) =>
             f.startsWith(doc) ||
-            isPublicationArtifactOf(f, `${doc}.md`) ||
+            isPublicationArtifactOf(f, doc) ||
             isPublicationArtifactOf(f, copy),
         )
         .sort(),
-    ).toEqual([`${doc}.md`, copy].sort());
-    expect(readdirSync(server.contentDir).filter((f) => f.startsWith(doc))).toEqual([`${doc}.md`]);
+    ).toEqual([doc, copy].sort());
+    expect(readdirSync(server.contentDir).filter((f) => f.startsWith(doc))).toEqual([doc]);
     expect(getServerState(server, copy)).toBeNull();
 
     const custody = CustodyStore.open(join(stateDir, 'custody.db'));
@@ -367,10 +366,10 @@ describe('initial folder scan at first bind', () => {
 
   test('a first-bind collision with identical bytes adopts the existing doc', async () => {
     const prefix = `scanadopt-${crypto.randomUUID().slice(0, 8)}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Same\n\nidentical on both sides\n';
-    writeFileSync(join(server.contentDir, `${doc}.md`), body, 'utf-8');
-    writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+    writeFileSync(join(server.contentDir, doc), body, 'utf-8');
+    writeFileSync(join(folder, doc), body, 'utf-8');
 
     const coordinator = await startCoordinator(prefix);
     await coordinator.initialScanSettled;
@@ -378,19 +377,19 @@ describe('initial folder scan at first bind', () => {
     await pollUntil(async () => (await serverText(doc)) === body, 30_000);
     expect(
       readdirSync(folder).filter(
-        (f) => f.startsWith(`${prefix}-doc`) || isPublicationArtifactOf(f, `${doc}.md`),
+        (f) => f.startsWith(`${prefix}-doc`) || isPublicationArtifactOf(f, doc),
       ),
     ).toHaveLength(1);
     const edited = '# Same\n\nedited through the adopted binding\n';
-    writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+    writeFileSync(join(folder, doc), edited, 'utf-8');
     await pollUntil(async () => (await serverText(doc)) === edited, 20_000);
   }, 120_000);
 
   test('a second bind over settled state is a no-op scan', async () => {
     const prefix = `scanagain-${crypto.randomUUID().slice(0, 8)}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Again\n\nsettled content\n';
-    writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+    writeFileSync(join(folder, doc), body, 'utf-8');
 
     const first = await startCoordinator(prefix);
     await first.initialScanSettled;
@@ -403,10 +402,10 @@ describe('initial folder scan at first bind', () => {
     await pollUntil(async () => (await serverText(doc)) === body, 30_000);
     expect(
       readdirSync(folder).filter(
-        (f) => f.startsWith(`${prefix}-doc`) || isPublicationArtifactOf(f, `${doc}.md`),
+        (f) => f.startsWith(`${prefix}-doc`) || isPublicationArtifactOf(f, doc),
       ),
     ).toHaveLength(1);
-    expect(readFileSync(join(folder, `${doc}.md`), 'utf-8')).toBe(body);
+    expect(readFileSync(join(folder, doc), 'utf-8')).toBe(body);
   }, 120_000);
 
   test('two local files naming one cloud doc keep one owner, and the later claimant moves to a conflict copy that syncs as a file', async () => {
@@ -421,7 +420,6 @@ describe('initial folder scan at first bind', () => {
       inventoryIntervalMs: 100,
     });
     await coordinator.initialScanSettled;
-    await pollUntil(async () => (await serverText(notes)) === body, 30_000);
     const copyName = new RegExp(
       `^${notes}\\.mdx?\\.sync-conflict-\\d{8}-\\d{6}-${bindingActor(realpathSync(stateDir))}$`,
     );
@@ -429,6 +427,7 @@ describe('initial folder scan at first bind', () => {
     const copy = readdirSync(folder).find((f) => copyName.test(f)) as string;
     const moved = copy.slice(0, copy.indexOf('.sync-conflict-'));
     const kept = moved === `${notes}.md` ? `${notes}.mdx` : `${notes}.md`;
+    await pollUntil(async () => (await serverText(kept)) === body, 30_000);
     await pollUntil(() => uploadRowAt(`ws-${prefix}`, copy), 20_000);
 
     const owners = new Set<string>();
@@ -444,13 +443,11 @@ describe('initial folder scan at first bind', () => {
       watch.close();
     }
 
-    expect([...owners]).toEqual([`${notes} -> ${kept}`]);
+    expect([...owners]).toEqual([`${kept} -> ${kept}`]);
     expect(readdirSync(folder).sort()).toEqual([kept, copy].sort());
     expect(readFileSync(join(folder, kept), 'utf-8')).toBe(body);
     expect(readFileSync(join(folder, copy), 'utf-8')).toBe(body);
-    expect(await serverText(notes)).toBe(body);
-    expect(readdirSync(server.contentDir).filter((f) => f.startsWith(notes))).toEqual([
-      `${notes}.md`,
-    ]);
+    expect(await serverText(kept)).toBe(body);
+    expect(readdirSync(server.contentDir).filter((f) => f.startsWith(notes))).toEqual([kept]);
   }, 120_000);
 });

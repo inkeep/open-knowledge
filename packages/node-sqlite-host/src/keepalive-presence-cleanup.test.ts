@@ -24,9 +24,9 @@ async function poll<T>(
 
 const rigs: FolderHostRig[] = [];
 
-function presenceOn(rig: FolderHostRig, docName: string) {
+function presenceOn(rig: FolderHostRig, path: string) {
   const entries = Object.entries(rig.host.runtime.agentPresence.getPresenceMap());
-  const found = entries.find(([, entry]) => entry.currentDoc === docName);
+  const found = entries.find(([, entry]) => entry.currentDoc === path);
   return found === undefined ? undefined : { key: found[0], entry: found[1] };
 }
 
@@ -57,7 +57,7 @@ describe('keepalive WS close → grace timer → clearPresence (US-004)', () => 
     const rig = await bootTestServer({ keepaliveGraceMs: 20 });
     await rig.host.opening;
     const { hocuspocus, application } = rig.host.runtime;
-    const peer = await hocuspocus.openDirectConnection('test-doc');
+    const peer = await hocuspocus.openDirectConnection('test-doc.md');
     const manager = application.sessionManager;
     const id = 'shell-grace';
     const connectionId = `mcp-${id}`;
@@ -131,10 +131,10 @@ describe('keepalive WS close → grace timer → clearPresence (US-004)', () => 
         }),
       ]);
       expect(manager.connectionKeys?.keysFor(connectionId)?.sessions).toContain(agentId);
-      const writing = presenceOn(rig, 'test-doc');
+      const writing = presenceOn(rig, 'test-doc.md');
       expect(writing?.entry.displayName).toBe('Codex');
       expect(manager.connectionKeys?.keysFor(connectionId)?.presence).toEqual([writing?.key]);
-      expect(manager.hasSession('test-doc', agentId)).toBe(false);
+      expect(manager.hasSession('test-doc.md', agentId)).toBe(false);
       socket.close();
       await closing.promise;
       continuePublication.resolve();
@@ -148,7 +148,7 @@ describe('keepalive WS close → grace timer → clearPresence (US-004)', () => 
           color_seed: writing?.key,
         },
       });
-      expect(manager.hasSession('test-doc', agentId)).toBe(false);
+      expect(manager.hasSession('test-doc.md', agentId)).toBe(false);
     } finally {
       continuePublication.resolve();
       await Promise.allSettled([write]);
@@ -193,7 +193,7 @@ describe('keepalive WS close → grace timer → clearPresence (US-004)', () => 
       second = await open();
       release();
       await cleanup.mock.results[0]?.value;
-      expect(presenceOn(rig, 'test-doc')).toBeDefined();
+      expect(presenceOn(rig, 'test-doc.md')).toBeDefined();
       expect(manager.liveSessionCount).toBe(1);
       expect(second.readyState).toBe(WsClient.OPEN);
     } finally {
@@ -230,7 +230,7 @@ describe('keepalive WS close → grace timer → clearPresence (US-004)', () => 
       first.close();
       await oldServerClosed;
       await wait(graceMs * 2);
-      expect(presenceOn(rig, 'test-doc')?.entry).toMatchObject({ currentDoc: 'test-doc' });
+      expect(presenceOn(rig, 'test-doc.md')?.entry).toMatchObject({ currentDoc: 'test-doc.md' });
       expect(sessions.liveSessionCount).toBe(1);
     } finally {
       first.close();

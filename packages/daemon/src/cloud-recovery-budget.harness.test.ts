@@ -74,7 +74,7 @@ function host(): TestServer {
 }
 
 async function seedCloudDocument(docName: string, markdown: string): Promise<void> {
-  const created = await createPageRequest(host(), { path: `${docName}.md` });
+  const created = await createPageRequest(host(), { path: docName });
   expect(created.ok).toBe(true);
   await created.body?.cancel();
   const written = await agentWriteMdRequest(host(), { docName, markdown, position: 'replace' });
@@ -172,12 +172,12 @@ async function editLocally(coordinator: SyncCoordinator, relPath: string, conten
 
 async function downloaded(docId: string, markdown: string): Promise<string> {
   await seedCloudDocument(docId, markdown);
-  return `${docId}.md`;
+  return docId;
 }
 
 test('a repeatedly failing Cloud edit waits the jittered backoff, stops after six charged starts and stays stopped across restart', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-note`;
+  const docId = `${prefix}-note.md`;
   const relPath = await downloaded(docId, '# One\n');
   const failing = new Set<string>();
   const first = await start(clock, failing);
@@ -230,13 +230,13 @@ test('a repeatedly failing Cloud edit waits the jittered backoff, stops after si
 
 test('every producer shares four recovery starts per maintenance tick and the rest wait their turn', async () => {
   const clock = new TestClock();
-  const docIds = Array.from({ length: 6 }, (_, index) => `${prefix}-fair-${index}`);
+  const docIds = Array.from({ length: 6 }, (_, index) => `${prefix}-fair-${index}.md`);
   for (const docId of docIds) await downloaded(docId, `# ${docId}\n`);
   const failing = new Set<string>();
   const rig = await start(clock, failing);
   for (const docId of docIds) {
     failing.add(docId);
-    await editLocally(rig.coordinator, `${docId}.md`, `# ${docId} changed\n`);
+    await editLocally(rig.coordinator, docId, `# ${docId} changed\n`);
   }
   const startsOf = () => docIds.map((docId) => rig.starts(docId));
   const originals = startsOf();
@@ -250,7 +250,7 @@ test('every producer shares four recovery starts per maintenance tick and the re
 
   const [watched] = waiting;
   if (watched === undefined) throw new Error('No subject waited');
-  await editLocally(rig.coordinator, `${watched}.md`, `# ${watched} changed\n`);
+  await editLocally(rig.coordinator, watched, `# ${watched} changed\n`);
   expect(rig.starts(watched)).toBe(originals[docIds.indexOf(watched)]);
 
   clock.advance(2_000);
@@ -262,13 +262,13 @@ test('every producer shares four recovery starts per maintenance tick and the re
 test('pages waiting for slow retries take one start per maintenance tick between them', async () => {
   const clock = new TestClock();
   failure = () => new Error('save failed: 503 Service Unavailable');
-  const docIds = Array.from({ length: 3 }, (_, index) => `${prefix}-slow-${index}`);
+  const docIds = Array.from({ length: 3 }, (_, index) => `${prefix}-slow-${index}.md`);
   for (const docId of docIds) await downloaded(docId, `# ${docId}\n`);
   const failing = new Set<string>();
   const rig = await start(clock, failing);
   for (const docId of docIds) {
     failing.add(docId);
-    await editLocally(rig.coordinator, `${docId}.md`, `# ${docId} changed\n`);
+    await editLocally(rig.coordinator, docId, `# ${docId} changed\n`);
   }
   for (const backoff of [2_000, 10_000, 30_000, 120_000, 300_000]) {
     clock.advance(backoff);
@@ -300,7 +300,7 @@ test.each(['offline', 'asleep'] as const)(
   'time spent %s does not use up the recovery deadline',
   async (pause) => {
     const clock = new TestClock();
-    const docId = `${prefix}-paused`;
+    const docId = `${prefix}-paused.md`;
     const relPath = await downloaded(docId, '# Before\n');
     const failing = new Set<string>();
     let offline = false;
@@ -375,7 +375,7 @@ test('an incoming Cloud page that never reached this folder stops as absent here
   const clock = new TestClock();
   const failing = new Set<string>();
   const rig = await rigged(clock, failing);
-  const docId = `${prefix}-incoming`;
+  const docId = `${prefix}-incoming.md`;
   failing.add(docId);
   await seedCloudDocument(docId, '# Incoming\n');
   await rig.coordinator.reconcileServerIndex();
@@ -390,13 +390,13 @@ test('an incoming Cloud page that never reached this folder stops as absent here
     }),
   ]);
   expect(rig.coordinator.stuckDocs()[0]?.recovery).not.toHaveProperty('unsentLocalChange');
-  expect(() => readFileSync(join(folder, `${docId}.md`))).toThrow();
+  expect(() => readFileSync(join(folder, docId))).toThrow();
   expect(getServerState(host(), docId)?.ytext.toString()).toBe('# Incoming\n');
 }, 60_000);
 
 test('a file deleted in this folder whose deletion stops retrying reports that deletion as the change not sent', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-deleted`;
+  const docId = `${prefix}-deleted.md`;
   const relPath = await downloaded(docId, '# One\n');
   const failing = new Set<string>();
   const rig = await rigged(clock, failing);
@@ -433,7 +433,7 @@ test('a file deleted in this folder whose deletion stops retrying reports that d
 
 test('an outside local edit reopens a stopped file while the unchanged content stays stopped', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-local`;
+  const docId = `${prefix}-local.md`;
   const relPath = await downloaded(docId, '# One\n');
   const failing = new Set<string>();
   const rig = await rigged(clock, failing);
@@ -457,7 +457,7 @@ test('an outside local edit reopens a stopped file while the unchanged content s
 
 test('an outside Cloud edit reopens a stopped file and merges with the unsent local work', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-cloud`;
+  const docId = `${prefix}-cloud.md`;
   const relPath = await downloaded(docId, '# One\n\nshared\n');
   const failing = new Set<string>();
   const rig = await rigged(clock, failing);
@@ -491,7 +491,7 @@ test('an outside Cloud edit reopens a stopped file and merges with the unsent lo
 
 test('a new supported build reopens a stopped file once, and the same build restarting does not', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-build`;
+  const docId = `${prefix}-build.md`;
   const relPath = await downloaded(docId, '# One\n');
   const failing = new Set<string>();
   const first = await rigged(clock, failing, { buildIdentity: 'build-1' });
@@ -518,7 +518,7 @@ test('a new supported build reopens a stopped file once, and the same build rest
 
 test('a file still retrying when the app quits gets a try on a new build even after its retry window ran out while closed', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-build-scheduled`;
+  const docId = `${prefix}-build-scheduled.md`;
   const relPath = await downloaded(docId, '# One\n');
   const failing = new Set<string>();
   const first = await rigged(clock, failing, { buildIdentity: 'build-1' });
@@ -539,7 +539,7 @@ test('a file still retrying when the app quits gets a try on a new build even af
 
 test('a deletion still retrying when the app quits is still reported as not sent after a new build stops retrying it', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-deleted-build`;
+  const docId = `${prefix}-deleted-build.md`;
   const relPath = await downloaded(docId, '# One\n');
   const failing = new Set<string>();
   const first = await rigged(clock, failing, { buildIdentity: 'build-1' });
@@ -582,7 +582,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   async () => {
     const clock = new TestClock();
     const dir = `${prefix}-locked`;
-    const docId = `${dir}/note`;
+    const docId = `${dir}/note.md`;
     const relPath = await downloaded(docId, '# Before\n');
     const rig = await rigged(clock, new Set());
     expect(readFileSync(join(folder, relPath), 'utf8')).toBe('# Before\n');
@@ -626,7 +626,7 @@ function custodyWriter(): DatabaseSync {
 
 test('a damaged saved copy of a page with an unconfirmed push is kept byte for byte and the file keeps syncing from the Cloud copy and the local file', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-damaged`;
+  const docId = `${prefix}-damaged.md`;
   const relPath = await downloaded(docId, '# Saved\n');
   const first = await rigged(clock, new Set());
   await editLocally(first.coordinator, relPath, '# Saved\n\nlocal edit\n');
@@ -661,7 +661,7 @@ test('a damaged saved copy of a page with an unconfirmed push is kept byte for b
 
 test('a damaged saved copy of a page with an unconfirmed push that cannot be kept is not replaced and the file stops with a visible failure', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-unkept`;
+  const docId = `${prefix}-unkept.md`;
   const relPath = await downloaded(docId, '# Saved\n');
   const first = await rigged(clock, new Set());
   await first.coordinator.stop();
@@ -691,8 +691,8 @@ test('a damaged saved copy of a page with an unconfirmed push that cannot be kep
 
 test('a retry whose Cloud existence check never answers lets go of the shared queue within the recovery deadline', async () => {
   const clock = new TestClock();
-  const held = `${prefix}-held`;
-  const sibling = `${prefix}-sibling`;
+  const held = `${prefix}-held.md`;
+  const sibling = `${prefix}-sibling.md`;
   const heldPath = await downloaded(held, '# Held\n');
   const siblingPath = await downloaded(sibling, '# Sibling\n');
   const failing = new Set<string>();
@@ -743,7 +743,7 @@ test('a retry whose Cloud existence check never answers lets go of the shared qu
 
 test('an upgraded incident with no recorded evidence learns the file first and reopens on a later edit', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-legacy`;
+  const docId = `${prefix}-legacy.md`;
   const relPath = await downloaded(docId, '# One\n');
   const failing = new Set<string>();
   const rig = await rigged(clock, failing);
@@ -782,8 +782,8 @@ test.each(['connection refused', 'rate limited'] as const)(
   'a new file whose creation the Cloud never processed (%s) retries on its budget instead of holding as an interrupted creation',
   async (failure) => {
     const clock = new TestClock();
-    const docId = `${prefix}-unsent-${failure.replace(' ', '-')}`;
-    const relPath = `${docId}.md`;
+    const docId = `${prefix}-unsent-${failure.replace(' ', '-')}.md`;
+    const relPath = docId;
     let refuse = true;
     const rig = await start(clock, new Set(), {
       transport: {
@@ -821,7 +821,7 @@ test.each(['connection refused', 'rate limited'] as const)(
 
 test('a disk-full failure during an admitted edit pauses the folder without a per-file incident', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-full`;
+  const docId = `${prefix}-full.md`;
   const relPath = await downloaded(docId, '# One\n');
   let full = false;
   const rig = await start(clock, new Set(), {
@@ -840,7 +840,7 @@ test('a disk-full failure during an admitted edit pauses the folder without a pe
 
 test('a disk-full failure whose receipt cannot be closed still lets a later edit sync once the disk has room', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-unclosed`;
+  const docId = `${prefix}-unclosed.md`;
   const relPath = await downloaded(docId, '# One\n');
   let full = false;
   const rig = await start(clock, new Set(), {
@@ -881,7 +881,7 @@ test('a disk-full failure whose receipt cannot be closed still lets a later edit
 
 test('a receipt that could not be closed and is then settled by a later failure still lets the file sync', async () => {
   const clock = new TestClock();
-  const docId = `${prefix}-taken`;
+  const docId = `${prefix}-taken.md`;
   const relPath = await downloaded(docId, '# One\n');
   let full = false;
   let unreadable = false;
@@ -963,7 +963,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   async () => {
     const clock = new TestClock();
     const dir = `${prefix}-manual`;
-    const docId = `${dir}/note`;
+    const docId = `${dir}/note.md`;
     const relPath = await downloaded(docId, '# Before\n');
     const rig = await rigged(clock, new Set());
     chmodSync(join(folder, dir), 0o555);

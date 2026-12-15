@@ -446,7 +446,7 @@ describe('detectRenames pairs an add with a mapping whose path is vacated, whate
     expect(only(ops, 'create')).toMatchObject({ toPath: 'c.md' });
   });
 
-  test('an extension-only rename in one batch pairs nothing and deletes nothing, so the create path adopts it', async () => {
+  test('an extension-only rename in one batch is a rename of that document', async () => {
     const ops = await detectRenames({
       batch: [unlink('note.md'), add('note.mdx', BODY)],
       lookup: lookup({
@@ -461,10 +461,17 @@ describe('detectRenames pairs an add with a mapping whose path is vacated, whate
       vacated: vacatedAt('note.md'),
     });
 
-    expect(ops).toEqual([expect.objectContaining({ kind: 'create', toPath: 'note.mdx' })]);
+    expect(ops).toEqual([
+      expect.objectContaining({
+        kind: 'rename',
+        docId: 'note',
+        fromPath: 'note.md',
+        toPath: 'note.mdx',
+      }),
+    ]);
   });
 
-  test('an extension-only rename never pairs with its own cloud document, so the create path adopts it', async () => {
+  test('an extension-only rename whose unlink came in an earlier batch is a rename of that document', async () => {
     const ops = await detectRenames({
       batch: [add('note.mdx', BODY)],
       lookup: lookup({
@@ -479,7 +486,14 @@ describe('detectRenames pairs an add with a mapping whose path is vacated, whate
       vacated: vacatedAt('note.md'),
     });
 
-    expect(ops.map((op) => op.kind)).toEqual(['create']);
+    expect(ops).toEqual([
+      expect.objectContaining({
+        kind: 'rename',
+        docId: 'note',
+        fromPath: 'note.md',
+        toPath: 'note.mdx',
+      }),
+    ]);
   });
 
   test('a page renamed in one batch to the text document of the same cloud name is a rename of that document', async () => {

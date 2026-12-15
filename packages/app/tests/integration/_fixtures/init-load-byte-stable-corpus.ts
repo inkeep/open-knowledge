@@ -384,7 +384,3 @@ export const CORPUS: CorpusEntry[] = [
       NL,
   },
 ];
-
-export function corpusDocName(entry: CorpusEntry): string {
-  return entry.filename.replace(/\.(md|mdx)$/i, '');
-}

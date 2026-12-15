@@ -1,8 +1,8 @@
 import { pathToFileURL } from 'node:url';
 import type { PromptCapabilities } from '@agentclientprotocol/sdk';
 import type { AttachmentPart } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test, vi } from 'vitest';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import {
   type AttachmentPathResolver,
   buildPromptBlocks,
@@ -18,7 +18,7 @@ const acceptingResolver: AttachmentPathResolver = async (requested) => ({
 const docResolver: AttachmentPathResolver = async (requested) => ({
   abs: `/root/${requested}`,
   rel: requested,
-  docName: requested.replace(/\.(md|mdx)$/, ''),
+  docName: storedDocumentPath(requested),
 });
 
 const rejectingResolver: AttachmentPathResolver = async (requested) => {
@@ -28,7 +28,6 @@ const rejectingResolver: AttachmentPathResolver = async (requested) => {
 function makeDeps(text = 'hello world', bytes = Buffer.from(text)) {
   return {
     attachmentSources: 'project' as const,
-    docExtensions: localDocExtensions,
     stat: vi.fn(async () => ({ size: bytes.length }) as never),
     readFile: vi.fn(async (_p: unknown, encoding?: unknown) => {
       return encoding === 'utf8' ? text : bytes;
@@ -47,7 +46,6 @@ describe('partToBlock — images', () => {
     const caps: PromptCapabilities = { image: true };
     const out = await partToBlock(part, caps, acceptingResolver, {
       attachmentSources: 'project',
-      docExtensions: localDocExtensions,
     });
     expect(out).toEqual({ block: { type: 'image', data: 'AAAA', mimeType: 'image/png' } });
   });
@@ -61,7 +59,6 @@ describe('partToBlock — images', () => {
     };
     const out = await partToBlock(part, {}, acceptingResolver, {
       attachmentSources: 'project',
-      docExtensions: localDocExtensions,
     });
     expect(out).toEqual({
       dropped: true,
@@ -84,7 +81,6 @@ describe('partToBlock — files sent with the message', () => {
     expect(
       await partToBlock(textBlob, { embeddedContext: true }, acceptingResolver, {
         attachmentSources: 'project',
-        docExtensions: localDocExtensions,
       }),
     ).toEqual({
       block: {
@@ -98,7 +94,6 @@ describe('partToBlock — files sent with the message', () => {
     expect(
       await partToBlock(textBlob, {}, acceptingResolver, {
         attachmentSources: 'project',
-        docExtensions: localDocExtensions,
       }),
     ).toEqual({
       block: {
@@ -114,7 +109,6 @@ describe('partToBlock — files sent with the message', () => {
       expect(
         await partToBlock(binary, caps, acceptingResolver, {
           attachmentSources: 'project',
-          docExtensions: localDocExtensions,
         }),
       ).toEqual({
         dropped: true,
@@ -132,7 +126,7 @@ describe('partToBlock — passages quoted from a document', () => {
     mimeType: 'text/markdown',
     name: 'trip',
     source: {
-      docName: 'notes/trip',
+      docName: 'notes/trip.md',
       selection: { kind: 'anchor', markdown: 'Refunds are issued within 30 days.' },
     },
   };
@@ -141,7 +135,6 @@ describe('partToBlock — passages quoted from a document', () => {
     expect(
       await partToBlock(passage, { embeddedContext: true }, docResolver, {
         attachmentSources: 'project',
-        docExtensions: localDocExtensions,
       }),
     ).toEqual({
       block: {
@@ -155,33 +148,16 @@ describe('partToBlock — passages quoted from a document', () => {
     });
   });
 
-  test('is addressed by the document’s own file when it is an mdx document', async () => {
-    localDocExtensions.registerDocExtension('guides/setup', '.mdx');
-    try {
-      const fromMdx: AttachmentPart = {
-        ...passage,
-        source: { docName: 'guides/setup', selection: { kind: 'lines', startLine: 3, endLine: 5 } },
-      };
-      expect(
-        await partToBlock(fromMdx, { embeddedContext: true }, docResolver, {
-          attachmentSources: 'project',
-          docExtensions: localDocExtensions,
-        }),
-      ).toMatchObject({
-        block: { resource: { uri: pathToFileURL('/root/guides/setup.mdx').href } },
-      });
-    } finally {
-      localDocExtensions.forgetDocExtension('guides/setup');
-    }
-  });
-
   test('embedded passages keep exact bytes and never resolve their source document path', async () => {
     const resolve = vi.fn(rejectingResolver);
     const embedded: AttachmentPart = {
       ...passage,
       data: '\uFEFFfirst\r\nsecond',
       name: 'setup (3-5)',
-      source: { docName: 'guides/setup', selection: { kind: 'lines', startLine: 3, endLine: 5 } },
+      source: {
+        docName: 'guides/setup.md',
+        selection: { kind: 'lines', startLine: 3, endLine: 5 },
+      },
     };
     expect(
       await partToBlock(embedded, { embeddedContext: true }, resolve, {
@@ -204,7 +180,6 @@ describe('partToBlock — passages quoted from a document', () => {
     expect(
       await partToBlock(passage, {}, docResolver, {
         attachmentSources: 'project',
-        docExtensions: localDocExtensions,
       }),
     ).toEqual({
       block: {
@@ -222,7 +197,6 @@ describe('partToBlock — passages quoted from a document', () => {
     expect(
       await partToBlock(outside, { embeddedContext: true }, rejectingResolver, {
         attachmentSources: 'project',
-        docExtensions: localDocExtensions,
       }),
     ).toEqual({
       dropped: true,
@@ -236,7 +210,6 @@ describe('partToBlock — folders', () => {
     const part: AttachmentPart = { kind: 'folder', path: 'specs/foo', name: 'foo' };
     const out = await partToBlock(part, {}, acceptingResolver, {
       attachmentSources: 'project',
-      docExtensions: localDocExtensions,
     });
     expect(out).toEqual({
       block: {
@@ -252,7 +225,6 @@ describe('partToBlock — folders', () => {
     const part: AttachmentPart = { kind: 'folder', path: '../secrets', name: 'secrets' };
     const out = await partToBlock(part, {}, rejectingResolver, {
       attachmentSources: 'project',
-      docExtensions: localDocExtensions,
     });
     expect(out).toEqual({
       dropped: true,
@@ -318,7 +290,6 @@ describe('partToBlock — files', () => {
     const caps: PromptCapabilities = { embeddedContext: true };
     const deps = {
       attachmentSources: 'project' as const,
-      docExtensions: localDocExtensions,
       stat: vi.fn(async () => ({ size: 10 * 1024 * 1024 }) as never),
       readFile: vi.fn(),
     };
@@ -331,7 +302,6 @@ describe('partToBlock — files', () => {
     const part: AttachmentPart = { kind: 'file', path: 'gone.md', name: 'gone.md' };
     const deps = {
       attachmentSources: 'project' as const,
-      docExtensions: localDocExtensions,
       stat: vi.fn(async () => {
         throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' });
       }) as never,
@@ -349,7 +319,6 @@ describe('partToBlock — in-scope markdown docs read through the doc seam', () 
   function diskDeps() {
     return {
       attachmentSources: 'project' as const,
-      docExtensions: localDocExtensions,
       stat: vi.fn(async () => ({ size: 9 }) as never),
       readFile: vi.fn(async () => 'DISK TEXT') as never,
     };
@@ -451,7 +420,7 @@ describe('buildPromptBlocks', () => {
       parts,
       caps,
       acceptingResolver,
-      { attachmentSources: 'project', docExtensions: localDocExtensions },
+      { attachmentSources: 'project' },
     );
     expect(dropped).toEqual([]);
     expect(blocks).toEqual([
@@ -479,7 +448,6 @@ describe('buildPromptBlocks', () => {
     ];
     const { blocks, dropped } = await buildPromptBlocks('here', parts, {}, acceptingResolver, {
       attachmentSources: 'project',
-      docExtensions: localDocExtensions,
     });
     expect(blocks.map((b) => b.type)).toEqual(['text', 'resource_link']);
     expect(dropped).toHaveLength(1);
@@ -492,7 +460,7 @@ describe('buildPromptBlocks', () => {
       undefined,
       undefined,
       acceptingResolver,
-      { attachmentSources: 'project', docExtensions: localDocExtensions },
+      { attachmentSources: 'project' },
     );
     expect(blocks).toEqual([{ type: 'text', text: 'plain' }]);
     expect(dropped).toEqual([]);
@@ -522,7 +490,7 @@ describe('buildPromptBlocks — notes on quoted passages', () => {
       cards,
       { embeddedContext: true },
       docResolver,
-      { attachmentSources: 'project', docExtensions: localDocExtensions },
+      { attachmentSources: 'project' },
     );
     expect(dropped).toEqual([]);
     expect(blocks).toEqual([
@@ -588,7 +556,6 @@ describe('buildPromptBlocks — notes on quoted passages', () => {
   test('each note follows its own passage for an agent without embedded context', async () => {
     const { blocks } = await buildPromptBlocks('make these consistent', cards, {}, docResolver, {
       attachmentSources: 'project',
-      docExtensions: localDocExtensions,
     });
     expect(blocks.map((block) => (block.type === 'text' ? block.text : block.type))).toEqual([
       'make these consistent',
@@ -611,7 +578,7 @@ describe('buildPromptBlocks — notes on quoted passages', () => {
         if (requested.startsWith('..')) throw new Error(`path escapes: ${requested}`);
         return docResolver(requested);
       },
-      { attachmentSources: 'project', docExtensions: localDocExtensions },
+      { attachmentSources: 'project' },
     );
     expect(dropped.map((entry) => entry.part)).toEqual([outside]);
     expect(blocks.filter((block) => block.type === 'text')).toEqual([
@@ -635,7 +602,6 @@ describe('buildPromptBlocks — notes on quoted passages', () => {
     for (const capabilities of [{ embeddedContext: true }, {}]) {
       const { blocks } = await buildPromptBlocks('look', [mentioning], capabilities, docResolver, {
         attachmentSources: 'project',
-        docExtensions: localDocExtensions,
       });
       expect(blocks.at(-1)).toEqual({ type: 'text', text: expected });
     }
@@ -679,7 +645,6 @@ describe('accepted attachment markers', () => {
       expect(
         await buildPromptBlocks('inspect', [part], { image: true }, rejectingResolver, {
           attachmentSources: 'project',
-          docExtensions: localDocExtensions,
         }),
       ).toEqual({
         blocks: [
@@ -691,7 +656,6 @@ describe('accepted attachment markers', () => {
       expect(
         await buildPromptBlocks('inspect', [part], { image: false }, rejectingResolver, {
           attachmentSources: 'project',
-          docExtensions: localDocExtensions,
         }),
       ).toEqual({
         blocks: [{ type: 'text', text: `${path}\n\ninspect` }],
@@ -713,7 +677,6 @@ describe('accepted attachment markers', () => {
     expect(
       await buildPromptBlocks('inspect', parts, {}, rejectingResolver, {
         attachmentSources: 'project',
-        docExtensions: localDocExtensions,
       }),
     ).toEqual({
       blocks: [{ type: 'text', text: '/Downloads/accepted.pdf\n\ninspect' }],

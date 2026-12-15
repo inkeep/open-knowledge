@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { Document } from '@hocuspocus/server';
 import { MarkdownManager, sharedExtensions, stripFrontmatter } from '@inkeep/openknowledge-core';
 import { ACTIVITY_TTL_MS } from '@inkeep/openknowledge-core/constants/activity';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { metrics } from '@opentelemetry/api';
 import {
   AggregationTemporality,
@@ -26,7 +27,6 @@ import {
 import { composeAndWriteRawBody } from './bridge-intake.ts';
 import { ConcurrentOverwriteRefusedError } from './concurrent-overwrite-refused-error.ts';
 import { __resetFrontmatterTelemetryForTests } from './frontmatter-telemetry.ts';
-import { localDocExtensions } from './local-doc-extensions.ts';
 import { setupServerObservers } from './server-observers.ts';
 import { flashAgentWrite } from './storage/agent-write-flash.ts';
 import { parseDocId } from './storage/doc-id.ts';
@@ -670,7 +670,8 @@ describe('per-session UndoManager — US-008', () => {
 
 describe('bindStagedWriter', () => {
   test('two publications through one bound writer are two undo frames whatever time separates them', async () => {
-    const document = new Document('notes');
+    const path = storedDocumentPath('notes.md');
+    const document = new Document(path);
     const source = document.getText('source');
     const stopObservers = setupServerObservers({
       doc: document,
@@ -680,14 +681,14 @@ describe('bindStagedWriter', () => {
       schema: getSchema(sharedExtensions),
     });
     const sessions = new AgentSessionManager({
-      documents: new Map([['notes', document]]),
+      documents: new Map([[path, document]]),
       loadingDocuments: new Set<string>(),
       openDirectConnection: async () => ({ document, disconnect: async () => {} }),
     } as never);
     try {
-      const session = await sessions.getSession('notes', 'agent-shell');
+      const session = await sessions.getSession(path, 'agent-shell');
       session.um.captureTimeout = Number.POSITIVE_INFINITY;
-      const writer = sessions.bindStagedWriter('notes', 'epoch-1', 'agent-shell', undefined);
+      const writer = sessions.bindStagedWriter(path, 'epoch-1', 'agent-shell', undefined);
       if (writer === undefined) throw new Error('the resident document must accept a bound writer');
       const append = (line: string) =>
         writer.publish(async (origin) => {
@@ -699,7 +700,7 @@ describe('bindStagedWriter', () => {
       const published = [await append('First edit.'), await append('Second edit.')];
       expect(source.toString()).toBe('First edit.\n\nSecond edit.\n\n');
 
-      expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+      expect(applyAgentUndo(session, 1).undone).toBe(true);
       expect({ published, afterUndo: source.toString() }).toEqual({
         published: [true, true],
         afterUndo: 'First edit.\n\n',
@@ -761,7 +762,7 @@ describe('applyAgentUndo — a growth line', () => {
     session.dc.document.transact(() => source.insert(0, 'm'.repeat(30)), MEMBER);
     const before = source.toString();
 
-    expect(() => applyAgentUndo(localDocExtensions, session, 1, undefined, LINE).undone).toThrow(
+    expect(() => applyAgentUndo(session, 1, undefined, LINE).undone).toThrow(
       expect.objectContaining({
         name: 'AgentWriteRefusedError',
         reason: 'document-too-large',
@@ -777,7 +778,7 @@ describe('applyAgentUndo — a growth line', () => {
     agentEdit(session, () => source.delete(0, 30));
     session.dc.document.transact(() => source.insert(0, 'm'.repeat(30)), MEMBER);
 
-    expect(() => applyAgentUndo(localDocExtensions, session, 1, undefined, LINE).undone).toThrow(
+    expect(() => applyAgentUndo(session, 1, undefined, LINE).undone).toThrow(
       expect.objectContaining({
         reason: 'document-too-large',
         message: expect.stringContaining('over the 120-byte document limit'),
@@ -789,7 +790,7 @@ describe('applyAgentUndo — a growth line', () => {
     const { session, source } = await sessionOver('a'.repeat(100));
     agentEdit(session, () => source.delete(0, 30));
 
-    expect(applyAgentUndo(localDocExtensions, session, 1, undefined, LINE).undone).toBe(true);
+    expect(applyAgentUndo(session, 1, undefined, LINE).undone).toBe(true);
     expect(source.toString()).toBe('a'.repeat(100));
   });
 
@@ -799,11 +800,11 @@ describe('applyAgentUndo — a growth line', () => {
     agentEdit(session, () => source.insert(0, 'b'.repeat(10)));
     session.dc.document.transact(() => source.insert(0, 'm'.repeat(30)), MEMBER);
 
-    expect(
-      () => applyAgentUndo(localDocExtensions, session, 'all', undefined, LINE).undone,
-    ).toThrow(expect.objectContaining({ reason: 'document-too-large' }));
+    expect(() => applyAgentUndo(session, 'all', undefined, LINE).undone).toThrow(
+      expect.objectContaining({ reason: 'document-too-large' }),
+    );
     expect(session.um.undoStack.length).toBe(2);
-    expect(applyAgentUndo(localDocExtensions, session, 1, undefined, LINE).undone).toBe(true);
+    expect(applyAgentUndo(session, 1, undefined, LINE).undone).toBe(true);
     expect(source.toString()).toBe(`${'m'.repeat(30)}${'a'.repeat(70)}`);
   });
 
@@ -811,10 +812,10 @@ describe('applyAgentUndo — a growth line', () => {
     const { session, source } = await sessionOver('a'.repeat(100));
     agentEdit(session, () => source.insert(0, 'x'.repeat(30)));
     agentEdit(session, () => source.delete(0, 30));
-    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+    expect(applyAgentUndo(session, 1).undone).toBe(true);
     expect(source.length).toBe(130);
 
-    expect(applyAgentUndo(localDocExtensions, session, 1, undefined, LINE).undone).toBe(true);
+    expect(applyAgentUndo(session, 1, undefined, LINE).undone).toBe(true);
     expect(source.toString()).toBe('a'.repeat(100));
   });
 });
@@ -832,11 +833,11 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
 
     expect(session.um.undoStack.length).toBe(3);
 
-    const undone = applyAgentUndo(localDocExtensions, session, 'all').undone;
+    const undone = applyAgentUndo(session, 'all').undone;
     expect(undone).toBe(true);
     expect(session.um.undoStack.length).toBe(0);
 
-    const undoneAgain = applyAgentUndo(localDocExtensions, session, 'all').undone;
+    const undoneAgain = applyAgentUndo(session, 'all').undone;
     expect(undoneAgain).toBe(false);
   });
 
@@ -850,7 +851,7 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
 
     expect(session.um.undoStack.length).toBe(2);
 
-    const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
+    const undone = applyAgentUndo(session, 1).undone;
     expect(undone).toBe(true);
     expect(session.um.undoStack.length).toBe(1);
   });
@@ -866,14 +867,14 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
     append('first');
     session.um.stopCapturing();
     append(' second');
-    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+    expect(applyAgentUndo(session, 1).undone).toBe(true);
     expect(source.toString()).toBe('first');
 
     append(' third');
     expect(source.toString()).toBe('first third');
-    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+    expect(applyAgentUndo(session, 1).undone).toBe(true);
     expect(source.toString()).toBe('first');
-    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+    expect(applyAgentUndo(session, 1).undone).toBe(true);
     expect(source.toString()).toBe('');
   });
 
@@ -887,7 +888,7 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
     }
     expect(session.um.undoStack.length).toBe(4);
 
-    expect(applyAgentUndo(localDocExtensions, session, 2)).toEqual({
+    expect(applyAgentUndo(session, 2)).toEqual({
       undone: true,
       undoneSteps: 2,
     });
@@ -906,10 +907,10 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
       source.delete(5, 7);
       source.insert(source.length, ' from peer');
     });
-    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(false);
-    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(false);
+    expect(applyAgentUndo(session, 1).undone).toBe(false);
+    expect(applyAgentUndo(session, 1).undone).toBe(false);
     expect(source.toString()).toBe('first from peer');
-    expect(applyAgentUndo(localDocExtensions, session, 'all')).toEqual({
+    expect(applyAgentUndo(session, 'all')).toEqual({
       undone: true,
       undoneSteps: 1,
     });
@@ -940,7 +941,7 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
       }
       expect(highlights.get('writer')).toMatchObject({ timestamp: start + 1 });
       clock.mockReturnValue(start + age);
-      expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+      expect(applyAgentUndo(session, 1).undone).toBe(true);
       expect(source.toString()).toBe('first');
       expect(session.um.undoStack).toHaveLength(1);
       if (retained) expect(highlights.get('writer')).toMatchObject({ timestamp: start });
@@ -962,11 +963,11 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
     session.um.stopCapturing();
     doc.transact(() => source.delete(5, 7));
     expect(source.toString()).toBe('first');
-    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+    expect(applyAgentUndo(session, 1)).toEqual({
       undone: false,
       undoneSteps: 1,
     });
-    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+    expect(applyAgentUndo(session, 1)).toEqual({
       undone: false,
       undoneSteps: 0,
     });
@@ -986,19 +987,19 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
       flashAgentWrite(doc, before, { agentId: 'writer' });
     }, session.origin);
     doc.transact(() => source.delete(5, 7));
-    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+    expect(applyAgentUndo(session, 1)).toEqual({
       undone: false,
       undoneSteps: 1,
     });
     doc.transact(() => source.insert(source.length, ' newest'), session.origin);
     expect(source.toString()).toBe('first newest');
 
-    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+    expect(applyAgentUndo(session, 1)).toEqual({
       undone: true,
       undoneSteps: 1,
     });
     expect(source.toString()).toBe('first');
-    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+    expect(applyAgentUndo(session, 1)).toEqual({
       undone: false,
       undoneSteps: 0,
     });
@@ -1012,11 +1013,11 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
     doc.transact(() => source.insert(0, 'first'), session.origin);
     doc.transact(() => source.insert(source.length, ' landed'));
     manager.markUncapturedWrite('notes', 'writer', doc);
-    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(false);
+    expect(applyAgentUndo(session, 1).undone).toBe(false);
     doc.transact(() => source.insert(source.length, ' newest'), session.origin);
-    expect(applyAgentUndo(localDocExtensions, session, 2).undone).toBe(true);
+    expect(applyAgentUndo(session, 2).undone).toBe(true);
     expect(source.toString()).toBe('first landed');
-    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(false);
+    expect(applyAgentUndo(session, 1).undone).toBe(false);
   });
 
   test('a step count above the stack drains it and counts only the frames there were', async () => {
@@ -1028,7 +1029,7 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
     session.dc.document.transact(() => ytext.insert(0, 'y'), session.origin);
     expect(session.um.undoStack.length).toBe(2);
 
-    expect(applyAgentUndo(localDocExtensions, session, 99)).toEqual({
+    expect(applyAgentUndo(session, 99)).toEqual({
       undone: true,
       undoneSteps: 2,
     });
@@ -1041,18 +1042,18 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
     session.dc.document.transact(() => ytext.insert(0, 'z'), session.origin);
     expect(session.um.undoStack.length).toBe(1);
 
-    expect(applyAgentUndo(localDocExtensions, session, 0).undone).toBe(false);
+    expect(applyAgentUndo(session, 0).undone).toBe(false);
     expect(session.um.undoStack.length).toBe(1);
   });
 
   test('every step count on an empty stack undoes nothing and counts no step', async () => {
     const session = await manager.getSession('doc-empty.md', 'agent-empty');
     expect(session.um.undoStack.length).toBe(0);
-    expect(applyAgentUndo(localDocExtensions, session, 'all')).toEqual({
+    expect(applyAgentUndo(session, 'all')).toEqual({
       undone: false,
       undoneSteps: 0,
     });
-    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+    expect(applyAgentUndo(session, 1)).toEqual({
       undone: false,
       undoneSteps: 0,
     });
@@ -1070,29 +1071,17 @@ describe('applyAgentUndo — step drain semantics (V0-14)', () => {
     };
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '![[photo.png]]\n',
-        'replace',
-        embedResolver,
-      );
+      applyAgentMarkdownWrite(session.dc.document, '![[photo.png]]\n', 'replace', embedResolver);
     }, session.origin);
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '# Heading\n',
-        'replace',
-        embedResolver,
-      );
+      applyAgentMarkdownWrite(session.dc.document, '# Heading\n', 'replace', embedResolver);
     }, session.origin);
 
     expect(ytext.toString()).toContain('# Heading');
 
-    const undone = applyAgentUndo(localDocExtensions, session, 1, embedResolver).undone;
+    const undone = applyAgentUndo(session, 1, embedResolver).undone;
     expect(undone).toBe(true);
 
     const schema = getSchema(sharedExtensions);
@@ -1113,22 +1102,17 @@ describe('applyAgentUndo — Y.Text-is-truth contract (FR-40)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '__foo__\r\nLine 2.\r\n',
-        'replace',
-      );
+      applyAgentMarkdownWrite(session.dc.document, '__foo__\r\nLine 2.\r\n', 'replace');
     }, session.origin);
     expect(ytext.toString()).toBe('__foo__\r\nLine 2.\r\n');
 
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '# Heading\n', 'replace');
+      applyAgentMarkdownWrite(session.dc.document, '# Heading\n', 'replace');
     }, session.origin);
 
-    const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
+    const undone = applyAgentUndo(session, 1).undone;
     expect(undone).toBe(true);
 
     expect(ytext.toString()).toBe('__foo__\r\nLine 2.\r\n');
@@ -1139,22 +1123,17 @@ describe('applyAgentUndo — Y.Text-is-truth contract (FR-40)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '---\n# H\n\nBody.\n',
-        'replace',
-      );
+      applyAgentMarkdownWrite(session.dc.document, '---\n# H\n\nBody.\n', 'replace');
     }, session.origin);
     expect(ytext.toString()).toBe('---\n# H\n\nBody.\n');
 
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '# Other\n', 'replace');
+      applyAgentMarkdownWrite(session.dc.document, '# Other\n', 'replace');
     }, session.origin);
 
-    const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
+    const undone = applyAgentUndo(session, 1).undone;
     expect(undone).toBe(true);
 
     expect(ytext.toString()).toBe('---\n# H\n\nBody.\n');
@@ -1167,20 +1146,15 @@ describe('applyAgentUndo — Y.Text-is-truth contract (FR-40)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '__bold__ and _italic_\n',
-        'replace',
-      );
+      applyAgentMarkdownWrite(session.dc.document, '__bold__ and _italic_\n', 'replace');
     }, session.origin);
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '# Heading\n', 'replace');
+      applyAgentMarkdownWrite(session.dc.document, '# Heading\n', 'replace');
     }, session.origin);
 
-    const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
+    const undone = applyAgentUndo(session, 1).undone;
     expect(undone).toBe(true);
 
     expect(ytext.toString()).toBe('__bold__ and _italic_\n');
@@ -1193,22 +1167,22 @@ describe('applyAgentUndo — Y.Text-is-truth contract (FR-40)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '__a__\r\n', 'replace');
+      applyAgentMarkdownWrite(session.dc.document, '__a__\r\n', 'replace');
     }, session.origin);
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '---\n# B\n', 'replace');
+      applyAgentMarkdownWrite(session.dc.document, '---\n# B\n', 'replace');
     }, session.origin);
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '## H ##\nC\n', 'replace');
+      applyAgentMarkdownWrite(session.dc.document, '## H ##\nC\n', 'replace');
     }, session.origin);
 
     expect(session.um.undoStack.length).toBe(3);
 
-    const undone = applyAgentUndo(localDocExtensions, session, 'all').undone;
+    const undone = applyAgentUndo(session, 'all').undone;
     expect(undone).toBe(true);
     expect(session.um.undoStack.length).toBe(0);
     expect(ytext.toString()).toBe('');
@@ -1222,7 +1196,6 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
 
     session.dc.document.transact(() => {
       applyAgentMarkdownWrite(
-        localDocExtensions,
         session.dc.document,
         '---\ntitle: Keep Me\ntags: [a, b]\n---\n# Heading\n\nbody text\n',
         'replace',
@@ -1231,7 +1204,7 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     expect(ytext.toString()).toContain('# Heading');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'replace');
+      applyAgentMarkdownWrite(session.dc.document, '', 'replace');
     }, session.origin);
 
     const after = ytext.toString();
@@ -1247,17 +1220,12 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '# Hello\n\nworld\n',
-        'replace',
-      );
+      applyAgentMarkdownWrite(session.dc.document, '# Hello\n\nworld\n', 'replace');
     }, session.origin);
     expect(ytext.toString()).toContain('# Hello');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'replace');
+      applyAgentMarkdownWrite(session.dc.document, '', 'replace');
     }, session.origin);
 
     expect(ytext.toString()).toBe('');
@@ -1274,17 +1242,12 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '# Notes\n\nalpha\n',
-        'replace',
-      );
+      applyAgentMarkdownWrite(session.dc.document, '# Notes\n\nalpha\n', 'replace');
     }, session.origin);
     const before = ytext.toString();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'append');
+      applyAgentMarkdownWrite(session.dc.document, '', 'append');
     }, session.origin);
 
     expect(ytext.toString()).toBe(before);
@@ -1295,17 +1258,12 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '# Notes\n\nalpha\n',
-        'replace',
-      );
+      applyAgentMarkdownWrite(session.dc.document, '# Notes\n\nalpha\n', 'replace');
     }, session.origin);
     const before = ytext.toString();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'prepend');
+      applyAgentMarkdownWrite(session.dc.document, '', 'prepend');
     }, session.origin);
 
     expect(ytext.toString()).toBe(before);
@@ -1316,22 +1274,12 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '# Notes\n\nalpha\n',
-        'replace',
-      );
+      applyAgentMarkdownWrite(session.dc.document, '# Notes\n\nalpha\n', 'replace');
     }, session.origin);
     const before = ytext.toString();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '---\nx: 1\n---\n',
-        'append',
-      );
+      applyAgentMarkdownWrite(session.dc.document, '---\nx: 1\n---\n', 'append');
     }, session.origin);
 
     expect(ytext.toString()).toBe(before);
@@ -1346,7 +1294,7 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     }, session.origin);
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, 'beta line', 'append');
+      applyAgentMarkdownWrite(session.dc.document, 'beta line', 'append');
     }, session.origin);
 
     expect(ytext.toString()).toBe('alpha line\n\nbeta line');
@@ -1362,7 +1310,7 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     }, session.origin);
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, 'beta line\n', 'prepend');
+      applyAgentMarkdownWrite(session.dc.document, 'beta line\n', 'prepend');
     }, session.origin);
 
     expect(ytext.toString()).toBe('beta line\n\nalpha line');
@@ -1382,7 +1330,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     try {
       first.dc.document.transact(() => {
         applyAgentMarkdownWrite(
-          localDocExtensions,
           first.dc.document,
           '# First replacement\n',
           'replace',
@@ -1396,7 +1343,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
         first.dc.document.transact(
           () => {
             applyAgentMarkdownWrite(
-              localDocExtensions,
               first.dc.document,
               '# Peer replacement\n',
               'replace',
@@ -1420,7 +1366,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const seed = 'aaaa bbbb cccc\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, seed, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, seed, 'replace');
     }, session.origin);
     expect(ytext.toString()).toBe(seed);
 
@@ -1438,7 +1384,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const replacePayload = 'aaaa bbbb cccc and extra\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, replacePayload, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, replacePayload, 'replace');
     }, session.origin);
     ytext.unobserve(observer);
 
@@ -1452,7 +1398,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const seed = 'head line\n\naaaa bbbb cccc\n\ntail line\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, seed, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, seed, 'replace');
     }, session.origin);
     expect(ytext.toString()).toBe(seed);
 
@@ -1469,7 +1415,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     ytext.observe(observer);
     const patchedBody = 'head line\n\naaaa XXXX cccc\n\ntail line\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, patchedBody, 'patch');
+      applyAgentMarkdownWrite(session.dc.document, patchedBody, 'patch');
     }, session.origin);
     ytext.unobserve(observer);
 
@@ -1480,15 +1426,15 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     expect(insertCharCount).toBeLessThanOrEqual('aaaa XXXX cccc\n'.length);
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'patch');
+      applyAgentMarkdownWrite(session.dc.document, '', 'patch');
     }, session.origin);
     expect(ytext.toString()).toBe('');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, 'restored\n', 'replace');
+      applyAgentMarkdownWrite(session.dc.document, 'restored\n', 'replace');
     }, session.origin);
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'append');
+      applyAgentMarkdownWrite(session.dc.document, '', 'append');
     }, session.origin);
     expect(ytext.toString()).toBe('restored\n');
   });
@@ -1498,17 +1444,12 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '# Heading\n\nOld body text.\n',
-        'replace',
-      );
+      applyAgentMarkdownWrite(session.dc.document, '# Heading\n\nOld body text.\n', 'replace');
     }, session.origin);
 
     const payload = '# Heading\n\nCompletely different body text.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, payload, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, payload, 'replace');
     }, session.origin);
 
     expect(ytext.toString()).toBe(payload);
@@ -1519,18 +1460,13 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '---\ntitle: Old\n---\nOld body.\n',
-        'replace',
-      );
+      applyAgentMarkdownWrite(session.dc.document, '---\ntitle: Old\n---\nOld body.\n', 'replace');
     }, session.origin);
     expect(ytext.toString()).toContain('title: Old');
 
     const payload = '---\ntitle: New\n---\nNew body.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, payload, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, payload, 'replace');
     }, session.origin);
 
     expect(ytext.toString()).toBe(payload);
@@ -1544,7 +1480,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     session.dc.document.transact(() => {
       applyAgentMarkdownWrite(
-        localDocExtensions,
         session.dc.document,
         '---\ntitle: Existing\n---\nOriginal body.\n',
         'replace',
@@ -1553,7 +1488,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const bodyOnly = 'Body-only replacement, no FM.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, bodyOnly, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, bodyOnly, 'replace');
     }, session.origin);
 
     expect(ytext.toString()).toContain('title: Existing');
@@ -1567,7 +1502,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const content = '# Heading\n\nBody paragraph.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, content, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, content, 'replace');
     }, session.origin);
 
     let mutationCount = 0;
@@ -1577,7 +1512,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     ytext.observe(observer);
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, content, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, content, 'replace');
     }, session.origin);
     ytext.unobserve(observer);
 
@@ -1589,12 +1524,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     const session = await manager.getSession('doc-gate-negative.md', 'agent-gate-negative');
     let divergence: unknown;
     session.dc.document.transact(() => {
-      divergence = applyAgentMarkdownWrite(
-        localDocExtensions,
-        session.dc.document,
-        '# Heading\n\nBody.\n',
-        'replace',
-      );
+      divergence = applyAgentMarkdownWrite(session.dc.document, '# Heading\n\nBody.\n', 'replace');
     }, session.origin);
     expect(divergence).toBeUndefined();
   });
@@ -1605,17 +1535,17 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const seed = '# Seed Heading\n\nSeed body text.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, seed, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, seed, 'replace');
     }, session.origin);
     session.um.stopCapturing();
 
     const replacement = '# Replacement Heading\n\nDifferent body content.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, replacement, 'replace');
+      applyAgentMarkdownWrite(session.dc.document, replacement, 'replace');
     }, session.origin);
     expect(ytext.toString()).toBe(replacement);
 
-    const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
+    const undone = applyAgentUndo(session, 1).undone;
     expect(undone).toBe(true);
     expect(ytext.toString()).toBe(seed);
   });
@@ -1627,7 +1557,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     try {
       first.dc.document.transact(() => {
         applyAgentMarkdownWrite(
-          localDocExtensions,
           first.dc.document,
           '# First replacement\n',
           'replace',
@@ -1643,7 +1572,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
         first.dc.document.transact(
           () => {
             applyAgentMarkdownWrite(
-              localDocExtensions,
               first.dc.document,
               '# Peer replacement\n',
               'replace',
@@ -1668,7 +1596,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     try {
       first.dc.document.transact(() => {
         applyAgentMarkdownWrite(
-          localDocExtensions,
           first.dc.document,
           '# First replacement\n',
           'replace',
@@ -1684,7 +1611,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
         first.dc.document.transact(
           () => {
             applyAgentMarkdownWrite(
-              localDocExtensions,
               first.dc.document,
               '# Peer replacement\n',
               'replace',
@@ -1717,7 +1643,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     manager.adoptAgentCreates(documentId, creator.dc.document);
     creator.dc.document.transact(() => {
       applyAgentMarkdownWrite(
-        localDocExtensions,
         creator.dc.document,
         '# Creator rewrite\n',
         'replace',
@@ -1737,7 +1662,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
       creator.dc.document.transact(
         () => {
           applyAgentMarkdownWrite(
-            localDocExtensions,
             creator.dc.document,
             '# Peer replacement\n',
             'replace',
@@ -1779,7 +1703,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     try {
       session.dc.document.transact(() => {
         applyAgentMarkdownWrite(
-          localDocExtensions,
           session.dc.document,
           'Body without frontmatter.\n',
           'replace',
@@ -1796,7 +1719,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
         session.dc.document.transact(
           () => {
             applyAgentMarkdownWrite(
-              localDocExtensions,
               session.dc.document,
               peerPayload,
               'replace',
@@ -1816,7 +1738,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
       session.dc.document.transact(
         () => {
           applyAgentMarkdownWrite(
-            localDocExtensions,
             session.dc.document,
             peerPayload,
             'replace',
@@ -1863,7 +1784,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
       try {
         first.dc.document.transact(() => {
           applyAgentMarkdownWrite(
-            localDocExtensions,
             first.dc.document,
             '# First replacement\n',
             'replace',
@@ -1879,7 +1799,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
           first.dc.document.transact(
             () => {
               applyAgentMarkdownWrite(
-                localDocExtensions,
                 first.dc.document,
                 '# Peer replacement\n',
                 'replace',
@@ -1898,7 +1817,6 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
           first.dc.document.transact(
             () => {
               applyAgentMarkdownWrite(
-                localDocExtensions,
                 first.dc.document,
                 payload,
                 position,

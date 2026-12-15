@@ -75,7 +75,7 @@ describe('document reads over the composed listener — served natively', () => 
   test('document read and lookup refuse a reserved or invalid path', async () => {
     for (const read of ['content', 'lookup']) {
       for (const [path, code] of [
-        ['__system__.md', 'RESERVED_DOC_NAME'],
+        ['__system__', 'RESERVED_DOC_NAME'],
         ['../escape.md', 'BAD_REQUEST'],
       ]) {
         const res = await fetch(

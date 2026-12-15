@@ -128,9 +128,9 @@ describe('saved passages', () => {
     );
     read.mockClear();
 
-    expect(reader.persisted('notes')).toEqual({ listStale: true });
+    expect(reader.persisted('notes.md')).toEqual({ listStale: true });
     expect(read.mock.calls).toEqual([['uncovered']]);
-    expect(reader.persisted('unrelated')).toEqual({ listStale: false });
+    expect(reader.persisted('unrelated.md')).toEqual({ listStale: false });
   });
 
   test('a read that a newer list answer covered is dropped', async () => {
@@ -173,9 +173,9 @@ describe('saved passages', () => {
     reader.sync([thread('t')], scope);
     await settle('t', unavailable);
 
-    reader.persisted('other');
+    reader.persisted('other.md');
     expect(read).toHaveBeenCalledTimes(1);
-    reader.persisted('notes');
+    reader.persisted('notes.md');
     expect(read).toHaveBeenCalledTimes(2);
   });
 

@@ -201,7 +201,7 @@ describe('DeleteSync', () => {
   test('a local delete propagates when the server side is unchanged since base', async () => {
     seed('note', 'note.md', 'body');
     const deleted: string[] = [];
-    const outcome = await makeSync(fakeServer({ note: 'body' }, deleted)).resolveLocalDelete(
+    const outcome = await makeSync(fakeServer({ 'note.md': 'body' }, deleted)).resolveLocalDelete(
       { docId: 'note', relPath: 'note.md' },
       2,
     );
@@ -225,7 +225,9 @@ describe('DeleteSync', () => {
       );
       const before = custody.readConflicts(key);
       const deleted: string[] = [];
-      const sync = makeSync(fakeServer(direction === 'local' ? { note: 'body' } : {}, deleted));
+      const sync = makeSync(
+        fakeServer(direction === 'local' ? { 'note.md': 'body' } : {}, deleted),
+      );
       const outcome =
         direction === 'local'
           ? await sync.resolveLocalDelete({ docId: 'note', relPath: 'note.md' }, 3)
@@ -243,7 +245,7 @@ describe('DeleteSync', () => {
     const body = '\uFEFF# Note\r\n\r\nbody\r\n';
     seed('note', 'note.md', body);
     const deleted: string[] = [];
-    const outcome = await makeSync(fakeServer({ note: body }, deleted)).resolveLocalDelete(
+    const outcome = await makeSync(fakeServer({ 'note.md': body }, deleted)).resolveLocalDelete(
       { docId: 'note', relPath: 'note.md' },
       2,
     );
@@ -276,7 +278,7 @@ describe('DeleteSync', () => {
     custody.writePublication(key, publication);
     const deleted: string[] = [];
     await expect(
-      makeSync(fakeServer({ note: 'body' }, deleted)).resolveLocalDelete(
+      makeSync(fakeServer({ 'note.md': 'body' }, deleted)).resolveLocalDelete(
         { docId: 'note', relPath: 'note.md' },
         3,
       ),
@@ -290,7 +292,7 @@ describe('DeleteSync', () => {
     seed('note', 'note.md', 'body');
     const deleted: string[] = [];
     const outcome = await makeSync(
-      fakeServer({ note: 'body plus a server edit' }, deleted),
+      fakeServer({ 'note.md': 'body plus a server edit' }, deleted),
     ).resolveLocalDelete({ docId: 'note', relPath: 'note.md' }, 2);
 
     expect(outcome.kind).toBe('kept');
@@ -300,7 +302,7 @@ describe('DeleteSync', () => {
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({
       actor: 'file-system',
-      doc: 'note',
+      doc: 'note.md',
       reason: 'delete-lost-to-edit',
     });
   });
@@ -312,7 +314,7 @@ describe('DeleteSync', () => {
       contentHash: 'x',
     });
     const deleted: string[] = [];
-    const outcome = await makeSync(fakeServer({ note: 'body' }, deleted)).resolveLocalDelete(
+    const outcome = await makeSync(fakeServer({ 'note.md': 'body' }, deleted)).resolveLocalDelete(
       { docId: 'note', relPath: 'note.md' },
       6,
     );
@@ -590,7 +592,7 @@ describe('DeleteSync', () => {
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({
       actor: 'openknowledge-service',
-      doc: 'note',
+      doc: 'note.md',
       reason: 'delete-lost-to-edit',
     });
   });
@@ -618,7 +620,7 @@ describe('DeleteSync', () => {
       expect(notices).toHaveLength(1);
       expect(notices[0]).toMatchObject({
         actor: 'openknowledge-service',
-        doc: 'vault/precious',
+        doc: 'vault/precious.md',
         reason: 'write-target-refused',
       });
     } finally {

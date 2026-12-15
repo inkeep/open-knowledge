@@ -69,7 +69,7 @@ function mountLink(href: string): {
     content: `<p><a href="${href}">go</a></p>`,
     extensions: [
       StarterKit.configure({ link: false }),
-      InternalLink.configure({ docName: 'NonMd' }),
+      InternalLink.configure({ docName: 'NonMd.md' }),
     ],
   });
   liveEditors.add(editor);

@@ -94,15 +94,15 @@ export function createClientRemovalReconciler(
       ports.captureRenameSnapshots(renamed);
       const activePoolDocName = ports.getActivePoolDocName();
       const cleanupDocNames: string[] = [];
-      for (const { fromDocName, toDocName } of renamed) {
-        cleanupDocNames.push(fromDocName);
-        if (activePoolDocName !== toDocName && ports.hasPooledDocument(toDocName)) {
-          cleanupDocNames.push(toDocName);
+      for (const { fromPath, toPath } of renamed) {
+        cleanupDocNames.push(fromPath);
+        if (activePoolDocName !== toPath && ports.hasPooledDocument(toPath)) {
+          cleanupDocNames.push(toPath);
         }
       }
       if (ports.renameAndClear) {
-        for (const { fromDocName, toDocName } of renamed) {
-          await ports.renameAndClear(fromDocName, toDocName);
+        for (const { fromPath, toPath } of renamed) {
+          await ports.renameAndClear(fromPath, toPath);
         }
         cleanupDocNames.length = 0;
       }
@@ -132,7 +132,7 @@ export function createClientRemovalReconciler(
 
     async reconcileLocalDraftRename(mapping) {
       ports.captureRenameSnapshots([mapping]);
-      await ports.renamePendingDraft(mapping.fromDocName, mapping.toDocName, () =>
+      await ports.renamePendingDraft(mapping.fromPath, mapping.toPath, () =>
         ports.remapTabs({
           renamed: [mapping],
           renamedFolders: [],
@@ -152,7 +152,7 @@ export function createClientRemovalReconciler(
       const focusGeneration = ports.beginAuthRenameFocus(fromDocName, toDocName);
       try {
         const wasActive = ports.getActivePoolDocName() === fromDocName;
-        const renamed = [{ fromDocName, toDocName }];
+        const renamed = [{ fromPath: fromDocName, toPath: toDocName }];
         ports.captureRenameSnapshots(renamed);
         if (ports.renameAndClear) await ports.renameAndClear(fromDocName, toDocName);
         else await Promise.all([ports.closeAndClear(fromDocName), ports.closeAndClear(toDocName)]);
@@ -178,7 +178,7 @@ export function createClientRemovalReconciler(
           ports.navigateHome();
         return;
       }
-      const renamed = [{ fromDocName, toDocName }];
+      const renamed = [{ fromPath: fromDocName, toPath: toDocName }];
       if (wasActive) ports.openAndActivate(toDocName);
       ports.remapTabs({ renamed, renamedFolders: [], renamedAssets: [], routeWrite: 'push' });
       const remappedActiveTarget = ports.remapActiveTargetForRename(fromDocName, toDocName);

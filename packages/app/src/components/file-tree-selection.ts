@@ -6,18 +6,13 @@ import {
 import {
   type InlineAssetMediaKind,
   isTextDocumentName,
+  textFileYieldsToPageSibling,
 } from '@inkeep/openknowledge-core/constants/upload';
 import { assetTabId, docTabId } from '@/editor/editor-tabs';
 import { brainCapabilities } from '@/lib/brain-capabilities';
 import { hashFromAssetPath } from '@/lib/doc-hash';
-import {
-  docNameToTreePath,
-  fileEntryToTreePath,
-  findEntryByTreePath,
-  treeFilePathToDocumentDocName,
-  treePathToAppPath,
-} from './file-tree-adapter';
-import type { DocumentEntry, FileEntry } from './file-tree-utils';
+import { fileEntryToTreePath, findEntryByTreePath, stripTrailingSlash } from './file-tree-adapter';
+import type { FileEntry } from './file-tree-utils';
 import { isAssetEntry, isDocumentEntry, isFolderEntry } from './file-tree-utils';
 import {
   configContentNavigationTarget,
@@ -102,6 +97,10 @@ export function resolveFileTreeSelection(
   }
 }
 
+function listsDocument(entries: readonly FileEntry[]): (path: string) => boolean {
+  return (path) => entries.some((item) => isDocumentEntry(item) && item.docName === path);
+}
+
 function assetSelection(entry: Extract<FileEntry, { kind: 'asset' }>): FileTreeSelectionAction {
   return {
     kind: 'asset',
@@ -109,10 +108,6 @@ function assetSelection(entry: Extract<FileEntry, { kind: 'asset' }>): FileTreeS
     hash: hashFromAssetPath(entry.path),
     mediaKind: entry.mediaKind,
   };
-}
-
-function namesListedDocument(path: string, entries: readonly FileEntry[]): boolean {
-  return entries.some((item) => isDocumentEntry(item) && item.docName === path);
 }
 
 export function resolveFileTreeSelectionAction(
@@ -129,17 +124,11 @@ export function resolveFileTreeSelectionAction(
   if (catalogDocuments && entry && isAssetEntry(entry)) {
     return assetSelection(entry);
   }
-  const appPath = treePathToAppPath(selectedPath);
-  const documentDocName = selectedPath.endsWith('/')
-    ? appPath
-    : treeFilePathToDocumentDocName(selectedPath, entries);
-  if (documentDocName !== appPath) {
-    return { kind: 'document', path: documentDocName };
-  }
+  const appPath = stripTrailingSlash(selectedPath);
   if (entry && isAssetEntry(entry)) {
     if (
       isTextDocumentName(entry.path) &&
-      !namesListedDocument(entry.path, entries) &&
+      !textFileYieldsToPageSibling(entry.path, listsDocument(entries)) &&
       !(
         isEditableTextDocFile(entry.path) &&
         isDocumentOverOpenByteLimit(entry.size, TEXT_DOC_OPEN_BYTE_LIMIT)
@@ -171,21 +160,15 @@ export function resolveFileTreeSelectionAction(
 }
 
 export function treePathForDocument(
-  docName: string,
+  path: string,
   entries: readonly FileEntry[],
   {
     catalogDocuments = brainCapabilities().textDocuments === 'catalog',
   }: ResolveFileTreeSelectionActionOptions = {},
 ): string {
-  const documentEntry = entries.find(
-    (item): item is DocumentEntry => isDocumentEntry(item) && item.docName === docName,
-  );
-  if (documentEntry) return docNameToTreePath(docName, documentEntry.docExt);
-  if (!catalogDocuments && isTextDocumentName(docName)) {
-    const assetEntry = entries.find((item) => isAssetEntry(item) && item.path === docName);
-    if (assetEntry) return fileEntryToTreePath(assetEntry);
-  }
-  return docNameToTreePath(docName);
+  if (catalogDocuments || !isTextDocumentName(path) || listsDocument(entries)(path)) return path;
+  const assetEntry = entries.find((item) => isAssetEntry(item) && item.path === path);
+  return assetEntry === undefined ? path : fileEntryToTreePath(assetEntry);
 }
 
 export function previewTabIdForTreePath(
@@ -196,13 +179,7 @@ export function previewTabIdForTreePath(
   const action = resolveFileTreeSelectionAction(treePath, entries);
   if (action.kind === 'asset') return assetTabId(action.path);
   if (action.kind !== 'document') return null;
-  const docEntry = entries.find(
-    (item): item is DocumentEntry => isDocumentEntry(item) && item.docName === action.path,
-  );
-  const configTarget = configContentNavigationTarget(action.path, {
-    pages,
-    docExt: docEntry?.docExt,
-  });
+  const configTarget = configContentNavigationTarget(action.path, { pages });
   if (configTarget?.kind === 'asset') return assetTabId(configTarget.assetPath);
   if (configTarget?.kind === 'doc') return docTabId(configTarget.docName);
   return docTabId(action.path);

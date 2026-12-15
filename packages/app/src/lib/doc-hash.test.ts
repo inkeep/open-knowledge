@@ -9,17 +9,17 @@ import {
   docPathFromHash,
   encodeShareTargetForHash,
   encodeSkillPreviewSegments,
-  filePathToDocName,
   hashAddressesPage,
   hashFromAssetPath,
+  hashFromDocOrArtifactName,
   hashFromDocPath,
   hashFromFolderPath,
-  hashFromListedDoc,
   hashFromListedDocOrNewPage,
   hashFromSkillFile,
   hashFromSkillPreview,
   hashFromStudioDocName,
   hashFromThreadId,
+  hashIfListed,
   hashNamesDocumentOrFolder,
   isContentRootHash,
   isManagedHashHistoryState,
@@ -42,15 +42,17 @@ import { skillLiveDocName } from './managed-artifact-doc-name';
 
 const at = storedDocumentPath;
 const listing = documentIndexOf(
-  new Map([
-    ['guides/setup', at('guides/setup.md')],
-    ['notes/draft', at('notes/draft.mdx')],
-    ['beta.md', at('beta.md.md')],
-    ['foo.md', at('foo.md')],
-    ['foo.mdx', at('foo.mdx')],
-    ['README', at('README')],
-    ['.claude/skills/run tests/SKILL', at('.claude/skills/run tests/SKILL.md')],
-  ]),
+  new Map(
+    [
+      'guides/setup.md',
+      'notes/draft.mdx',
+      'beta.md.md',
+      'foo.md',
+      'foo.mdx',
+      'README',
+      '.claude/skills/run tests/SKILL.md',
+    ].map((path) => [path, at(path)]),
+  ),
   true,
 );
 
@@ -120,9 +122,9 @@ describe('docPathFromHash', () => {
 
 describe('docNameFromHash', () => {
   test('names the document listed at the exact path the address carries', () => {
-    expect(docNameFromHash('#/guides/setup.md', listing)).toBe('guides/setup');
-    expect(docNameFromHash('#/notes/draft.mdx#intro', listing)).toBe('notes/draft');
-    expect(docNameFromHash('#/beta.md.md', listing)).toBe('beta.md');
+    expect(docNameFromHash('#/guides/setup.md', listing)).toBe('guides/setup.md');
+    expect(docNameFromHash('#/notes/draft.mdx#intro', listing)).toBe('notes/draft.mdx');
+    expect(docNameFromHash('#/beta.md.md', listing)).toBe('beta.md.md');
     expect(docNameFromHash('#/README', listing)).toBe('README');
   });
 
@@ -160,7 +162,7 @@ describe('hashNamesDocumentOrFolder', () => {
     '#/unlisted',
     '#/notes/',
     '#/__skill__/global/run-tests',
-    '#/__skills__/.claude/skills/triage/SKILL',
+    '#/__skills__/.claude/skills/triage/SKILL.md',
   ])('%s names a document or a folder', (hash) => {
     expect(hashNamesDocumentOrFolder(hash)).toBe(true);
   });
@@ -174,11 +176,11 @@ describe('hashNamesDocumentOrFolder', () => {
 });
 
 describe('the Skills Studio address of a page', () => {
-  const SKILL = '.claude/skills/run tests/SKILL';
+  const SKILL = '.claude/skills/run tests/SKILL.md';
 
   test('names the page under the skills route and reads back to it', () => {
     const hash = hashFromStudioDocName(SKILL);
-    expect(hash).toBe('#/__skills__/.claude/skills/run%20tests/SKILL');
+    expect(hash).toBe('#/__skills__/.claude/skills/run%20tests/SKILL.md');
     expect(studioDocNameFromHash(hash)).toBe(SKILL);
   });
 
@@ -187,10 +189,10 @@ describe('the Skills Studio address of a page', () => {
   });
 
   test('is not the plain page address, and the plain address is not a Studio address', () => {
-    const fileAddress = hashFromListedDoc(listing, SKILL);
+    const fileAddress = hashFromDocOrArtifactName(SKILL);
     expect(fileAddress).toBe('#/.claude/skills/run%20tests/SKILL.md');
-    expect(isSameHash(hashFromStudioDocName(SKILL), fileAddress ?? '')).toBe(false);
-    expect(studioDocNameFromHash(fileAddress ?? '')).toBeNull();
+    expect(isSameHash(hashFromStudioDocName(SKILL), fileAddress)).toBe(false);
+    expect(studioDocNameFromHash(fileAddress)).toBeNull();
   });
 
   test('names the same page the file address names, for an upload or a page load', () => {
@@ -293,30 +295,45 @@ describe('hashFromDocPath', () => {
   });
 });
 
-describe('hashFromListedDoc', () => {
-  test('a listed page links to its file path', () => {
-    expect(hashFromListedDoc(listing, 'guides/setup')).toBe('#/guides/setup.md');
-    expect(hashFromListedDoc(listing, 'notes/draft', 'intro')).toBe('#/notes/draft.mdx#intro');
-    expect(hashFromListedDoc(listing, 'README')).toBe('#/README');
-  });
-
-  test('a page whose name ends in .md links to the file that holds it', () => {
-    expect(hashFromListedDoc(listing, 'beta.md')).toBe('#/beta.md.md');
+describe('hashFromDocOrArtifactName', () => {
+  test('a document links to its own path', () => {
+    expect(hashFromDocOrArtifactName('guides/setup.md')).toBe('#/guides/setup.md');
+    expect(hashFromDocOrArtifactName('notes/draft.mdx', 'intro')).toBe('#/notes/draft.mdx#intro');
+    expect(hashFromDocOrArtifactName('README')).toBe('#/README');
+    expect(hashFromDocOrArtifactName('beta.md.md')).toBe('#/beta.md.md');
   });
 
   test('each file of a same-stem pair links to itself', () => {
-    expect(hashFromListedDoc(listing, 'foo.md')).toBe('#/foo.md');
-    expect(hashFromListedDoc(listing, 'foo.mdx')).toBe('#/foo.mdx');
+    expect(hashFromDocOrArtifactName('foo.md')).toBe('#/foo.md');
+    expect(hashFromDocOrArtifactName('foo.mdx')).toBe('#/foo.mdx');
+  });
+
+  test('a document the listing has not named yet still links to its own path', () => {
+    expect(hashFromDocOrArtifactName('notes/test.py')).toBe('#/notes/test.py');
+  });
+
+  test('a managed page keeps its own address', () => {
+    expect(hashFromDocOrArtifactName('__skill__/global/run-tests')).toBe(
+      '#/__skill__/global/run-tests',
+    );
+  });
+});
+
+describe('hashIfListed', () => {
+  test('a listed document links to its path', () => {
+    expect(hashIfListed(listing, 'guides/setup.md')).toBe('#/guides/setup.md');
+    expect(hashIfListed(listing, 'notes/draft.mdx', 'intro')).toBe('#/notes/draft.mdx#intro');
   });
 
   test('a name the listing does not hold has no link', () => {
-    expect(hashFromListedDoc(listing, 'Untitled')).toBeNull();
-    expect(hashFromListedDoc(listing, 'beta')).toBeNull();
-    expect(hashFromListedDoc(UNLISTED_DOCUMENT_INDEX, 'guides/setup')).toBeNull();
+    expect(hashIfListed(listing, 'Untitled.md')).toBeNull();
+    expect(hashIfListed(listing, 'beta.md')).toBeNull();
+    expect(hashIfListed(listing, 'guides/setup')).toBeNull();
+    expect(hashIfListed(UNLISTED_DOCUMENT_INDEX, 'guides/setup.md')).toBeNull();
   });
 
   test('a managed page keeps its own address, listed or not', () => {
-    expect(hashFromListedDoc(UNLISTED_DOCUMENT_INDEX, '__skill__/global/run-tests')).toBe(
+    expect(hashIfListed(UNLISTED_DOCUMENT_INDEX, '__skill__/global/run-tests')).toBe(
       '#/__skill__/global/run-tests',
     );
   });
@@ -348,7 +365,8 @@ describe('hashFromListedDocOrNewPage', () => {
     expect(pathOfPageToCreate('src/tool.py')).toBeNull();
     expect(pathOfPageToCreate('__skill__/global/demo')).toBeNull();
     expect(pathOfPageToCreate('notes/New Page')).toBe('notes/New Page.md');
-    expect(pathOfPageToCreate('beta.md')).toBe('beta.md.md');
+    expect(pathOfPageToCreate('beta.md')).toBe('beta.md');
+    expect(pathOfPageToCreate('notes/draft.mdx')).toBe('notes/draft.mdx');
   });
 
   test('a managed page keeps its own route, listed or not', () => {
@@ -358,9 +376,9 @@ describe('hashFromListedDocOrNewPage', () => {
   });
 
   test('a page the brain has but the listing does not name yet gets no link, not a guessed .md', () => {
-    expect(hashFromListedDocOrNewPage(listing, new Set(['notes/renamed']), 'notes/renamed')).toBe(
-      null,
-    );
+    expect(
+      hashFromListedDocOrNewPage(listing, new Set(['notes/renamed.md']), 'notes/renamed.md'),
+    ).toBe(null);
   });
 
   test('before the first listing no page gets a link', () => {
@@ -368,8 +386,10 @@ describe('hashFromListedDocOrNewPage', () => {
   });
 
   test('a listed document keeps the path the listing gives it', () => {
-    expect(hashFromListedDocOrNewPage(listing, NO_PAGES, 'notes/draft')).toBe('#/notes/draft.mdx');
-    expect(hashFromListedDocOrNewPage(listing, NO_PAGES, 'beta.md')).toBe('#/beta.md.md');
+    expect(hashFromListedDocOrNewPage(listing, NO_PAGES, 'notes/draft.mdx')).toBe(
+      '#/notes/draft.mdx',
+    );
+    expect(hashFromListedDocOrNewPage(listing, NO_PAGES, 'beta.md.md')).toBe('#/beta.md.md');
   });
 });
 
@@ -733,9 +753,7 @@ describe('skill doc names round-trip as documents', () => {
   test('skill doc name round-trips through the hash', () => {
     const docName = skillLiveDocName('global', 'run-tests');
     expect(docName).toBe('__skill__/global/run-tests');
-    expect(hashFromListedDoc(UNLISTED_DOCUMENT_INDEX, docName)).toBe(
-      '#/__skill__/global/run-tests',
-    );
+    expect(hashFromDocOrArtifactName(docName)).toBe('#/__skill__/global/run-tests');
     expect(docNameFromHash('#/__skill__/global/run-tests', UNLISTED_DOCUMENT_INDEX)).toBe(docName);
     expect(docPathFromHash('#/__skill__/global/run-tests')).toBeNull();
   });
@@ -919,27 +937,6 @@ describe('skill-preview hash', () => {
     });
     expect(docNameFromHash(hash, listing)).toBeNull();
     expect(docPathFromHash(hash)).toBeNull();
-  });
-});
-
-describe('filePathToDocName', () => {
-  test('strips a markdown extension', () => {
-    expect(filePathToDocName('notes.md')).toBe('notes');
-    expect(filePathToDocName('guide.mdx')).toBe('guide');
-    expect(filePathToDocName('docs/nested/intro.md')).toBe('docs/nested/intro');
-  });
-
-  test('strips an uppercase extension and leaves the stem case alone', () => {
-    expect(filePathToDocName('NOTES.MD')).toBe('NOTES');
-    expect(filePathToDocName('docs/Guide.MDX')).toBe('docs/Guide');
-    expect(filePathToDocName('ReadMe.Md')).toBe('ReadMe');
-  });
-
-  test('leaves a path it does not own unchanged', () => {
-    expect(filePathToDocName('diagram.png')).toBe('diagram.png');
-    expect(filePathToDocName('notes.markdown')).toBe('notes.markdown');
-    expect(filePathToDocName('mdx')).toBe('mdx');
-    expect(filePathToDocName('')).toBe('');
   });
 });
 

@@ -170,16 +170,16 @@ describe('test-reset with scope=server returns an isolated server to its booted 
   test('a connected client, an agent session, a removal record and the documents they loaded are gone after the reset', async () => {
     const server = await isolatedServer();
     writeFileSync(join(server.contentDir, 'scratch.md'), 'kept on disk\n', 'utf-8');
-    await openClientThatStaysAway(server, 'scratch');
-    await agentWrite(server, 'agent-notes', 'written by an agent\n');
-    await agentWrite(server, 'gone', 'deleted before the reset\n');
+    await openClientThatStaysAway(server, 'scratch.md');
+    await agentWrite(server, 'agent-notes.md', 'written by an agent\n');
+    await agentWrite(server, 'gone.md', 'deleted before the reset\n');
     const deleted = await cliFetch(`${server.baseUrl}/api/delete-path`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', path: 'gone' }),
+      body: JSON.stringify({ kind: 'file', path: 'gone.md' }),
     });
     expect(deleted.status).toBe(200);
-    expect(server.hocuspocus.documents.has('scratch')).toBe(true);
+    expect(server.hocuspocus.documents.has('scratch.md')).toBe(true);
     expect(server.sessionManager.liveSessionCount).toBeGreaterThan(0);
 
     const response = await resetServer(server);
@@ -206,7 +206,7 @@ describe('test-reset with scope=server returns an isolated server to its booted 
     });
     writeFileSync(join(contentDir, 'sidebar-folder', 'left-behind.md'), '# earlier run\n', 'utf-8');
     await pollUntil(
-      async () => (await pageNames(server)).includes('sidebar-folder/left-behind'),
+      async () => (await pageNames(server)).includes('sidebar-folder/left-behind.md'),
       30_000,
       100,
       'the server to see a page an earlier run left on disk',
@@ -215,7 +215,7 @@ describe('test-reset with scope=server returns an isolated server to its booted 
     const deleted = await cliFetch(`${server.baseUrl}/api/delete-path`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', path: 'sidebar-folder/left-behind' }),
+      body: JSON.stringify({ kind: 'file', path: 'sidebar-folder/left-behind.md' }),
     });
     expect(deleted.status).toBe(200);
     const response = await resetServer(server);
@@ -229,7 +229,7 @@ describe('test-reset with scope=server returns an isolated server to its booted 
     ).toEqual([]);
     writeFileSync(join(contentDir, 'sidebar-folder', 'after-reset.md'), '', 'utf-8');
     await pollUntil(
-      async () => (await pageNames(server)).includes('sidebar-folder/after-reset'),
+      async () => (await pageNames(server)).includes('sidebar-folder/after-reset.md'),
       30_000,
       100,
       'the server to see a page written after the reset',
@@ -262,10 +262,12 @@ describe('test-reset with scope=server returns an isolated server to its booted 
     const other = await isolatedServer();
     await saveBrainSettings(reset);
     await saveBrainSettings(other);
-    const client = await createTestClient(other.port, 'test-doc', { skipInvariantWatcher: true });
+    const client = await createTestClient(other.port, 'test-doc.md', {
+      skipInvariantWatcher: true,
+    });
     opened.push(() => client.cleanup());
     client.ytext.insert(0, 'live in the other server\n');
-    await agentWrite(other, 'agent-notes', 'other server agent\n');
+    await agentWrite(other, 'agent-notes.md', 'other server agent\n');
     const settingsBefore = readFileSync(brainConfigPath(other), 'utf-8');
 
     expect((await resetServer(reset)).status).toBe(200);
@@ -274,7 +276,7 @@ describe('test-reset with scope=server returns an isolated server to its booted 
     expect(await brainSettings(other)).toMatchObject({
       'content.attachmentFolderPath': { value: 'assets' },
     });
-    expect(other.hocuspocus.documents.has('test-doc')).toBe(true);
+    expect(other.hocuspocus.documents.has('test-doc.md')).toBe(true);
     expect(other.sessionManager.liveSessionCount).toBeGreaterThan(0);
     expect(client.provider.isSynced).toBe(true);
     expect(client.ytext.toString()).toContain('live in the other server');

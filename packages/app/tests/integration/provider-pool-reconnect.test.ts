@@ -75,7 +75,7 @@ async function seedAndSyncSingleClient(
   pool: ProviderPool,
   docName: string,
 ): Promise<import('@hocuspocus/provider').HocuspocusProvider> {
-  writeFileSync(join(server.contentDir, `${docName}.md`), SMALL_FIXTURE, 'utf-8');
+  writeFileSync(join(server.contentDir, docName), SMALL_FIXTURE, 'utf-8');
   pool.open(docName);
   pool.setActive(docName);
   await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
@@ -120,15 +120,15 @@ describe('ProviderPool reconnects', () => {
     const server = await createInspectableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = 'reload-doc';
-    writeFileSync(join(server.contentDir, `${docName}.md`), SMALL_FIXTURE, 'utf-8');
+    const docName = 'reload-doc.md';
+    writeFileSync(join(server.contentDir, docName), SMALL_FIXTURE, 'utf-8');
 
     const firstPool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     const serverInstanceId = await seedPoolServerInstanceId(server, firstPool);
     await seedAndSyncSingleClient(server, firstPool, docName);
     await wait(300);
 
-    const baseline = readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8');
+    const baseline = readFileSync(join(server.contentDir, docName), 'utf-8');
     const baselineHeadings = (baseline.match(/# Test Document/g) ?? []).length;
     const baselineLinks = (baseline.match(/\[\[test-doc\]\]/g) ?? []).length;
     expect(baselineHeadings).toBe(2);
@@ -148,7 +148,7 @@ describe('ProviderPool reconnects', () => {
     await wait(300);
 
     const afterReload = await pollDiskContentStable(
-      join(server.contentDir, `${docName}.md`),
+      join(server.contentDir, docName),
       (content) => content.includes('# Test Document') && content.includes('[[test-doc]]'),
       { timeoutMs: 5000, settleMs: 400 },
     );
@@ -161,8 +161,8 @@ describe('ProviderPool reconnects', () => {
     let server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = 'page-reload-doc';
-    writeFileSync(join(server.contentDir, `${docName}.md`), SMALL_FIXTURE, 'utf-8');
+    const docName = 'page-reload-doc.md';
+    writeFileSync(join(server.contentDir, docName), SMALL_FIXTURE, 'utf-8');
 
     const storageMap = new Map<string, string>();
     const storage = {
@@ -180,7 +180,7 @@ describe('ProviderPool reconnects', () => {
     await seedAndSyncSingleClient(server, firstPool, docName);
     await wait(300);
 
-    const baseline = readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8');
+    const baseline = readFileSync(join(server.contentDir, docName), 'utf-8');
     const baselineHeadings = (baseline.match(/# Test Document/g) ?? []).length;
     const baselineLinks = (baseline.match(/\[\[test-doc\]\]/g) ?? []).length;
     expect(baselineHeadings).toBe(2);
@@ -202,7 +202,7 @@ describe('ProviderPool reconnects', () => {
     await wait(300);
 
     const afterReload = await pollDiskContentStable(
-      join(server.contentDir, `${docName}.md`),
+      join(server.contentDir, docName),
       (c) => c.includes('# Test Document') && c.includes('[[test-doc]]'),
       { timeoutMs: 5000, settleMs: 400 },
     );
@@ -219,7 +219,7 @@ describe('ProviderPool reconnects', () => {
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    const firstProvider = await seedAndSyncSingleClient(server, pool, 'test-doc');
+    const firstProvider = await seedAndSyncSingleClient(server, pool, 'test-doc.md');
 
     const baseline = readFileSync(join(server.contentDir, 'test-doc.md'), 'utf-8');
     expect((baseline.match(/\[\[test-doc\]\]/g) ?? []).length).toBe(1);
@@ -252,7 +252,7 @@ describe('ProviderPool reconnects', () => {
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    await seedAndSyncSingleClient(server, pool, 'test-doc');
+    await seedAndSyncSingleClient(server, pool, 'test-doc.md');
 
     const baseline = readFileSync(join(server.contentDir, 'test-doc.md'), 'utf-8');
     const baselineTestDocLinks = (baseline.match(/\[\[test-doc\]\]/g) ?? []).length;
@@ -306,13 +306,13 @@ describe('ProviderPool reconnects', () => {
     expect(afterHeadings).toBe(baselineHeadings);
     expect(afterAsdfLinks).toBe(baselineAsdfLinks);
 
-    const serverPeer = await createTestClient(server.port, 'test-doc');
+    const serverPeer = await createTestClient(server.port, 'test-doc.md');
     cleanups.push(() => serverPeer.cleanup());
     const activeEntry = pool.getActive();
     if (!activeEntry) throw new Error('pool has no active entry after reconnect');
     assertNoClientIdDrift(
       {
-        docName: 'test-doc',
+        docName: 'test-doc.md',
         doc: activeEntry.provider.document,
         ytext: activeEntry.provider.document.getText('source'),
         fragment: activeEntry.provider.document.getXmlFragment('default'),
@@ -343,7 +343,7 @@ describe('ProviderPool reconnects', () => {
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    const firstProvider = await seedAndSyncSingleClient(server, pool, 'test-doc');
+    const firstProvider = await seedAndSyncSingleClient(server, pool, 'test-doc.md');
 
     const UNIQUE_LOCAL_MARKER = 'T4-LOCAL-EDIT-MARKER-9f3a';
     const doc = firstProvider.document;

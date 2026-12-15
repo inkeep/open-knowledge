@@ -1,5 +1,6 @@
 import { namespaceSortExtension, type StoredAssetScanVerdict } from '@inkeep/openknowledge-core';
 import { rewriteCommentFileLinks } from '@inkeep/openknowledge-core/comments-api';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import type {
   AssetTombstone,
@@ -8,7 +9,6 @@ import type {
   DocFileSuffix,
   DocId,
   DocMutationAttribution,
-  DocName,
   DocRestoreRefusal,
   DocRestoreState,
   DocTombstone,
@@ -37,7 +37,7 @@ import {
 import { namespaceSortMetadata } from '../../namespace/sort-key.ts';
 import { type AssetRecordRef, assetStoredLeafOf } from '../asset-records.ts';
 import type { AssetRowInput, FolderRowInput } from '../namespace-replica.ts';
-import { docFileSuffix, docLeafSql, filenameOf } from './names.ts';
+import { docFileSuffix } from './names.ts';
 
 export interface CatalogObserver {
   docsMoved?(conn: BrainTransaction, docIds: readonly string[]): void;
@@ -155,7 +155,7 @@ function vacatedNameStamp(ctx: CatalogContext, conn: BrainTransaction): number {
 export interface CatalogNameHolder {
   readonly docId: DocId;
   readonly epoch: string;
-  readonly deletedAs?: DocName;
+  readonly deletedAs?: DocumentPath;
 }
 
 function latestVacatingEvent<Row>(
@@ -176,7 +176,7 @@ function latestVacatingEvent<Row>(
 export function sqlNameHolder(
   conn: BrainTransaction,
   brainId: string,
-  name: DocName,
+  name: DocumentPath,
   now: number,
 ): CatalogNameHolder | undefined {
   const held = latestVacatingEvent<{ doc_id: string }>(
@@ -194,7 +194,7 @@ export function sqlIdHolder(
   brainId: string,
   docId: DocId,
   now: number,
-  lastName?: DocName,
+  lastName?: DocumentPath,
 ): CatalogNameHolder | undefined {
   const doc = conn.query<{
     current_epoch: string;
@@ -214,7 +214,9 @@ export function sqlIdHolder(
     to_name: string | null;
   }>(conn, 'doc_id = $1', [docId], 'op, from_name, to_name');
   const deletedAs = last?.op === 'delete' ? last.from_name : (last?.to_name ?? lastName);
-  return deletedAs === undefined ? undefined : { docId, epoch: doc.current_epoch, deletedAs };
+  return deletedAs === undefined
+    ? undefined
+    : { docId, epoch: doc.current_epoch, deletedAs: storedDocumentPath(deletedAs) };
 }
 
 export interface CarriedDocMove {
@@ -353,8 +355,8 @@ export function sqlDeleteSubtree(
           WHERE f.brain_id = $2 AND f.deleted_at IS NULL
        )
        SELECT d.doc_id, d.current_epoch,
-              CASE WHEN s.rel_path = '' THEN ${docLeafSql('d')}
-                   ELSE s.rel_path || '/' || ${docLeafSql('d')} END AS rel_path
+              CASE WHEN s.rel_path = '' THEN d.name
+                   ELSE s.rel_path || '/' || d.name END AS rel_path
          FROM docs d
          JOIN subtree s ON d.parent_folder_id = s.folder_id
         WHERE d.brain_id = $2 AND d.deleted_at IS NULL`,
@@ -468,7 +470,7 @@ export function sqlDeleteSubtree(
   });
   const deleted = removed.rows.map((row) => ({
     id: parseDocId(row.doc_id),
-    name: `${name}/${row.rel_path}`,
+    path: storedDocumentPath(`${name}/${row.rel_path}`),
     epoch: row.current_epoch,
   }));
   if (deleted.length > 0) {
@@ -478,7 +480,7 @@ export function sqlDeleteSubtree(
         docId: doc.id,
         folderId,
         op: 'delete',
-        fromName: doc.name,
+        fromName: doc.path,
         toName: null,
         attribution,
         timestamp,
@@ -520,7 +522,7 @@ export function sqlDeleteDoc(
   ctx: CatalogContext,
   conn: BrainTransaction,
   id: DocId,
-  name: DocName | undefined,
+  name: DocumentPath | undefined,
   attribution: DocMutationAttribution | undefined,
   trashLifetimeMs: number | null,
 ): string {
@@ -662,13 +664,12 @@ export function sqlReviveDocAt(
   plan: {
     readonly parentFolderId: string | null;
     readonly leaf: string;
-    readonly suffix: DocFileSuffix;
-    readonly name: DocName;
+    readonly path: DocumentPath;
     readonly attribution: DocMutationAttribution;
   },
 ): void {
   conn.wrote('document');
-  const fileName = filenameOf(plan, plan.leaf);
+  const fileName = plan.leaf;
   const sort = namespaceSortMetadata(fileName);
   const revivedAt = ctx.now();
   const before = conn.query<{ name: string }>(
@@ -701,7 +702,7 @@ export function sqlReviveDocAt(
   if (revived.rowCount === 0)
     throw new Error(`Deleted document changed before it was revived: ${deleted.id}`);
   resumeLogPending(conn, deleted.id);
-  noteKindChange(ctx, conn, deleted.id, before, plan.suffix);
+  noteKindChange(ctx, conn, deleted.id, before, docFileSuffix(plan.leaf));
   ctx.observer?.docsMoved?.(conn, [deleted.id]);
   ctx.observer?.docsCataloged?.(conn, [deleted.id]);
   ctx.observer?.docsRevived?.(conn, [deleted.id]);
@@ -715,7 +716,7 @@ export function sqlReviveDocAt(
     folderId: null,
     op: 'restore',
     fromName: null,
-    toName: plan.name,
+    toName: plan.path,
     attribution: plan.attribution,
   });
 }
@@ -1003,14 +1004,13 @@ export function sqlRenameDoc(
   plan: {
     readonly parentFolderId: string | null;
     readonly leaf: string;
-    readonly suffix: DocFileSuffix;
     readonly from: string;
     readonly to: string;
     readonly attribution: DocMutationAttribution;
   },
 ): string {
   conn.wrote('document');
-  const fileName = filenameOf(plan, plan.leaf);
+  const fileName = plan.leaf;
   const sort = namespaceSortMetadata(fileName);
   const source = conn.query<{
     parent_folder_id: string | null;
@@ -1041,7 +1041,7 @@ export function sqlRenameDoc(
       ctx.brainId,
     ],
   );
-  noteKindChange(ctx, conn, id, source.name, plan.suffix);
+  noteKindChange(ctx, conn, id, source.name, docFileSuffix(plan.leaf));
   ctx.observer?.docsMoved?.(conn, [id]);
   ctx.observer?.docsCataloged?.(conn, [id]);
   recordNamespaceRename(conn, {
@@ -1087,14 +1087,13 @@ export function sqlCreateDoc(
     readonly currentEpoch: string;
     readonly parentFolderId: string | null;
     readonly leaf: string;
-    readonly suffix: DocFileSuffix;
-    readonly name: DocName;
+    readonly path: DocumentPath;
     readonly createdAt: number;
     readonly attribution?: DocMutationAttribution;
   },
 ): void {
   conn.wrote('document');
-  const fileName = filenameOf(plan, plan.leaf);
+  const fileName = plan.leaf;
   const sort = namespaceSortMetadata(fileName);
   const timestamp = ctx.now();
   conn.query(
@@ -1131,7 +1130,7 @@ export function sqlCreateDoc(
       folderId: null,
       op: 'create',
       fromName: null,
-      toName: plan.name,
+      toName: plan.path,
       attribution: plan.attribution,
     });
 }

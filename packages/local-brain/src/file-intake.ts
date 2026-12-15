@@ -15,7 +15,7 @@ import { portablePathKey } from '@inkeep/openknowledge-sqlite-storage/registry/c
 import * as Y from 'yjs';
 import { heldOnlyByFileAt } from './destination-holds.ts';
 import { isDisplacedVersion } from './displaced-versions.ts';
-import { importedDocNameForFile, lexicalDocClass } from './document-class.ts';
+import { documentPathOfFile, lexicalDocClass } from './document-class.ts';
 import { recordedBirth } from './inventory.ts';
 import { type KeptVersionSite, type KeptVersions, noticeKeptVersions } from './kept-versions.ts';
 
@@ -98,7 +98,7 @@ export function embedResolverFor(
     embeds && {
       resolveEmbed: embeds.resolveEmbed,
       ...(embeds.resolveSize === undefined ? {} : { resolveSize: embeds.resolveSize }),
-      sourcePath: relPath.replace(/\.mdx?$/, ''),
+      sourcePath: relPath,
     }
   );
 }
@@ -189,7 +189,7 @@ export function reconcileLocalFile(
   try {
     replayDocStateInTransaction(tx, canonical, proposal.docId, doc.current_epoch, head);
     const ours = canonical.getText('source').toString();
-    const docName = importedDocNameForFile(proposal.relPath);
+    const docName = documentPathOfFile(proposal.relPath);
     const olderCopy =
       theirs !== ours &&
       proposal.keepNewer !== undefined &&

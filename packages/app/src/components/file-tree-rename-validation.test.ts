@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
   getFileExtension,
-  hasSupportedDocumentExtension,
   replaceFileExtension,
   validateAndCoerceRenameDestination,
 } from './file-tree-rename-validation';
@@ -212,18 +211,6 @@ describe('validateAndCoerceRenameDestination — allow paths', () => {
       kind: 'allow',
       destinationPath: 'bar.TX',
     });
-  });
-});
-
-describe('hasSupportedDocumentExtension', () => {
-  test('recognizes managed markdown extensions case-insensitively', () => {
-    expect(hasSupportedDocumentExtension('foo.md')).toBe(true);
-    expect(hasSupportedDocumentExtension('foo.MDX')).toBe(true);
-  });
-
-  test('returns false for arbitrary file extensions', () => {
-    expect(hasSupportedDocumentExtension('foo.txt')).toBe(false);
-    expect(hasSupportedDocumentExtension('foo')).toBe(false);
   });
 });
 

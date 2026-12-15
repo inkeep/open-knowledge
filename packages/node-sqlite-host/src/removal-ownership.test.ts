@@ -1,6 +1,8 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { connectFetchMcpClient } from '@inkeep/openknowledge-server/testing';
@@ -75,13 +77,13 @@ function holdFirstUnload(host: LocalFolderHost, docName: string) {
 
 function nameSettles(
   host: LocalFolderHost,
-  name: string,
+  name: DocumentPath,
   settled: (id: string | undefined) => boolean,
 ): Promise<string | undefined> {
   const registry = host.localBrain.storage.docRegistry;
   const witnessed = Promise.withResolvers<string | undefined>();
   const check = () => {
-    const id = registry.idForName(name);
+    const id = registry.idForPath(name);
     if (settled(id)) witnessed.resolve(id);
   };
   const unsubscribe = registry.onChange(check);
@@ -114,30 +116,30 @@ test('an API delete committed before a replacement took the name closes only the
   );
   const { hocuspocus } = host.runtime;
   const registry = host.localBrain.storage.docRegistry;
-  const removedB = registry.idForName('folder/b');
+  const removedB = registry.idForPath(storedDocumentPath('folder/b.md'));
   expect(removedB).toBeDefined();
-  await loadDirectly(host, 'folder/a');
-  expect(hocuspocus.documents.has('folder/b')).toBe(false);
-  const unload = holdFirstUnload(host, 'folder/a');
+  await loadDirectly(host, 'folder/a.md');
+  expect(hocuspocus.documents.has('folder/b.md')).toBe(false);
+  const unload = holdFirstUnload(host, 'folder/a.md');
   const replacementCommitted = nameSettles(
     host,
-    'folder/b',
+    storedDocumentPath('folder/b.md'),
     (id) => id !== undefined && id !== removedB,
   );
 
   const deleting = ownedPost(host, 'delete-path', { kind: 'folder', path: 'folder' });
   await unload.reached;
-  expect(registry.idForName('folder/b')).toBeUndefined();
+  expect(registry.idForPath(storedDocumentPath('folder/b.md'))).toBeUndefined();
   const creating = ownedPost(host, 'create-page', { path: 'folder/b.md' });
   const replacement = await replacementCommitted;
-  const installed = await loadDirectly(host, 'folder/b');
+  const installed = await loadDirectly(host, 'folder/b.md');
   unload.release();
 
   expect(await deleting).toMatchObject({ status: 200 });
   expect((await creating).status).toBeLessThan(300);
-  expect(hocuspocus.documents.get('folder/b')).toBe(installed);
+  expect(hocuspocus.documents.get('folder/b.md')).toBe(installed);
   expect(installed?.getMap('lifecycle').get('status')).toBeUndefined();
-  expect(registry.idForName('folder/b')).toBe(replacement);
+  expect(registry.idForPath(storedDocumentPath('folder/b.md'))).toBe(replacement);
 });
 
 test('an API rename committed before a replacement took the name closes only the renamed page', async () => {
@@ -146,14 +148,14 @@ test('an API rename committed before a replacement took the name closes only the
   );
   const { hocuspocus } = host.runtime;
   const registry = host.localBrain.storage.docRegistry;
-  const movedB = registry.idForName('folder/b');
+  const movedB = registry.idForPath(storedDocumentPath('folder/b.md'));
   expect(movedB).toBeDefined();
-  await loadDirectly(host, 'folder/a');
-  expect(hocuspocus.documents.has('folder/b')).toBe(false);
-  const unload = holdFirstUnload(host, 'folder/a');
+  await loadDirectly(host, 'folder/a.md');
+  expect(hocuspocus.documents.has('folder/b.md')).toBe(false);
+  const unload = holdFirstUnload(host, 'folder/a.md');
   const replacementCommitted = nameSettles(
     host,
-    'folder/b',
+    storedDocumentPath('folder/b.md'),
     (id) => id !== undefined && id !== movedB,
   );
 
@@ -163,18 +165,18 @@ test('an API rename committed before a replacement took the name closes only the
     toPath: 'moved',
   });
   await unload.reached;
-  expect(registry.idForName('folder/b')).toBeUndefined();
-  expect(registry.idForName('moved/b')).toBe(movedB);
+  expect(registry.idForPath(storedDocumentPath('folder/b.md'))).toBeUndefined();
+  expect(registry.idForPath(storedDocumentPath('moved/b.md'))).toBe(movedB);
   const creating = ownedPost(host, 'create-page', { path: 'folder/b.md' });
   const replacement = await replacementCommitted;
-  const installed = await loadDirectly(host, 'folder/b');
+  const installed = await loadDirectly(host, 'folder/b.md');
   unload.release();
 
   expect(await renaming).toMatchObject({ status: 200 });
   expect((await creating).status).toBeLessThan(300);
-  expect(hocuspocus.documents.get('folder/b')).toBe(installed);
+  expect(hocuspocus.documents.get('folder/b.md')).toBe(installed);
   expect(installed?.getMap('lifecycle').get('status')).toBeUndefined();
-  expect(registry.idForName('folder/b')).toBe(replacement);
+  expect(registry.idForPath(storedDocumentPath('folder/b.md'))).toBe(replacement);
 });
 
 test('a held folder delete touches neither a page recreated and deleted during its hold nor the page recreated after that', async () => {
@@ -183,39 +185,47 @@ test('a held folder delete touches neither a page recreated and deleted during i
   );
   const { hocuspocus } = host.runtime;
   const registry = host.localBrain.storage.docRegistry;
-  const first = registry.idForName('folder/b');
+  const first = registry.idForPath(storedDocumentPath('folder/b.md'));
   expect(first).toBeDefined();
-  await loadDirectly(host, 'folder/a');
-  const unload = holdFirstUnload(host, 'folder/a');
+  await loadDirectly(host, 'folder/a.md');
+  const unload = holdFirstUnload(host, 'folder/a.md');
 
   const deleting = ownedPost(host, 'delete-path', { kind: 'folder', path: 'folder' });
   await unload.reached;
-  expect(registry.idForName('folder/b')).toBeUndefined();
+  expect(registry.idForPath(storedDocumentPath('folder/b.md'))).toBeUndefined();
 
-  const secondCommitted = nameSettles(host, 'folder/b', (id) => id !== undefined && id !== first);
+  const secondCommitted = nameSettles(
+    host,
+    storedDocumentPath('folder/b.md'),
+    (id) => id !== undefined && id !== first,
+  );
   const creatingSecond = ownedPost(host, 'create-page', { path: 'folder/b.md' });
   const second = await secondCommitted;
-  const secondRemoved = nameSettles(host, 'folder/b', (id) => id === undefined);
-  const deletingSecond = ownedPost(host, 'delete-path', { kind: 'file', path: 'folder/b' });
+  const secondRemoved = nameSettles(
+    host,
+    storedDocumentPath('folder/b.md'),
+    (id) => id === undefined,
+  );
+  const deletingSecond = ownedPost(host, 'delete-path', { kind: 'file', path: 'folder/b.md' });
   await secondRemoved;
 
   const thirdCommitted = nameSettles(
     host,
-    'folder/b',
+    storedDocumentPath('folder/b.md'),
     (id) => id !== undefined && id !== first && id !== second,
   );
   const creatingThird = ownedPost(host, 'create-page', { path: 'folder/b.md' });
   const third = await thirdCommitted;
-  const installed = await loadDirectly(host, 'folder/b');
+  const installed = await loadDirectly(host, 'folder/b.md');
   unload.release();
 
   expect(await deleting).toMatchObject({ status: 200 });
   expect((await creatingSecond).status).toBeLessThan(300);
   expect(await deletingSecond).toMatchObject({ status: 200 });
   expect((await creatingThird).status).toBeLessThan(300);
-  expect(hocuspocus.documents.get('folder/b')).toBe(installed);
+  expect(hocuspocus.documents.get('folder/b.md')).toBe(installed);
   expect(installed?.getMap('lifecycle').get('status')).toBeUndefined();
-  expect(registry.idForName('folder/b')).toBe(third);
+  expect(registry.idForPath(storedDocumentPath('folder/b.md'))).toBe(third);
 });
 
 test('an exec commit settled before a re-pointed name was first loaded closes only the pages it moved', async () => {
@@ -226,15 +236,15 @@ test('an exec commit settled before a re-pointed name was first loaded closes on
   });
   const { hocuspocus } = host.runtime;
   const registry = host.localBrain.storage.docRegistry;
-  const fromA = registry.idForName('a/page');
-  const fromB = registry.idForName('b/page');
+  const fromA = registry.idForPath(storedDocumentPath('a/page.md'));
+  const fromB = registry.idForPath(storedDocumentPath('b/page.md'));
   expect(fromA).toBeDefined();
   expect(fromB).toBeDefined();
   expect(fromA).not.toBe(fromB);
-  await loadDirectly(host, 'x');
-  expect(hocuspocus.documents.has('a/page')).toBe(false);
-  expect(hocuspocus.documents.has('b/page')).toBe(false);
-  const unload = holdFirstUnload(host, 'x');
+  await loadDirectly(host, 'x.md');
+  expect(hocuspocus.documents.has('a/page.md')).toBe(false);
+  expect(hocuspocus.documents.has('b/page.md')).toBe(false);
+  const unload = holdFirstUnload(host, 'x.md');
   const client = await connectFetchMcpClient(`${host.url}/brain-mcp`, fetch);
   cleanups.push(() => client.close());
 
@@ -251,13 +261,13 @@ test('an exec commit settled before a re-pointed name was first loaded closes on
       );
     }),
   ]);
-  expect(registry.idForName('a/page')).toBe(fromB);
-  expect(registry.idForName('b/page')).toBe(fromA);
-  const installed = await loadDirectly(host, 'a/page');
+  expect(registry.idForPath(storedDocumentPath('a/page.md'))).toBe(fromB);
+  expect(registry.idForPath(storedDocumentPath('b/page.md'))).toBe(fromA);
+  const installed = await loadDirectly(host, 'a/page.md');
   unload.release();
 
   expect((await executing).isError).not.toBe(true);
-  expect(hocuspocus.documents.get('a/page')).toBe(installed);
+  expect(hocuspocus.documents.get('a/page.md')).toBe(installed);
   expect(installed?.getMap('lifecycle').get('status')).toBeUndefined();
-  expect(registry.idForName('a/page')).toBe(fromB);
+  expect(registry.idForPath(storedDocumentPath('a/page.md'))).toBe(fromB);
 });

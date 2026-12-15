@@ -17,6 +17,8 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getLogger } from '@inkeep/openknowledge-server';
 import { DEFAULT_SEAL_THRESHOLDS } from '@inkeep/openknowledge-sqlite-storage/doclog/archive-settings';
 import { sealActivity } from '@inkeep/openknowledge-sqlite-storage/doclog/seal.test-helper';
@@ -55,12 +57,12 @@ test('runtime startup imports and resumes offline changes without a cloud file-s
   };
   runtime = await openLocalBrainRuntime(options);
   const id = runtime.project.projectId;
-  const docId = runtime.storage.docRegistry.lookupForLoad('note')?.id;
+  const docId = runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))?.id;
   await runtime.close();
   await writeFile(join(folder, 'note.md'), '\uFEFFoffline\r\n');
   runtime = await openLocalBrainRuntime(options);
   expect(runtime.project.projectId).toBe(id);
-  expect(runtime.storage.docRegistry.lookupForLoad('note')?.id).toBe(docId);
+  expect(runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))?.id).toBe(docId);
   expect((await runtime.project.db.query('SELECT seq FROM doc_updates ORDER BY seq')).rows).toEqual(
     [{ seq: 1 }, { seq: 2 }],
   );
@@ -86,7 +88,9 @@ test('a page edited on disk after its import was verified opens with the edit on
   expect(
     (await runtime.project.db.query('SELECT state FROM local_projection_bindings')).rows,
   ).toEqual([{ state: 'active' }]);
-  expect(await readThroughApp(runtime, 'note')).toBe('edited before activation');
+  expect(await readThroughApp(runtime, storedDocumentPath('note.md'))).toBe(
+    'edited before activation',
+  );
   expect((await runtime.project.db.query('SELECT seq FROM doc_updates ORDER BY seq')).rows).toEqual(
     [{ seq: 1 }, { seq: 2 }],
   );
@@ -117,10 +121,13 @@ test('pages edited, added and removed while the import is checked leave the open
   expect(
     (await runtime.project.db.query('SELECT state FROM local_projection_bindings')).rows,
   ).toEqual([{ state: 'active' }]);
-  expect(await readThroughApp(runtime, 'note')).toBe('edited while checked');
-  expect(await versionTexts(runtime, 'note')).toEqual(['captured', 'edited while checked']);
-  expect(await readThroughApp(runtime, 'added')).toBe('added while checked');
-  expect(runtime.storage.docRegistry.lookupForLoad('gone')).toBeUndefined();
+  expect(await readThroughApp(runtime, storedDocumentPath('note.md'))).toBe('edited while checked');
+  expect(await versionTexts(runtime, storedDocumentPath('note.md'))).toEqual([
+    'captured',
+    'edited while checked',
+  ]);
+  expect(await readThroughApp(runtime, storedDocumentPath('added.md'))).toBe('added while checked');
+  expect(runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('gone.md'))).toBeUndefined();
 });
 
 test('a first open whose check finds a damaged stored copy fails naming the page and leaves its file as it was', async () => {
@@ -185,13 +192,15 @@ test('a first open that checks its import later serves the captured pages before
   const check = runtime.firstImportCheck;
   expect(check).toBeDefined();
   expect(await bindingStates(runtime)).toEqual([{ state: 'preparing' }]);
-  expect(await readThroughApp(runtime, 'note')).toBe('captured');
+  expect(await readThroughApp(runtime, storedDocumentPath('note.md'))).toBe('captured');
   await writeFile(join(folder, 'note.md'), 'edited while the check waited');
   const phases = new Set<string>();
   await check?.finish((progress) => phases.add(progress.phase));
   expect([...phases]).toEqual(['verifying', 'activating']);
   expect(await bindingStates(runtime)).toEqual([{ state: 'active' }]);
-  expect(await readThroughApp(runtime, 'note')).toBe('edited while the check waited');
+  expect(await readThroughApp(runtime, storedDocumentPath('note.md'))).toBe(
+    'edited while the check waited',
+  );
 });
 
 test('a first import check that finds a damaged stored copy rejects with the page, leaves the brain unactivated, and still closes', async () => {
@@ -246,7 +255,7 @@ test('closing a brain part-way through its first import check stops the check, a
   });
   expect(runtime.firstImportCheck).toBeUndefined();
   expect(await bindingStates(runtime)).toEqual([{ state: 'active' }]);
-  expect(await readThroughApp(runtime, 'page-19')).toBe('page 19');
+  expect(await readThroughApp(runtime, storedDocumentPath('page-19.md'))).toBe('page 19');
 });
 
 test('a page that keeps changing through the whole import check still lets the brain open with its last text', async () => {
@@ -272,8 +281,8 @@ test('a page that keeps changing through the whole import check still lets the b
   expect(
     (await runtime.project.db.query('SELECT state FROM local_projection_bindings')).rows,
   ).toEqual([{ state: 'active' }]);
-  expect(await readThroughApp(runtime, 'churn')).toBe(`edit ${edits}`);
-  expect(await readThroughApp(runtime, 'page-9')).toBe('page 9');
+  expect(await readThroughApp(runtime, storedDocumentPath('churn.md'))).toBe(`edit ${edits}`);
+  expect(await readThroughApp(runtime, storedDocumentPath('page-9.md'))).toBe('page 9');
 });
 
 test('a page removed while the import check walks the folder leaves the open succeeding without it', async () => {
@@ -299,8 +308,10 @@ test('a page removed while the import check walks the folder leaves the open suc
   expect(
     (await runtime.project.db.query('SELECT state FROM local_projection_bindings')).rows,
   ).toEqual([{ state: 'active' }]);
-  expect(runtime.storage.docRegistry.lookupForLoad('page-39')).toBeUndefined();
-  expect(await readThroughApp(runtime, 'page-38')).toBe('page 38');
+  expect(
+    runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('page-39.md')),
+  ).toBeUndefined();
+  expect(await readThroughApp(runtime, storedDocumentPath('page-38.md'))).toBe('page 38');
 });
 
 const capturePage = (i: number) => `page-${String(i).padStart(3, '0')}.md`;
@@ -347,9 +358,13 @@ test('a folder changed once while the import reads it still opens, storing again
   expect(
     (await runtime.project.db.query('SELECT state FROM local_projection_bindings')).rows,
   ).toEqual([{ state: 'active' }]);
-  expect(await readThroughApp(runtime, 'page-000')).toBe('edited while read');
-  expect(await readThroughApp(runtime, 'page-298')).toBe('page 298');
-  expect(runtime.storage.docRegistry.lookupForLoad('page-299')).toBeUndefined();
+  expect(await readThroughApp(runtime, storedDocumentPath('page-000.md'))).toBe(
+    'edited while read',
+  );
+  expect(await readThroughApp(runtime, storedDocumentPath('page-298.md'))).toBe('page 298');
+  expect(
+    runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('page-299.md')),
+  ).toBeUndefined();
 });
 
 test('a folder that changes on every read fails the first open after three reads, naming the page that vanished', async () => {
@@ -402,8 +417,10 @@ test('an ignore rule written while the brain is open applies to the next pass', 
 
   await runtime.files.reconcile();
 
-  expect(runtime.storage.docRegistry.lookupForLoad('shared')).toBeDefined();
-  expect(runtime.storage.docRegistry.lookupForLoad('secret')).toBeUndefined();
+  expect(runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('shared.md'))).toBeDefined();
+  expect(
+    runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('secret.md')),
+  ).toBeUndefined();
 });
 
 test('a folder moved while closed resumes its offline edits at the new location under the same identities', async () => {
@@ -420,7 +437,7 @@ test('a folder moved while closed resumes its offline edits at the new location 
   });
   runtime = await openLocalBrainRuntime(optionsAt(folder));
   const id = runtime.project.projectId;
-  const docId = runtime.storage.docRegistry.lookupForLoad('note')?.id;
+  const docId = runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))?.id;
   expect(docId).toBeDefined();
   await runtime.close();
   const moved = `${folder}-moved`;
@@ -431,7 +448,7 @@ test('a folder moved while closed resumes its offline edits at the new location 
   runtime = await openLocalBrainRuntime(optionsAt(moved));
 
   expect(runtime.project.projectId).toBe(id);
-  expect(runtime.storage.docRegistry.lookupForLoad('note')?.id).toBe(docId);
+  expect(runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))?.id).toBe(docId);
   expect((await runtime.project.db.query('SELECT seq FROM doc_updates ORDER BY seq')).rows).toEqual(
     [{ seq: 1 }, { seq: 2 }],
   );
@@ -462,7 +479,9 @@ test('a brain with nested folders restored from a backup reopens and keeps proje
     },
   };
   runtime = await openLocalBrainRuntime(options);
-  const docId = runtime.storage.docRegistry.lookupForLoad('guides/deep/note')?.id;
+  const docId = runtime.storage.docRegistry.lookupForLoad(
+    storedDocumentPath('guides/deep/note.md'),
+  )?.id;
   expect(docId).toBeDefined();
   const projected = async (open: LocalBrainRuntime) =>
     (
@@ -489,7 +508,9 @@ test('a brain with nested folders restored from a backup reopens and keeps proje
 
   runtime = await openLocalBrainRuntime(options);
 
-  expect(runtime.storage.docRegistry.lookupForLoad('guides/deep/note')?.id).toBe(docId);
+  expect(
+    runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('guides/deep/note.md'))?.id,
+  ).toBe(docId);
   const identities = await Promise.all(
     ['guides', 'guides/deep'].map(async (relPath) => {
       const stat = await lstat(join(root, relPath), { bigint: true });
@@ -577,7 +598,7 @@ test('runtime reopens a folder whose previous holder died without releasing its 
   await runtime.close();
   expect(errors).not.toHaveLength(0);
   runtime = await openLocalBrainRuntime(options);
-  expect(runtime.storage.docRegistry.lookupForLoad('note')).toBeDefined();
+  expect(runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))).toBeDefined();
   const { rows } = await runtime.project.db.query<{ holder_id: string }>(
     'SELECT holder_id FROM leases',
   );
@@ -587,7 +608,7 @@ test('runtime reopens a folder whose previous holder died without releasing its 
 
 test('runtime file edits reach a loaded document through committed persistence with no double append', async () => {
   await writeFile(join(folder, 'note.md'), 'first');
-  const residents = new Map<string, Y.Doc>();
+  const residents = new Map<DocumentPath, Y.Doc>();
   const errors: unknown[] = [];
   runtime = await openLocalBrainRuntime({
     folder,
@@ -608,9 +629,9 @@ test('runtime file edits reach a loaded document through committed persistence w
   >[0];
   await runtime.storage.collaborationPersistence.extension.onLoadDocument?.({
     document,
-    documentName: 'note',
+    documentName: storedDocumentPath('note.md'),
   } as unknown as LoadPayload);
-  residents.set('note', document);
+  residents.set(storedDocumentPath('note.md'), document);
   try {
     await writeFile(join(folder, 'note.md'), 'external edit');
     await runtime.files.reconcile();
@@ -626,7 +647,7 @@ test('runtime file edits reach a loaded document through committed persistence w
 
 test('an app-side write reaches disk on its own, well ahead of the periodic sync interval', async () => {
   await writeFile(join(folder, 'note.md'), 'first');
-  const residents = new Map<string, Y.Doc>();
+  const residents = new Map<DocumentPath, Y.Doc>();
   const errors: unknown[] = [];
   runtime = await openLocalBrainRuntime({
     folder,
@@ -647,15 +668,15 @@ test('an app-side write reaches disk on its own, well ahead of the periodic sync
   >[0];
   await runtime.storage.collaborationPersistence.extension.onLoadDocument?.({
     document,
-    documentName: 'note',
+    documentName: storedDocumentPath('note.md'),
   } as unknown as LoadPayload);
-  residents.set('note', document);
+  residents.set(storedDocumentPath('note.md'), document);
   try {
     const startedAt = Date.now();
     await runtime.storage.collaborationPersistence.captureAgentWrite?.({
       document,
       origin: { source: 'agent', agentId: 'latency-probe' },
-      documentName: 'note',
+      documentName: storedDocumentPath('note.md'),
       attribution: { actor: 'agent-latency-probe', session: 'latency', summary: undefined },
       mutate: (doc) => {
         const text = doc.getText('source');
@@ -674,7 +695,7 @@ test('an app-side write reaches disk on its own, well ahead of the periodic sync
   }
 });
 
-async function writeThroughApp(active: LocalBrainRuntime, name: string, content: string) {
+async function writeThroughApp(active: LocalBrainRuntime, name: DocumentPath, content: string) {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
     NonNullable<typeof active.storage.collaborationPersistence.extension.onLoadDocument>
@@ -716,9 +737,9 @@ test('a same-stem markdown and mdx pair never holds back the projection of other
   const pass = await runtime.files.reconcile();
   expect(pass).toMatchObject({ namespaceChanges: [], conflicts: [], shadowed: ['note.md'] });
   expect(pass.projection).not.toBeNull();
-  const owner = runtime.storage.docRegistry.idForName('note');
+  const owner = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.mdx'));
   expect(owner && runtime.storage.docRegistry.pathForId(owner)).toBe('note.mdx');
-  await writeThroughApp(runtime, 'third', 'third from the app');
+  await writeThroughApp(runtime, storedDocumentPath('third.md'), 'third from the app');
   await expect
     .poll(() => readFile(join(folder, 'third.md'), 'utf8'), { timeout: 2_500, interval: 50 })
     .toBe('third from the app');
@@ -766,13 +787,11 @@ test('a shadowed sibling is reported once while it stays shadowed, and again aft
   expect(reports()).toEqual([
     [
       {
-        docName: 'note',
-        effective: '.mdx',
-        shadowed: '.md',
-        relPath: 'note.md',
+        effective: 'note.mdx',
+        shadowed: 'note.md',
         outcome: 'shadowed-sibling',
       },
-      'docName "note" has both ".mdx" and ".md" on disk; ".mdx" wins. Rename or delete one to disambiguate.',
+      '"note.mdx" and "note.md" are both on disk; "note.mdx" wins. Rename or delete one to disambiguate.',
     ],
   ]);
   const markdown = await readFile(join(folder, 'note.md'));
@@ -798,13 +817,13 @@ test('an mdx file appearing beside an adopted markdown document is shadowed, not
     invalidateResident: async () => undefined,
     onError: (error) => errors.push(error),
   });
-  const owner = runtime.storage.docRegistry.idForName('note');
+  const owner = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
   await writeFile(join(folder, 'note.mdx'), 'late mdx');
   const pass = await runtime.files.reconcile();
   expect(pass).toMatchObject({ namespaceChanges: [], conflicts: [], shadowed: ['note.mdx'] });
   expect(pass.projection).not.toBeNull();
-  expect(runtime.storage.docRegistry.idForName('note')).toBe(owner);
-  await writeThroughApp(runtime, 'third', 'third from the app');
+  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBe(owner);
+  await writeThroughApp(runtime, storedDocumentPath('third.md'), 'third from the app');
   await expect
     .poll(() => readFile(join(folder, 'third.md'), 'utf8'), { timeout: 2_500, interval: 50 })
     .toBe('third from the app');
@@ -815,13 +834,13 @@ test('an mdx file appearing beside an adopted markdown document is shadowed, not
     conflicts: [],
     shadowed: [],
   });
-  const adopted = runtime.storage.docRegistry.idForName('note');
+  const adopted = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.mdx'));
   expect(adopted && runtime.storage.docRegistry.pathForId(adopted)).toBe('note.mdx');
   expect(errors).toEqual([]);
 });
 
-async function versionTexts(active: LocalBrainRuntime, name: string): Promise<string[]> {
-  const docId = String(active.storage.docRegistry.idForName(name));
+async function versionTexts(active: LocalBrainRuntime, name: DocumentPath): Promise<string[]> {
+  const docId = String(active.storage.docRegistry.idForPath(name));
   return active.project.db.transaction((tx) => {
     const epoch = tx.query<{ epoch: string }>(
       'SELECT current_epoch AS epoch FROM docs WHERE doc_id = ?',
@@ -845,7 +864,7 @@ async function versionTexts(active: LocalBrainRuntime, name: string): Promise<st
   });
 }
 
-async function readThroughApp(active: LocalBrainRuntime, name: string): Promise<string> {
+async function readThroughApp(active: LocalBrainRuntime, name: DocumentPath): Promise<string> {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
     NonNullable<typeof active.storage.collaborationPersistence.extension.onLoadDocument>
@@ -878,9 +897,9 @@ async function recoveredSiblings(active: LocalBrainRuntime): Promise<unknown[]> 
 }
 
 describe.each([
-  { text: 'README', page: 'README.md' },
-  { text: 'test.py', page: 'test.py.md' },
-  { text: 'docs/LICENSE', page: 'docs/LICENSE.mdx' },
+  { text: storedDocumentPath('README'), page: storedDocumentPath('README.md') },
+  { text: storedDocumentPath('test.py'), page: storedDocumentPath('test.py.md') },
+  { text: storedDocumentPath('docs/LICENSE'), page: storedDocumentPath('docs/LICENSE.mdx') },
 ])('a text file $text beside the page $page', ({ text, page }) => {
   const textBytes = 'first line\r\n\tindented [[not-a-link]]\nno final newline';
   const pageSource = '# The page\n\nPage body.\n';
@@ -912,7 +931,7 @@ describe.each([
     const invalidations: unknown[][] = [];
     runtime = await open(errors, invalidations);
     const registry = runtime.storage.docRegistry;
-    const textDoc = registry.idForName(text);
+    const textDoc = registry.idForPath(text);
     expect(textDoc && registry.pathForId(textDoc)).toBe(text);
     const released = registry.lookupForLoad(text);
     expect(released).toEqual({ id: textDoc, epoch: expect.any(String) });
@@ -924,10 +943,11 @@ describe.each([
       [text, { status: 'deleted-upstream' }, { docId: released?.id, epoch: released?.epoch }],
     ]);
 
-    const owner = registry.idForName(text);
+    const owner = registry.idForPath(page);
     expect(owner).not.toBe(textDoc);
     expect(owner && registry.pathForId(owner)).toBe(page);
-    expect(await readThroughApp(runtime, text)).toBe(pageSource);
+    expect(registry.idForPath(text)).toBeUndefined();
+    expect(await readThroughApp(runtime, page)).toBe(pageSource);
     expect(await liveMappings(runtime)).toEqual(['notes.md', page].sort());
     expect(await runtime.files.reconcile()).toMatchObject({
       namespaceChanges: [],
@@ -945,7 +965,7 @@ describe.each([
     const errors: unknown[] = [];
     runtime = await open(errors);
     const registry = runtime.storage.docRegistry;
-    const pageDoc = registry.idForName(text);
+    const pageDoc = registry.idForPath(page);
     expect(pageDoc && registry.pathForId(pageDoc)).toBe(page);
 
     await writeFile(join(folder, text), textBytes);
@@ -960,8 +980,9 @@ describe.each([
       shadowed: [],
     });
 
-    expect(registry.idForName(text)).toBe(pageDoc);
-    expect(await readThroughApp(runtime, text)).toBe(pageSource);
+    expect(registry.idForPath(page)).toBe(pageDoc);
+    expect(registry.idForPath(text)).toBeUndefined();
+    expect(await readThroughApp(runtime, page)).toBe(pageSource);
     expect(await liveMappings(runtime)).toEqual(['notes.md', page].sort());
     expect(await readFile(join(folder, text), 'utf8')).toBe(textBytes);
     expect(await recoveredSiblings(runtime)).toEqual([]);
@@ -974,7 +995,7 @@ describe.each([
     const invalidations: unknown[][] = [];
     runtime = await open(errors, invalidations);
     const registry = runtime.storage.docRegistry;
-    const textDoc = registry.idForName(text);
+    const textDoc = registry.idForPath(text);
     const released = registry.lookupForLoad(text);
     expect(released).toEqual({ id: textDoc, epoch: expect.any(String) });
     invalidations.length = 0;
@@ -983,7 +1004,7 @@ describe.each([
     expect(invalidations).toEqual([
       [text, { status: 'deleted-upstream' }, { docId: released?.id, epoch: released?.epoch }],
     ]);
-    const created = await registry.create(text, page.endsWith('.mdx') ? '.mdx' : '.md', {
+    const created = await registry.create(page, {
       actor: 'test',
       session: 'create-page',
       summary: undefined,
@@ -991,9 +1012,10 @@ describe.each([
     expect(created).toMatchObject({ ok: true });
     await runtime.files.reconcile();
 
-    const owner = registry.idForName(text);
+    const owner = registry.idForPath(page);
     expect(owner).not.toBe(textDoc);
     expect(owner && registry.pathForId(owner)).toBe(page);
+    expect(registry.idForPath(text)).toBeUndefined();
     expect(await readFile(join(folder, text), 'utf8')).toBe(textBytes);
     await expect
       .poll(() => liveMappings(runtime as LocalBrainRuntime))
@@ -1005,125 +1027,115 @@ describe.each([
 
 describe.each([
   {
-    text: 'README',
-    page: 'README.MD',
-    catalogPath: 'README.md',
-    renamedText: 'NOTICE',
-    renamedPage: 'NOTICE.MD',
-    renamedCatalogPath: 'NOTICE.md',
+    text: storedDocumentPath('README'),
+    page: storedDocumentPath('README.MD'),
+    renamedPage: storedDocumentPath('NOTICE.MD'),
   },
   {
-    text: 'tools/test.py',
-    page: 'tools/test.py.MdX',
-    catalogPath: 'tools/test.py.mdx',
-    renamedText: 'tools/result.py',
-    renamedPage: 'tools/result.py.MdX',
-    renamedCatalogPath: 'tools/result.py.mdx',
+    text: storedDocumentPath('tools/test.py'),
+    page: storedDocumentPath('tools/test.py.MdX'),
+    renamedPage: storedDocumentPath('tools/result.py.MdX'),
   },
-])(
-  'a text file $text beside the mixed-case page $page',
-  ({ text, page, catalogPath, renamedText, renamedPage, renamedCatalogPath }) => {
-    const textBytes = '\uFEFFfirst line\r\n\tindented\nno final newline';
-    const pageSource = '\uFEFF# The page\r\n\r\nPage body.\r\n';
+])('a text file $text beside the mixed-case page $page', ({ text, page, renamedPage }) => {
+  const textBytes = '\uFEFFfirst line\r\n\tindented\nno final newline';
+  const pageSource = '\uFEFF# The page\r\n\r\nPage body.\r\n';
 
-    async function open(errors: unknown[]): Promise<LocalBrainRuntime> {
-      return openLocalBrainRuntime({
-        folder,
-        projectDir: folder,
-        stateRoot,
-        resident: async () => undefined,
-        invalidateResident: async () => undefined,
-        onError: (error) => errors.push(error),
-      });
-    }
+  async function open(errors: unknown[]): Promise<LocalBrainRuntime> {
+    return openLocalBrainRuntime({
+      folder,
+      projectDir: folder,
+      stateRoot,
+      resident: async () => undefined,
+      invalidateResident: async () => undefined,
+      onError: (error) => errors.push(error),
+    });
+  }
 
-    beforeEach(async () => {
-      await mkdir(join(folder, 'tools'), { recursive: true });
-      await writeFile(join(folder, 'notes.md'), '# Notes\n');
+  beforeEach(async () => {
+    await mkdir(join(folder, 'tools'), { recursive: true });
+    await writeFile(join(folder, 'notes.md'), '# Notes\n');
+  });
+
+  test('a page arriving after its text sibling takes its exact path', async () => {
+    await writeFile(join(folder, text), textBytes);
+    const errors: unknown[] = [];
+    runtime = await open(errors);
+    const registry = runtime.storage.docRegistry;
+    const textDoc = registry.idForPath(text);
+    expect(textDoc && registry.pathForId(textDoc)).toBe(text);
+
+    await writeFile(join(folder, page), pageSource);
+    expect(await runtime.files.reconcile()).toMatchObject({
+      namespaceChanges: [],
+      conflicts: [],
     });
 
-    test('a page arriving after its text sibling takes the canonical name and retains its path casing', async () => {
-      await writeFile(join(folder, text), textBytes);
-      const errors: unknown[] = [];
-      runtime = await open(errors);
-      const registry = runtime.storage.docRegistry;
-      const textDoc = registry.idForName(text);
-      expect(textDoc && registry.pathForId(textDoc)).toBe(text);
+    const owner = registry.idForPath(page);
+    expect(owner).not.toBe(textDoc);
+    expect(owner && registry.pathForId(owner)).toBe(page);
+    expect(registry.idForPath(text)).toBeUndefined();
+    expect(await readThroughApp(runtime, page)).toBe(pageSource);
+    expect(await liveMappings(runtime)).toEqual(['notes.md', page].sort());
+    expect(await readFile(join(folder, text))).toEqual(Buffer.from(textBytes));
+    expect(await readFile(join(folder, page))).toEqual(Buffer.from(pageSource));
+    const pageEntries = await readdir(join(folder, dirname(page)));
+    expect(pageEntries).toContain(basename(page));
+    expect(await recoveredSiblings(runtime)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
 
-      await writeFile(join(folder, page), pageSource);
-      expect(await runtime.files.reconcile()).toMatchObject({
-        namespaceChanges: [],
-        conflicts: [],
-      });
+  test('a text sibling arriving after its page leaves the page at its exact physical path', async () => {
+    await writeFile(join(folder, page), pageSource);
+    const errors: unknown[] = [];
+    runtime = await open(errors);
+    const registry = runtime.storage.docRegistry;
+    const pageDoc = registry.idForPath(page);
+    expect(pageDoc && registry.pathForId(pageDoc)).toBe(page);
 
-      const owner = registry.idForName(text);
-      expect(owner).not.toBe(textDoc);
-      expect(owner && registry.pathForId(owner)).toBe(catalogPath);
-      expect(await readThroughApp(runtime, text)).toBe(pageSource);
-      expect(await liveMappings(runtime)).toEqual(['notes.md', page].sort());
-      expect(await readFile(join(folder, text))).toEqual(Buffer.from(textBytes));
-      expect(await readFile(join(folder, page))).toEqual(Buffer.from(pageSource));
-      const pageEntries = await readdir(join(folder, dirname(page)));
-      expect(pageEntries).toContain(basename(page));
-      expect(pageEntries).not.toContain(basename(catalogPath));
-      expect(await recoveredSiblings(runtime)).toEqual([]);
-      expect(errors).toEqual([]);
+    await writeFile(join(folder, text), textBytes);
+    expect(await runtime.files.reconcile()).toMatchObject({
+      namespaceChanges: [],
+      conflicts: [],
     });
 
-    test('a text sibling arriving after its page leaves the page at its exact physical path', async () => {
-      await writeFile(join(folder, page), pageSource);
-      const errors: unknown[] = [];
-      runtime = await open(errors);
-      const registry = runtime.storage.docRegistry;
-      const pageDoc = registry.idForName(text);
-      expect(pageDoc && registry.pathForId(pageDoc)).toBe(catalogPath);
+    expect(registry.idForPath(page)).toBe(pageDoc);
+    expect(registry.idForPath(text)).toBeUndefined();
+    expect(await readThroughApp(runtime, page)).toBe(pageSource);
+    expect(await liveMappings(runtime)).toEqual(['notes.md', page].sort());
+    expect(await readFile(join(folder, text))).toEqual(Buffer.from(textBytes));
+    expect(await readFile(join(folder, page))).toEqual(Buffer.from(pageSource));
+    const pageEntries = await readdir(join(folder, dirname(page)));
+    expect(pageEntries).toContain(basename(page));
+    expect(await recoveredSiblings(runtime)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
 
-      await writeFile(join(folder, text), textBytes);
-      expect(await runtime.files.reconcile()).toMatchObject({
-        namespaceChanges: [],
-        conflicts: [],
-      });
+  test('an uppercase page renamed on disk retains its identity and exact destination casing', async () => {
+    await writeFile(join(folder, page), pageSource);
+    const errors: unknown[] = [];
+    runtime = await open(errors);
+    const registry = runtime.storage.docRegistry;
+    const pageDoc = registry.idForPath(page);
+    expect(pageDoc).toBeDefined();
 
-      expect(registry.idForName(text)).toBe(pageDoc);
-      expect(await readThroughApp(runtime, text)).toBe(pageSource);
-      expect(await liveMappings(runtime)).toEqual(['notes.md', page].sort());
-      expect(await readFile(join(folder, text))).toEqual(Buffer.from(textBytes));
-      expect(await readFile(join(folder, page))).toEqual(Buffer.from(pageSource));
-      const pageEntries = await readdir(join(folder, dirname(page)));
-      expect(pageEntries).toContain(basename(page));
-      expect(pageEntries).not.toContain(basename(catalogPath));
-      expect(await recoveredSiblings(runtime)).toEqual([]);
-      expect(errors).toEqual([]);
+    await rename(join(folder, page), join(folder, renamedPage));
+    expect(await runtime.files.reconcile()).toMatchObject({
+      namespaceChanges: [],
+      conflicts: [],
     });
 
-    test('an uppercase page renamed on disk retains its identity and exact destination casing', async () => {
-      await writeFile(join(folder, page), pageSource);
-      const errors: unknown[] = [];
-      runtime = await open(errors);
-      const registry = runtime.storage.docRegistry;
-      const pageDoc = registry.idForName(text);
-      expect(pageDoc).toBeDefined();
-
-      await rename(join(folder, page), join(folder, renamedPage));
-      expect(await runtime.files.reconcile()).toMatchObject({
-        namespaceChanges: [],
-        conflicts: [],
-      });
-
-      expect(registry.idForName(text)).toBeUndefined();
-      expect(registry.idForName(renamedText)).toBe(pageDoc);
-      expect(pageDoc && registry.pathForId(pageDoc)).toBe(renamedCatalogPath);
-      expect(await readThroughApp(runtime, renamedText)).toBe(pageSource);
-      expect(await liveMappings(runtime)).toEqual(['notes.md', renamedPage].sort());
-      expect(await readFile(join(folder, renamedPage))).toEqual(Buffer.from(pageSource));
-      const pageEntries = await readdir(join(folder, dirname(renamedPage)));
-      expect(pageEntries).toContain(basename(renamedPage));
-      expect(pageEntries).not.toContain(basename(renamedCatalogPath));
-      expect(await recoveredSiblings(runtime)).toEqual([]);
-      expect(errors).toEqual([]);
-    });
-  },
-);
+    expect(registry.idForPath(page)).toBeUndefined();
+    expect(registry.idForPath(renamedPage)).toBe(pageDoc);
+    expect(pageDoc && registry.pathForId(pageDoc)).toBe(renamedPage);
+    expect(await readThroughApp(runtime, renamedPage)).toBe(pageSource);
+    expect(await liveMappings(runtime)).toEqual(['notes.md', renamedPage].sort());
+    expect(await readFile(join(folder, renamedPage))).toEqual(Buffer.from(pageSource));
+    const pageEntries = await readdir(join(folder, dirname(renamedPage)));
+    expect(pageEntries).toContain(basename(renamedPage));
+    expect(await recoveredSiblings(runtime)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});
 
 test('file reconciliation waits for a Git operation and imports its result even when it fails', async () => {
   await writeFile(join(folder, 'note.md'), 'before git');
@@ -1153,7 +1165,9 @@ test('file reconciliation waits for a Git operation and imports its result even 
   await queued;
   expect(reconciled).toBe(true);
   await expect
-    .poll(() => active.storage.collaborationPersistence.readStoredHead('note'))
+    .poll(() =>
+      active.storage.collaborationPersistence.readStoredHead(storedDocumentPath('note.md')),
+    )
     .toMatchObject({ ok: true, content: 'git result' });
   expect(errors).toEqual([]);
 });
@@ -1209,7 +1223,7 @@ test.each(['note.md'])(
     const bytes = Buffer.from([0xff, 0xfe, 0x41]);
     await writeFile(join(folder, path), bytes);
     await writeFile(join(folder, 'outside.md'), 'created outside the app');
-    await writeThroughApp(runtime, 'third', 'third from the app');
+    await writeThroughApp(runtime, storedDocumentPath('third.md'), 'third from the app');
     const pass = await runtime.files.reconcile();
     expect(pass.projection).not.toBeNull();
     expect(pass.namespaceChanges).toEqual([]);
@@ -1218,7 +1232,11 @@ test.each(['note.md'])(
     await expect
       .poll(() => readFile(join(folder, 'third.md'), 'utf8'), { timeout: 2_500, interval: 50 })
       .toBe('third from the app');
-    expect(await active.storage.collaborationPersistence.readStoredHead('outside')).toMatchObject({
+    expect(
+      await active.storage.collaborationPersistence.readStoredHead(
+        storedDocumentPath('outside.md'),
+      ),
+    ).toMatchObject({
       ok: true,
       content: 'created outside the app',
     });
@@ -1231,7 +1249,9 @@ test.each(['note.md'])(
     if (!capturedVersion) throw new Error('Missing recovery version');
     expect(Buffer.from(capturedVersion.bytes)).toEqual(bytes);
     expect(await readFile(join(folder, path))).toEqual(bytes);
-    expect(await runtime.storage.collaborationPersistence.readStoredHead('note')).toMatchObject({
+    expect(
+      await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath('note.md')),
+    ).toMatchObject({
       ok: true,
       content: 'preserved',
     });
@@ -1241,7 +1261,7 @@ test.each(['note.md'])(
     await writeFile(join(folder, path), 'repaired');
     expect((await runtime.files.reconcile()).conflicts).toEqual([]);
     expect(
-      await runtime.storage.collaborationPersistence.readStoredHead(path.replace('.md', '')),
+      await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath(path)),
     ).toMatchObject({ ok: true, content: 'repaired' });
     expect(errors).toEqual([]);
   },
@@ -1263,18 +1283,20 @@ test('a new Markdown file that is not UTF-8 stays a file while every other docum
   const bytes = Buffer.from([0xff, 0xfe, 0x41]);
   await writeFile(join(folder, 'new.md'), bytes);
   await writeFile(join(folder, 'outside.md'), 'created outside the app');
-  await writeThroughApp(runtime, 'third', 'third from the app');
+  await writeThroughApp(runtime, storedDocumentPath('third.md'), 'third from the app');
   const pass = await runtime.files.reconcile();
   expect(pass.conflicts).toEqual([]);
   const active = runtime;
   await expect
     .poll(() => readFile(join(folder, 'third.md'), 'utf8'), { timeout: 2_500, interval: 50 })
     .toBe('third from the app');
-  expect(await active.storage.collaborationPersistence.readStoredHead('outside')).toMatchObject({
+  expect(
+    await active.storage.collaborationPersistence.readStoredHead(storedDocumentPath('outside.md')),
+  ).toMatchObject({
     ok: true,
     content: 'created outside the app',
   });
-  expect(active.storage.docRegistry.idForName('new')).toBeUndefined();
+  expect(active.storage.docRegistry.idForPath(storedDocumentPath('new.md'))).toBeUndefined();
   expect(
     (
       await runtime.project.db.query(
@@ -1286,10 +1308,12 @@ test('a new Markdown file that is not UTF-8 stays a file while every other docum
   await runtime.close();
   runtime = await openLocalBrainRuntime(options);
   expect(await readFile(join(folder, 'new.md'))).toEqual(bytes);
-  expect(runtime.storage.docRegistry.idForName('new')).toBeUndefined();
+  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('new.md'))).toBeUndefined();
   await writeFile(join(folder, 'new.md'), 'repaired');
   expect((await runtime.files.reconcile()).conflicts).toEqual([]);
-  expect(await runtime.storage.collaborationPersistence.readStoredHead('new')).toMatchObject({
+  expect(
+    await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath('new.md')),
+  ).toMatchObject({
     ok: true,
     content: 'repaired',
   });
@@ -1307,14 +1331,14 @@ test('recreating a deleted path creates a new identity and preserves the deleted
     onError: () => undefined,
   };
   runtime = await openLocalBrainRuntime(options);
-  const original = runtime.storage.docRegistry.lookupForLoad('note');
+  const original = runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'));
   if (!original) throw new Error('Missing original');
   await rm(join(folder, 'note.md'));
   await runtime.files.reconcile();
-  expect(runtime.storage.docRegistry.idForName('note')).toBeUndefined();
+  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBeUndefined();
   await writeFile(join(folder, 'note.md'), 'replacement');
   await runtime.files.reconcile();
-  const replacement = runtime.storage.docRegistry.lookupForLoad('note');
+  const replacement = runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'));
   expect(replacement).toBeDefined();
   expect(replacement?.id).not.toBe(original.id);
   expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe('replacement');
@@ -1327,8 +1351,12 @@ test('recreating a deleted path creates a new identity and preserves the deleted
   ).not.toEqual([]);
   await runtime.close();
   runtime = await openLocalBrainRuntime(options);
-  expect(runtime.storage.docRegistry.lookupForLoad('note')).toEqual(replacement);
-  expect(await runtime.storage.collaborationPersistence.readStoredHead('note')).toMatchObject({
+  expect(runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))).toEqual(
+    replacement,
+  );
+  expect(
+    await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath('note.md')),
+  ).toMatchObject({
     ok: true,
     content: 'replacement',
   });
@@ -1349,7 +1377,7 @@ test.each([
       stateRoot,
       resident: async () => undefined,
       invalidateResident: async (name) => {
-        if (name !== 'note' || recreate === undefined) return;
+        if (name !== 'note.md' || recreate === undefined) return;
         const content = recreate;
         recreate = undefined;
         await writeFile(join(folder, 'note.md'), content);
@@ -1358,18 +1386,20 @@ test.each([
         errors.push(error);
       },
     });
-    const original = runtime.storage.docRegistry.lookupForLoad('note');
+    const original = runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'));
     if (!original) throw new Error('Missing original');
     recreate = recreated;
     await rm(join(folder, 'note.md'));
     await runtime.files.reconcile();
     expect(recreate).toBeUndefined();
     await runtime.files.reconcile();
-    const replacement = runtime.storage.docRegistry.lookupForLoad('note');
+    const replacement = runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'));
     expect(replacement?.id).toBeDefined();
     expect(replacement?.id).not.toBe(original.id);
     expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe(recreated);
-    expect(await runtime.storage.collaborationPersistence.readStoredHead('note')).toMatchObject({
+    expect(
+      await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath('note.md')),
+    ).toMatchObject({
       ok: true,
       content: recreated,
     });
@@ -1412,8 +1442,8 @@ test('documents under tooling folders enter the catalog while machine-local stat
   expect(pass.conflicts).toEqual([]);
   expect(pass.projection).not.toBeNull();
   expect([...runtime.storage.docRegistry.list()].sort()).toEqual([
-    '.claude/skills/demo/SKILL',
-    'note',
+    '.claude/skills/demo/SKILL.md',
+    'note.md',
   ]);
   await mkdir(join(folder, '.claude', 'skills', 'later'), { recursive: true });
   await writeFile(join(folder, '.claude', 'skills', 'later', 'SKILL.md'), '# later skill\n');
@@ -1421,9 +1451,9 @@ test('documents under tooling folders enter the catalog while machine-local stat
   expect(again.namespaceChanges).toEqual([]);
   expect(again.projection).not.toBeNull();
   expect([...runtime.storage.docRegistry.list()].sort()).toEqual([
-    '.claude/skills/demo/SKILL',
-    '.claude/skills/later/SKILL',
-    'note',
+    '.claude/skills/demo/SKILL.md',
+    '.claude/skills/later/SKILL.md',
+    'note.md',
   ]);
   expect(await readFile(join(folder, '.openknowledge', 'notes.md'), 'utf8')).toBe('# raw note\n');
 });
@@ -1444,8 +1474,8 @@ test('a symlinked markdown file never holds back reconciliation or the projectio
   const pass = await runtime.files.reconcile();
   expect(pass).toMatchObject({ namespaceChanges: [], conflicts: [] });
   expect(pass.projection).not.toBeNull();
-  expect(runtime.storage.docRegistry.idForName('alias')).toBeUndefined();
-  await writeThroughApp(runtime, 'third', 'third from the app');
+  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('alias.md'))).toBeUndefined();
+  await writeThroughApp(runtime, storedDocumentPath('third.md'), 'third from the app');
   await expect
     .poll(() => readFile(join(folder, 'third.md'), 'utf8'), { timeout: 2_500, interval: 50 })
     .toBe('third from the app');
@@ -1566,16 +1596,16 @@ async function runtimeRecordingInvalidations(): Promise<{
 test('a file deleted on disk reports the exact lifetime it removed', async () => {
   await writeFile(join(folder, 'note.md'), 'original');
   const { active, invalidations, errors } = await runtimeRecordingInvalidations();
-  const removed = active.storage.docRegistry.lookupForLoad('note');
+  const removed = active.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'));
   expect(removed).toEqual({ id: expect.any(String), epoch: expect.any(String) });
   invalidations.length = 0;
 
   await rm(join(folder, 'note.md'));
   await active.files.reconcile();
 
-  expect(active.storage.docRegistry.idForName('note')).toBeUndefined();
+  expect(active.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBeUndefined();
   expect(invalidations).toEqual([
-    ['note', { status: 'deleted-upstream' }, { docId: removed?.id, epoch: removed?.epoch }],
+    ['note.md', { status: 'deleted-upstream' }, { docId: removed?.id, epoch: removed?.epoch }],
   ]);
   expect(errors).toEqual([]);
 });
@@ -1583,16 +1613,20 @@ test('a file deleted on disk reports the exact lifetime it removed', async () =>
 test('a file renamed on disk reports the exact lifetime it moved', async () => {
   await writeFile(join(folder, 'note.md'), 'original');
   const { active, invalidations, errors } = await runtimeRecordingInvalidations();
-  const moved = active.storage.docRegistry.lookupForLoad('note');
+  const moved = active.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'));
   expect(moved).toEqual({ id: expect.any(String), epoch: expect.any(String) });
   invalidations.length = 0;
 
   await rename(join(folder, 'note.md'), join(folder, 'renamed.md'));
   await active.files.reconcile();
 
-  expect(active.storage.docRegistry.idForName('renamed')).toBe(moved?.id);
+  expect(active.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'))).toBe(moved?.id);
   expect(invalidations).toEqual([
-    ['note', { status: 'renamed', newPath: 'renamed' }, { docId: moved?.id, epoch: moved?.epoch }],
+    [
+      'note.md',
+      { status: 'renamed', newPath: 'renamed.md' },
+      { docId: moved?.id, epoch: moved?.epoch },
+    ],
   ]);
   expect(errors).toEqual([]);
 });

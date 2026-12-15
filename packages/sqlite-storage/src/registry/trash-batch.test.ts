@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ExecCatalogRequest } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
@@ -34,8 +36,8 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function page(name: string): Promise<void> {
-  const created = await registry.create(name, '.md', attribution);
+async function page(name: DocumentPath): Promise<void> {
+  const created = await registry.create(name, attribution);
   if (!created.ok) throw new Error(`create ${name} failed`);
 }
 
@@ -77,13 +79,13 @@ function commit(request: Partial<ExecCatalogRequest>): Promise<'committed' | str
 }
 
 test('a batch that removes a folder and everything in it makes one folder entry', async () => {
-  await page('trip/notes');
-  await page('trip/days/monday');
+  await page(storedDocumentPath('trip/notes.md'));
+  await page(storedDocumentPath('trip/days/monday.md'));
   await upload('trip', 'map.png');
 
   expect(
     await commit({
-      deletedDocs: ['trip/notes', 'trip/days/monday'],
+      deletedDocs: [storedDocumentPath('trip/notes.md'), storedDocumentPath('trip/days/monday.md')],
       deletedAssets: ['trip/map.png'],
       deletedFolders: ['trip'],
     }),
@@ -99,15 +101,17 @@ test('a batch that removes a folder and everything in it makes one folder entry'
     ok: true,
     restoredPath: 'trip',
   });
-  expect([...registry.list()].sort()).toEqual(['trip/days/monday', 'trip/notes']);
+  expect([...registry.list()].sort()).toEqual(['trip/days/monday.md', 'trip/notes.md']);
   expect(registry.resolveAssetPath('trip/map.png')).toBeDefined();
 });
 
 test('a batch that removes files on their own puts each in the trash', async () => {
-  await page('notes');
+  await page(storedDocumentPath('notes.md'));
   await upload('', 'map.png');
 
-  expect(await commit({ deletedDocs: ['notes'], deletedAssets: ['map.png'] })).toBe('committed');
+  expect(
+    await commit({ deletedDocs: [storedDocumentPath('notes.md')], deletedAssets: ['map.png'] }),
+  ).toBe('committed');
 
   expect(
     (await registry.listTrash()).map(({ kind, path, expiresAt, deletedAt }) => ({
@@ -122,13 +126,13 @@ test('a batch that removes files on their own puts each in the trash', async () 
 });
 
 test('a batch that asks for no trash deletes outside it', async () => {
-  await page('trip/notes');
-  await page('loose');
+  await page(storedDocumentPath('trip/notes.md'));
+  await page(storedDocumentPath('loose.md'));
 
   expect(
     await commit({
       deletes: 'none',
-      deletedDocs: ['trip/notes', 'loose'],
+      deletedDocs: [storedDocumentPath('trip/notes.md'), storedDocumentPath('loose.md')],
       deletedFolders: ['trip'],
     }),
   ).toBe('committed');
@@ -137,12 +141,12 @@ test('a batch that asks for no trash deletes outside it', async () => {
 });
 
 test('a page that a staged file replaces is converted, not trashed', async () => {
-  await page('notes');
-  await registry.create('config.json', '', attribution);
+  await page(storedDocumentPath('notes.md'));
+  await registry.create(storedDocumentPath('config.json'), attribution);
 
   expect(
     await commit({
-      deletedDocs: ['config.json', 'notes'],
+      deletedDocs: [storedDocumentPath('config.json'), storedDocumentPath('notes.md')],
       importedAssets: [
         {
           path: 'config.json',
@@ -150,7 +154,7 @@ test('a page that a staged file replaces is converted, not trashed', async () =>
           ext: '',
           byteLength: 3,
           contentType: 'text/plain',
-          replacesDocument: 'config.json',
+          replacesDocument: storedDocumentPath('config.json'),
         },
       ],
     }),

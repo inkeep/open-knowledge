@@ -207,7 +207,7 @@ test('a socket frame typed into the seed commits with it, before the frame reach
   await hook({
     type: SYNC_STEP_2,
     payload: frame,
-    documentName: 'notes',
+    documentName: 'notes.md',
     context: SOCKET_EDITOR_CONTEXT,
     document: doc,
   });

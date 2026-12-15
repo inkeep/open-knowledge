@@ -17,7 +17,7 @@ let docId: unknown;
 
 beforeAll(async () => {
   rig = await bootFolderHostRig({ 'guide.md': '# Guide\n' });
-  const connection = await rig.host.runtime.hocuspocus.openDirectConnection('guide');
+  const connection = await rig.host.runtime.hocuspocus.openDirectConnection('guide.md');
   try {
     docId = connection.document?.getMap('lifecycle').get(LINEAGE_DOC_ID_KEY);
   } finally {
@@ -122,7 +122,7 @@ test('a text thread’s passage reads lost until its mark is saved in the docume
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `${rig.url.replace('http:', 'ws:')}/collab`,
-    name: 'guide',
+    name: 'guide.md',
     document,
   });
   try {

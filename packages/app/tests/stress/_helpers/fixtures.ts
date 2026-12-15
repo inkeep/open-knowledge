@@ -1,6 +1,5 @@
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hasTextDocumentExtension } from '@inkeep/openknowledge-core/constants/upload';
 import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
 import { DocumentSchema } from '@inkeep/openknowledge-core/schemas/api';
 import { test as base } from '@playwright/test';
@@ -38,6 +37,7 @@ import {
 } from './server-process.ts';
 import { declareSetupNonResult } from './setup-non-result.ts';
 import { removeAllDuringTeardown, runTeardownPhases } from './teardown-fs.ts';
+import { testDocumentPath } from './test-document-path.ts';
 import { trackWorkerContent } from './worker-content-guard.ts';
 import { observeWorkerContentRequests } from './worker-content-requests.ts';
 import { createWorkerSandbox, type WorkerSandbox } from './worker-sandbox.ts';
@@ -103,10 +103,6 @@ export interface WorkerServer {
   readonly serverLogPath?: string;
   readonly serverLifetimeHistory?: () => ReturnType<typeof workerServerLifetimeHistory>;
   launch?: ProductionShellLaunch;
-}
-
-function documentEditPath(docName: string): string {
-  return /\.mdx?$/i.test(docName) || hasTextDocumentExtension(docName) ? docName : `${docName}.md`;
 }
 
 export interface AgentIdentity {
@@ -496,7 +492,7 @@ export async function warmupAppFirstLoad(
 
 export const REQUIRED_FIXTURE_ENTRY_NAMES = ['test-doc.md', 'sidebar-folder'] as const;
 
-export const REQUIRED_FIXTURE_DOC_NAMES = ['test-doc', 'sidebar-folder/nested-doc'] as const;
+export const REQUIRED_FIXTURE_DOC_NAMES = ['test-doc.md', 'sidebar-folder/nested-doc.md'] as const;
 
 async function waitForSeededPagesSettled(baseURL: string, seededNames: string[]): Promise<void> {
   const missingSet = new Set(seededNames);
@@ -890,7 +886,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       position: 'replace' | 'append',
       identity?: AgentIdentity,
     ): Promise<Response> {
-      return writeDocumentAtPath(documentEditPath(docName), markdown, position, identity);
+      return writeDocumentAtPath(testDocumentPath(docName), markdown, position, identity);
     }
     function writeDocumentAtPath(
       path: string,
@@ -971,7 +967,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         return res;
       },
       async patchDoc(docName: string, find: string, replace: string): Promise<void> {
-        const documentId = await helpers.documentId(documentEditPath(docName));
+        const documentId = await helpers.documentId(testDocumentPath(docName));
         const res = await post(
           `/v1/brains/local/documents/${encodeURIComponent(documentId)}/content/find-replace`,
           { find, replace },
@@ -1018,22 +1014,23 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         }
       },
       async testReset(docName?: string): Promise<void> {
-        await postTestReset({ scope: 'document', ...(docName !== undefined ? { docName } : {}) });
+        await postTestReset({
+          scope: 'document',
+          ...(docName !== undefined ? { docName: testDocumentPath(docName) } : {}),
+        });
       },
       async seedDocs(docs: Array<{ name: string; markdown: string }>): Promise<void> {
         await resetContentToFixtureBaseline(baseURL, workerServer.contentDir);
         await helpers.testReset();
-        const docNameOf = (name: string) => name.replace(/\.(md|mdx)$/i, '');
-        const pathOf = (name: string) => (/\.(md|mdx)$/i.test(name) ? name : `${name}.md`);
-        for (const d of docs) await helpers.createPage(pathOf(d.name));
+        for (const d of docs) await helpers.createPage(testDocumentPath(d.name));
         for (const d of docs) {
-          const res = await writeDocumentAtPath(pathOf(d.name), d.markdown, 'replace');
+          const res = await writeDocumentAtPath(testDocumentPath(d.name), d.markdown, 'replace');
           if (!res.ok) throw await problemError(res, `seed failed for ${d.name}: ${res.status}`);
         }
         await postTestReset({ scope: 'presence' });
         await waitForSeededPagesSettled(
           baseURL,
-          docs.map((d) => docNameOf(d.name)),
+          docs.map((d) => testDocumentPath(d.name)),
         );
       },
     };

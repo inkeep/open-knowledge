@@ -63,7 +63,7 @@ async function openLivePage() {
   server = await createTestServer();
   pool = new ProviderPool(3, `${server.wsUrl}/collab`);
   await seedPoolServerInstanceId(server, pool);
-  const docName = `await-server-${randomUUID()}`;
+  const docName = `await-server-${randomUUID()}.md`;
   pool.open(docName);
   pool.setActive(docName);
   const live = pool;
@@ -316,7 +316,7 @@ test('a held write on a recycled page that is not reopened tells its owner the p
       pageClosed: () => closedPages.push(docName),
     },
   );
-  const shown = `await-server-${randomUUID()}`;
+  const shown = `await-server-${randomUUID()}.md`;
   pool.open(shown);
   pool.setActive(shown);
 
@@ -442,7 +442,7 @@ test('a first property requested during Home waits for the saved deletion to rea
   const actual = await vi.importActual<typeof import('./replay-outbox')>('./replay-outbox');
   const brainId = randomUUID();
   const brainPath = `/this-device/brn_${brainId}`;
-  const docName = randomUUID();
+  const docName = `${randomUUID()}.md`;
   const storageScope = localBrainScope(brainId);
   const live = await createTestServer();
   server = live;

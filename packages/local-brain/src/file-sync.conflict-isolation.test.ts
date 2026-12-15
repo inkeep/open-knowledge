@@ -14,6 +14,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CustodyStore, daemonFsAdapter } from '@inkeep/openknowledge-daemon';
 import { publishFile, syncFileAndParents } from '@inkeep/openknowledge-native-config';
 import { stageFileContent } from '@inkeep/openknowledge-server';
@@ -415,7 +416,7 @@ test('flushing a document that is still held at publication is refused', async (
 
 test('restoring disk acknowledgements emits only settled healthy documents beside a conflict', async () => {
   const f = await fixture('before-projection');
-  const acknowledgements: { name: string; stateVector: Uint8Array }[] = [];
+  const acknowledgements: { name: DocumentPath; stateVector: Uint8Array }[] = [];
   await f.sync.restoreDiskAcks((name, stateVector) => {
     acknowledgements.push({ name, stateVector });
   });
@@ -426,7 +427,7 @@ test('restoring disk acknowledgements emits only settled healthy documents besid
   expect(
     acknowledgements,
     JSON.stringify({ root: f.root, projectionPasses: f.projectionPasses }),
-  ).toEqual([{ name: 'b', stateVector: f.expectedVectorB }]);
+  ).toEqual([{ name: 'b.md', stateVector: f.expectedVectorB }]);
 });
 
 test('a commit on another page is projected without a full pass while a page stays held at publication, and the held page keeps its outside save', async () => {

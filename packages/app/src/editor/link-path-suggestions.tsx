@@ -16,6 +16,7 @@ import { FileEntryIcon } from '@/components/file-entry-icon';
 import { Button } from '@/components/ui/base-button';
 import { Input } from '@/components/ui/input';
 import { LIST_ITEM_HIGHLIGHT_CLASSES } from '@/components/ui/list-item-states';
+import { pageExtensionOf } from '@/lib/listed-entry';
 import { cn } from '@/lib/utils';
 import {
   buildLinkPathSuggestions,
@@ -29,7 +30,14 @@ export type { LinkPathSuggestion } from './link-path-suggestions-core';
 function suggestionIcon(suggestion: LinkPathSuggestion) {
   switch (suggestion.kind) {
     case 'page':
-      return <FileEntryIcon className="size-3.5" docExt=".md" kind="file" path={suggestion.path} />;
+      return (
+        <FileEntryIcon
+          className="size-3.5"
+          docExt={pageExtensionOf(suggestion.path)}
+          kind="file"
+          path={suggestion.path}
+        />
+      );
     case 'folder':
       return <FileEntryIcon className="size-3.5" kind="folder" path={suggestion.path} />;
     case 'asset':

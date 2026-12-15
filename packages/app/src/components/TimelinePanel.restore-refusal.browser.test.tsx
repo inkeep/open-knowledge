@@ -67,7 +67,7 @@ async function confirmRestoreOfOlderRow(): Promise<void> {
 function renderTimeline() {
   return render(
     <TooltipProvider>
-      <TimelineContent docName="notes" onScreen />
+      <TimelineContent docName="notes.md" onScreen />
     </TooltipProvider>,
   );
 }
@@ -79,7 +79,7 @@ let originalFetch: typeof globalThis.fetch;
 beforeEach(() => {
   originalFetch = globalThis.fetch;
   toastError.mockClear();
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {

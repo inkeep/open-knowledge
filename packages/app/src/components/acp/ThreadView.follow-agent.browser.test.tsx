@@ -63,9 +63,7 @@ const NOTES = [
 ];
 
 function publishNotes(): void {
-  publishListedDocuments(
-    Object.fromEntries(NOTES.map((name) => [`notes/${name}`, `notes/${name}.md`])),
-  );
+  publishListedDocuments(NOTES.map((name) => `notes/${name}.md`));
 }
 
 beforeEach(publishNotes);
@@ -269,11 +267,11 @@ test("turning Follow off in a chat stops following that chat's agent, so its nex
   followChatAgent(working.threadId);
   mountChats([working], { [working.threadId]: TURN_STARTED });
 
-  receive(working.threadId, 2, [agentWrite('w1', 'notes/one')]);
+  receive(working.threadId, 2, [agentWrite('w1', 'notes/one.md')]);
   expect(window.location.hash).toBe('#/notes/one.md');
 
   await userEvent.click(followButtonIn('Chat A'));
-  receive(working.threadId, 3, [agentWrite('w2', 'notes/two')]);
+  receive(working.threadId, 3, [agentWrite('w2', 'notes/two.md')]);
 
   expect(window.location.hash).toBe('#/notes/one.md');
   expect(loadFollowFilePref()).toBe(false);
@@ -294,16 +292,16 @@ test("following a chat's agent again brings back a chat that stopped following m
   followChatAgent(working.threadId);
   mountChats([working], { [working.threadId]: TURN_STARTED });
 
-  receive(working.threadId, 2, [agentWrite('w1', 'notes/one')]);
+  receive(working.threadId, 2, [agentWrite('w1', 'notes/one.md')]);
   expect(window.location.hash).toBe('#/notes/one.md');
 
   window.location.hash = '#/notes/elsewhere.md';
-  receive(working.threadId, 3, [agentWrite('w2', 'notes/two')]);
+  receive(working.threadId, 3, [agentWrite('w2', 'notes/two.md')]);
   expect(window.location.hash).toBe('#/notes/elsewhere.md');
 
   act(() => publishAgentFollow(null));
   act(() => followChatAgent(working.threadId));
-  receive(working.threadId, 4, [agentWrite('w3', 'notes/three')]);
+  receive(working.threadId, 4, [agentWrite('w3', 'notes/three.md')]);
   expect(window.location.hash).toBe('#/notes/three.md');
 });
 
@@ -312,7 +310,7 @@ test('a chat whose agent you do not follow leaves the page where it is', () => {
   window.location.hash = '#/notes/start.md';
   mountChats([working], { [working.threadId]: TURN_STARTED });
 
-  receive(working.threadId, 2, [agentWrite('w1', 'notes/one')]);
+  receive(working.threadId, 2, [agentWrite('w1', 'notes/one.md')]);
 
   expect(window.location.hash).toBe('#/notes/start.md');
 });
@@ -333,7 +331,7 @@ test('a chat waits for an open dialog to close before following its agent to ano
   );
   mountChats([working], { [working.threadId]: TURN_STARTED });
 
-  receive(working.threadId, 2, [agentWrite('w1', 'notes/today')]);
+  receive(working.threadId, 2, [agentWrite('w1', 'notes/today.md')]);
   expect(window.location.hash).toBe('#/notes/start.md');
 
   dialog.unmount();
@@ -351,7 +349,7 @@ test("following a chat's agent to a page is a hash change the workspace did not 
   onTestFinished(() => window.removeEventListener('hashchange', onHashChange));
   mountChats([working], { [working.threadId]: TURN_STARTED });
 
-  receive(working.threadId, 2, [agentWrite('w1', 'notes/today')]);
+  receive(working.threadId, 2, [agentWrite('w1', 'notes/today.md')]);
 
   expect(window.location.hash).toBe('#/notes/today.md');
   await vi.waitFor(() => expect(hashChanges.at(-1)).toMatch(/#\/notes\/today\.md$/));
@@ -364,7 +362,7 @@ test("following a chat's agent to another page opens it in the preview tab inste
   window.location.hash = '#/notes/yesterday.md';
   mountChats([working], { [working.threadId]: TURN_STARTED });
 
-  receive(working.threadId, 2, [agentWrite('w1', 'notes/today')]);
+  receive(working.threadId, 2, [agentWrite('w1', 'notes/today.md')]);
 
   expect(window.location.hash).toBe('#/notes/today.md');
   expect(readManagedHashHistoryEntry(window.history.state)).toEqual({ disposition: 'preview' });
@@ -407,7 +405,7 @@ function watchTurnWhile(working: ThreadInfo, writes: (threadId: string) => Recor
 
 test('with no document named in its transcript, a chat follows a document its own agent wrote', () => {
   watchTurnWhile(runningChat('Chat A'), (threadId) => ({
-    [threadId]: 'notes/mine',
+    [threadId]: 'notes/mine.md',
   }));
   expect(window.location.hash).toBe('#/notes/mine.md');
 });
@@ -415,7 +413,7 @@ test('with no document named in its transcript, a chat follows a document its ow
 test("after an earlier turn's write, a chat follows a document its own agent wrote this turn without naming it", () => {
   const working = runningChat('Chat A');
   documents.systemProvider = agentPresence({
-    [working.threadId]: 'notes/mine',
+    [working.threadId]: 'notes/mine.md',
   });
   window.location.hash = '#/notes/start.md';
   followChatAgent(working.threadId);
@@ -423,7 +421,7 @@ test("after an earlier turn's write, a chat follows a document its own agent wro
     [working.threadId]: [
       { kind: 'user_message', content: 'Update the notes', ts: 1 },
       { kind: 'turn_started', ts: 2 },
-      agentWrite('w0', 'notes/earlier'),
+      agentWrite('w0', 'notes/earlier.md'),
       { kind: 'turn_ended', stopReason: 'end_turn', ts: 3 },
       { kind: 'user_message', content: 'Now write a bio', ts: 4 },
       { kind: 'turn_started', ts: 5 },
@@ -438,26 +436,18 @@ test("after an earlier turn's write, a chat follows a document its own agent wro
 test("with no document named in its transcript, a chat stays on the current document when only another chat's agent wrote", () => {
   const other = chat('Chat B');
   watchTurnWhile(runningChat('Chat A'), () => ({
-    [other.threadId]: 'notes/theirs',
+    [other.threadId]: 'notes/theirs.md',
   }));
   expect(window.location.hash).toBe('#/notes/start.md');
 });
 
-test('a chat follows its agent to a page it wrote before the page was listed, once the listing shows it', () => {
+test('a chat follows its agent to a page it wrote before the page was listed', () => {
   const working = runningChat('Chat A');
   window.location.hash = '#/notes/start.md';
   followChatAgent(working.threadId);
   mountChats([working], { [working.threadId]: TURN_STARTED });
 
-  receive(working.threadId, 2, [agentWrite('w1', 'notes/fresh')]);
-  expect(window.location.hash).toBe('#/notes/start.md');
-
-  act(() =>
-    publishListedDocuments({
-      ...Object.fromEntries(NOTES.map((name) => [`notes/${name}`, `notes/${name}.md`])),
-      'notes/fresh': 'notes/fresh.md',
-    }),
-  );
+  receive(working.threadId, 2, [agentWrite('w1', 'notes/fresh.md')]);
 
   expect(window.location.hash).toBe('#/notes/fresh.md');
 });

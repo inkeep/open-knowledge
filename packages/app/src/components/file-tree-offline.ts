@@ -2,6 +2,7 @@ import type * as Y from 'yjs';
 import { hasMaterializedLocalContent } from '@/editor/provider-pool';
 import type { OfflineAvailability } from '@/hooks/use-offline-status';
 import { normalizeAssetPath, savedVersionServes } from '@/lib/offline-assets';
+import { fileEntryToTreePath } from './file-tree-adapter';
 import { type FileEntry, isAssetEntry, isDocumentEntry } from './file-tree-utils';
 import type { usePageList } from './PageListContext';
 
@@ -26,7 +27,6 @@ export function offlineUnavailableTreePaths(
     ReturnType<typeof usePageList>,
     'pageMeta' | 'assetPaths' | 'filePaths' | 'uploadStates' | 'assetVersions'
   >,
-  treePathOf: (entry: FileEntry) => string,
 ): Set<string> {
   const unavailable = new Set<string>();
   let hasAvailable = false;
@@ -34,12 +34,12 @@ export function offlineUnavailableTreePaths(
     if (entry.localOnly) continue;
     if (isDocumentEntry(entry)) {
       if (!availability.docs.has(entry.docName) && !openDocNames.has(entry.docName))
-        unavailable.add(treePathOf(entry));
+        unavailable.add(fileEntryToTreePath(entry));
       else hasAvailable = true;
     } else if (isAssetEntry(entry) && entry.uploadState === undefined) {
       const saved = availability.files.get(normalizeAssetPath(entry.path));
       if (saved === undefined || !savedVersionServes(saved, catalog.assetVersions.get(entry.path)))
-        unavailable.add(treePathOf(entry));
+        unavailable.add(fileEntryToTreePath(entry));
       else hasAvailable = true;
     }
   }

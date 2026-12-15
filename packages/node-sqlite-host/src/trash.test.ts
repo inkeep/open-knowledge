@@ -166,7 +166,7 @@ test('a file and a folder deleted over /v1 go to the trash, each reads alone as 
   await host.settleProjection(5000);
   expect(existsSync(join(folder, 'notes.md'))).toBe(false);
   expect(existsSync(join(folder, 'guides'))).toBe(false);
-  expect(storedNames()).not.toContain('notes');
+  expect(storedNames()).not.toContain('notes.md');
 
   const listing = await ok<Listing>(v1('trash'));
   expect(listing.retentionDays).toBeGreaterThan(0);
@@ -192,7 +192,7 @@ test('a file and a folder deleted over /v1 go to the trash, each reads alone as 
   expect(restored.entry.id).toBe(file.trashEntry?.id);
   expect((await v1(`trash/${encodeURIComponent(file.trashEntry?.id ?? '')}`)).status).toBe(404);
   await host.settleProjection(5000);
-  expect(storedNames()).toContain('notes');
+  expect(storedNames()).toContain('notes.md');
   expect(await readFile(join(folder, 'notes.md'), 'utf8')).toContain('Kept in the trash.');
 
   expect(
@@ -219,7 +219,7 @@ test('a restored folder brings back its documents and the files beside them', as
   );
   expect(restored.restoredPath).toBe('guides');
   await host.settleProjection(5000);
-  expect(storedNames()).toContain('guides/setup');
+  expect(storedNames()).toContain('guides/setup.md');
   expect(await readFile(join(folder, 'guides', 'setup.md'), 'utf8')).toContain('A guide.');
   expect(await readFile(join(folder, 'guides', 'picture.png'))).toEqual(PICTURE);
 });
@@ -229,7 +229,7 @@ test('a permanent delete over /v1 leaves nothing in the trash', async () => {
   const deleted = await deletePath('file', 'notes.md', true);
   expect(deleted).toMatchObject({ document: { path: 'notes.md' }, trashEntry: null });
   await host.settleProjection(5000);
-  expect(storedNames()).not.toContain('notes');
+  expect(storedNames()).not.toContain('notes.md');
   expect(existsSync(join(folder, 'notes.md'))).toBe(false);
   expect((await ok<Listing>(v1('trash'))).items).toEqual([]);
 });
@@ -270,7 +270,7 @@ test('a restore onto a path that became a symlink out of the brain is refused as
     message: "'guides' is a link, so it isn't synced. Move or remove the link to restore it here.",
   });
   expect(await readdir(outside)).toEqual([]);
-  expect(storedNames()).not.toContain('guides/setup');
+  expect(storedNames()).not.toContain('guides/setup.md');
   expect((await ok<Listing>(v1('trash'))).items.map(({ id }) => id)).toEqual([
     deleted.trashEntry?.id,
   ]);
@@ -405,7 +405,7 @@ test('the removed system-trash clean-up operation answers 404 and leaves the pag
     json: { kind: 'file', path: 'other.md' },
   });
   expect(cleanUp.status).toBe(404);
-  expect(storedNames()).toContain('other');
+  expect(storedNames()).toContain('other.md');
   expect(existsSync(join(folder, 'other.md'))).toBe(true);
   expect((await ok<Listing>(v1('trash'))).items).toEqual([]);
 });

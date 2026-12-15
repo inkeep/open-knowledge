@@ -37,6 +37,7 @@ describe('a duplicate whose placement fails leaves no staged copy behind', () =>
     const store = new LocalAssetStore({ contentDir, uploadStagingDir });
     const service = createAssetService({
       contentDir,
+      documentAt: () => true,
       uploadStagingDir,
       getAssetStore: () => store,
       isPathWithheldFromReads: () => false,

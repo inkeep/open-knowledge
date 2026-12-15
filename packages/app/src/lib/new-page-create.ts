@@ -1,3 +1,4 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type ConnectivityBackoff,
   createConnectivityRetry,
@@ -18,7 +19,7 @@ type HttpCreateRefusal = Extract<CreatePageError, { kind: 'http' }>;
 type NewPageCreateRefusal = Exclude<CreatePageError, { kind: 'network' }>;
 
 type NewPageCreateAnswer =
-  | { readonly kind: 'created'; readonly docName: string; readonly documentId: string }
+  | { readonly kind: 'created'; readonly path: DocumentPath; readonly documentId: string }
   | { readonly kind: 'committed'; readonly documentId?: string }
   | { readonly kind: 'name-taken'; readonly error: HttpCreateRefusal }
   | { readonly kind: 'refused'; readonly error: HttpCreateRefusal }
@@ -44,7 +45,7 @@ export function newPageCreateAnswer(result: CreatePageResult): NewPageCreateAnsw
   if (result.ok)
     return result.documentId === undefined
       ? { kind: 'committed' }
-      : { kind: 'created', docName: result.docName, documentId: result.documentId };
+      : { kind: 'created', path: result.path, documentId: result.documentId };
   const { error } = result;
   if (error.kind === 'unconfirmed' && error.committed)
     return { kind: 'committed', documentId: error.documentId };
@@ -66,15 +67,19 @@ export function newPageCreateAnswer(result: CreatePageResult): NewPageCreateAnsw
 export interface NewPageCreateHost {
   readonly signal: AbortSignal;
   readonly send: (
-    docName: string,
+    path: DocumentPath,
     idempotencyKey: string,
     recovering: boolean,
   ) => Promise<CreatePageResult>;
-  readonly freeName: (tried: ReadonlySet<string>) => string;
-  readonly rename: (fromDocName: string, toDocName: string) => boolean;
-  readonly created: (sentDocName: string, createdDocName: string, documentId: string) => boolean;
+  readonly freeName: (tried: ReadonlySet<DocumentPath>) => DocumentPath;
+  readonly rename: (fromPath: DocumentPath, toPath: DocumentPath) => boolean;
+  readonly created: (
+    sentPath: DocumentPath,
+    createdPath: DocumentPath,
+    documentId: string,
+  ) => boolean;
   readonly refused: (
-    docName: string,
+    path: DocumentPath,
     error: NewPageCreateRefusal,
     retry?: () => Promise<boolean>,
   ) => void;
@@ -99,18 +104,18 @@ export function createKeyStillRemembered(keyFirstSentAt: number, now = Date.now(
 }
 
 export async function createNewPage(
-  docName: string,
+  path: DocumentPath,
   host: NewPageCreateHost,
   startKey: NewPageCreateKey = { kind: 'new' },
 ): Promise<boolean> {
-  let sending = docName;
+  let sending = path;
   let key = startKey.kind === 'new' ? crypto.randomUUID() : startKey.idempotencyKey;
   let mayHaveCreated = startKey.kind !== 'new';
   let unconfirmedSends = 0;
   let sendsOfName = 0;
   const startedAt = Date.now();
   let firstSentAt = startKey.kind === 'new' ? startedAt : startKey.firstSentAt;
-  const tried = new Set([docName]);
+  const tried = new Set([path]);
   let backoff = newConnectivityBackoff();
   const stopped = (discarded: NewPageCreateAnswer['kind'] | null): false => {
     if (sendsOfName > 0 || tried.size > 1)
@@ -158,7 +163,7 @@ export async function createNewPage(
       case 'committed':
         return recover(true);
       case 'created':
-        if (host.created(sending, answer.docName, answer.documentId)) return true;
+        if (host.created(sending, answer.path, answer.documentId)) return true;
         mayHaveCreated = true;
         return refuse({ kind: 'http', status: 409 });
       case 'unanswered': {

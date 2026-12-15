@@ -49,7 +49,7 @@ describe('derive-timing guard — full-flow on a booted server', () => {
     'the guard preserves an un-propagated keystroke on the real server',
     async () => {
       server = await createTestServer();
-      const docName = `defer-full-${crypto.randomUUID().slice(0, 8)}`;
+      const docName = `defer-full-${crypto.randomUUID().slice(0, 8)}.md`;
       const res = await agentWriteMdRequest(server.port, {
         markdown: GEN1,
         position: 'replace',
@@ -102,7 +102,7 @@ describe('derive-timing guard — full-flow on a booted server', () => {
           preDrainEnabled: true,
         },
       });
-      const docName = `defer-off-${crypto.randomUUID().slice(0, 8)}`;
+      const docName = `defer-off-${crypto.randomUUID().slice(0, 8)}.md`;
       const res = await agentWriteMdRequest(server.port, {
         markdown: GEN1,
         position: 'replace',

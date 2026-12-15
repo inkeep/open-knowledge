@@ -1,5 +1,6 @@
 import { Document, type Hocuspocus } from '@hocuspocus/server';
 import { LINK_CANDIDATE_PAGE_CAP } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { AgentSessionManager } from './agent-sessions.ts';
 import type { AgentWriteDisk } from './agent-write-disk.ts';
 import type { NormalizedSummary } from './agent-write-summary.ts';
@@ -13,7 +14,6 @@ import {
   acquireDocumentAdmission,
   admissionRefusalOf,
   admitResidentDocument,
-  documentNameKeys,
   withDocumentAdmission,
 } from './brain-admission.ts';
 import type { BrainAssetInventory } from './brain-asset-inventory.ts';
@@ -36,7 +36,6 @@ import type { ImportedFileUpload } from './brain-pages/import.ts';
 import { type BrainUndoRequest, undoBrainDocument } from './brain-undo.ts';
 import type { BrainWorkBudget } from './brain-work-budget.ts';
 import type { BrainDerivedViewChannel, CC1SignalScope } from './cc1-broadcast.ts';
-import { type DocExtensions, splitDocFilename } from './doc-extensions.ts';
 import {
   type AdmissionKey,
   type AdmissionOwner,
@@ -74,7 +73,6 @@ import {
   type CollaborationPersistence,
   type DocDeleteEntry,
   type DocDeleteRequest,
-  type DocFileSuffix,
   type DocFolderCreateRequest,
   type DocRegistry,
   type DocRenameRequest,
@@ -109,7 +107,7 @@ export type BrainContentWrite = (document: NamedDocument, write?: AgentWriteCont
 export function writeBrainContent(
   persistence: Pick<CollaborationPersistence, 'captureAgentWrite'>,
   session: { dc: { document: Document }; origin: unknown },
-  documentName: string,
+  documentName: DocumentPath,
   attribution: AgentWriteAttribution,
   mutate: BrainContentWrite,
   authority?: BrainActionAuthority,
@@ -142,7 +140,6 @@ export function writeBrainContent(
 }
 
 interface BrainApplicationBaseOptions {
-  docExtensions: DocExtensions;
   assetStore?: Pick<AssetStore, 'get'>;
   searchService?: SearchService;
   hocuspocus: Hocuspocus;
@@ -172,7 +169,7 @@ interface BrainApplicationBaseOptions {
   writeTargets?: LocalWriteTargets;
   admitsWrite?: (document: Document, name: string) => boolean;
   segmentRefusalCause?: (document: Document) => SegmentRefusalCause | undefined;
-  renamedOnDiskTo?: (name: string) => string | undefined;
+  renamedOnDiskTo?: (path: DocumentPath) => DocumentPath | undefined;
   residentClosing?: ResidentClosing;
   uploadFile?: ImportedFileUpload;
   placePageOverTextSibling?: (
@@ -199,7 +196,6 @@ export type BrainApplicationOptions = BrainApplicationBaseOptions & BrainResiden
 
 export function createBrainApplication(options: BrainApplicationOptions) {
   const {
-    docExtensions,
     hocuspocus,
     sessionManager,
     docRegistry,
@@ -217,7 +213,7 @@ export function createBrainApplication(options: BrainApplicationOptions) {
   const residentAdmission = options.admission === undefined ? undefined : options;
   const admitResident =
     residentAdmission &&
-    ((name: string, document: Document, owner?: AdmissionOwner) =>
+    ((name: DocumentPath, document: Document, owner?: AdmissionOwner) =>
       admitResidentDocument(
         residentAdmission.admission,
         hocuspocus,
@@ -228,7 +224,6 @@ export function createBrainApplication(options: BrainApplicationOptions) {
         ended,
       ));
   const documentReadService = createDocumentReadService({
-    docExtensions,
     hocuspocus,
     docRegistry,
     collaborationPersistence: persistence,
@@ -246,7 +241,6 @@ export function createBrainApplication(options: BrainApplicationOptions) {
     bytes: RENAME_CANDIDATE_BYTE_BUDGET,
   };
   const renameReferenceDeps = storeRenameReferenceDeps({
-    docExtensions,
     docRegistry,
     persistence,
     documents: hocuspocus.documents,
@@ -261,11 +255,11 @@ export function createBrainApplication(options: BrainApplicationOptions) {
     ...(admission === undefined
       ? {}
       : {
-          admit: (names: readonly string[]) =>
+          admit: (paths: readonly DocumentPath[]) =>
             acquireDocumentAdmission(
               admission,
               undefined,
-              names.flatMap((name) => documentNameKeys(docExtensions, admission, name)),
+              paths.flatMap((path) => admission.keysForName(path)),
             ),
         }),
     unloadResidents: (unsettled) =>
@@ -316,9 +310,9 @@ export function createBrainApplication(options: BrainApplicationOptions) {
     if (!runExecCommit || !commitStagedWrites) return undefined;
     return createStoreDuplicate({
       registry: {
-        idForName: (name) => docRegistry.idForName(name),
+        idForPath: (name) => docRegistry.idForPath(name),
         folderGraph: () => docRegistry.folderGraph(),
-        catalogSnapshot: () => docRegistry.catalogSnapshot?.() ?? [],
+        resolvePath: (path) => docRegistry.resolvePath(path),
         clashingSibling: (path) => docRegistry.clashingSibling?.(path),
         runExecCommit: <T>(
           commit: (plan: ExecCatalogPlan) => Promise<T>,
@@ -330,12 +324,11 @@ export function createBrainApplication(options: BrainApplicationOptions) {
       ...(admission === undefined
         ? {}
         : {
-            admit: (names: readonly string[]) =>
-              acquireDocumentAdmission(
-                admission,
-                undefined,
-                names.flatMap((name) => documentNameKeys(docExtensions, admission, name)),
-              ),
+            admit: ({ documents, namespaces }) =>
+              acquireDocumentAdmission(admission, undefined, [
+                ...documents.flatMap((path) => admission.keysForName(path)),
+                ...namespaces.map(namespaceAdmissionKey),
+              ]),
           }),
       residents: {
         open: async (name) =>
@@ -364,10 +357,7 @@ export function createBrainApplication(options: BrainApplicationOptions) {
         () =>
           admission === undefined
             ? []
-            : [
-                ...documentNameKeys(docExtensions, admission, splitDocFilename(request.path).name),
-                namespaceAdmissionKey(request.path),
-              ],
+            : [...admission.keysForName(request.path), namespaceAdmissionKey(request.path)],
         () => swapStoredFileForDocument({ registry: docRegistry, assetStore, swap }, request),
       );
   }
@@ -425,7 +415,6 @@ export function createBrainApplication(options: BrainApplicationOptions) {
       ? {}
       : { admitContentPath: options.admitContentPath }),
     resolveEmbed,
-    docExtensions,
     hocuspocus,
     sessionManager,
     docRegistry,
@@ -449,7 +438,6 @@ export function createBrainApplication(options: BrainApplicationOptions) {
     rollbackDocument: (input: BrainRollbackRequest) =>
       rollbackBrainDocument(
         {
-          docExtensions,
           hocuspocus,
           persistence,
           historyStore,
@@ -467,8 +455,7 @@ export function createBrainApplication(options: BrainApplicationOptions) {
     createDocument:
       lifecycle.createDocument &&
       ((
-        name: string,
-        suffix: Parameters<NonNullable<typeof lifecycle.createDocument>>[1],
+        path: DocumentPath,
         attribution: AgentWriteAttribution,
         authority?: BrainActionAuthority,
         owner?: AdmissionOwner,
@@ -476,14 +463,13 @@ export function createBrainApplication(options: BrainApplicationOptions) {
         withDocumentAdmission(
           admission,
           owner,
-          () => (admission ? documentNameKeys(docExtensions, admission, name) : []),
-          () => lifecycle.createDocument?.(name, suffix, attribution, authority) ?? notCreated(),
+          () => (admission ? admission.keysForName(path) : []),
+          () => lifecycle.createDocument?.(path, attribution, authority) ?? notCreated(),
         )),
     createDocumentWithContent:
       lifecycle.createDocumentWithContent &&
       ((
-        name: string,
-        suffix: Parameters<NonNullable<typeof lifecycle.createDocumentWithContent>>[1],
+        path: DocumentPath,
         attribution: AgentWriteAttribution,
         source: string,
         authority?: BrainActionAuthority,
@@ -492,19 +478,16 @@ export function createBrainApplication(options: BrainApplicationOptions) {
         withDocumentAdmission(
           admission,
           owner,
-          () => (admission ? documentNameKeys(docExtensions, admission, name) : []),
+          () => (admission ? admission.keysForName(path) : []),
           () =>
-            lifecycle.createDocumentWithContent?.(name, suffix, attribution, source, authority) ??
+            lifecycle.createDocumentWithContent?.(path, attribution, source, authority) ??
             notCreated(),
         )),
     ...(persistence.pageGrowthLimit === undefined
       ? {}
       : { pageGrowthLimit: persistence.pageGrowthLimit }),
     renameDocuments: rename
-      ? (
-          request: DocRenameRequest & { destinationExtension?: DocFileSuffix },
-        ): Promise<StoreRenameResult> =>
-          rename({ ...request, suffix: request.destinationExtension ?? request.suffix })
+      ? (request: DocRenameRequest): Promise<StoreRenameResult> => rename(request)
       : undefined,
     deleteDocuments:
       lifecycle.delete &&
@@ -516,8 +499,8 @@ export function createBrainApplication(options: BrainApplicationOptions) {
             admission === undefined
               ? []
               : request.scope === 'subtree'
-                ? admission.keysForSubtree(request.name)
-                : documentNameKeys(docExtensions, admission, request.name),
+                ? admission.keysForSubtree(request.path)
+                : admission.keysForName(request.path),
           async () => {
             const remove = lifecycle.delete;
             if (!remove) throw new Error('Document deletion is unavailable.');
@@ -554,7 +537,7 @@ export function createBrainApplication(options: BrainApplicationOptions) {
     admitDocument: admitResident,
     writeContent: async (
       session: Parameters<typeof writeBrainContent>[1],
-      name: string,
+      name: DocumentPath,
       attribution: AgentWriteAttribution,
       mutate: BrainContentWrite,
       authority?: BrainActionAuthority,
@@ -597,10 +580,10 @@ export function createBrainApplication(options: BrainApplicationOptions) {
     editDocument: (request: BrainEditRequest) => editBrainDocument(application, request),
     editDocumentWithSource: <Kind extends BrainEditKind>(request: BrainEditRequest<Kind>) =>
       editBrainDocumentWithSource(application, request),
-    createMissingDocument: (name: string, path: string, attribution: AgentWriteAttribution) =>
-      createMissingBrainDocument(application, name, path, attribution),
+    createMissingDocument: (path: string, attribution: AgentWriteAttribution) =>
+      createMissingBrainDocument(application, path, attribution),
     writeAdvice: (
-      name: string,
+      name: DocumentPath,
       summary: NormalizedSummary,
       source: string,
       documentScoped: boolean,
@@ -617,24 +600,15 @@ export function createBrainApplication(options: BrainApplicationOptions) {
       return bindBrainActionMethods(actionAccess, {
         createDocument:
           createDocument &&
-          (async (
-            name: string,
-            suffix: Parameters<NonNullable<DocRegistry['create']>>[1],
-            attribution: AgentWriteAttribution,
-          ) => {
+          (async (path: DocumentPath, attribution: AgentWriteAttribution) => {
             const authority = await actionAccess.require();
-            return createDocument(name, suffix, attribution, authority);
+            return createDocument(path, attribution, authority);
           }),
         createDocumentWithContent:
           createDocumentWithContent &&
-          (async (
-            name: string,
-            suffix: Parameters<NonNullable<DocRegistry['create']>>[1],
-            attribution: AgentWriteAttribution,
-            source: string,
-          ) => {
+          (async (path: DocumentPath, attribution: AgentWriteAttribution, source: string) => {
             const authority = await actionAccess.require();
-            return createDocumentWithContent(name, suffix, attribution, source, authority);
+            return createDocumentWithContent(path, attribution, source, authority);
           }),
         createFolder:
           createFolder &&
@@ -657,24 +631,17 @@ export function createBrainApplication(options: BrainApplicationOptions) {
         duplicatePath:
           duplicatePath &&
           (async (
-            ...[kind, path, attribution, , suppliedWriterId, expectedDocId]: Parameters<
+            ...[source, attribution, , suppliedWriterId, expectedDocId]: Parameters<
               typeof duplicatePath
             >
           ) => {
             const authority = await actionAccess.require();
-            return duplicatePath(
-              kind,
-              path,
-              attribution,
-              authority,
-              suppliedWriterId,
-              expectedDocId,
-            );
+            return duplicatePath(source, attribution, authority, suppliedWriterId, expectedDocId);
           }),
 
         writeContent: async (
           session: Parameters<typeof writeBrainContent>[1],
-          name: string,
+          name: DocumentPath,
           attribution: AgentWriteAttribution,
           mutate: BrainContentWrite,
         ) =>
@@ -697,7 +664,6 @@ export function createBrainApplication(options: BrainApplicationOptions) {
     ) {
       const result = await undoBrainDocument(
         {
-          docExtensions,
           sessionManager,
           persistence,
           docRegistry,
@@ -739,13 +705,13 @@ function restoreAdmissionKeys(
   return [
     ...(tombstone.scope === 'doc' ? admission.keysForDocument(tombstone.id, undefined) : []),
     ...(plan.folder === undefined ? [] : [namespaceAdmissionKey(plan.folder)]),
-    ...plan.docs.flatMap(({ id, name }) => admission.keysForDocument(id, name)),
+    ...plan.docs.flatMap(({ id, path }) => admission.keysForDocument(id, path)),
   ];
 }
 
 function sameRestorePlan(left: DocRestorePlan, right: DocRestorePlan): boolean {
   const entries = (plan: DocRestorePlan) =>
-    [plan.folder ?? '', ...plan.docs.map(({ id, name }) => `${id} ${name}`).sort()].join('\n');
+    [plan.folder ?? '', ...plan.docs.map(({ id, path }) => `${id} ${path}`).sort()].join('\n');
   return entries(left) === entries(right);
 }
 

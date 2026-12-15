@@ -88,7 +88,7 @@ async function awaitAllContain(clients: TestClient[], markers: string[]): Promis
 
 describe('C15: dual html-preview embeds under divergence', () => {
   test('embeds survive concurrent edits + reconnect — scripts intact, no injection, bounded', async () => {
-    const docName = `c15-dual-embed-${crypto.randomUUID()}`;
+    const docName = `c15-dual-embed-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,
@@ -141,7 +141,7 @@ const FENCE = '`'.repeat(3);
 
 describe('QA canary — html-preview <script> embed under concurrent source edits', () => {
   test('concurrent edits around an html-preview <script> embed do not duplicate or brace-inject', async () => {
-    const docName = `canary-embed-${crypto.randomUUID()}`;
+    const docName = `canary-embed-${crypto.randomUUID()}.md`;
     const seed = [
       '# Demo',
       '',

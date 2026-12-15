@@ -47,7 +47,7 @@ async function fixture() {
   cleanup.push(bindCollaborationIdentity(session));
   const provider = session.createProvider({
     token: BROWSER_TOKEN,
-    name: `identity-${crypto.randomUUID()}`,
+    name: `identity-${crypto.randomUUID()}.md`,
   });
   cleanup.push(() => provider.destroy());
   return { server, session, provider, lifecycle };

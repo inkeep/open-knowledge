@@ -2695,7 +2695,7 @@ describe('general access on a file in a Private brain', () => {
 
   test('opening a file to the workspace applies at once with no confirmation, and Share shows the building', async () => {
     const fake = fakeShareApi({ role: 'owner', audience: 'restricted', access: [owner] });
-    await renderShare(fake);
+    await renderShare(fake, { docName: 'launch-plan.md' });
     const dialog = await openDialog();
     await waitFor(() => expect(shownSetting(dialog)).toBe('Only people with access'));
     const row = within(dialog).getByTestId('share-general-access');

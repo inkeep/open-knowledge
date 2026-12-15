@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { BrainApplication } from '../../brain-application.ts';
-import { createDocExtensions } from '../../doc-extensions.ts';
 import * as runtimeLogger from '../../runtime-logger.ts';
 import { parseDocId } from '../../storage/doc-id.ts';
 import {
@@ -153,13 +152,12 @@ test.each(['revoked', 'stale', 'unknown'] as const)(
 );
 
 async function uploadInlinePage(document: (id: string) => Promise<undefined>) {
-  const created = vi.fn(async (name: string) => ({
+  const created = vi.fn(async (path: string) => ({
     ok: true as const,
     id: parseDocId('imported-page'),
-    name,
+    path,
   }));
   const application = {
-    docExtensions: createDocExtensions(),
     signal: () => {},
     createDocumentWithContent: created,
     docRegistry: {
@@ -205,13 +203,7 @@ async function uploadInlinePage(document: (id: string) => Promise<undefined>) {
   );
 
   const event = (await response.text()).split('data: ')[1] ?? '';
-  expect(created).toHaveBeenCalledWith(
-    'notes/plan',
-    '.md',
-    expect.anything(),
-    '# Plan\n',
-    undefined,
-  );
+  expect(created).toHaveBeenCalledWith('notes/plan.md', expect.anything(), '# Plan\n', undefined);
   const { result } = JSON.parse(event) as {
     result: { isError?: boolean; structuredContent: { error: unknown } };
   };

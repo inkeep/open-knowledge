@@ -8,8 +8,8 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 const listingLoading = pageListDouble({ loading: true });
 const listedAsMdx = pageListDouble({
-  pages: new Set(['notes']),
-  pageExtensions: new Map([['notes', '.mdx']]),
+  pages: new Set(['notes.mdx']),
+  pageExtensions: new Map([['notes.mdx', '.mdx']]),
 });
 let pageList: PageList = listedAsMdx;
 
@@ -46,18 +46,18 @@ function graphOf(activeDocName: string) {
 }
 
 test('the focused graph of an .mdx page is read by its .mdx path', async () => {
-  renderWithI18n(graphOf('notes'));
+  renderWithI18n(graphOf('notes.mdx'));
 
   await waitFor(() => expect(focusedPaths).toHaveLength(1));
   expect(focusedPaths).toEqual(['notes.mdx']);
 });
 
-test('while the listing loads, the focused graph waits for the page extension instead of guessing one', async () => {
+test('while the listing loads, the focused graph waits for the listed page instead of guessing its path', async () => {
   pageList = listingLoading;
-  const view = renderWithI18n(graphOf('notes'));
+  const view = renderWithI18n(graphOf('notes.mdx'));
 
   pageList = listedAsMdx;
-  view.rerender(graphOf('notes'));
+  view.rerender(graphOf('notes.mdx'));
 
   await waitFor(() => expect(focusedPaths).toContain('notes.mdx'));
   expect(focusedPaths).toEqual(['notes.mdx']);
@@ -65,7 +65,7 @@ test('while the listing loads, the focused graph waits for the page extension in
 
 test('while the listing loads, the graph says it is loading and marks its empty listbox busy', async () => {
   pageList = listingLoading;
-  renderWithI18n(graphOf('notes'));
+  renderWithI18n(graphOf('notes.mdx'));
 
   expect(await screen.findByRole('status')).toHaveTextContent('Loading graph');
   const listbox = screen.getByRole('listbox', { name: 'Graph visualization of document links' });

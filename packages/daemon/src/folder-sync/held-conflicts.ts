@@ -31,7 +31,6 @@ import type { FileId } from '../file-id.ts';
 import { ReadEscapeError, resolveWriteTargetWithinFolder } from '../folder-escape.ts';
 import { fileStatHints } from '../fs-identity.ts';
 import type { DaemonLogger } from '../logger.ts';
-import { serverDocName } from '../rename-sync.ts';
 import type { ReviewStaleness } from '../review-commands.ts';
 import type {
   CloudGuard,
@@ -797,7 +796,7 @@ export class HeldConflicts {
     const { effect } = step;
     const record = this.#record(step.conflictId);
     if (record === null) return { reason: 'choice-missing', path: effect.path };
-    const docName = serverDocName(record.relPath);
+    const docName = record.relPath;
     let bytes: Uint8Array | null = null;
     let replica: Uint8Array | null = null;
     let witnessedAt: number | null = null;
@@ -901,10 +900,7 @@ export class HeldConflicts {
         if (bytes === null) return { reason: 'failed', path: effect.path };
         let replica = knownReplica;
         if (replica === null) {
-          const cloud = await this.#host.readCloudDoc(
-            serverDocName(record.relPath),
-            record.relPath,
-          );
+          const cloud = await this.#host.readCloudDoc(record.relPath, record.relPath);
           if (cloud === null) return { reason: 'cloud-unavailable', path: effect.path };
           replica = cloud.replicaUpdate;
         }
@@ -948,7 +944,7 @@ export class HeldConflicts {
   async #finishBaseline(reviewId: string, completion: CompletionDescriptor): Promise<StepOutcome> {
     if (completion.strategy !== 'mine') return 'done';
     const key = this.#key(completion.docId);
-    const docName = serverDocName(completion.relPath);
+    const docName = completion.relPath;
     const written =
       completion.local.kind === 'absent'
         ? 'document_delete'
@@ -999,7 +995,7 @@ export class HeldConflicts {
     if (!landedAlready) return { reason: 'not-landed', path: effect.path };
     let replica: Uint8Array | null = null;
     if (effect.path === record.relPath && effect.kind !== 'delete') {
-      const cloud = await this.#host.readCloudDoc(serverDocName(record.relPath), record.relPath);
+      const cloud = await this.#host.readCloudDoc(record.relPath, record.relPath);
       if (cloud === null) return { reason: 'cloud-unavailable', path: effect.path };
       if (sha256Hex(cloud.content) !== effect.landDigest)
         return { reason: 'cloud-changed', path: effect.path };

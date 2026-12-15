@@ -7,15 +7,12 @@ import { afterEach, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { deriveFragmentFromYtext } from './bridge-intake.ts';
 import { createCollaborationSizeGuard } from './collaboration-size-guard.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { ResidentSlots } from './resident-limit.ts';
 
 vi.mock('yjs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('yjs')>();
   return { ...actual, encodeStateAsUpdate: vi.fn(actual.encodeStateAsUpdate) };
 });
-
-const docExtensions = createDocExtensions();
 const encodeStateAsUpdate = vi.mocked(Y.encodeStateAsUpdate);
 
 afterEach(() => {
@@ -52,7 +49,7 @@ function firstText(doc: Y.Doc): Y.XmlText {
 }
 
 async function admitKeystroke(document: Document, type: (peer: Y.Doc) => void): Promise<number> {
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   const peer = new Y.Doc();
   try {
     Y.applyUpdate(peer, Y.encodeStateAsUpdate(document));
@@ -99,7 +96,7 @@ test('a keystroke in a brain over its resident budget is refused without copying
     sizeOf: (name) => (name === 'other.md' ? 2_000 : undefined),
     grownSizeOf: () => undefined,
   });
-  const guard = createCollaborationSizeGuard(docExtensions, () => overBudget);
+  const guard = createCollaborationSizeGuard(() => overBudget);
   const peer = new Y.Doc();
   try {
     Y.applyUpdate(peer, Y.encodeStateAsUpdate(document));
@@ -144,7 +141,7 @@ test('in a brain over its resident budget, a small edit that shortens the page i
     sizeOf: (name) => (name === 'other.md' ? 2_000 : undefined),
     grownSizeOf: () => undefined,
   });
-  const guard = createCollaborationSizeGuard(docExtensions, () => overBudget);
+  const guard = createCollaborationSizeGuard(() => overBudget);
   const peer = new Y.Doc();
   try {
     Y.applyUpdate(peer, Y.encodeStateAsUpdate(document));

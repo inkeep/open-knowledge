@@ -69,18 +69,21 @@ describe('content watcher resubscribe', () => {
     expect(getMetrics().watcherErrors - errorsBefore).toBe(1);
     writeFileSync(join(contentDir, 'gap.md'), '# Written while the watcher was dead\n');
     first.deliver([{ type: 'create', path: join(contentDir, 'gap.md') }]);
-    expect(createsOf(events, 'gap')).toHaveLength(0);
+    expect(createsOf(events, 'gap.md')).toHaveLength(0);
 
     clock.advance(0);
     await until(() => double.subscriptionCount(contentDir) === 2, 'a second subscription');
-    await until(() => createsOf(events, 'gap').length === 1, 'the gap write to be found');
+    await until(() => createsOf(events, 'gap.md').length === 1, 'the gap write to be found');
     expect(getMetrics().watcherResubscribes - resubscribesBefore).toBe(1);
     expect(first.closed).toBe(true);
 
     const later = join(contentDir, 'later.md');
     writeFileSync(later, '# Delivered by the new subscription\n');
     double.subscriptionFor(contentDir).deliver([{ type: 'create', path: later }]);
-    await until(() => createsOf(events, 'later').length === 1, 'the new subscription to deliver');
+    await until(
+      () => createsOf(events, 'later.md').length === 1,
+      'the new subscription to deliver',
+    );
   });
 
   async function flush(): Promise<void> {
@@ -145,7 +148,7 @@ describe('content watcher resubscribe', () => {
     writeFileSync(join(contentDir, 'while-down.md'), '# Written while the watcher was down\n');
     clock.advance(SLOW_RETRY_MS);
     await until(() => double.subscriptionCount(contentDir) === 2, 'the slow retry to subscribe');
-    await until(() => createsOf(events, 'while-down').length === 1, 'the write made while down');
+    await until(() => createsOf(events, 'while-down.md').length === 1, 'the write made while down');
     expect(getMetrics().watcherResubscribesAbandoned - gaveUpBefore).toBe(1);
   });
 
@@ -207,7 +210,7 @@ describe('content watcher resubscribe', () => {
     clock.advance(1_000);
     await until(() => double.subscriptionCount(contentDir) === 2, 'the root to be watched again');
     await until(
-      () => createsOf(events, 'after-recreate').length === 1,
+      () => createsOf(events, 'after-recreate.md').length === 1,
       'the write after the recreate to be found',
     );
   });
@@ -224,6 +227,6 @@ describe('content watcher resubscribe', () => {
     writeFileSync(join(contentDir, 'silent-root.md'), '# Back\n');
     clock.advance(1_000);
     await until(() => double.subscriptionCount(contentDir) === 2, 'the root to be watched again');
-    await until(() => createsOf(events, 'silent-root').length === 1, 'the write to be found');
+    await until(() => createsOf(events, 'silent-root.md').length === 1, 'the write to be found');
   });
 });

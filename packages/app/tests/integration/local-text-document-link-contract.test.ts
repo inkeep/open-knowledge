@@ -105,7 +105,7 @@ describe('text documents in the local link index', () => {
     await withHarnessLocalHost(LINKING_TEXT_DOCUMENTS, async (probe) => {
       await appendLive(probe, 'config.yaml', `#${LINK_FORMS}`);
       await appendLive(probe, 'src/app.ts', `//${LINK_FORMS}`);
-      await appendLive(probe, 'journal', `\nNow linked:${LINK_FORMS}`);
+      await appendLive(probe, 'journal.md', `\nNow linked:${LINK_FORMS}`);
       await pollUntil(
         async () => (await backlinkSources(probe, 'notes.md')).includes('journal.md'),
         15_000,

@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { SESSION_ID_HEADER } from '@inkeep/openknowledge-core/public-api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
@@ -148,7 +149,9 @@ test('a hub saved from outside the app opens no import window, so the next agent
 
   await writeFile(join(folder, 'drafts', 'README.md'), '# Drafts\n');
   await running.localBrain.files.reconcile();
-  expect(running.localBrain.storage.docRegistry.idForName('drafts/README')).toBeDefined();
+  expect(
+    running.localBrain.storage.docRegistry.idForPath(storedDocumentPath('drafts/README.md')),
+  ).toBeDefined();
   expect(await readiness()).toEqual({ kind: 'ready' });
 
   expect((await write('drafts/orphan', 'Saved next to a hub.')).hints).toEqual([

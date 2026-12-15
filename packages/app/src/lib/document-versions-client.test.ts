@@ -1,6 +1,15 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { toWikiLinkSlug } from '@inkeep/openknowledge-core/utils/slug';
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { __resetPageListCacheForTests } from '@/editor/page-list-cache';
+import { documentIndexOf } from '@/editor/document-index';
+import {
+  __resetPageListCacheForTests,
+  buildPagesByBasenameIndex,
+  buildPagesBySlugIndex,
+  setPageListCache,
+} from '@/editor/page-list-cache';
 import { BrainApiUnavailableError } from '@/lib/brain-api-support';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
 import type { BrainReadScope } from '@/lib/data/brain-read-scope';
@@ -30,7 +39,7 @@ const BRAIN_ID = 'project-1';
 
 const SCOPE: BrainReadScope = { root: [DEVICE_ROOT, 'no-brain'], brainId: BRAIN_ID };
 
-const DOCUMENT_ID = documentIdOf('notes/a');
+const DOCUMENT_ID = documentIdOf('notes/a.md');
 const ENTRY = {
   brainId: BRAIN_ID,
   documentId: DOCUMENT_ID,
@@ -46,6 +55,20 @@ const ENTRY = {
 };
 
 let requests: { method: string; path: string; query: URLSearchParams }[];
+
+function listPages(paths: readonly string[]): void {
+  const pages = createTargetNamespace('document', paths);
+  setPageListCache({
+    pages,
+    folderPaths: new Set(),
+    pagesBySlug: buildPagesBySlugIndex(pages, toWikiLinkSlug),
+    pagesByBasename: buildPagesByBasenameIndex(pages, toWikiLinkSlug),
+    documentIndex: documentIndexOf(
+      new Map(paths.map((path) => [path, storedDocumentPath(path)])),
+      true,
+    ),
+  });
+}
 
 function requestsAfterLookup() {
   return requests.filter((request) => !request.path.endsWith('/documents/lookup'));
@@ -72,7 +95,7 @@ beforeEach(() => {
   requests = [];
   setBrowserBrainId(BRAIN_ID);
   vi.stubGlobal('window', { location: new URL('http://local/') });
-  publishListedDocuments({ 'notes/a': 'notes/a.md' });
+  publishListedDocuments(['notes/a.md']);
 });
 
 afterEach(() => {
@@ -85,7 +108,7 @@ afterEach(() => {
 describe('document versions client', () => {
   test('lists a document history through the brain API', async () => {
     serve(() => Response.json({ items: [ENTRY], nextCursor: null }));
-    expect(await listDocumentVersions('notes/a', { limit: 100 })).toEqual({
+    expect(await listDocumentVersions('notes/a.md', { limit: 100 })).toEqual({
       entries: [ENTRY],
       nextCursor: null,
     });
@@ -99,7 +122,7 @@ describe('document versions client', () => {
 
   test('reads one version', async () => {
     serve(() => Response.json({ ...ENTRY, content: '# Old\n' }));
-    expect(await getDocumentVersion('notes/a', 'v-1')).toMatchObject({
+    expect(await getDocumentVersion('notes/a.md', 'v-1')).toMatchObject({
       version: 'v-1',
       content: '# Old\n',
     });
@@ -112,7 +135,7 @@ describe('document versions client', () => {
   test('a document the server does not know lists no history', async () => {
     serve(() => publicApiError(404, 'NOT_FOUND', 'Document not found', { resource: 'document' }));
     const client = new QueryClient();
-    expect(await client.query(documentVersionsOptions(SCOPE, 'notes/a'))).toEqual({
+    expect(await client.query(documentVersionsOptions(SCOPE, 'notes/a.md'))).toEqual({
       entries: [],
       nextCursor: null,
     });
@@ -121,7 +144,7 @@ describe('document versions client', () => {
   test('lists headings under the document ID its path looks up', async () => {
     const headings = [{ level: 1, text: 'One', slug: 'one' }];
     serve(() => Response.json({ document: HEADINGS_DOCUMENT, items: headings, nextCursor: null }));
-    expect(await listDocumentHeadings('notes/a')).toEqual(headings);
+    expect(await listDocumentHeadings('notes/a.md')).toEqual(headings);
     expect(requests.map(({ path, query }) => [path, query.get('path')])).toEqual([
       [`/v1/brains/${BRAIN_ID}/documents/lookup`, 'notes/a.md'],
       [`/v1/brains/${BRAIN_ID}/documents/${DOCUMENT_ID}/headings`, null],
@@ -129,56 +152,40 @@ describe('document versions client', () => {
   });
 
   test('looks a listed .mdx page up once, at its .mdx path', async () => {
-    publishListedDocuments({ 'notes/a': 'notes/a.mdx' });
+    publishListedDocuments(['notes/a.mdx']);
     serve(() => Response.json({ document: HEADINGS_DOCUMENT, items: [], nextCursor: null }));
-    expect(await listDocumentHeadings('notes/a')).toEqual([]);
+    expect(await listDocumentHeadings('notes/a.mdx')).toEqual([]);
     expect(requests.map(({ query }) => query.get('path'))).toEqual(['notes/a.mdx', null]);
   });
 
-  test('a wiki link target that is a listed name ending in .md reads that page', async () => {
-    publishListedDocuments({ 'beta.md': 'beta.md.md' });
+  test('extensionless wiki link text reads the page it resolves to', async () => {
+    listPages(['notes/a.mdx']);
+    serve(() => Response.json({ document: HEADINGS_DOCUMENT, items: [], nextCursor: null }));
+    await expect(listWikiLinkTargetHeadings('notes/a')).resolves.toEqual([]);
+    expect(requests.map(({ query }) => query.get('path'))).toEqual(['notes/a.mdx', null]);
+  });
+
+  test('the wiki link text of a page whose path ends in .md.md reads that page', async () => {
+    listPages(['beta.md.md']);
     serve(() => Response.json({ document: HEADINGS_DOCUMENT, items: [], nextCursor: null }));
     await expect(listWikiLinkTargetHeadings('beta.md')).resolves.toEqual([]);
     expect(requests.map(({ query }) => query.get('path'))).toEqual(['beta.md.md', null]);
   });
 
-  test('a wiki link target that is a listed name reads that page, not the page stored at the same string', async () => {
-    publishListedDocuments({ 'notes/beta': 'notes/beta.md', 'notes/beta.md': 'notes/beta.md.md' });
+  test('wiki link text spelled as a page path reads that page, not the page it is the stem of', async () => {
+    listPages(['notes/beta.md', 'notes/beta.md.md']);
     serve(() => Response.json({ document: HEADINGS_DOCUMENT, items: [], nextCursor: null }));
     await expect(listWikiLinkTargetHeadings('notes/beta.md')).resolves.toEqual([]);
-    expect(requests.map(({ query }) => query.get('path'))).toEqual(['notes/beta.md.md', null]);
+    expect(requests.map(({ query }) => query.get('path'))).toEqual(['notes/beta.md', null]);
   });
 
-  test('a wiki link target with an extension reads the path it was matched to, even when a refresh moves the name', async () => {
-    publishListedDocuments({ guide: 'guide.mdx' });
+  test('a wiki link target reads the path it was matched to, even when a refresh moves the page', async () => {
+    listPages(['guide.mdx']);
     serve(() => Response.json({ document: HEADINGS_DOCUMENT, items: [], nextCursor: null }));
-    const read = listWikiLinkTargetHeadings('guide.mdx');
-    publishListedDocuments({ guide: 'guide.md' });
+    const read = listWikiLinkTargetHeadings('guide');
+    listPages(['guide.md']);
     await expect(read).resolves.toEqual([]);
     expect(requests.map(({ query }) => query.get('path'))).toEqual(['guide.mdx', null]);
-  });
-
-  test('a name the listing does not hold fails as a missing document without a request', async () => {
-    serve(() => Response.json({ items: [ENTRY], nextCursor: null }));
-    await expect(listDocumentVersions('notes/b', { limit: 100 })).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      data: { resource: 'document' },
-    });
-    expect(await new QueryClient().query(documentVersionsOptions(SCOPE, 'notes/b'))).toEqual({
-      entries: [],
-      nextCursor: null,
-    });
-    expect(requests).toEqual([]);
-  });
-
-  test('a history read whose page listing cannot vouch for the name fails instead of listing no history', async () => {
-    publishListedDocuments({ 'notes/a': 'notes/a.md' }, { authoritative: false });
-    serve(() => Response.json({ items: [ENTRY], nextCursor: null }));
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    await expect(
-      new QueryClient().query(documentVersionsOptions(SCOPE, 'notes/b')),
-    ).rejects.not.toMatchObject({ code: 'NOT_FOUND' });
-    expect(requests).toEqual([]);
   });
 
   test('lists every page of the headings', async () => {
@@ -190,7 +197,7 @@ describe('document versions client', () => {
     serve((_route, query) =>
       Response.json({ document: HEADINGS_DOCUMENT, ...pages.get(query.get('cursor')) }),
     );
-    expect((await listDocumentHeadings('notes/a')).map(({ text }) => text)).toEqual([
+    expect((await listDocumentHeadings('notes/a.md')).map(({ text }) => text)).toEqual([
       'One',
       'Two',
       'Three',
@@ -229,7 +236,7 @@ describe('document versions client', () => {
         'The document changed after this cursor was issued.',
       );
     });
-    expect((await listDocumentHeadings('notes/a')).map(({ text }) => text)).toEqual(['New']);
+    expect((await listDocumentHeadings('notes/a.md')).map(({ text }) => text)).toEqual(['New']);
     expect(requestsAfterLookup().map(({ query }) => query.get('cursor'))).toEqual([
       null,
       'next',
@@ -240,7 +247,7 @@ describe('document versions client', () => {
   test.each([
     [
       'a version list without items',
-      () => listDocumentVersions('notes/a', { limit: 100 }),
+      () => listDocumentVersions('notes/a.md', { limit: 100 }),
       { nextCursor: null },
       'history',
       'brains.documents.versions.list',
@@ -248,7 +255,7 @@ describe('document versions client', () => {
     ],
     [
       'a version list with a nextCursor this build cannot read',
-      () => listDocumentVersions('notes/a', { limit: 100 }),
+      () => listDocumentVersions('notes/a.md', { limit: 100 }),
       { items: [ENTRY], nextCursor: 42 },
       'history',
       'brains.documents.versions.list',
@@ -256,7 +263,7 @@ describe('document versions client', () => {
     ],
     [
       'a version list with an entry that names no writer',
-      () => listDocumentVersions('notes/a', { limit: 100 }),
+      () => listDocumentVersions('notes/a.md', { limit: 100 }),
       { items: [{ ...ENTRY, contributors: [] }], nextCursor: null },
       'history',
       'brains.documents.versions.list',
@@ -264,7 +271,7 @@ describe('document versions client', () => {
     ],
     [
       'a version without content',
-      () => getDocumentVersion('notes/a', 'v-1'),
+      () => getDocumentVersion('notes/a.md', 'v-1'),
       { ...ENTRY },
       'history',
       'brains.documents.versions.get',
@@ -272,7 +279,7 @@ describe('document versions client', () => {
     ],
     [
       'a heading list without items',
-      () => listDocumentHeadings('notes/a'),
+      () => listDocumentHeadings('notes/a.md'),
       { document: HEADINGS_DOCUMENT },
       'headings',
       'brains.documents.headings.list',
@@ -280,7 +287,7 @@ describe('document versions client', () => {
     ],
     [
       'a heading list without nextCursor',
-      () => listDocumentHeadings('notes/a'),
+      () => listDocumentHeadings('notes/a.md'),
       { document: HEADINGS_DOCUMENT, items: [] },
       'headings',
       'brains.documents.headings.list',
@@ -310,13 +317,13 @@ describe('document versions client', () => {
     serve(answer, () => null);
     const reads = [
       [
-        () => listDocumentVersions('notes/a', { limit: 100 }),
+        () => listDocumentVersions('notes/a.md', { limit: 100 }),
         'history',
         'brains.documents.lookup',
         'id',
       ],
-      [() => getDocumentVersion('notes/a', 'v-1'), 'history', 'brains.documents.lookup', 'id'],
-      [() => listDocumentHeadings('notes/a'), 'headings', 'brains.documents.lookup', 'id'],
+      [() => getDocumentVersion('notes/a.md', 'v-1'), 'history', 'brains.documents.lookup', 'id'],
+      [() => listDocumentHeadings('notes/a.md'), 'headings', 'brains.documents.lookup', 'id'],
     ] as const;
     for (const [read, area, procedure, field] of reads) {
       warn.mockClear();
@@ -339,9 +346,14 @@ describe('document versions client', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     serve(answer);
     const reads = [
-      [() => listDocumentVersions('notes/a', { limit: 100 }), 'history', 'versions.list', 'items'],
-      [() => getDocumentVersion('notes/a', 'v-1'), 'history', 'versions.get', 'content'],
-      [() => listDocumentHeadings('notes/a'), 'headings', 'headings.list', 'items'],
+      [
+        () => listDocumentVersions('notes/a.md', { limit: 100 }),
+        'history',
+        'versions.list',
+        'items',
+      ],
+      [() => getDocumentVersion('notes/a.md', 'v-1'), 'history', 'versions.get', 'content'],
+      [() => listDocumentHeadings('notes/a.md'), 'headings', 'headings.list', 'items'],
     ] as const;
     for (const [read, area, procedure, field] of reads) {
       warn.mockClear();
@@ -358,7 +370,7 @@ describe('document versions client', () => {
 
   test('surfaces the server refusal message', async () => {
     serve(() => publicApiError(404, 'NOT_FOUND', 'Version not found', { resource: 'version' }));
-    await expect(getDocumentVersion('notes/a', 'v-9')).rejects.toMatchObject({
+    await expect(getDocumentVersion('notes/a.md', 'v-9')).rejects.toMatchObject({
       code: 'NOT_FOUND',
       message: 'Version not found',
     });
@@ -371,7 +383,7 @@ describe('document versions client', () => {
         throw new TypeError('Failed to fetch');
       }),
     );
-    await expect(listDocumentHeadings('notes/a')).rejects.toMatchObject({
+    await expect(listDocumentHeadings('notes/a.md')).rejects.toMatchObject({
       name: 'TypeError',
       message: 'Failed to fetch',
     });
@@ -412,7 +424,9 @@ describe('document versions client', () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       serve(answer);
       const client = new QueryClient();
-      await expect(client.query(documentVersionsOptions(SCOPE, 'notes/a'))).rejects.toMatchObject({
+      await expect(
+        client.query(documentVersionsOptions(SCOPE, 'notes/a.md')),
+      ).rejects.toMatchObject({
         message: facts.errorMessage,
       });
       expect(error).toHaveBeenCalledOnce();
@@ -420,7 +434,7 @@ describe('document versions client', () => {
       expect(logged).toHaveLength(1);
       expect(JSON.parse(String(logged[0]))).toEqual({
         event: 'ok-timeline-history-request-failed',
-        docName: 'notes/a',
+        docName: 'notes/a.md',
         historyRead: 'newest',
         ...facts,
       });
@@ -440,7 +454,7 @@ describe('document versions client', () => {
           }),
       ),
     );
-    const options = documentVersionsOptions(SCOPE, 'notes/a');
+    const options = documentVersionsOptions(SCOPE, 'notes/a.md');
     const controller = new AbortController();
     const read = options.queryFn({
       client: new QueryClient(),
@@ -458,7 +472,9 @@ describe('document versions client', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     serve(() => publicApiError(503, 'SERVICE_UNAVAILABLE', 'Unavailable'));
     const scope = { ...takeBrainRequestScope(), signal: AbortSignal.abort() };
-    await expect(listOlderDocumentVersions('notes/a', 'before-v-1', scope)).rejects.toBeDefined();
+    await expect(
+      listOlderDocumentVersions('notes/a.md', 'before-v-1', scope),
+    ).rejects.toBeDefined();
     expect(requests).toHaveLength(0);
     expect(error).not.toHaveBeenCalled();
     error.mockRestore();
@@ -468,7 +484,7 @@ describe('document versions client', () => {
     setBrowserBrainId(null);
     vi.stubGlobal('window', undefined);
     serve(() => Response.json({}));
-    await expect(listDocumentVersions('notes/a', { limit: 1 })).rejects.toBeInstanceOf(
+    await expect(listDocumentVersions('notes/a.md', { limit: 1 })).rejects.toBeInstanceOf(
       BrainApiUnavailableError,
     );
     expect(requests).toHaveLength(0);

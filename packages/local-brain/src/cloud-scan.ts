@@ -48,6 +48,7 @@ import {
 } from '@inkeep/openknowledge-server';
 import { assetContentTypeForPath } from '@inkeep/openknowledge-server/asset-serving';
 import { parseImportedAssetPath } from '@inkeep/openknowledge-sqlite-storage/brain-import/assets';
+import { withoutDocSuffix } from '@inkeep/openknowledge-sqlite-storage/registry/catalog/names';
 import { fileHoldsDocumentBytes, lexicalDocClass } from './document-class.ts';
 import { isDeniedRead } from './inventory.ts';
 
@@ -190,7 +191,7 @@ export function findCloudNameCollisions(files: {
   };
   for (const path of [...files.documents, ...files.attachments])
     for (const dir of ancestorDirs(path)) claim('folder', dir, dir);
-  for (const path of files.documents) claim('document', path.replace(/\.mdx?$/i, ''), path);
+  for (const path of files.documents) claim('document', withoutDocSuffix(path), path);
   for (const path of files.attachments) claim('file', path, path);
   return [...collisions].sort();
 }

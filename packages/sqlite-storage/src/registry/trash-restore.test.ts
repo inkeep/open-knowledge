@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
@@ -33,8 +35,8 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function page(name: string, suffix: '.md' | '.mdx' = '.md'): Promise<void> {
-  const created = await registry.create(name, suffix, attribution);
+async function page(name: DocumentPath): Promise<void> {
+  const created = await registry.create(name, attribution);
   if (!created.ok) throw new Error(`create ${name} failed`);
 }
 
@@ -62,10 +64,10 @@ async function trashOnly(): Promise<string> {
   return entry.id;
 }
 
-async function deletePage(name: string, permanent?: true): Promise<void> {
+async function deletePage(name: DocumentPath, permanent?: true): Promise<void> {
   const deleted = await registry.delete({
     scope: 'doc',
-    name,
+    path: name,
     attribution,
     ...(permanent ? { permanent } : {}),
   });
@@ -84,18 +86,18 @@ function restore(entryId: string) {
 test.each(['8640000000000001', '99999999999999999999'])(
   'restoring a live page with an out-of-range timestamp %s is not found',
   async (timestamp) => {
-    await page('plan');
-    const id = registry.idForName('plan');
+    await page(storedDocumentPath('plan.md'));
+    const id = registry.idForPath(storedDocumentPath('plan.md'));
 
     expect(await restore(`doc:${id}:${timestamp}`)).toEqual({ ok: false, reason: 'not-found' });
-    expect(registry.idForName('plan')).toBe(id);
+    expect(registry.idForPath(storedDocumentPath('plan.md'))).toBe(id);
   },
 );
 
 test('a trashed page comes back at its path under the same id and leaves the trash', async () => {
-  await page('notes/plan');
-  const id = registry.idForName('notes/plan');
-  await deletePage('notes/plan');
+  await page(storedDocumentPath('notes/plan.md'));
+  const id = registry.idForPath(storedDocumentPath('notes/plan.md'));
+  await deletePage(storedDocumentPath('notes/plan.md'));
   const entryId = await trashOnly();
 
   expect(await restore(entryId)).toMatchObject({
@@ -103,38 +105,38 @@ test('a trashed page comes back at its path under the same id and leaves the tra
     state: 'restored',
     restoredPath: 'notes/plan.md',
     entry: { id: entryId, kind: 'file', path: 'notes/plan.md' },
-    restoredDocs: [{ id, name: 'notes/plan' }],
+    restoredDocs: [{ id, path: 'notes/plan.md' }],
   });
-  expect(registry.idForName('notes/plan')).toBe(id);
+  expect(registry.idForPath(storedDocumentPath('notes/plan.md'))).toBe(id);
   expect(await registry.listTrash()).toEqual([]);
 });
 
 test('a page whose name was taken comes back as the first free numbered name', async () => {
-  await page('plan');
-  await deletePage('plan');
+  await page(storedDocumentPath('plan.md'));
+  await deletePage(storedDocumentPath('plan.md'));
   const entryId = await trashOnly();
-  await page('plan');
-  await page('plan-1', '.mdx');
+  await page(storedDocumentPath('plan.md'));
+  await page(storedDocumentPath('plan-1.mdx'));
 
   expect(await restore(entryId)).toMatchObject({ ok: true, restoredPath: 'plan-2.md' });
-  expect([...registry.list()].sort()).toEqual(['plan', 'plan-1', 'plan-2']);
+  expect([...registry.list()].sort()).toEqual(['plan-1.mdx', 'plan-2.md', 'plan.md']);
 });
 
 test('a page comes back numbered when a folder holds its file name', async () => {
-  await page('plan');
-  await deletePage('plan');
+  await page(storedDocumentPath('plan.md'));
+  await deletePage(storedDocumentPath('plan.md'));
   const entryId = await trashOnly();
-  expect(await registry.createFolder({ name: 'plan.md', attribution })).toEqual({ ok: true });
+  expect(await registry.createFolder({ path: 'plan.md', attribution })).toEqual({ ok: true });
 
   expect(await restore(entryId)).toMatchObject({ ok: true, restoredPath: 'plan-1.md' });
 });
 
 test('a page refuses when every numbered name is taken, and changes nothing', async () => {
-  await page('plan');
-  await deletePage('plan');
+  await page(storedDocumentPath('plan.md'));
+  await deletePage(storedDocumentPath('plan.md'));
   const entryId = await trashOnly();
-  await page('plan');
-  for (let n = 1; n <= 99; n += 1) await page(`plan-${n}`);
+  await page(storedDocumentPath('plan.md'));
+  for (let n = 1; n <= 99; n += 1) await page(storedDocumentPath(`plan-${n}.md`));
 
   expect(await restore(entryId)).toEqual({ ok: false, reason: 'name-taken' });
   expect(await registry.listTrash()).toHaveLength(1);
@@ -157,11 +159,16 @@ test('a trashed attachment comes back, numbered when its name was taken', async 
 });
 
 test('retrying a restore that already landed answers where the item is now', async () => {
-  await page('plan');
-  await deletePage('plan');
+  await page(storedDocumentPath('plan.md'));
+  await deletePage(storedDocumentPath('plan.md'));
   const entryId = await trashOnly();
   expect(await restore(entryId)).toMatchObject({ ok: true, state: 'restored' });
-  const moved = await registry.rename({ scope: 'doc', from: 'plan', to: 'kept', attribution });
+  const moved = await registry.rename({
+    scope: 'doc',
+    from: storedDocumentPath('plan.md'),
+    to: storedDocumentPath('kept.md'),
+    attribution,
+  });
   expect(moved.ok).toBe(true);
 
   expect(await restore(entryId)).toMatchObject({
@@ -172,23 +179,23 @@ test('retrying a restore that already landed answers where the item is now', asy
 });
 
 test('an entry restored and deleted again is stale', async () => {
-  await page('plan');
-  await deletePage('plan');
+  await page(storedDocumentPath('plan.md'));
+  await deletePage(storedDocumentPath('plan.md'));
   const first = await trashOnly();
   expect(await restore(first)).toMatchObject({ ok: true });
   now = T0 + 10;
-  await deletePage('plan');
+  await deletePage(storedDocumentPath('plan.md'));
 
   expect(await restore(first)).toEqual({ ok: false, reason: 'stale' });
   expect(await registry.listTrash()).toHaveLength(1);
 });
 
 test('a permanent delete, an expired entry and an unknown or malformed id are not found', async () => {
-  await page('gone');
-  await page('old');
-  const goneId = registry.idForName('gone');
-  await deletePage('gone', true);
-  await deletePage('old');
+  await page(storedDocumentPath('gone.md'));
+  await page(storedDocumentPath('old.md'));
+  const goneId = registry.idForPath(storedDocumentPath('gone.md'));
+  await deletePage(storedDocumentPath('gone.md'), true);
+  await deletePage(storedDocumentPath('old.md'));
   const oldEntry = await trashOnly();
   now = T0 + CLOUD_TRASH_LIFETIME_MS;
 
@@ -200,16 +207,16 @@ test('a permanent delete, an expired entry and an unknown or malformed id are no
 });
 
 async function deleteFolder(name: string): Promise<void> {
-  const deleted = await registry.delete({ scope: 'subtree', name, attribution });
+  const deleted = await registry.delete({ scope: 'subtree', path: name, attribution });
   if (!deleted.ok) throw new Error(`delete ${name} failed`);
 }
 
 test('a trashed folder comes back with everything deleted with it, under the same ids', async () => {
-  await page('trip/notes');
-  await page('trip/days/monday');
+  await page(storedDocumentPath('trip/notes.md'));
+  await page(storedDocumentPath('trip/days/monday.md'));
   const assetId = await upload('trip', 'map.png');
-  const notes = registry.idForName('trip/notes');
-  const monday = registry.idForName('trip/days/monday');
+  const notes = registry.idForPath(storedDocumentPath('trip/notes.md'));
+  const monday = registry.idForPath(storedDocumentPath('trip/days/monday.md'));
   await deleteFolder('trip');
   const entryId = await trashOnly();
 
@@ -219,17 +226,17 @@ test('a trashed folder comes back with everything deleted with it, under the sam
     restoredPath: 'trip',
     entry: { id: entryId, kind: 'folder', path: 'trip', fileCount: 3 },
     restoredDocs: [
-      { id: monday, name: 'trip/days/monday' },
-      { id: notes, name: 'trip/notes' },
+      { id: monday, path: 'trip/days/monday.md' },
+      { id: notes, path: 'trip/notes.md' },
     ],
   });
-  expect([...registry.list()].sort()).toEqual(['trip/days/monday', 'trip/notes']);
+  expect([...registry.list()].sort()).toEqual(['trip/days/monday.md', 'trip/notes.md']);
   expect(registry.resolveAssetPath('trip/map.png')?.assetId).toBe(assetId);
   expect(await registry.listTrash()).toEqual([]);
 });
 
 test('an empty trashed folder comes back', async () => {
-  expect(await registry.createFolder({ name: 'empty', attribution })).toEqual({ ok: true });
+  expect(await registry.createFolder({ path: 'empty', attribution })).toEqual({ ok: true });
   await deleteFolder('empty');
   const entryId = await trashOnly();
 
@@ -238,42 +245,42 @@ test('an empty trashed folder comes back', async () => {
 });
 
 test('a folder restore leaves a page deleted before it in the trash', async () => {
-  await page('trip/notes');
-  await page('trip/plan');
-  await deletePage('trip/plan');
+  await page(storedDocumentPath('trip/notes.md'));
+  await page(storedDocumentPath('trip/plan.md'));
+  await deletePage(storedDocumentPath('trip/plan.md'));
   now = T0 + 10;
   await deleteFolder('trip');
   const folderEntry = (await registry.listTrash()).find((entry) => entry.kind === 'folder');
   if (folderEntry === undefined) throw new Error('no folder entry');
 
   expect(await restore(folderEntry.id)).toMatchObject({ ok: true, restoredPath: 'trip' });
-  expect(registry.list()).toEqual(['trip/notes']);
+  expect(registry.list()).toEqual(['trip/notes.md']);
   expect((await registry.listTrash()).map((entry) => entry.path)).toEqual(['trip/plan.md']);
 });
 
 test('a folder whose name a live folder took comes back numbered instead of merging', async () => {
-  await page('trip/notes');
+  await page(storedDocumentPath('trip/notes.md'));
   await deleteFolder('trip');
   const entryId = await trashOnly();
-  await page('trip/other');
+  await page(storedDocumentPath('trip/other.md'));
 
   expect(await restore(entryId)).toMatchObject({ ok: true, restoredPath: 'trip-1' });
-  expect([...registry.list()].sort()).toEqual(['trip-1/notes', 'trip/other']);
+  expect([...registry.list()].sort()).toEqual(['trip-1/notes.md', 'trip/other.md']);
 });
 
 test('a skill folder whose name is taken is refused and changes nothing', async () => {
-  await page('.agents/skills/tidy/SKILL');
+  await page(storedDocumentPath('.agents/skills/tidy/SKILL.md'));
   await deleteFolder('.agents/skills/tidy');
   const entryId = await trashOnly();
-  await page('.agents/skills/tidy/SKILL');
+  await page(storedDocumentPath('.agents/skills/tidy/SKILL.md'));
 
   expect(await restore(entryId)).toEqual({ ok: false, reason: 'name-taken' });
-  expect(registry.list()).toEqual(['.agents/skills/tidy/SKILL']);
+  expect(registry.list()).toEqual(['.agents/skills/tidy/SKILL.md']);
   expect(await registry.listTrash()).toHaveLength(1);
 });
 
 async function deleteFolderAt(name: string): Promise<number> {
-  const deleted = await registry.delete({ scope: 'subtree', name, attribution });
+  const deleted = await registry.delete({ scope: 'subtree', path: name, attribution });
   if (!deleted.ok || deleted.tombstone === undefined) throw new Error(`delete ${name} failed`);
   return deleted.tombstone.deletedAt;
 }
@@ -283,10 +290,10 @@ async function trashPaths(): Promise<string[]> {
 }
 
 test('an item deleted with its folder has no entry of its own: restoring it is not found, and the folder entry brings everything back', async () => {
-  await page('trip/notes');
-  await page('trip/plan');
+  await page(storedDocumentPath('trip/notes.md'));
+  await page(storedDocumentPath('trip/plan.md'));
   const mapId = await upload('trip', 'map.png');
-  const notes = registry.idForName('trip/notes');
+  const notes = registry.idForPath(storedDocumentPath('trip/notes.md'));
   const deletedAt = await deleteFolderAt('trip');
   const folderEntry = await trashOnly();
 
@@ -296,31 +303,31 @@ test('an item deleted with its folder has no entry of its own: restoring it is n
   expect(await trashPaths()).toEqual(['trip']);
 
   expect(await restore(folderEntry)).toMatchObject({ ok: true, restoredPath: 'trip' });
-  expect([...registry.list()].sort()).toEqual(['trip/notes', 'trip/plan']);
+  expect([...registry.list()].sort()).toEqual(['trip/notes.md', 'trip/plan.md']);
   expect(registry.resolveAssetPath('trip/map.png')?.assetId).toBe(mapId);
   expect(await registry.listTrash()).toEqual([]);
 });
 
 test('a page deleted before its folders comes back at the top level when every folder above it is in the trash, and the folders stay there', async () => {
-  await page('a/b/page');
-  await page('a/other');
-  await deletePage('a/b/page');
+  await page(storedDocumentPath('a/b/page.md'));
+  await page(storedDocumentPath('a/other.md'));
+  await deletePage(storedDocumentPath('a/b/page.md'));
   now = T0 + 10;
   await deleteFolderAt('a');
   const pageEntry = (await registry.listTrash()).find((entry) => entry.kind === 'file');
   if (pageEntry === undefined) throw new Error('no page entry');
 
   expect(await restore(pageEntry.id)).toMatchObject({ ok: true, restoredPath: 'page.md' });
-  expect(registry.list()).toEqual(['page']);
+  expect(registry.list()).toEqual(['page.md']);
   expect(await trashPaths()).toEqual(['a']);
 
   const folderEntry = await trashOnly();
   expect(await restore(folderEntry)).toMatchObject({ ok: true, restoredPath: 'a' });
-  expect([...registry.list()].sort()).toEqual(['a/other', 'page']);
+  expect([...registry.list()].sort()).toEqual(['a/other.md', 'page.md']);
 });
 
 test('a folder entry comes back with the links that were deleted with it', async () => {
-  await page('trip/notes');
+  await page(storedDocumentPath('trip/notes.md'));
   expect(
     await registry.createSymlink({ path: 'trip/alias.md', target: 'notes.md', attribution }),
   ).toMatchObject({ ok: true });
@@ -334,9 +341,9 @@ test('a folder entry comes back with the links that were deleted with it', async
 });
 
 test('a folder deleted before its parent comes back at the top level with its contents when the parent is in the trash, and the parent stays there', async () => {
-  await page('a/b/inner');
-  await page('a/other');
-  const inner = registry.idForName('a/b/inner');
+  await page(storedDocumentPath('a/b/inner.md'));
+  await page(storedDocumentPath('a/other.md'));
+  const inner = registry.idForPath(storedDocumentPath('a/b/inner.md'));
   await deleteFolderAt('a/b');
   now = T0 + 10;
   await deleteFolderAt('a');
@@ -347,40 +354,40 @@ test('a folder deleted before its parent comes back at the top level with its co
     ok: true,
     state: 'restored',
     restoredPath: 'b',
-    restoredDocs: [{ id: inner, name: 'b/inner' }],
+    restoredDocs: [{ id: inner, path: 'b/inner.md' }],
   });
-  expect(registry.list()).toEqual(['b/inner']);
+  expect(registry.list()).toEqual(['b/inner.md']);
   expect(
     (await registry.listTrash()).map(({ kind, path, fileCount }) => ({ kind, path, fileCount })),
   ).toEqual([{ kind: 'folder', path: 'a', fileCount: 1 }]);
 });
 
 test('a page whose folder is in the trash comes back in the nearest live folder above it, numbered if its name is taken', async () => {
-  await page('home/trip/plan');
-  await page('home/plan');
-  await deletePage('home/trip/plan');
+  await page(storedDocumentPath('home/trip/plan.md'));
+  await page(storedDocumentPath('home/plan.md'));
+  await deletePage(storedDocumentPath('home/trip/plan.md'));
   now = T0 + 10;
   await deleteFolderAt('home/trip');
   const pageEntry = (await registry.listTrash()).find((entry) => entry.kind === 'file');
   if (pageEntry === undefined) throw new Error('no page entry');
 
   expect(await restore(pageEntry.id)).toMatchObject({ ok: true, restoredPath: 'home/plan-1.md' });
-  expect([...registry.list()].sort()).toEqual(['home/plan', 'home/plan-1']);
+  expect([...registry.list()].sort()).toEqual(['home/plan-1.md', 'home/plan.md']);
   expect(await trashPaths()).toEqual(['home/trip']);
 });
 
 test('an item goes into a live folder that took its folder name, and the deleted folder stays in the trash', async () => {
-  await page('trip/plan');
-  await page('trip/notes');
-  await deletePage('trip/plan');
+  await page(storedDocumentPath('trip/plan.md'));
+  await page(storedDocumentPath('trip/notes.md'));
+  await deletePage(storedDocumentPath('trip/plan.md'));
   now = T0 + 10;
   await deleteFolderAt('trip');
   const pageEntry = (await registry.listTrash()).find((entry) => entry.kind === 'file');
   if (pageEntry === undefined) throw new Error('no page entry');
-  await page('trip/fresh');
+  await page(storedDocumentPath('trip/fresh.md'));
 
   expect(await restore(pageEntry.id)).toMatchObject({ ok: true, restoredPath: 'trip/plan.md' });
-  expect([...registry.list()].sort()).toEqual(['trip/fresh', 'trip/plan']);
+  expect([...registry.list()].sort()).toEqual(['trip/fresh.md', 'trip/plan.md']);
   expect(
     (await registry.listTrash()).map(({ kind, path, fileCount }) => ({ kind, path, fileCount })),
   ).toEqual([{ kind: 'folder', path: 'trip', fileCount: 1 }]);
@@ -421,8 +428,8 @@ function deleteForGood(entryId: string) {
 }
 
 test('deleting a folder entry for good takes everything in it out of the trash for good', async () => {
-  await page('trip/notes');
-  const notes = registry.idForName('trip/notes');
+  await page(storedDocumentPath('trip/notes.md'));
+  const notes = registry.idForPath(storedDocumentPath('trip/notes.md'));
   const deletedAt = await deleteFolderAt('trip');
   const entryId = await trashOnly();
   now = T0 + 5;
@@ -438,8 +445,8 @@ test('deleting a folder entry for good takes everything in it out of the trash f
 });
 
 test('a retried delete for good answers the entry again', async () => {
-  await page('plan');
-  await deletePage('plan');
+  await page(storedDocumentPath('plan.md'));
+  await deletePage(storedDocumentPath('plan.md'));
   const entryId = await trashOnly();
   expect(await deleteForGood(entryId)).toMatchObject({ ok: true, state: 'deleted' });
 
@@ -451,8 +458,8 @@ test('a retried delete for good answers the entry again', async () => {
 });
 
 test('delete for good takes whole entries only, and refuses an entry restored since', async () => {
-  await page('trip/notes');
-  const notes = registry.idForName('trip/notes');
+  await page(storedDocumentPath('trip/notes.md'));
+  const notes = registry.idForPath(storedDocumentPath('trip/notes.md'));
   const deletedAt = await deleteFolderAt('trip');
   const entryId = await trashOnly();
 
@@ -463,21 +470,25 @@ test('delete for good takes whole entries only, and refuses an entry restored si
   expect(await restore(entryId)).toMatchObject({ ok: true });
   expect(await deleteForGood(entryId)).toEqual({ ok: false, reason: 'stale' });
   expect(await deleteForGood('not-an-entry')).toEqual({ ok: false, reason: 'not-found' });
-  expect(registry.list()).toEqual(['trip/notes']);
+  expect(registry.list()).toEqual(['trip/notes.md']);
 });
 
 test('a delete answers the trash entry it made, and a permanent delete answers none', async () => {
-  await page('plan');
-  await page('trip/notes');
+  await page(storedDocumentPath('plan.md'));
+  await page(storedDocumentPath('trip/notes.md'));
   await upload('', 'map.png');
-  await page('gone');
+  await page(storedDocumentPath('gone.md'));
 
-  const pageDelete = await registry.delete({ scope: 'doc', name: 'plan', attribution });
-  const folderDelete = await registry.delete({ scope: 'subtree', name: 'trip', attribution });
+  const pageDelete = await registry.delete({
+    scope: 'doc',
+    path: storedDocumentPath('plan.md'),
+    attribution,
+  });
+  const folderDelete = await registry.delete({ scope: 'subtree', path: 'trip', attribution });
   const assetDelete = await registry.deleteAssetRecord({ path: 'map.png', attribution });
   const permanent = await registry.delete({
     scope: 'doc',
-    name: 'gone',
+    path: storedDocumentPath('gone.md'),
     attribution,
     permanent: true,
   });
@@ -491,8 +502,8 @@ test('a delete answers the trash entry it made, and a permanent delete answers n
 });
 
 test('a retried restore answers the entry with where the item is now', async () => {
-  await page('plan');
-  await deletePage('plan');
+  await page(storedDocumentPath('plan.md'));
+  await deletePage(storedDocumentPath('plan.md'));
   const entryId = await trashOnly();
   expect(await restore(entryId)).toMatchObject({ ok: true, state: 'restored' });
 
@@ -520,9 +531,9 @@ test('a folder entry that would bring a file back at a credentials path is refus
 });
 
 test('a text document that would come back at a credentials path is refused', async () => {
-  const created = await registry.create('cfg/gh/hosts.yml', '', attribution);
+  const created = await registry.create(storedDocumentPath('cfg/gh/hosts.yml'), attribution);
   if (!created.ok) throw new Error('create hosts.yml failed');
-  await deletePage('cfg/gh/hosts.yml');
+  await deletePage(storedDocumentPath('cfg/gh/hosts.yml'));
   const entryId = await trashOnly();
   await renameFolder('cfg', '.config');
 
@@ -531,11 +542,11 @@ test('a text document that would come back at a credentials path is refused', as
 });
 
 test('deleting a folder entry for good also ends the entries deleted earlier inside it', async () => {
-  await page('trip/notes');
-  await page('trip/day/plan');
-  await page('trip/kept');
-  const notes = registry.idForName('trip/notes');
-  await deletePage('trip/notes');
+  await page(storedDocumentPath('trip/notes.md'));
+  await page(storedDocumentPath('trip/day/plan.md'));
+  await page(storedDocumentPath('trip/kept.md'));
+  const notes = registry.idForPath(storedDocumentPath('trip/notes.md'));
+  await deletePage(storedDocumentPath('trip/notes.md'));
   now += 1_000;
   await deleteFolderAt('trip/day');
   const dayEntry = (await registry.listTrash()).find((entry) => entry.path === 'trip/day')?.id;
@@ -560,15 +571,15 @@ test('deleting a folder entry for good also ends the entries deleted earlier ins
 });
 
 test('a folder deleted for good at once also ends the entries still inside it', async () => {
-  await page('trip/notes');
-  await page('trip/kept');
-  const notes = registry.idForName('trip/notes');
-  await deletePage('trip/notes');
+  await page(storedDocumentPath('trip/notes.md'));
+  await page(storedDocumentPath('trip/kept.md'));
+  const notes = registry.idForPath(storedDocumentPath('trip/notes.md'));
+  await deletePage(storedDocumentPath('trip/notes.md'));
   now += 1_000;
 
   const deleted = await registry.delete({
     scope: 'subtree',
-    name: 'trip',
+    path: 'trip',
     attribution,
     permanent: true,
   });

@@ -11,6 +11,8 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, expect, test } from 'vitest';
@@ -66,11 +68,11 @@ async function boot(root: string, folder: string): Promise<LocalFolderHost> {
   return opened(host);
 }
 
-function idOf(host: LocalFolderHost, name: string): string | undefined {
-  return host.localBrain.storage.docRegistry.idForName(name);
+function idOf(host: LocalFolderHost, name: DocumentPath): string | undefined {
+  return host.localBrain.storage.docRegistry.idForPath(name);
 }
 
-async function writeThroughApp(host: LocalFolderHost, docName: string, markdown: string) {
+async function writeThroughApp(host: LocalFolderHost, path: string, markdown: string) {
   const agent = {
     rawAgentId: undefined,
     suppliedWriterId: undefined,
@@ -82,8 +84,8 @@ async function writeThroughApp(host: LocalFolderHost, docName: string, markdown:
   };
   await host.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName,
-    body: { docName, markdown, position: 'replace' },
+    docName: path,
+    body: { docName: path, markdown, position: 'replace' },
     agent,
     actor: 'name-clash-test',
     summary: { kind: 'value', value: 'Edit a held page' },
@@ -103,10 +105,10 @@ test('names that differ only by letter case and hard-linked pages are held on a 
     { relPath: 'linked.md', hazard: 'hard-link', kind: 'document' },
     { relPath: 'notes.mdx', hazard: 'name-clash', kind: 'document', clashesWith: 'Notes.md' },
   ]);
-  for (const name of ['Notes', 'notes', 'linked', 'linked-too'])
-    expect(idOf(host, name), name).toBeUndefined();
-  expect(idOf(host, 'welcome')).toBeDefined();
-  expect(idOf(host, 'kept/page')).toBeDefined();
+  for (const path of ['Notes.md', 'notes.mdx', 'linked.md', 'linked-too.md'])
+    expect(idOf(host, storedDocumentPath(path)), path).toBeUndefined();
+  expect(idOf(host, storedDocumentPath('welcome.md'))).toBeDefined();
+  expect(idOf(host, storedDocumentPath('kept/page.md'))).toBeDefined();
   await expect(host.localBrain.files.withFilesSettled(async () => 'ran')).rejects.toThrow(
     "names that differ from another's only by letter case or Unicode form, held until one is renamed: Notes.md (clashes with notes.mdx), notes.mdx (clashes with Notes.md); files with more than one hard link, held until the extra links are removed: linked-too.md, linked.md",
   );
@@ -115,7 +117,8 @@ test('names that differ only by letter case and hard-linked pages are held on a 
   await rm(join(folder, 'linked-too.md'));
   const released = await host.localBrain.files.reconcile();
   expect(released.heldNames).toBeUndefined();
-  for (const name of ['Notes', 'other', 'linked']) expect(idOf(host, name), name).toBeDefined();
+  for (const path of ['Notes.md', 'other.mdx', 'linked.md'])
+    expect(idOf(host, storedDocumentPath(path)), path).toBeDefined();
   expect(await host.localBrain.files.withFilesSettled(async () => 'ran')).toBe('ran');
 });
 
@@ -129,11 +132,11 @@ test.skipIf(!caseSensitive)(
       { relPath: 'Docs', hazard: 'name-clash', kind: 'folder', clashesWith: 'docs' },
       { relPath: 'docs', hazard: 'name-clash', kind: 'folder', clashesWith: 'Docs' },
     ]);
-    expect(idOf(host, 'Kept/c')).toBeDefined();
+    expect(idOf(host, storedDocumentPath('Kept/c.md'))).toBeDefined();
 
     await rename(join(folder, 'docs'), join(folder, 'more-docs'));
     expect((await host.localBrain.files.reconcile()).heldNames).toBeUndefined();
-    const stored = idOf(host, 'Docs/a');
+    const stored = idOf(host, storedDocumentPath('Docs/a.md'));
     expect(stored).toBeDefined();
 
     await place(folder, 'kept/d.md');
@@ -141,9 +144,9 @@ test.skipIf(!caseSensitive)(
     expect(pass.heldNames).toEqual([
       { relPath: 'kept', hazard: 'name-clash', kind: 'folder', clashesWith: 'Kept' },
     ]);
-    expect(idOf(host, 'Docs/a')).toBe(stored);
-    expect(idOf(host, 'Kept/c')).toBeDefined();
-    expect(idOf(host, 'kept/d')).toBeUndefined();
+    expect(idOf(host, storedDocumentPath('Docs/a.md'))).toBe(stored);
+    expect(idOf(host, storedDocumentPath('Kept/c.md'))).toBeDefined();
+    expect(idOf(host, storedDocumentPath('kept/d.md'))).toBeUndefined();
   },
 );
 
@@ -176,8 +179,8 @@ test.skipIf(!unicodeDistinct)(
       join(folder, '\u65e5\u672c', 'cafe.md'),
     );
     expect((await host.localBrain.files.reconcile()).heldNames).toBeUndefined();
-    expect(idOf(host, `\u65e5\u672c/${NFC}`)).toBeDefined();
-    expect(idOf(host, '\u65e5\u672c/cafe')).toBeDefined();
+    expect(idOf(host, storedDocumentPath(`\u65e5\u672c/${NFC}.md`))).toBeDefined();
+    expect(idOf(host, storedDocumentPath('\u65e5\u672c/cafe.md'))).toBeDefined();
   },
 );
 
@@ -185,8 +188,8 @@ test('a page created or renamed beside a stored page whose name differs only by 
   const { root, folder } = await sandbox(['Notes.md', 'other.md']);
   const host = await boot(root, folder);
   await host.localBrain.files.reconcile();
-  const notes = idOf(host, 'Notes');
-  const other = idOf(host, 'other');
+  const notes = idOf(host, storedDocumentPath('Notes.md'));
+  const other = idOf(host, storedDocumentPath('other.md'));
   expect(notes).toBeDefined();
   expect(other).toBeDefined();
 
@@ -196,8 +199,10 @@ test('a page created or renamed beside a stored page whose name differs only by 
   expect(created.heldNames).toEqual([
     { relPath: 'notes.mdx', hazard: 'name-clash', kind: 'document', clashesWith: 'Notes.md' },
   ]);
-  expect(idOf(host, 'Notes')).toBe(notes);
-  const head = await host.localBrain.storage.collaborationPersistence.readStoredHead('Notes');
+  expect(idOf(host, storedDocumentPath('Notes.md'))).toBe(notes);
+  const head = await host.localBrain.storage.collaborationPersistence.readStoredHead(
+    storedDocumentPath('Notes.md'),
+  );
   expect(head.ok && head.content).toContain('edited on disk');
 
   await rm(join(folder, 'notes.mdx'));
@@ -206,7 +211,7 @@ test('a page created or renamed beside a stored page whose name differs only by 
   expect(renamed.heldNames).toEqual([
     { relPath: 'notes.mdx', hazard: 'name-clash', kind: 'document', clashesWith: 'Notes.md' },
   ]);
-  expect(idOf(host, 'other')).toBe(other);
+  expect(idOf(host, storedDocumentPath('other.md'))).toBe(other);
   await expect(host.localBrain.files.flushDocuments([other ?? ''])).rejects.toThrow(
     'is held because the name notes.mdx differs from Notes.md only by letter case or Unicode form; renaming one of them releases the page',
   );
@@ -214,25 +219,25 @@ test('a page created or renamed beside a stored page whose name differs only by 
   await rename(join(folder, 'notes.mdx'), join(folder, 'renamed.mdx'));
   const released = await host.localBrain.files.reconcile();
   expect(released.heldNames).toBeUndefined();
-  expect(idOf(host, 'renamed')).toBe(other);
-  expect(idOf(host, 'Notes')).toBe(notes);
+  expect(idOf(host, storedDocumentPath('renamed.mdx'))).toBe(other);
+  expect(idOf(host, storedDocumentPath('Notes.md'))).toBe(notes);
 });
 
 test('a stored page given a second hard link while the host runs keeps its id and its app edits, which reach disk once the extra link is removed', async () => {
   const { root, folder } = await sandbox(['note.md', 'other.md']);
   const host = await boot(root, folder);
   await host.localBrain.files.reconcile();
-  const note = idOf(host, 'note');
-  const other = idOf(host, 'other');
+  const note = idOf(host, storedDocumentPath('note.md'));
+  const other = idOf(host, storedDocumentPath('other.md'));
 
   await link(join(folder, 'note.md'), join(folder, 'note-copy.md'));
-  await writeThroughApp(host, 'note', '# Edited in the app\n');
+  await writeThroughApp(host, 'note.md', '# Edited in the app\n');
   const held = await host.localBrain.files.reconcile();
   expect(held.heldNames).toEqual([
     { relPath: 'note-copy.md', hazard: 'hard-link', kind: 'document' },
     { relPath: 'note.md', hazard: 'hard-link', kind: 'document' },
   ]);
-  expect(idOf(host, 'note')).toBe(note);
+  expect(idOf(host, storedDocumentPath('note.md'))).toBe(note);
   expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe('# note.md\n');
   await expect(host.localBrain.files.withFilesSettled(async () => 'ran')).rejects.toThrow(
     'files with more than one hard link, held until the extra links are removed: note-copy.md, note.md',
@@ -242,15 +247,15 @@ test('a stored page given a second hard link while the host runs keeps its id an
   await host.localBrain.files.reconcile();
   const released = await host.localBrain.files.reconcile();
   expect(released.heldNames).toBeUndefined();
-  expect(idOf(host, 'note')).toBe(note);
+  expect(idOf(host, storedDocumentPath('note.md'))).toBe(note);
   expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe('# Edited in the app\n');
 
   await link(join(folder, 'other.md'), join(folder, 'other-copy.md'));
   await host.localBrain.files.reconcile();
   await rm(join(folder, 'other.md'));
   await host.localBrain.files.reconcile();
-  expect(idOf(host, 'other-copy')).toBe(other);
-  expect(idOf(host, 'other')).toBeUndefined();
+  expect(idOf(host, storedDocumentPath('other-copy.md'))).toBe(other);
+  expect(idOf(host, storedDocumentPath('other.md'))).toBeUndefined();
 });
 
 async function createThroughApp(host: LocalFolderHost, path: string) {
@@ -306,8 +311,8 @@ test('a page or folder created in the app whose name folds onto one already on d
       body: expect.objectContaining({ reason: 'case-clash', clashesWith: 'STRASSE' }),
     },
   ]);
-  expect(idOf(host, 'straße')).toBeUndefined();
-  expect(idOf(host, 'straße/page')).toBeUndefined();
+  expect(idOf(host, storedDocumentPath('straße.md'))).toBeUndefined();
+  expect(idOf(host, storedDocumentPath('straße/page.md'))).toBeUndefined();
   expect((await host.localBrain.files.reconcile()).heldNames).toBeUndefined();
   expect(await readdir(folder)).not.toContain('straße.md');
   expect(await readdir(folder)).not.toContain('straße');
@@ -319,7 +324,7 @@ test('a page and a folder stored as straße beside STRASSE before the store refu
   await first.localBrain.files.reconcile();
   const host = await rebootWithNamesStoredBeforeTheRefusal(first, root, folder, { x: 'straße' });
 
-  await writeThroughApp(host, 'welcome', '# Welcome, edited in the app\n');
+  await writeThroughApp(host, 'welcome.md', '# Welcome, edited in the app\n');
   const pass = await host.localBrain.files.reconcile();
   expect(pass.heldNames).toEqual([
     { relPath: 'straße', hazard: 'name-clash', kind: 'folder', clashesWith: 'STRASSE' },
@@ -335,7 +340,7 @@ test('a page created in the app whose name folds onto a published page is refuse
   const { root, folder } = await sandbox(['straße.md']);
   const host = await boot(root, folder);
   await host.localBrain.files.reconcile();
-  const published = idOf(host, 'straße');
+  const published = idOf(host, storedDocumentPath('straße.md'));
 
   expect(await createThroughApp(host, 'STRASSE.md')).toEqual({
     status: 409,
@@ -343,9 +348,11 @@ test('a page created in the app whose name folds onto a published page is refuse
   });
   await writeFile(join(folder, 'straße.md'), '# Edited on disk\n');
   expect((await host.localBrain.files.reconcile()).heldNames).toBeUndefined();
-  expect(idOf(host, 'STRASSE')).toBeUndefined();
-  expect(idOf(host, 'straße')).toBe(published);
-  const head = await host.localBrain.storage.collaborationPersistence.readStoredHead('straße');
+  expect(idOf(host, storedDocumentPath('STRASSE.md'))).toBeUndefined();
+  expect(idOf(host, storedDocumentPath('straße.md'))).toBe(published);
+  const head = await host.localBrain.storage.collaborationPersistence.readStoredHead(
+    storedDocumentPath('straße.md'),
+  );
   expect(head.ok && head.content).toContain('Edited on disk');
   expect((await readdir(folder)).filter((name) => name.endsWith('.md')).sort()).toEqual([
     'straße.md',
@@ -357,7 +364,7 @@ test('a page stored as STRASSE beside a published straße before the store refus
   const { root, folder } = await sandbox(['straße.md', 'x.md']);
   const first = await boot(root, folder);
   await first.localBrain.files.reconcile();
-  const published = idOf(first, 'straße');
+  const published = idOf(first, storedDocumentPath('straße.md'));
   const host = await rebootWithNamesStoredBeforeTheRefusal(first, root, folder, { x: 'STRASSE' });
 
   await writeFile(join(folder, 'straße.md'), '# Edited on disk\n');
@@ -370,8 +377,10 @@ test('a page stored as STRASSE beside a published straße before the store refus
       clashesWith: 'straße.md',
     },
   ]);
-  expect(idOf(host, 'straße')).toBe(published);
-  const head = await host.localBrain.storage.collaborationPersistence.readStoredHead('straße');
+  expect(idOf(host, storedDocumentPath('straße.md'))).toBe(published);
+  const head = await host.localBrain.storage.collaborationPersistence.readStoredHead(
+    storedDocumentPath('straße.md'),
+  );
   expect(head.ok && head.content).toContain('Edited on disk');
   expect(await readdir(folder)).not.toContain('STRASSE.md');
 });
@@ -386,7 +395,7 @@ test('a page or a folder duplicated beside a copy whose name folds onto its own 
   const host = await boot(root, folder);
   await host.localBrain.files.reconcile();
 
-  expect(await duplicateThroughApp(host, 'file', 'Straße')).toMatchObject({
+  expect(await duplicateThroughApp(host, 'file', 'Straße.md')).toMatchObject({
     status: 201,
     body: { path: 'Straße copy 2.md' },
   });
@@ -394,12 +403,12 @@ test('a page or a folder duplicated beside a copy whose name folds onto its own 
     status: 201,
     body: { folder: { path: 'Gaße copy 2' } },
   });
-  expect(idOf(host, 'Straße copy 2')).toBeDefined();
-  expect(idOf(host, 'Gaße copy 2/page')).toBeDefined();
-  expect(idOf(host, 'strasse copy')).toBeDefined();
-  expect(idOf(host, 'gasse copy/page')).toBeDefined();
-  expect(idOf(host, 'Straße copy')).toBeUndefined();
-  expect(idOf(host, 'Gaße copy/page')).toBeUndefined();
+  expect(idOf(host, storedDocumentPath('Straße copy 2.md'))).toBeDefined();
+  expect(idOf(host, storedDocumentPath('Gaße copy 2/page.md'))).toBeDefined();
+  expect(idOf(host, storedDocumentPath('strasse copy.md'))).toBeDefined();
+  expect(idOf(host, storedDocumentPath('gasse copy/page.md'))).toBeDefined();
+  expect(idOf(host, storedDocumentPath('Straße copy.md'))).toBeUndefined();
+  expect(idOf(host, storedDocumentPath('Gaße copy/page.md'))).toBeUndefined();
 });
 
 test('a folder holding a pair stored before the store refused such names is refused as a case clash when duplicated, not reported missing, and nothing is copied', async () => {
@@ -423,6 +432,6 @@ test('a folder holding a pair stored before the store refused such names is refu
   });
   expect(pair).toContain(answer.body.data.clashesWith);
   for (const name of pair) expect(answer.body.message).toContain(`'${name}'`);
-  expect(idOf(host, 'box copy/strasse')).toBeUndefined();
-  expect(idOf(host, 'box copy/Straße')).toBeUndefined();
+  expect(idOf(host, storedDocumentPath('box copy/strasse.md'))).toBeUndefined();
+  expect(idOf(host, storedDocumentPath('box copy/Straße.md'))).toBeUndefined();
 });

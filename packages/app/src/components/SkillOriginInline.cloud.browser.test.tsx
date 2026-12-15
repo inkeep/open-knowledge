@@ -168,7 +168,7 @@ function showDesktopCloudBrain(): void {
 }
 
 function skillPath(name: string) {
-  return `.agents/skills/${name}/SKILL`;
+  return `.agents/skills/${name}/SKILL.md`;
 }
 
 function skillPage(name: string) {
@@ -414,8 +414,8 @@ describe('imported skill updates in a Cloud brain', () => {
         hosts: ['claude'],
       },
     ];
-    const writtenDoc = '.agents/skills/trip-log/SKILL';
-    const otherDoc = '.claude/skills/trip-log/SKILL';
+    const writtenDoc = '.agents/skills/trip-log/SKILL.md';
+    const otherDoc = '.claude/skills/trip-log/SKILL.md';
     publishStudioDocNames(new Set([writtenDoc, otherDoc]));
     const client = createQueryClient();
     rig.client = client;
@@ -434,7 +434,7 @@ describe('imported skill updates in a Cloud brain', () => {
               />
             </div>
             <div data-testid={`copy-origin-${docName}`}>
-              <SkillOriginInline scope="project" name="trip-log" path={`${docName}.md`} />
+              <SkillOriginInline scope="project" name="trip-log" path={docName} />
             </div>
           </div>
         ))}

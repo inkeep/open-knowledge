@@ -276,7 +276,7 @@ test('a named brain signals the link views when an editor adds a link and when a
     const signal = vi.spyOn(brain.runtime.cc1Broadcaster, 'signal');
     const signalled = () => signal.mock.calls.map(([channel]) => channel);
 
-    const editor = await brain.runtime.hocuspocus.openDirectConnection('alpha', {});
+    const editor = await brain.runtime.hocuspocus.openDirectConnection('alpha.md', {});
     try {
       await editor.transact((document) => {
         const source = document.getText('source');
@@ -317,7 +317,7 @@ test('the link views resolve local files the store does not catalog, keeping ign
   const forward = async () => v1('links/forward?path=m%2Fmatrix.md');
   await expect
     .poll(async () => (await forward()).items, POLL)
-    .toEqual([{ kind: 'missing_document', target: 'm/missing', anchor: null }]);
+    .toEqual([{ kind: 'missing_document', target: 'm/missing.md', anchor: null }]);
   const files = Object.fromEntries(
     (await forward()).assets.map(
       (target: { target: string; kind: string; reason?: string; path?: string }) => [
@@ -333,7 +333,7 @@ test('the link views resolve local files the store does not catalog, keeping ign
     'm/assets/escape.txt': 'missing:no_such_asset',
   });
   expect((await v1('links/dead', {})).items.map((link: { target: string }) => link.target)).toEqual(
-    ['m/missing'],
+    ['m/missing.md'],
   );
 });
 
@@ -444,10 +444,10 @@ test('a rename while the link tables backfill is refused with nothing changed, t
   const renamed = await rename();
   expect(renamed.status, await renamed.clone().text()).toBe(200);
   expect(await renamed.json()).toMatchObject({
-    renamed: [{ fromDocName: 'guides/target', toDocName: 'handbook/target' }],
+    renamed: [{ fromPath: 'guides/target.md', toPath: 'handbook/target.md' }],
     rewrittenDocs: [
-      { docName: 'notes/a', rewrites: 1 },
-      { docName: 'notes/b', rewrites: 1 },
+      { path: 'notes/a.md', rewrites: 1 },
+      { path: 'notes/b.md', rewrites: 1 },
     ],
   });
   await vi.waitFor(async () => {
@@ -490,7 +490,7 @@ test('a folder brain answers the last links of a page parked by failed link reso
   await db.transaction((tx) => {
     tx.query(
       `INSERT INTO link_resolve_queue (source_id, enqueued_at, available_at, attempts)
-         SELECT id, 0, ?, ? FROM lg_doc WHERE name = 'source'`,
+         SELECT id, 0, ?, ? FROM lg_doc WHERE name = 'source.md'`,
       [Number.MAX_SAFE_INTEGER, 8],
     );
   });
@@ -613,7 +613,7 @@ test('forward links, dead links, hubs and the graph agree on which targets resol
   );
 });
 
-test('forward links, hubs and the graph name a linked MDX page and text document by their full paths, in the order and pages they had', async () => {
+test('forward links, hubs and the graph name a linked MDX page and text document by full path across pages', async () => {
   const { v1 } = await bootFolder({
     'hub.md': '# Hub\n\nSee [[plan]], [[plan-b]], [[config.yaml]] and [[gone]].\n',
     'plan.mdx': '# Plan\n',
@@ -631,8 +631,8 @@ test('forward links, hubs and the graph name a linked MDX page and text document
   const forward = [
     { kind: 'document', target: 'config.yaml', ...config, anchor: null },
     { kind: 'missing_document', target: 'gone', anchor: null },
-    { kind: 'document', target: 'plan.mdx', ...plan, anchor: null },
     { kind: 'document', target: 'plan-b.md', ...planB, anchor: null },
+    { kind: 'document', target: 'plan.mdx', ...plan, anchor: null },
   ];
 
   await expect
@@ -649,8 +649,8 @@ test('forward links, hubs and the graph name a linked MDX page and text document
   expect(hubs.items).toEqual([
     { kind: 'document', target: 'config.yaml', ...config, count: 1 },
     { kind: 'missing_document', target: 'gone', count: 1 },
-    { kind: 'document', target: 'plan.mdx', ...plan, count: 1 },
     { kind: 'document', target: 'plan-b.md', ...planB, count: 1 },
+    { kind: 'document', target: 'plan.mdx', ...plan, count: 1 },
   ]);
   const firstHubs = await v1('links/hubs?limit=2');
   const secondHubs = await v1(
@@ -713,7 +713,7 @@ test("a path that only shares a document's name without its extension names no d
   ).toEqual({ counts: { 'guide.md': 1 } });
 });
 
-test('a drawing embed leaves out only its own edge, so a page link that shares its target stays a hub and a dead link', async () => {
+test('a drawing embed leaves out only its own edge, so a page link naming the drawing as a page stays a hub and a dead link', async () => {
   const { v1, docIdOf } = await bootFolder({
     'board.excalidraw': new Uint8Array([0xff, 0xfe, 0xfd]),
     'drawing.mdx': '# Drawing\n\n<Excalidraw src="board.excalidraw" />\n',
@@ -725,10 +725,10 @@ test('a drawing embed leaves out only its own edge, so a page link that shares i
     .poll(async () => (await v1('links/forward?path=drawing.mdx')).items, POLL)
     .toEqual([]);
   expect((await v1('links/dead', {})).items).toEqual([
-    { target: 'board.excalidraw', sources: [linker] },
+    { target: 'board.excalidraw.md', sources: [linker] },
   ]);
   expect((await v1('links/hubs?limit=100')).items).toEqual([
-    { kind: 'missing_document', target: 'board.excalidraw', count: 1 },
+    { kind: 'missing_document', target: 'board.excalidraw.md', count: 1 },
   ]);
 });
 

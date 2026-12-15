@@ -29,7 +29,7 @@ test('a rebuilt folder reports what the import may have missed and where the bac
     WebSocket: brainDocumentSocket(
       'The pond froze overnight. A line of tracks crosses the path to the north shore.',
     ),
-    documents: ['Field notes', 'Trail map', 'Survey dates'],
+    documents: ['Field notes.md', 'Trail map.md', 'Survey dates.md'],
     answer(url: URL) {
       if (url.pathname.endsWith('/server/status'))
         return brainServerReadAnswer(url, { status: { localFiles: true, rebuildBackup } });

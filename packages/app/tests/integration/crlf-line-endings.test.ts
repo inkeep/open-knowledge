@@ -57,8 +57,8 @@ async function typeIntoHeadingFromDisk(
   withFrontmatter: boolean,
   recoveredWithLeadingBlankLine = false,
 ): Promise<string> {
-  const docName = `crlf-line-endings-${crypto.randomUUID()}`;
-  const filePath = join(server.contentDir, `${docName}.md`);
+  const docName = `crlf-line-endings-${crypto.randomUUID()}.md`;
+  const filePath = join(server.contentDir, docName);
   const raw = [
     ...(withFrontmatter ? FRONTMATTER_LINES : []),
     ...(recoveredWithLeadingBlankLine ? RECOVERED_PAGE_HEAD_LINES : []),

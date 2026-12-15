@@ -126,8 +126,8 @@ function installRig(options: InstallRigOptions = {}) {
         throw new Error(`the folder question was not expected for ${folder}`);
       return owner;
     },
-    locateSyncedDocument: async (brainUrl, doc) => {
-      const relPath = options.synced?.[brainUrl]?.[doc];
+    locateSyncedDocument: async (brainUrl, path) => {
+      const relPath = options.synced?.[brainUrl]?.[path];
       return relPath === undefined
         ? { kind: 'refused', reason: 'not-in-folder' }
         : { kind: 'synced', folder: '', relPath, entry: 'file' };
@@ -896,7 +896,7 @@ describe('a Markdown file in a folder synced with a Cloud brain', () => {
           asked: join(root, 'plans'),
         }),
       },
-      synced: { [wiki]: { 'plans/q3': 'plans/q3.md' } },
+      synced: { [wiki]: { 'plans/q3.md': 'plans/q3.md' } },
     });
     return { r, file };
   };

@@ -4,12 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { AGENT_WRITE_ORIGIN, applyAgentMarkdownWrite } from './agent-sessions.ts';
 import { applyDiskContentToDoc, FILE_WATCHER_ORIGIN } from './disk-content-intake.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { xmlTextContaining } from './fragment-text.test-helper.ts';
 import { mdManager, schema } from './md-manager.ts';
 import { setupServerObservers } from './server-observers.ts';
-
-const docExtensions = createDocExtensions();
 
 const SEED = '---\ntitle: All hands\n---\n\n- Bob: started\n- Carol: started\n';
 const BOB = 'Bob:';
@@ -103,7 +100,7 @@ function editSourceFromReplica(rig: Rig, who: string, edit: (text: Y.Text) => vo
 
 function writeAsAgent(rig: Rig, markdown: string, position: 'append' | 'replace'): void {
   rig.server.transact(
-    () => applyAgentMarkdownWrite(docExtensions, asDocument(rig.server), markdown, position),
+    () => applyAgentMarkdownWrite(asDocument(rig.server), markdown, position),
     AGENT_WRITE_ORIGIN,
   );
 }

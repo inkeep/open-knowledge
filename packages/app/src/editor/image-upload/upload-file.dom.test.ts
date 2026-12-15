@@ -86,7 +86,7 @@ async function failureOf(run: Promise<unknown>): Promise<unknown> {
 test('a cloud cover runs create, one part and complete, and resolves to the reserved path', async () => {
   const cloud = lifecycleCloud({ folder: 'assets' });
   globalThis.fetch = cloud.fetch;
-  const result = await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' });
+  const result = await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' });
   expect(result).toEqual({ url: '/assets/cover.png' });
   expect(cloud.routes).toEqual([
     `POST ${TEST_UPLOADS}`,
@@ -106,7 +106,7 @@ test('a JPEG named like a PNG uploads under its own name and resolves to that pa
   const result = await uploadFile(
     new File([assetBytes('jpeg')], 'photo.png', { type: 'image/png' }),
     ['image/png'],
-    { docName: 'docs/note' },
+    { docName: 'docs/note.md' },
   );
   expect(result).toEqual({ url: '/assets/photo.png' });
   expect(cloud.createBodies[0]).toMatchObject({
@@ -122,7 +122,7 @@ test('text bytes named like an image upload under that name as text', async () =
   const result = await uploadFile(
     new File(['just some notes'], 'notes.png', { type: 'image/png' }),
     ['image/png'],
-    { docName: 'docs/note' },
+    { docName: 'docs/note.md' },
   );
 
   expect(result).toEqual({ url: '/assets/notes.png' });
@@ -139,7 +139,7 @@ test('text bytes named like an image upload under that name as text', async () =
 
 test('a file whose bytes cannot be read rejects with the diagnosed upload failure, not the raw read error', async () => {
   const failure = await failureOf(
-    uploadFile(unreadableFile('cover.png'), ['image/png'], { docName: 'docs/note' }),
+    uploadFile(unreadableFile('cover.png'), ['image/png'], { docName: 'docs/note.md' }),
   );
 
   expect(failure).toBeInstanceOf(UploadFailedError);
@@ -183,7 +183,7 @@ test.for([
   async ([type, translated]) => {
     globalThis.fetch = lifecycleCloud({ refuseCreate: refusing(type) }).fetch;
     const failure = await failureOf(
-      uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' }),
+      uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' }),
     );
 
     expect(failure).toBeInstanceOf(UploadFailedError);
@@ -200,7 +200,9 @@ test('a project storage quota refusal at create reaches the caller naming the pr
       requestedBytes: 20_000_000,
     }),
   }).fetch;
-  const failure = await failureOf(uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' }));
+  const failure = await failureOf(
+    uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' }),
+  );
 
   expect(failure).toBeInstanceOf(UploadFailedError);
   expect(failure).toMatchObject({ kind: 'refused' });
@@ -215,7 +217,9 @@ test('a too-large refusal at create that names the server limit reaches the call
       limitBytes: 50 * MIB,
     }),
   }).fetch;
-  const failure = await failureOf(uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' }));
+  const failure = await failureOf(
+    uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' }),
+  );
 
   expect(failure).toBeInstanceOf(UploadFailedError);
   expect(failure).toMatchObject({ kind: 'refused' });
@@ -232,7 +236,9 @@ test('a refusal body the upload contract does not know still reaches the caller 
         { status: 500 },
       ),
   }).fetch;
-  const failure = await failureOf(uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' }));
+  const failure = await failureOf(
+    uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' }),
+  );
 
   expect(failure).toBeInstanceOf(UploadFailedError);
   expect(failure).toMatchObject({ kind: 'refused' });
@@ -245,8 +251,8 @@ describe('a Web tab that went offline', () => {
       element: document.createElement('div'),
       extensions: sharedExtensions,
     });
-    setEditorDocName(editor, 'docs/note');
-    registerEditor('docs/note', editor);
+    setEditorDocName(editor, 'docs/note.md');
+    registerEditor('docs/note.md', editor);
     return editor;
   }
 
@@ -257,7 +263,7 @@ describe('a Web tab that went offline', () => {
     const waits: boolean[] = [];
     try {
       const upload = uploadFile(coverFile(), ['image/png'], {
-        docName: 'docs/note',
+        docName: 'docs/note.md',
         onWaiting: (waiting) => waits.push(waiting),
       });
       await vi.waitFor(() => expect(waits).toEqual([true]));
@@ -273,7 +279,7 @@ describe('a Web tab that went offline', () => {
         `POST ${TEST_UPLOADS}/u1/complete`,
       ]);
     } finally {
-      unregisterEditor('docs/note', page);
+      unregisterEditor('docs/note.md', page);
       page.destroy();
     }
   });
@@ -284,12 +290,12 @@ describe('a Web tab that went offline', () => {
     const page = openPage();
     const waits: boolean[] = [];
     const upload = uploadFile(coverFile(), ['image/png'], {
-      docName: 'docs/note',
+      docName: 'docs/note.md',
       onWaiting: (waiting) => waits.push(waiting),
     });
     await vi.waitFor(() => expect(waits).toEqual([true]));
 
-    unregisterEditor('docs/note', page);
+    unregisterEditor('docs/note.md', page);
     page.destroy();
 
     const failure = await failureOf(upload);
@@ -310,13 +316,13 @@ describe('a Web tab that went offline', () => {
     const picker = new AbortController();
     try {
       const upload = uploadFile(coverFile(), ['image/png'], {
-        docName: 'docs/note',
+        docName: 'docs/note.md',
         follow: { signal: picker.signal, onMoved: () => undefined },
       });
       picker.abort();
       await expect(upload).resolves.toEqual({ url: '/assets/cover.png' });
     } finally {
-      unregisterEditor('docs/note', page);
+      unregisterEditor('docs/note.md', page);
       page.destroy();
     }
   });
@@ -356,7 +362,7 @@ describe('a Desktop cloud window', () => {
     host.answer({ ok: true, path: 'docs/image.png', deduped: false });
     const file = coverFile();
 
-    const pending = uploadFile(file, ['image/png'], { docName: 'docs/note' });
+    const pending = uploadFile(file, ['image/png'], { docName: 'docs/note.md' });
     await untilWaitingForCreated();
     host.emit({
       kind: 'created',
@@ -372,7 +378,7 @@ describe('a Desktop cloud window', () => {
         file,
         target: {
           projectUrl: DESKTOP_CLOUD_BRAIN_URL,
-          parentDocName: 'docs/note',
+          parentDocName: 'docs/note.md',
           linksPage: true,
           linkedAssetPaths: [],
           uploadLimits: CLOUD_UPLOAD_LIMITS,
@@ -390,12 +396,12 @@ describe('a Desktop cloud window', () => {
       extensions: sharedExtensions,
       content: new MarkdownManager({ extensions: sharedExtensions }).parse('![](cover.png)\n'),
     });
-    setEditorDocName(editor, 'docs/note');
-    registerEditor('docs/note', editor);
+    setEditorDocName(editor, 'docs/note.md');
+    registerEditor('docs/note.md', editor);
     try {
-      await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' });
+      await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' });
     } finally {
-      unregisterEditor('docs/note', editor);
+      unregisterEditor('docs/note.md', editor);
       editor.destroy();
     }
 
@@ -410,7 +416,7 @@ describe('a Desktop cloud window', () => {
     listBrainEntries.mockImplementation(async () => {
       if (!listingUp) throw listingUnreachable();
       return listingOf([
-        { kind: 'document', docName: 'docs/note' },
+        { kind: 'document', docName: 'docs/note.md' },
         { kind: 'asset', path: 'docs/cover.png', sha256: digest, assetExt: 'png' },
         { kind: 'asset', path: 'docs/arriving.png', state: 'uploading', assetExt: 'png' },
       ]);
@@ -419,7 +425,7 @@ describe('a Desktop cloud window', () => {
     listingUp = false;
     await expect(fetchDocumentListShared()).rejects.toThrow('Failed to fetch');
     try {
-      await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' });
+      await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' });
     } finally {
       __resetDocumentListInflightForTests();
       listBrainEntries.mockReset();
@@ -439,20 +445,20 @@ describe('a Desktop cloud window', () => {
     });
     const page = new Y.Doc();
     page.getMap('lifecycle').set(LINEAGE_DOC_ID_KEY, 'doc-cover-page');
-    setEditorDocName(editor, 'docs/note');
+    setEditorDocName(editor, 'docs/note.md');
     setEditorDocument(editor, page);
-    registerEditor('docs/note', editor);
+    registerEditor('docs/note.md', editor);
     try {
-      await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' });
+      await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' });
     } finally {
-      unregisterEditor('docs/note', editor);
+      unregisterEditor('docs/note.md', editor);
       editor.destroy();
     }
 
     expect(host.writes.map((write) => write.target)).toEqual([
       {
         projectUrl: DESKTOP_CLOUD_BRAIN_URL,
-        parentDocName: 'docs/note',
+        parentDocName: 'docs/note.md',
         linksPage: true,
         pageId: 'doc-cover-page',
         linkedAssetPaths: [],
@@ -474,7 +480,7 @@ describe('a Desktop cloud window', () => {
       host = installDesktopCloudHost({ bound: true });
       host.answer({ ok: true, path: 'docs/cover.png', deduped: false });
       let settled = false;
-      const pending = uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' }).then(
+      const pending = uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' }).then(
         (result) => {
           settled = true;
           return result;
@@ -497,7 +503,7 @@ describe('a Desktop cloud window', () => {
       const lifetime = new AbortController();
       let settled = false;
       const pending = uploadFile(coverFile(), ['image/png'], {
-        docName: 'docs/note',
+        docName: 'docs/note.md',
         follow: { signal: lifetime.signal, onMoved: (from, to) => moves.push([from, to]) },
       }).then((result) => {
         settled = true;
@@ -532,7 +538,7 @@ describe('a Desktop cloud window', () => {
       vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
       host.answer({ ok: true, path: 'docs/cover.png', deduped: false });
       let settled = false;
-      const pending = uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' }).then(
+      const pending = uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' }).then(
         (result) => {
           settled = true;
           return result;
@@ -551,7 +557,7 @@ describe('a Desktop cloud window', () => {
       const moves: [string, string][] = [];
       const lifetime = new AbortController();
       const pending = uploadFile(coverFile(), ['image/png'], {
-        docName: 'docs/note',
+        docName: 'docs/note.md',
         follow: { signal: lifetime.signal, onMoved: (from, to) => moves.push([from, to]) },
       });
       await untilWaitingForCreated();
@@ -646,7 +652,7 @@ describe('a Desktop cloud window', () => {
       const moves: [string, string][] = [];
       const lifetime = new AbortController();
       const pending = uploadFile(coverFile(), ['image/png'], {
-        docName: 'docs/note',
+        docName: 'docs/note.md',
         follow: { signal: lifetime.signal, onMoved: (from, to) => moves.push([from, to]) },
       });
       await untilWaitingForCreated();
@@ -672,7 +678,7 @@ describe('a Desktop cloud window', () => {
     host.answer({ ok: true, path: 'docs/image.png', deduped: false });
     const moves: [string, string][] = [];
     const pending = uploadFile(coverFile(), ['image/png'], {
-      docName: 'docs/note',
+      docName: 'docs/note.md',
       follow: {
         signal: new AbortController().signal,
         onMoved: (from, to) => moves.push([from, to]),
@@ -704,7 +710,7 @@ describe('a Desktop cloud window', () => {
     host = installDesktopCloudHost({ bound: true });
     host.answer({ ok: true, path: 'docs/cover.png', deduped: true });
 
-    const result = await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' });
+    const result = await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' });
 
     expect(result).toEqual({ url: '/docs/cover.png' });
     expect(host.statusListenerCount()).toBe(0);
@@ -751,7 +757,7 @@ describe('a Desktop cloud window', () => {
       host.answer(refusal);
 
       const failure = await failureOf(
-        uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' }),
+        uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' }),
       );
 
       expect(failure).toBeInstanceOf(UploadFailedError);
@@ -766,7 +772,7 @@ describe('a Desktop cloud window', () => {
     host.answer({ ok: true, path: 'docs/cover.png', deduped: true });
     const file = coverOfSize(6 * GIB);
 
-    const result = await uploadFile(file, ['image/png'], { docName: 'docs/note' });
+    const result = await uploadFile(file, ['image/png'], { docName: 'docs/note.md' });
 
     expect(result).toEqual({ url: '/docs/cover.png' });
     expect(host.writes.map((write) => write.file)).toEqual([file]);
@@ -776,7 +782,7 @@ describe('a Desktop cloud window', () => {
     host = installDesktopCloudHost({ bound: true });
 
     const failure = await failureOf(
-      uploadFile(coverOfSize(100 * MIB + 1), ['image/png'], { docName: 'docs/note' }),
+      uploadFile(coverOfSize(100 * MIB + 1), ['image/png'], { docName: 'docs/note.md' }),
     );
 
     expect(failure).toBeInstanceOf(UploadFailedError);
@@ -792,7 +798,7 @@ describe('a Desktop cloud window', () => {
     host = installDesktopCloudHost({ bound: true });
 
     const failure = await failureOf(
-      uploadFile(coverOfSize(64 * MIB + 1), ['image/png'], { docName: 'docs/note' }),
+      uploadFile(coverOfSize(64 * MIB + 1), ['image/png'], { docName: 'docs/note.md' }),
     );
 
     expect(failure).toBeInstanceOf(UploadFailedError);
@@ -809,7 +815,7 @@ describe('a Desktop cloud window', () => {
     host.answer({ ok: false, reason: 'too-large', maxSize: 20 * MIB });
 
     const failure = await failureOf(
-      uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' }),
+      uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' }),
     );
 
     expect(host.writes).toHaveLength(1);
@@ -826,7 +832,7 @@ describe('a Desktop cloud window', () => {
     const cloud = lifecycleCloud({ folder: 'assets' });
     globalThis.fetch = cloud.fetch;
 
-    const result = await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' });
+    const result = await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' });
 
     expect(result).toEqual({ url: '/docs/cover.png' });
     expect(host.writes).toHaveLength(1);
@@ -839,10 +845,10 @@ describe('a Desktop cloud window', () => {
     const cloud = lifecycleCloud({ folder: 'assets' });
     globalThis.fetch = cloud.fetch;
 
-    const result = await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' });
+    const result = await uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' });
 
     expect(result).toEqual({ url: '/docs/cover.png' });
-    expect(host.writes.map((call) => call.target.parentDocName)).toEqual(['docs/note']);
+    expect(host.writes.map((call) => call.target.parentDocName)).toEqual(['docs/note.md']);
     expect(cloud.routes).toEqual([]);
   });
 
@@ -853,7 +859,7 @@ describe('a Desktop cloud window', () => {
     globalThis.fetch = cloud.fetch;
 
     const failure = await failureOf(
-      uploadFile(coverFile(), ['image/png'], { docName: 'docs/note' }),
+      uploadFile(coverFile(), ['image/png'], { docName: 'docs/note.md' }),
     );
 
     expect(failure).toBeInstanceOf(UploadFailedError);

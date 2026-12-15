@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
 import { TEXT_ASSET_CLASS } from '@inkeep/openknowledge-core/asset-type';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { AssetTombstone, DocTombstone } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
@@ -72,17 +73,17 @@ async function upload(registry: SqliteDocRegistry, folder: string, filename: str
 
 async function deleteDoc(
   registry: SqliteDocRegistry,
-  scope: 'doc' | 'subtree',
-  name: string,
+  target:
+    | { readonly scope: 'doc'; readonly path: DocumentPath }
+    | { readonly scope: 'subtree'; readonly path: string },
   permanent?: true,
 ): Promise<DocTombstone> {
   const result = await registry.delete({
-    scope,
-    name,
+    ...target,
     attribution,
     ...(permanent ? { permanent } : {}),
   });
-  if (!result.ok || result.tombstone === undefined) throw new Error(`delete ${name} failed`);
+  if (!result.ok || result.tombstone === undefined) throw new Error(`delete ${target.path} failed`);
   return result.tombstone;
 }
 
@@ -102,10 +103,10 @@ async function deleteAsset(
 
 test('on Cloud, a page delete keeps the page restorable for the trash lifetime from its delete time', async () => {
   const { db, registry } = await open({ cloud: true });
-  await registry.create('plan', '.md', attribution);
+  await registry.create(storedDocumentPath('plan.md'), attribution);
   now = T0 + 5;
 
-  await deleteDoc(registry, 'doc', 'plan');
+  await deleteDoc(registry, { scope: 'doc', path: storedDocumentPath('plan.md') });
 
   expect(await rows(db, 'docs')).toEqual([
     { name: 'plan.md', deleted_at: T0 + 5, restorable_until: T0 + 5 + CLOUD_TRASH_LIFETIME_MS },
@@ -114,12 +115,12 @@ test('on Cloud, a page delete keeps the page restorable for the trash lifetime f
 
 test('on Cloud, a folder delete stamps the folder, its subfolders, pages and attachments with one lifetime', async () => {
   const { db, registry } = await open({ cloud: true });
-  await registry.create('trip/notes', '.md', attribution);
-  await registry.create('trip/days/monday', '.md', attribution);
+  await registry.create(storedDocumentPath('trip/notes.md'), attribution);
+  await registry.create(storedDocumentPath('trip/days/monday.md'), attribution);
   await upload(registry, 'trip', 'map.png');
   now = T0 + 7;
 
-  const tombstone = await deleteDoc(registry, 'subtree', 'trip');
+  const tombstone = await deleteDoc(registry, { scope: 'subtree', path: 'trip' });
 
   const until = tombstone.deletedAt + CLOUD_TRASH_LIFETIME_MS;
   const stamped = { deleted_at: tombstone.deletedAt, restorable_until: until };
@@ -148,13 +149,17 @@ test('on Cloud, an attachment delete keeps it restorable for the trash lifetime'
 
 test('on Cloud, every delete into the trash answers when its entry expires, as its rows record it', async () => {
   const { db, registry } = await open({ cloud: true });
-  await registry.create('plan', '.md', attribution);
-  await registry.create('trip/notes', '.md', attribution);
+  await registry.create(storedDocumentPath('plan.md'), attribution);
+  await registry.create(storedDocumentPath('trip/notes.md'), attribution);
   await upload(registry, '', 'map.png');
   now = T0 + 11;
 
-  const page = await registry.delete({ scope: 'doc', name: 'plan', attribution });
-  const folder = await registry.delete({ scope: 'subtree', name: 'trip', attribution });
+  const page = await registry.delete({
+    scope: 'doc',
+    path: storedDocumentPath('plan.md'),
+    attribution,
+  });
+  const folder = await registry.delete({ scope: 'subtree', path: 'trip', attribution });
   const attachment = await registry.deleteAssetRecord({ path: 'map.png', attribution });
 
   const recorded = async (table: 'docs' | 'folders' | 'assets', name: string) =>
@@ -167,9 +172,14 @@ test('on Cloud, every delete into the trash answers when its entry expires, as i
 
 test('a permanent delete on Cloud answers no trash entry expiry', async () => {
   const { registry } = await open({ cloud: true });
-  await registry.create('plan', '.md', attribution);
+  await registry.create(storedDocumentPath('plan.md'), attribution);
 
-  const page = await registry.delete({ scope: 'doc', name: 'plan', attribution, permanent: true });
+  const page = await registry.delete({
+    scope: 'doc',
+    path: storedDocumentPath('plan.md'),
+    attribution,
+    permanent: true,
+  });
 
   expect(page.ok).toBe(true);
   expect(page.ok && page.trashEntryExpiresAt).toBeUndefined();
@@ -177,12 +187,12 @@ test('a permanent delete on Cloud answers no trash entry expiry', async () => {
 
 test('a permanent delete on Cloud leaves pages, folders and attachments outside the trash', async () => {
   const { db, registry } = await open({ cloud: true });
-  await registry.create('plan', '.md', attribution);
-  await registry.create('trip/notes', '.md', attribution);
+  await registry.create(storedDocumentPath('plan.md'), attribution);
+  await registry.create(storedDocumentPath('trip/notes.md'), attribution);
   await upload(registry, '', 'map.png');
 
-  await deleteDoc(registry, 'doc', 'plan', true);
-  await deleteDoc(registry, 'subtree', 'trip', true);
+  await deleteDoc(registry, { scope: 'doc', path: storedDocumentPath('plan.md') }, true);
+  await deleteDoc(registry, { scope: 'subtree', path: 'trip' }, true);
   await deleteAsset(registry, 'map.png', true);
 
   const untils = [
@@ -200,12 +210,12 @@ test('a permanent delete on Cloud leaves pages, folders and attachments outside 
 
 test('a local brain keeps no Cloud trash lifetime on any delete', async () => {
   const { db, registry } = await open({ cloud: false });
-  await registry.create('plan', '.md', attribution);
-  await registry.create('trip/notes', '.md', attribution);
+  await registry.create(storedDocumentPath('plan.md'), attribution);
+  await registry.create(storedDocumentPath('trip/notes.md'), attribution);
   await upload(registry, '', 'map.png');
 
-  await deleteDoc(registry, 'doc', 'plan');
-  await deleteDoc(registry, 'subtree', 'trip');
+  await deleteDoc(registry, { scope: 'doc', path: storedDocumentPath('plan.md') });
+  await deleteDoc(registry, { scope: 'subtree', path: 'trip' });
   await deleteAsset(registry, 'map.png');
 
   const untils = [
@@ -254,13 +264,13 @@ test('turning a stored file into a page leaves the replaced file outside the tra
 
 test('restoring a page, a folder or an attachment takes it out of the trash', async () => {
   const { db, registry } = await open({ cloud: true });
-  await registry.create('plan', '.md', attribution);
-  await registry.create('trip/days/monday', '.md', attribution);
+  await registry.create(storedDocumentPath('plan.md'), attribution);
+  await registry.create(storedDocumentPath('trip/days/monday.md'), attribution);
   await upload(registry, 'trip', 'map.png');
   await upload(registry, '', 'logo.png');
 
-  const page = await deleteDoc(registry, 'doc', 'plan');
-  const folder = await deleteDoc(registry, 'subtree', 'trip');
+  const page = await deleteDoc(registry, { scope: 'doc', path: storedDocumentPath('plan.md') });
+  const folder = await deleteDoc(registry, { scope: 'subtree', path: 'trip' });
   const asset = await registry.deleteAssetRecord({ path: 'logo.png', attribution });
   if (!asset.ok || asset.trashEntryId === undefined) throw new Error('delete logo.png failed');
   expect(await registry.restoreDeleted({ tombstone: page, attribution })).toMatchObject({

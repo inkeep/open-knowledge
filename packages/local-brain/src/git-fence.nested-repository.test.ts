@@ -4,6 +4,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { configureTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
@@ -71,7 +73,7 @@ const synced = (active: LocalBrainRuntime) =>
 
 async function writeThroughApp(
   active: LocalBrainRuntime,
-  documentName: string,
+  documentName: DocumentPath,
   content: string,
 ): Promise<void> {
   const document = new Y.Doc();
@@ -150,7 +152,7 @@ describe('a nested repository whose Git metadata cannot be read', () => {
       ]);
     }
 
-    await writeThroughApp(active, 'note', 'app edit\n');
+    await writeThroughApp(active, storedDocumentPath('note.md'), 'app edit\n');
     const held = await active.files.reconcile();
     expect(held.fenced?.reasons).toEqual(['unreadable@sub:metadata-malformed']);
     expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe('note\n');

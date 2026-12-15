@@ -4,6 +4,7 @@ import { FilePlus2, Link } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
 import { LIST_ITEM_HIGHLIGHT_CLASSES } from '@/components/ui/list-item-states';
 import { viewerExtensionOfPath } from '@/lib/asset-view';
+import { pageLabelOf } from '@/lib/listed-entry';
 import { cn } from '@/lib/utils';
 import type { WikiLinkSuggestionItem } from '../extensions/wiki-link-suggestion';
 import { getFileIcon } from '../registry/file-icons';
@@ -201,9 +202,9 @@ export function WikiLinkSuggestionMenu({
               <span className="truncate font-medium">
                 {item.kind === 'create' || item.kind === 'link' ? item.actionLabel : item.title}
               </span>
-              {item.kind === 'page' && item.title !== item.docName && (
+              {item.kind === 'page' && item.title !== pageLabelOf(item.docName) && (
                 <span className="line-clamp-2 break-all text-xs text-muted-foreground">
-                  {item.docName}
+                  {pageLabelOf(item.docName)}
                 </span>
               )}
               {item.kind === 'asset' && (

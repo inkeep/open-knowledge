@@ -8,6 +8,7 @@ import { JumpBackIn } from '@/components/home/JumpBackIn';
 import { useActivityClock } from '@/lib/acp/activity-clock';
 import { routeHref } from '@/lib/app-route';
 import { hashFromDocPath } from '@/lib/doc-hash';
+import { pageTitleOf } from '@/lib/listed-entry';
 import { instantOf } from '@/lib/time';
 import { timeBefore } from '@/lib/time-display';
 
@@ -16,23 +17,23 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 function recentFiles(entries: readonly DocumentListEntry[]) {
   return filterVisibleEntries(entries)
-    .flatMap(({ kind, docName, docExt, path, isSymlink, modified }) => {
+    .flatMap(({ kind, docExt, path, isSymlink, modified }) => {
       const edited = instantOf(modified)?.getTime();
-      return kind === 'document' &&
-        docName !== undefined &&
-        path !== undefined &&
-        isDocExtension(docExt) &&
-        !isSymlink &&
-        edited !== undefined
-        ? [
-            {
-              docName,
-              path: storedDocumentPath(path),
-              name: docName.slice(docName.lastIndexOf('/') + 1),
-              edited,
-            },
-          ]
-        : [];
+      if (
+        kind !== 'document' ||
+        path === undefined ||
+        !isDocExtension(docExt) ||
+        isSymlink ||
+        edited === undefined
+      )
+        return [];
+      return [
+        {
+          path: storedDocumentPath(path),
+          name: pageTitleOf(path),
+          edited,
+        },
+      ];
     })
     .sort((a, b) => b.edited - a.edited)
     .slice(0, RECENT_FILES);
@@ -46,10 +47,10 @@ export function RecentFiles({ entries }: { readonly entries: readonly DocumentLi
   return (
     <JumpBackIn>
       <ul className="-mx-2 flex flex-col">
-        {files.map(({ docName, path, name, edited }) => {
+        {files.map(({ path, name, edited }) => {
           const editedAgo = timeBefore(edited, i18n.locale, now, { within: WEEK_MS });
           return (
-            <li key={docName}>
+            <li key={path}>
               <a
                 href={routeHref(hashFromDocPath(path))}
                 className="flex items-baseline justify-between gap-4 rounded-md px-2 py-1.5 outline-hidden hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"

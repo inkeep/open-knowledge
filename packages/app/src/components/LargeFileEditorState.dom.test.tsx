@@ -12,7 +12,7 @@ describe('LargeFileEditorState', () => {
 
     render(
       <LargeFileEditorState
-        docName="big-note"
+        docName="big-note.md"
         size={oversizedBytes}
         limit={DOCUMENT_OPEN_BYTE_LIMIT}
       />,
@@ -28,8 +28,8 @@ describe('LargeFileEditorState', () => {
   test('two panes showing a large file each label their own heading', () => {
     const { container } = render(
       <>
-        <LargeFileEditorState docName="one" size={768 * 1024} limit={DOCUMENT_OPEN_BYTE_LIMIT} />
-        <LargeFileEditorState docName="two" size={768 * 1024} limit={DOCUMENT_OPEN_BYTE_LIMIT} />
+        <LargeFileEditorState docName="one.md" size={768 * 1024} limit={DOCUMENT_OPEN_BYTE_LIMIT} />
+        <LargeFileEditorState docName="two.md" size={768 * 1024} limit={DOCUMENT_OPEN_BYTE_LIMIT} />
       </>,
     );
 
@@ -49,7 +49,7 @@ describe('LargeFileEditorState', () => {
   test('heading takes focus on mount when there is no back button', () => {
     render(
       <LargeFileEditorState
-        docName="big-note"
+        docName="big-note.md"
         size={768 * 1024}
         limit={DOCUMENT_OPEN_BYTE_LIMIT}
       />,
@@ -63,10 +63,10 @@ describe('LargeFileEditorState', () => {
   test('back button takes focus on mount when it is present', () => {
     render(
       <LargeFileEditorState
-        docName="big-note"
+        docName="big-note.md"
         size={768 * 1024}
         limit={DOCUMENT_OPEN_BYTE_LIMIT}
-        backNav={{ previousDocName: 'small-note', onNavigateBack: vi.fn() }}
+        backNav={{ previousDocName: 'small-note.md', onNavigateBack: vi.fn() }}
       />,
     );
 
@@ -77,15 +77,15 @@ describe('LargeFileEditorState', () => {
     const onNavigateBack = vi.fn(() => {});
     render(
       <LargeFileEditorState
-        docName="big-note"
+        docName="big-note.md"
         size={768 * 1024}
         limit={DOCUMENT_OPEN_BYTE_LIMIT}
-        backNav={{ previousDocName: 'small-note', onNavigateBack }}
+        backNav={{ previousDocName: 'small-note.md', onNavigateBack }}
       />,
     );
 
     await userEvent.click(screen.getByRole('button', { name: /go back/i }));
 
-    expect(onNavigateBack).toHaveBeenCalledWith('small-note');
+    expect(onNavigateBack).toHaveBeenCalledWith('small-note.md');
   });
 });

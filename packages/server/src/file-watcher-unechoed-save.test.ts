@@ -91,8 +91,8 @@ test('a page removed after a save whose events the watcher never delivered is ta
 
   await expect
     .poll(() => events, { timeout: 10_000 })
-    .toEqual([{ kind: 'delete', path: left, docName: 'left' }]);
-  expect([...watcher.getAllFilesIndex()].map(([name]) => name)).not.toContain('left');
+    .toEqual([{ kind: 'delete', path: left, docName: 'left.md' }]);
+  expect([...watcher.getAllFilesIndex()].map(([name]) => name)).not.toContain('left.md');
   expect(recoveries()).toBe(1);
 });
 
@@ -109,7 +109,9 @@ test('saves removed together arm one pending check and reconcile in one recovery
   vi.advanceTimersByTime(ECHO_DEADLINE_MS);
   vi.useRealTimers();
 
-  await expect.poll(() => deletedNames(events), { timeout: 10_000 }).toEqual([...PAGES].sort());
+  await expect
+    .poll(() => deletedNames(events), { timeout: 10_000 })
+    .toEqual(PAGES.map((page) => `${page}.md`).sort());
   expect(recoveries()).toBe(1);
 });
 
@@ -153,7 +155,7 @@ test('a removal the watcher already took in triggers no recovery', async () => {
   saveAsOwnWrite(left, '# left\n\nSaved.\n');
   unlinkSync(left);
   await nativeSubscriptionOn(contentDir).deliver([{ type: 'delete', path: left }]);
-  expect(events).toEqual([{ kind: 'delete', path: left, docName: 'left' }]);
+  expect(events).toEqual([{ kind: 'delete', path: left, docName: 'left.md' }]);
   expect(writeTracker.has(left)).toBe(true);
   vi.advanceTimersByTime(ECHO_DEADLINE_MS);
   expect(vi.getTimerCount()).toBe(idle);
@@ -163,7 +165,7 @@ test('a removal the watcher already took in triggers no recovery', async () => {
   await nativeSubscriptionOn(contentDir).deliver([{ type: 'update', path: pagePath('middle') }]);
 
   expect(recoveries()).toBe(0);
-  expect(deletedNames(events)).toEqual(['left']);
+  expect(deletedNames(events)).toEqual(['left.md']);
 });
 
 test('stopping the watcher cancels a pending check', async () => {

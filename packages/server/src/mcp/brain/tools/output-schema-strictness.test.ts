@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { normalizeObjectSchema } from '@modelcontextprotocol/sdk/server/zod-compat.js';
 import { toJsonSchemaCompat } from '@modelcontextprotocol/sdk/server/zod-json-schema-compat.js';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
@@ -6,7 +7,6 @@ import { inertExecCommit } from '../../../bash/commit-staged.test-helper.ts';
 import { ConnectionViews } from '../../../bash/connection-views.ts';
 import { memoryStore } from '../../../bash/crdt-fs.test-helper.ts';
 import { EXEC_QUEUE_BOUND, type ExecCallDeps, ExecQueue } from '../../../bash/exec-call.ts';
-import { createDocExtensions } from '../../../doc-extensions.ts';
 import {
   type BrainCapacityReader,
   type BrainCapacitySnapshot,
@@ -15,8 +15,6 @@ import {
 import type { BrainMcpServer } from '../shared/result.ts';
 import { OUTPUT_TEXT_SEPARATOR } from '../shared/tool-result.ts';
 import { register as registerProjectExec } from './exec.ts';
-
-const docExtensions = createDocExtensions();
 
 interface ToolResult {
   content: Array<{ type: 'text'; text: string }>;
@@ -98,10 +96,8 @@ describe('brain exec success and error payloads validate against the client sche
   ): Captured {
     const store = memoryStore({ 'a.md': '---\ntitle: Alpha\n---\nalpha\n', 'b.py': 'print(1)\n' });
     const exec: ExecCallDeps = {
-      docExtensions,
       store,
       commit: {
-        docExtensions,
         runExecCommit: inertExecCommit(),
         fileOps: {
           settleExecCommit: async () => {},
@@ -189,7 +185,7 @@ describe('brain exec success and error payloads validate against the client sche
     const captured = brainExec({
       commitStagedWrites: async () => ({
         kind: 'committed',
-        committed: [{ documentName: 'a', version: { epoch: 'e1', seq: 1 } }],
+        committed: [{ documentName: storedDocumentPath('a.md'), version: { epoch: 'e1', seq: 1 } }],
         unsettled: [],
       }),
       advise: async () => ({
@@ -234,7 +230,7 @@ describe('brain exec success and error payloads validate against the client sche
       },
       commitStagedWrites: async () => ({
         kind: 'committed',
-        committed: [{ documentName: 'a', version: { epoch: 'e1', seq: 1 } }],
+        committed: [{ documentName: storedDocumentPath('a.md'), version: { epoch: 'e1', seq: 1 } }],
         unsettled: [],
       }),
     });
@@ -318,7 +314,7 @@ describe('brain exec success and error payloads validate against the client sche
       capacity: { snapshot: () => snapshotAt('critical', 860_000) },
       commitStagedWrites: async () => ({
         kind: 'committed',
-        committed: [{ documentName: 'a', version: { epoch: 'e1', seq: 1 } }],
+        committed: [{ documentName: storedDocumentPath('a.md'), version: { epoch: 'e1', seq: 1 } }],
         unsettled: [],
       }),
     });

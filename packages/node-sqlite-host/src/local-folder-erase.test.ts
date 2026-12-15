@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { loadRemovedDocsJournal } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { waitWithinTestBudget } from '@inkeep/openknowledge-server/testing';
@@ -67,8 +69,8 @@ async function deleteFile(host: LocalFolderHost, path: string): Promise<Deleted>
   return { entryId, docId: docIdOf(entryId) };
 }
 
-async function pageSubject(host: LocalFolderHost, name: string): Promise<ErasedSubject> {
-  const docId = host.localBrain.storage.docRegistry.idForName(name);
+async function pageSubject(host: LocalFolderHost, name: DocumentPath): Promise<ErasedSubject> {
+  const docId = host.localBrain.storage.docRegistry.idForPath(name);
   if (docId === undefined) throw new Error(`no live page ${name}`);
   const subject = await erasedPage(host.localBrain.project.db, docId);
   if (subject.kind !== 'doc') throw new Error(`${name} is not a page`);
@@ -133,7 +135,7 @@ const trashIds = async (host: LocalFolderHost): Promise<string[]> => {
 
 test('emptying the trash right after a delete erases the page once its file removal settles', async () => {
   const rig = await boot({ 'plan.md': '# Plan\n\nPrivate words.\n', 'kept.md': '# Kept\n' });
-  const subject = await pageSubject(rig.host, 'plan');
+  const subject = await pageSubject(rig.host, storedDocumentPath('plan.md'));
 
   await deleteFile(rig.host, 'plan.md');
   expect(await emptyTrash(rig.host)).toMatchObject({ status: 200, body: { removed: 1 } });
@@ -142,7 +144,7 @@ test('emptying the trash right after a delete erases the page once its file remo
   expect(existsSync(join(rig.folder, 'plan.md'))).toBe(false);
   expect(await leftovers(rig, rig.host, subject)).toEqual({});
   expect(await trashIds(rig.host)).toEqual([]);
-  expect(rig.host.localBrain.storage.docRegistry.list()).toEqual(['kept']);
+  expect(rig.host.localBrain.storage.docRegistry.list()).toEqual(['kept.md']);
 }, 60_000);
 
 const SETTLE_MS = 10_000;
@@ -185,8 +187,11 @@ test.each([
       'waiting.md': '# Waiting\n\nSee [kept](kept.md).\n',
     });
     await settled(rig.host);
-    const ended = await pageSubject(rig.host, 'ended');
-    const others = [await pageSubject(rig.host, 'kept'), await pageSubject(rig.host, 'waiting')];
+    const ended = await pageSubject(rig.host, storedDocumentPath('ended.md'));
+    const others = [
+      await pageSubject(rig.host, storedDocumentPath('kept.md')),
+      await pageSubject(rig.host, storedDocumentPath('waiting.md')),
+    ];
     const endedEntry = await deleteFile(rig.host, 'ended.md');
     const waitingEntry = await deleteFile(rig.host, 'waiting.md');
     await settled(rig.host);
@@ -216,7 +221,7 @@ test('a trashed page is erased by the runner’s own timer once its lifetime end
     { 'plan.md': '# Plan\n\nPrivate words.\n', 'kept.md': '# Kept\n' },
     { trashLifetimeMs: lifetimeMs },
   );
-  const subject = await pageSubject(rig.host, 'plan');
+  const subject = await pageSubject(rig.host, storedDocumentPath('plan.md'));
   const { entryId } = await deleteFile(rig.host, 'plan.md');
   const listed = await call(rig.host, 'GET', 'trash');
   expect(listed.body.items).toMatchObject([{ id: entryId, path: 'plan.md' }]);
@@ -243,9 +248,9 @@ test('a permanent delete of a page and of a folder erases both once settled', as
   });
   await settled(rig.host);
   const subjects = [
-    await pageSubject(rig.host, 'plan'),
-    await pageSubject(rig.host, 'trip/notes'),
-    await pageSubject(rig.host, 'trip/days/one'),
+    await pageSubject(rig.host, storedDocumentPath('plan.md')),
+    await pageSubject(rig.host, storedDocumentPath('trip/notes.md')),
+    await pageSubject(rig.host, storedDocumentPath('trip/days/one.md')),
     await folderSubject(rig.host, 'trip'),
     await folderSubject(rig.host, 'days'),
   ];
@@ -266,7 +271,7 @@ test('a permanent delete of a page and of a folder erases both once settled', as
 
   for (const subject of subjects) expect(await leftovers(rig, rig.host, subject)).toEqual({});
   expect(filesIn(rig.folder)).toEqual(['kept.md']);
-  expect(rig.host.localBrain.storage.docRegistry.list()).toEqual(['kept']);
+  expect(rig.host.localBrain.storage.docRegistry.list()).toEqual(['kept.md']);
 }, 60_000);
 
 function heldPublications() {
@@ -278,7 +283,7 @@ test('deleting an entry for good while its page delete is unsettled waits, then 
   const { held, holdPublication } = heldPublications();
   const rig = await boot({ 'plan.md': '# Plan\n', 'kept.md': '# Kept\n' }, { holdPublication });
   await settled(rig.host);
-  const subject = await pageSubject(rig.host, 'plan');
+  const subject = await pageSubject(rig.host, storedDocumentPath('plan.md'));
   held.add('plan.md');
   const deleted = await deleteFile(rig.host, 'plan.md');
 
@@ -299,7 +304,7 @@ test('an ended entry is refused by the trash restore and by undo by tombstone be
   const { held, holdPublication } = heldPublications();
   const rig = await boot({ 'plan.md': '# Plan\n', 'kept.md': '# Kept\n' }, { holdPublication });
   await settled(rig.host);
-  const subject = await pageSubject(rig.host, 'plan');
+  const subject = await pageSubject(rig.host, storedDocumentPath('plan.md'));
   held.add('plan.md');
   const deleted = await deleteFile(rig.host, 'plan.md');
   const deletedAt = Number(/:(\d+)$/.exec(deleted.entryId)?.[1]);
@@ -324,13 +329,13 @@ test('an ended entry is refused by the trash restore and by undo by tombstone be
   await erasedOnWake(rig, rig.host, [subject]);
   expect(await restoreEntry(rig.host, deleted.entryId)).toMatchObject({ status: 404 });
   expect(await undo()).toEqual({ ok: false, reason: 'stale' });
-  expect(rig.host.localBrain.storage.docRegistry.list()).toEqual(['kept']);
+  expect(rig.host.localBrain.storage.docRegistry.list()).toEqual(['kept.md']);
 }, 60_000);
 
 test('a page deleted before the erase shipped is erased on the first pass after the host starts', async () => {
   const rig = await boot({ 'plan.md': '# Plan\n', 'kept.md': '# Kept\n' });
   await settled(rig.host);
-  const subject = await pageSubject(rig.host, 'plan');
+  const subject = await pageSubject(rig.host, storedDocumentPath('plan.md'));
   const deleted = await deleteFile(rig.host, 'plan.md');
   await settled(rig.host);
   const database = join(
@@ -359,7 +364,7 @@ test('a page deleted before the erase shipped is erased on the first pass after 
     WAIT,
   );
   expect(await leftovers(rig, host, subject)).toEqual({});
-  expect(host.localBrain.storage.docRegistry.list()).toEqual(['kept']);
+  expect(host.localBrain.storage.docRegistry.list()).toEqual(['kept.md']);
 }, 60_000);
 
 test('a folder erased while its directory still holds an ignored file can be made again under the same name', async () => {
@@ -370,7 +375,7 @@ test('a folder erased while its directory still holds an ignored file can be mad
     'kept.md': '# Kept\n',
   });
   await settled(rig.host);
-  const page = await pageSubject(rig.host, 'drafts/page');
+  const page = await pageSubject(rig.host, storedDocumentPath('drafts/page.md'));
   const folder = await folderSubject(rig.host, 'drafts');
   const deleted = await fileActions(rig.host).delete({ kind: 'folder', path: 'drafts' });
   expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
@@ -407,7 +412,10 @@ test('after pages are erased their document IDs have no history, and the page th
   await settled(rig.host);
   const renamedHistory = await documentHistory(rig.host, 'notes.md');
   expect(renamedHistory.status).toBe(200);
-  const subjects = [await pageSubject(rig.host, 'plan'), await pageSubject(rig.host, 'memo')];
+  const subjects = [
+    await pageSubject(rig.host, storedDocumentPath('plan.md')),
+    await pageSubject(rig.host, storedDocumentPath('memo.md')),
+  ];
   const erasedIds = [
     await documentIdOf(rig.host, 'plan.md'),
     await documentIdOf(rig.host, 'memo.md'),
@@ -466,8 +474,10 @@ test('a file put back at an ended page’s path before its erase runs comes back
     WAIT,
   );
 
-  expect(host.localBrain.storage.docRegistry.idForName('plan')).not.toBe(deleted.docId);
-  expect([...host.localBrain.storage.docRegistry.list()].sort()).toEqual(['kept', 'plan']);
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('plan.md'))).not.toBe(
+    deleted.docId,
+  );
+  expect([...host.localBrain.storage.docRegistry.list()].sort()).toEqual(['kept.md', 'plan.md']);
   expect(await restoreEntry(host, deleted.entryId)).toMatchObject({ status: 404 });
   expect(await onDisk(join(rig.folder, 'plan.md'))).toBe('# Plan\n\nNew words.\n');
 }, 60_000);
@@ -513,7 +523,9 @@ test('files recreated at an ended folder’s path land in a fresh live folder, w
   const [freshFolder] = await folderIdOf();
   expect(freshFolder).toBeDefined();
   expect(freshFolder).not.toBe(oldFolder);
-  expect(rig.host.localBrain.storage.docRegistry.idForName('trip/notes')).toBeDefined();
+  expect(
+    rig.host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('trip/notes.md')),
+  ).toBeDefined();
   expect(rig.host.localBrain.storage.docRegistry.resolveAssetPath('trip/map.png')).toMatchObject({
     path: 'trip/map.png',
   });

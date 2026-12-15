@@ -85,19 +85,11 @@ export function getCachedMentionPages(): PageItem[] | null {
     !snapshot.pageExtensions
   )
     return null;
-  const pages = [...snapshot.pages].flatMap<PageItem>((docName) => {
-    const docExt = snapshot.pageExtensions?.get(docName);
-    if (docExt === undefined) return [];
-    return [
-      {
-        kind: 'page',
-        docName,
-        title: snapshot.pageTitles?.get(docName) ?? docName,
-        docExt,
-        path: docName.endsWith(docExt) ? docName : `${docName}${docExt}`,
-      },
-    ];
-  });
+  const pages = [...snapshot.pages].flatMap<PageItem>((docName) =>
+    snapshot.pageExtensions?.has(docName)
+      ? [{ kind: 'page', docName, title: snapshot.pageTitles?.get(docName) ?? docName }]
+      : [],
+  );
   for (const path of [
     ...(snapshot.assetPaths ?? []),
     ...[...(snapshot.filePaths ?? [])].filter((path) => !isHiddenDocName(path)),

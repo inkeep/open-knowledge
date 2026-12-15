@@ -62,7 +62,7 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
 
 describe('C4: agent write + concurrent WYSIWYG', () => {
   test('agent write while client types WYSIWYG — both contributions preserved', async () => {
-    const docName = `c4-basic-${crypto.randomUUID()}`;
+    const docName = `c4-basic-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
       appendParagraph(client, 'C4-WYSIWYG-USER-EDIT');
@@ -82,7 +82,7 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
   });
 
   test('agent write with seed content + WYSIWYG — seed and both edits survive', async () => {
-    const docName = `c4-seed-${crypto.randomUUID()}`;
+    const docName = `c4-seed-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
       await agentWriteMd(server.port, '# Existing Document\n\nBase content here.', {
@@ -116,7 +116,7 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
   });
 
   test('agent write + WYSIWYG with two clients — all contributions converge', async () => {
-    const docName = `c4-multi-${crypto.randomUUID()}`;
+    const docName = `c4-multi-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,
@@ -151,7 +151,7 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
   });
 
   test('sequential agent then WYSIWYG — bridge invariant holds at each step', async () => {
-    const docName = `c4-seq-${crypto.randomUUID()}`;
+    const docName = `c4-seq-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
       await agentWriteMd(server.port, '# C4-SEQ-AGENT-FIRST\n\nAgent paragraph.', {
@@ -175,7 +175,7 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
   });
 
   test('rapid agent writes interleaved with WYSIWYG — no content loss', async () => {
-    const docName = `c4-rapid-${crypto.randomUUID()}`;
+    const docName = `c4-rapid-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
       await agentWriteMd(server.port, '# Rapid Test\n', { docName, position: 'replace' });

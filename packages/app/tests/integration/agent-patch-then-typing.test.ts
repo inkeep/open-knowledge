@@ -15,7 +15,7 @@ afterAll(async () => {
 
 describe('typing after an agent patch shortens an earlier line', () => {
   test('the line typed before the patch keeps every character', async () => {
-    const docName = `patch-then-typing-${crypto.randomUUID()}`;
+    const docName = `patch-then-typing-${crypto.randomUUID()}.md`;
     await agentWriteMd(server, 'seed paragraph\n', { docName, position: 'replace' });
     await typeAfterAnAgentPatchShortensAnEarlierLine(server, server.port, docName);
   });

@@ -30,7 +30,7 @@ test.each([
   async ({ reason, type, sentence }) => {
     const deletes: SentFileDelete[] = [];
     await openPaneWindow({
-      documents: ['notes'],
+      documents: ['notes.md'],
       answerRequest: (url, init) => {
         const sent = sentFileDelete(url, init);
         if (sent === undefined) return undefined;

@@ -12,7 +12,6 @@ import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-ti
 import { afterEach, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { composeAndWriteRawBody, deriveFragmentFromYtext } from './bridge-intake.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { EMPTY_FRAGMENT_SEED_ORIGIN } from './empty-fragment-seed-origin.ts';
 import { mdManager, schema, structureMdManager } from './md-manager.ts';
 import { getMetrics } from './metrics.ts';
@@ -29,8 +28,6 @@ import {
   type ServerObserverExtensionOptions,
 } from './server-observer-extension.ts';
 import { OBSERVER_SYNC_ORIGIN, setupServerObservers } from './server-observers.ts';
-
-const docExtensions = createDocExtensions();
 
 const cleanups: Array<() => Promise<unknown>> = [];
 
@@ -60,7 +57,7 @@ async function load(
           seeded(document);
         },
       },
-      createServerObserverExtension({ docExtensions, mdManager: markdown, schema, ...extension }),
+      createServerObserverExtension({ mdManager: markdown, schema, ...extension }),
     ],
   });
   cleanups.push(() =>
@@ -794,7 +791,6 @@ test('a failed observer attachment retries under a fresh admission and only for 
       quiet: true,
       extensions: [
         createServerObserverExtension({
-          docExtensions,
           mdManager: flaky,
           schema,
           admitAttachRetry: async (name) => {
@@ -858,7 +854,6 @@ test('an observer attachment retry that admission refuses hands the document to 
       quiet: true,
       extensions: [
         createServerObserverExtension({
-          docExtensions,
           mdManager: flaky,
           schema,
           admitAttachRetry: async () => {
@@ -905,7 +900,6 @@ test('an observer attachment that fails again on its retry is reported once, and
       quiet: true,
       extensions: [
         createServerObserverExtension({
-          docExtensions,
           mdManager: flaky,
           schema,
           attachExhausted: (_name, document) => exhausted.push(document),
@@ -946,7 +940,7 @@ async function loadEmptyPage(lineage?: { readonly id: string; readonly epoch: st
           document.on('update', (_update: Uint8Array, origin: unknown) => updates.push(origin));
         },
       },
-      createServerObserverExtension({ docExtensions, mdManager, schema }),
+      createServerObserverExtension({ mdManager, schema }),
     ],
   });
   cleanups.push(() =>

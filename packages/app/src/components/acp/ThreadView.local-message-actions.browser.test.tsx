@@ -99,8 +99,8 @@ vi.doMock('@/lib/acp/registered-agents', () => ({
 }));
 
 vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: 'notes/today' }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: 'notes/today' }),
+  useDocumentContext: () => ({ systemProvider: null, activeDocName: 'notes/today.md' }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: 'notes/today.md' }),
 }));
 
 let brain: Brain | null = null;
@@ -391,7 +391,7 @@ describe('a sent attachment chip', () => {
 
   test('a chip for a doc in the project opens that doc', () => {
     brain = testBrain;
-    pageList = pageListDouble({ pages: new Set(['guides/setup']) });
+    pageList = pageListDouble({ pages: new Set(['guides/setup.md']) });
     mountWith([
       userMessage({ attachments: [{ kind: 'file', path: 'guides/setup.md', name: 'Setup' }] }),
     ]);
@@ -401,7 +401,7 @@ describe('a sent attachment chip', () => {
   });
 
   test('a chip opens its doc before the project location is known', () => {
-    pageList = pageListDouble({ pages: new Set(['guides/setup']) });
+    pageList = pageListDouble({ pages: new Set(['guides/setup.md']) });
     mountWith([
       userMessage({ attachments: [{ kind: 'file', path: 'guides/setup.md', name: 'Setup' }] }),
     ]);
@@ -412,7 +412,7 @@ describe('a sent attachment chip', () => {
 
   test('a chip opens the doc that was picked, not a same-named doc at the project root', () => {
     brain = testBrain;
-    pageList = pageListDouble({ pages: new Set(['intro', 'docs/intro']) });
+    pageList = pageListDouble({ pages: new Set(['intro.md', 'docs/intro.md']) });
     mountWith([
       userMessage({ attachments: [{ kind: 'file', path: 'docs/intro.md', name: 'Intro' }] }),
     ]);
@@ -424,8 +424,8 @@ describe('a sent attachment chip', () => {
   test('a dropped .mdx file opens its doc', () => {
     brain = testBrain;
     pageList = pageListDouble({
-      pages: new Set(['guides/intro']),
-      pageExtensions: new Map([['guides/intro', '.mdx']]),
+      pages: new Set(['guides/intro.mdx']),
+      pageExtensions: new Map([['guides/intro.mdx', '.mdx']]),
     });
     mountWith([
       userMessage({
@@ -439,7 +439,7 @@ describe('a sent attachment chip', () => {
 
   test('a chip whose doc is gone is not a link, even when another folder has a doc of that name', () => {
     brain = testBrain;
-    pageList = pageListDouble({ pages: new Set(['archive/notes']) });
+    pageList = pageListDouble({ pages: new Set(['archive/notes.md']) });
     mountWith([
       userMessage({ attachments: [{ kind: 'file', path: 'notes.md', name: 'notes.md' }] }),
     ]);
@@ -449,7 +449,7 @@ describe('a sent attachment chip', () => {
 
   test('a chip for a file that is not a doc is not a link, even beside a doc of the same name', () => {
     brain = testBrain;
-    pageList = pageListDouble({ pages: new Set(['images/diagram']) });
+    pageList = pageListDouble({ pages: new Set(['images/diagram.md']) });
     mountWith([
       userMessage({
         attachments: [{ kind: 'file', path: 'images/diagram.png', name: 'diagram.png' }],
@@ -461,7 +461,7 @@ describe('a sent attachment chip', () => {
 
   test('a folder chip is not a link', () => {
     brain = testBrain;
-    pageList = pageListDouble({ pages: new Set(['guides/setup']) });
+    pageList = pageListDouble({ pages: new Set(['guides/setup.md']) });
     mountWith([userMessage({ attachments: [{ kind: 'folder', path: 'guides', name: 'guides' }] })]);
     expect(within(attachmentRow()).getByText('@guides')).toBeDefined();
     expect(within(attachmentRow()).queryByRole('link')).toBeNull();
@@ -478,15 +478,12 @@ describe('a sent attachment chip', () => {
       ...(note === undefined ? {} : { note }),
     });
     onTestFinished(__resetPageListCacheForTests);
-    publishListedDocuments({
-      'guides/pricing': 'guides/pricing.md',
-      'guides/build': 'guides/build.md',
-    });
+    publishListedDocuments(['guides/pricing.md', 'guides/build.md']);
     mountWith([
       userMessage({
         attachments: [
-          quoted('guides/pricing', 'Plans start at $10.', 'Is this still the price?'),
-          quoted('guides/build', 'Run the build.'),
+          quoted('guides/pricing.md', 'Plans start at $10.', 'Is this still the price?'),
+          quoted('guides/build.md', 'Run the build.'),
         ],
       }),
     ]);
@@ -575,7 +572,7 @@ describe('what the edit-and-resend @ picker is told to list first', () => {
       .getByTestId('agent-thread-user-message-edit-field')
       .getAttribute('data-mention-recency');
     expect(JSON.parse(handed ?? 'null')).toEqual({
-      currentDocName: 'notes/today',
+      currentDocName: 'notes/today.md',
       recentPaths: ['specs/a.md'],
     });
   });

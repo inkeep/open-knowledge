@@ -308,7 +308,6 @@ export {
   RenameSync,
   type RenameSyncConfig,
   type ServerRename,
-  serverDocName,
 } from './rename-sync.ts';
 export type {
   ReviewCommandRefusal,

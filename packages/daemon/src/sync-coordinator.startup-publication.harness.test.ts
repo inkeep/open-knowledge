@@ -80,10 +80,10 @@ async function fixture(label: string) {
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-startup-publication-state-')));
   const external = realpathSync(mkdtempSync(join(tmpdir(), 'ok-startup-publication-external-')));
   const workspaceId = `startup-${crypto.randomUUID()}`;
-  const blockedDoc = `${workspaceId}-blocked`;
-  const healthyDoc = `${workspaceId}-healthy`;
-  const blockedPath = join(folder, `${blockedDoc}.md`);
-  const healthyPath = join(folder, `${healthyDoc}.md`);
+  const blockedDoc = `${workspaceId}-blocked.md`;
+  const healthyDoc = `${workspaceId}-healthy.md`;
+  const blockedPath = join(folder, blockedDoc);
+  const healthyPath = join(folder, healthyDoc);
   const key: DocKey = { workspaceId, docId: blockedDoc };
   const healthyKey: DocKey = { workspaceId, docId: healthyDoc };
   const dbPath = join(stateDir, 'custody.db');
@@ -127,7 +127,7 @@ async function fixture(label: string) {
     console.info(JSON.stringify({ label, snapshots }));
   });
   for (const docName of [blockedDoc, healthyDoc]) {
-    write(join(server.contentDir, `${docName}.md`), base);
+    write(join(server.contentDir, docName), base);
     const peer = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     peers.push(peer);
     seed.commit({
@@ -135,9 +135,9 @@ async function fixture(label: string) {
       seq: 1,
       replicaUpdate: Y.encodeStateAsUpdate(peer.doc),
       baseBytes: encoder.encode(base),
-      mapping: { relPath: `${docName}.md` },
+      mapping: { relPath: docName },
     });
-    write(join(folder, `${docName}.md`), base);
+    write(join(folder, docName), base);
     await advanceServer(peer);
   }
   const blockedPeer = peers[0];
@@ -156,7 +156,7 @@ async function fixture(label: string) {
       },
     }).materialize({
       key,
-      relPath: `${blockedDoc}.md`,
+      relPath: blockedDoc,
       absPath: blockedPath,
       content: incoming,
       replicaUpdate: Y.encodeStateAsUpdate(blockedPeer.doc),

@@ -3,6 +3,7 @@ import {
   growsPastPageLine,
   SUPPORTED_DOC_EXTENSIONS,
 } from '@inkeep/openknowledge-core';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { applyFastDiff } from '@inkeep/openknowledge-core/rename-links';
 import type {
   LinksNotRewrittenReason,
@@ -15,11 +16,8 @@ import {
   MissingBrainActionAuthorityError,
   recordBrainActionAuthority,
 } from '../brain-action-authority.ts';
-import {
-  type DocumentKindFacts,
-  isLinkSourceExcludedDoc,
-  isReservedForUserTree,
-} from '../cc1-broadcast.ts';
+import { isLinkSourceExcludedDoc, isReservedForUserTree } from '../cc1-broadcast.ts';
+import { wikiLinkStem } from '../doc-extensions.ts';
 import {
   type AdmissionRefusalReason,
   DocumentAdmissionRefusedError,
@@ -39,6 +37,7 @@ import {
   type WikiRenameContext,
 } from '../managed-rename-rewrite.ts';
 import type { RenamedAssetMapping, RenamedFolderMapping } from '../rename-mappings.ts';
+import { documentPathOfRoom } from '../room-name.ts';
 import { getLogger } from '../runtime-logger.ts';
 import { STAGED_SOURCE_ORIGIN } from '../staged-write-origin.ts';
 import { foldCatalogName } from '../storage/asset-naming-policy.ts';
@@ -48,7 +47,6 @@ import {
   type CappedStoredHeads,
   type CollaborationPersistence,
   type DocMutationAttribution,
-  type DocName,
   type DocRegistry,
   type DocRenameMapping,
   type DocRenameRequest,
@@ -79,12 +77,12 @@ const LOGGED_MOVES_LIMIT = 10;
 const TEXT_BUDGET = `${RENAME_CANDIDATE_BYTE_BUDGET / (1024 * 1024)} MiB`;
 
 interface RewrittenStoreDocument {
-  docName: string;
+  docName: DocumentPath;
   rewrites: number;
 }
 
 interface SkippedRewritePage {
-  readonly docName: DocName;
+  readonly docName: DocumentPath;
   readonly reason: SkippedLinkPageReason;
 }
 
@@ -162,8 +160,12 @@ type StoreRenameAdmissionCap =
 
 type RenameCommitStage = AssetMoveCatalogStage;
 
+type RenameMove<R = DocRenameRequest> = R extends DocRenameRequest
+  ? Pick<R, 'scope' | 'from' | 'to'>
+  : never;
+
 export interface RenameReferenceTally {
-  readonly requests: readonly Pick<DocRenameRequest, 'scope' | 'from' | 'to'>[];
+  readonly requests: readonly RenameMove[];
 }
 
 export interface RenameCandidateBudget {
@@ -181,21 +183,19 @@ type CandidateHeadReads = RenameCandidateSources & {
 };
 
 export type StoreRenameReferenceDeps = CandidateHeadReads & {
-  readonly docExtensions: DocumentKindFacts;
   readonly documents: ReadonlyMap<string, Y.Doc>;
-  readonly documentNames: () => Iterable<string>;
+  readonly documentNames: () => Iterable<DocumentPath>;
   readonly filePaths: () => readonly string[];
-  readonly textDocumentNames: () => readonly string[];
-  readonly replayStoredState: (name: DocName, into: Y.Doc) => Promise<StoredStateReplay>;
+  readonly textDocumentNames: () => readonly DocumentPath[];
+  readonly replayStoredState: (name: DocumentPath, into: Y.Doc) => Promise<StoredStateReplay>;
   readonly commitStagedWrites: (commit: StagedWritesCommit) => Promise<StagedWritesOutcome>;
   readonly unloadResidents: (unsettled: readonly UnsettledResident[]) => Promise<void>;
-  readonly admit?: (names: readonly DocName[]) => Promise<{ finish(): Promise<void> }>;
+  readonly admit?: (names: readonly DocumentPath[]) => Promise<{ finish(): Promise<void> }>;
   readonly pageGrowthLimit?: number;
-  readonly rewritesPage?: (name: DocName) => boolean;
+  readonly rewritesPage?: (name: DocumentPath) => boolean;
 };
 
 export interface StoreRenameReferenceSources {
-  readonly docExtensions: DocumentKindFacts;
   readonly docRegistry: Pick<DocRegistry, 'list' | 'folderGraph' | 'catalogSnapshot'>;
   readonly persistence: Pick<
     CollaborationPersistence,
@@ -216,7 +216,6 @@ export function storeRenameReferenceDeps(
   if (commitStagedWrites === undefined || replayStoredState === undefined) return undefined;
   return {
     ...sources.candidates,
-    docExtensions: sources.docExtensions,
     documents: sources.documents,
     documentNames: () => registry.list(),
     filePaths: () => storeFolderGraphTargets(registry.folderGraph()).files,
@@ -274,10 +273,12 @@ export function referenceRewriter(
       pageRenames.set(from, to);
       continue;
     }
+    const linkText = wikiLinkStem(from);
     moves.set(from, to);
+    moves.set(linkText, to);
     for (const suffix of SUPPORTED_DOC_EXTENSIONS) {
-      const pageForm = `${from}${suffix}`;
-      if (!storedFiles.has(foldCatalogName(pageForm))) moves.set(pageForm, to);
+      const pageForm = `${linkText}${suffix}`;
+      if (pageForm !== from && !storedFiles.has(foldCatalogName(pageForm))) moves.set(pageForm, to);
     }
   }
   const context = createAssetMoveRewriteContext(moves, [
@@ -315,7 +316,7 @@ type PageStage =
   | { readonly kind: 'stopped'; readonly stop: LinkRewriteStop; readonly error: unknown };
 
 function skipPage(
-  name: DocName,
+  name: DocumentPath,
   reason: SkippedLinkPageReason,
   detail: Readonly<Record<string, unknown>> = {},
 ): SkippedRewritePage {
@@ -327,7 +328,7 @@ function skipPage(
 }
 
 function skippedPage(
-  name: DocName,
+  name: DocumentPath,
   reason: SkippedLinkPageReason,
   detail?: Readonly<Record<string, unknown>>,
 ): PageStage {
@@ -336,14 +337,14 @@ function skippedPage(
 
 type PageStageDeps = Pick<
   StoreRenameReferenceDeps,
-  'docExtensions' | 'documents' | 'replayStoredState' | 'pageGrowthLimit' | 'rewritesPage'
+  'documents' | 'replayStoredState' | 'pageGrowthLimit' | 'rewritesPage'
 >;
 
-type PageRewrite = (content: string, name: string) => RenameRewriteResult;
+type PageRewrite = (content: string, name: DocumentPath) => RenameRewriteResult;
 
 async function stagePageRewrite(
   deps: PageStageDeps,
-  name: DocName,
+  name: DocumentPath,
   content: string | undefined,
   rewrite: PageRewrite,
 ): Promise<PageStage> {
@@ -357,7 +358,7 @@ async function stagePageRewrite(
 
 async function preparePageRewrite(
   deps: PageStageDeps,
-  name: DocName,
+  name: DocumentPath,
   content: string | undefined,
   rewrite: PageRewrite,
 ): Promise<PageStage> {
@@ -409,7 +410,7 @@ async function preparePageRewrite(
 
 function growsPastLine(
   line: number | undefined,
-  name: DocName,
+  name: DocumentPath,
   before: string,
   after: string,
 ): boolean {
@@ -418,8 +419,8 @@ function growsPastLine(
 }
 
 interface RenameScope {
-  readonly renameMap: ReadonlyMap<string, string>;
-  readonly movedDocs: readonly string[];
+  readonly renameMap: ReadonlyMap<DocumentPath, DocumentPath>;
+  readonly movedDocs: readonly DocumentPath[];
   readonly renamedAssets: readonly RenamedAssetMapping[];
   readonly renamedFolders: readonly RenamedFolderMapping[];
 }
@@ -428,11 +429,16 @@ function pageKeys(name: string): string[] {
   return linkIndexKeysFor(name, { blankKey: 'when-linkable' });
 }
 
+function linkTextRenames(renameMap: ReadonlyMap<DocumentPath, DocumentPath>): Map<string, string> {
+  return new Map([...renameMap].map(([from, to]) => [wikiLinkStem(from), wikiLinkStem(to)]));
+}
+
 function renameCandidateKeys(
-  renameMap: ReadonlyMap<string, string>,
+  pageRenames: ReadonlyMap<DocumentPath, DocumentPath>,
   renamedAssets: readonly RenamedAssetMapping[],
   renamedFolders: readonly RenamedFolderMapping[],
 ): string[] {
+  const renameMap = linkTextRenames(pageRenames);
   const keys = new Set<string>();
   for (const [from, to] of renameMap) {
     if (from === to) continue;
@@ -557,13 +563,28 @@ async function tallyCandidates(
 }
 
 function rewritesReferencesIn(
-  deps: Pick<StoreRenameReferenceDeps, 'docExtensions' | 'rewritesPage'>,
-  name: DocName,
+  deps: Pick<StoreRenameReferenceDeps, 'rewritesPage'>,
+  name: DocumentPath,
 ): boolean {
-  return !isLinkSourceExcludedDoc(deps.docExtensions, name) && deps.rewritesPage?.(name) !== false;
+  return !isLinkSourceExcludedDoc(name) && deps.rewritesPage?.(name) !== false;
 }
 
-function movedAway(renameMap: ReadonlyMap<string, string>, name: string): boolean {
+function residentPages(
+  deps: Pick<StoreRenameReferenceDeps, 'documents' | 'rewritesPage'>,
+): Map<DocumentPath, string> {
+  const residents = new Map<DocumentPath, string>();
+  for (const [roomName, document] of deps.documents) {
+    const name = documentPathOfRoom(roomName);
+    if (name !== undefined && rewritesReferencesIn(deps, name))
+      residents.set(name, document.getText('source').toString());
+  }
+  return residents;
+}
+
+function movedAway(
+  renameMap: ReadonlyMap<DocumentPath, DocumentPath>,
+  name: DocumentPath,
+): boolean {
   const to = renameMap.get(name);
   return to !== undefined && to !== name;
 }
@@ -574,13 +595,16 @@ export async function tallyStoreRenameReferences(
   renamedAssets: readonly RenamedAssetMapping[],
   renamedFolders: readonly RenamedFolderMapping[],
 ): Promise<LinkRewriteStop | undefined> {
-  const renameMap = new Map<string, string>();
+  const renameMap = new Map<DocumentPath, DocumentPath>();
   for (const request of input.requests)
     if (request.scope === 'doc') renameMap.set(request.from, request.to);
     else
       for (const name of deps.documentNames())
         if (name.startsWith(`${request.from}/`))
-          renameMap.set(name, `${request.to}${name.slice(request.from.length)}`);
+          renameMap.set(
+            name,
+            storedDocumentPath(`${request.to}${name.slice(request.from.length)}`),
+          );
   const scope: RenameScope = {
     renameMap,
     movedDocs: [...renameMap].filter(([from, to]) => from !== to).map(([from]) => from),
@@ -674,16 +698,16 @@ function chunkCommitter(
     readonly attribution: DocMutationAttribution;
     readonly authority: BrainActionAuthority | undefined;
     readonly isAccessRefusal: (error: unknown) => boolean;
-    readonly movedDocs: readonly string[];
+    readonly movedDocs: readonly DocumentPath[];
     readonly mappings: readonly Pick<DocRenameMapping, 'from' | 'to'>[];
     readonly onUncaptured: StagedWritesCommit['onUncaptured'];
   },
-  restage: (name: DocName) => Promise<PageStage>,
+  restage: (name: DocumentPath) => Promise<PageStage>,
 ): ChunkCommitter {
   let chunk: PreparedRenameWrite[] = [];
   const stopWith = (notRewritten: LinkRewriteStop, error: unknown) =>
     stopRewrite(progress, commit.mappings, notRewritten, error);
-  const skipWith = (name: DocName, reason: SkippedLinkPageReason, error: unknown) => {
+  const skipWith = (name: DocumentPath, reason: SkippedLinkPageReason, error: unknown) => {
     progress.skipped.push(skipPage(name, reason, { err: error }));
   };
   const commitPages = async (writes: readonly PreparedRenameWrite[]) => {
@@ -732,7 +756,7 @@ function chunkCommitter(
     if (result.kind === 'committed') progress.unsettled.push(...result.unsettled);
     await releaseAdmission(owner);
   };
-  const commitAlone = async (name: DocName) => {
+  const commitAlone = async (name: DocumentPath) => {
     for (let attempt = 1; ; attempt++) {
       const staged = await restage(name);
       if (staged.kind === 'unchanged') return;
@@ -878,7 +902,7 @@ export async function rewriteStoreRenameReferences(
   renamedFolders: readonly RenamedFolderMapping[],
   attribution: DocMutationAttribution,
   authority: BrainActionAuthority | undefined,
-  keepOwnLinks: ReadonlySet<string> = new Set(),
+  keepOwnLinks: ReadonlySet<DocumentPath> = new Set(),
   onUncaptured?: StagedWritesCommit['onUncaptured'],
 ): Promise<LinkRewriteReport> {
   const renameMap = new Map(mappings.map(({ from, to }) => [from, to]));
@@ -903,10 +927,8 @@ export async function rewriteStoreRenameReferences(
   try {
     const recorded = recordBrainActionAuthority(authority);
     const previousNames = new Map(mappings.map(({ from, to }) => [to, from]));
-    const residents = new Map<string, string>();
-    for (const [name, document] of deps.documents)
-      if (rewritesReferencesIn(deps, name) && !movedAway(renameMap, name))
-        residents.set(name, document.getText('source').toString());
+    const residents = residentPages(deps);
+    for (const name of residents.keys()) if (movedAway(renameMap, name)) residents.delete(name);
     const wikiContext = createWikiRenameContext(
       new Set([
         ...[...deps.documentNames()].map((name) => previousNames.get(name) ?? name),
@@ -922,7 +944,7 @@ export async function rewriteStoreRenameReferences(
       assetPathsBeforeMoves(assetMoves, deps.filePaths(), 'after-commit'),
       new Set(deps.textDocumentNames().map((name) => previousNames.get(name) ?? name)),
     );
-    const rewrite = (content: string, name: string) =>
+    const rewrite = (content: string, name: DocumentPath) =>
       rewriteReferences(
         content,
         (!keepOwnLinks.has(name) && previousNames.get(name)) || name,
@@ -957,7 +979,7 @@ export async function rewriteStoreRenameReferences(
       (name) => stagePageRewrite(deps, name, undefined, rewrite),
     );
     const stopped = () => progress.notRewritten !== undefined;
-    const stage = async (name: DocName, content: string | undefined) => {
+    const stage = async (name: DocumentPath, content: string | undefined) => {
       const staged = await stagePageRewrite(deps, name, content, rewrite);
       if (staged.kind === 'staged') await committer.add(staged.write);
       else if (staged.kind === 'skipped') progress.skipped.push(staged.skip);
@@ -992,21 +1014,20 @@ export async function rewriteStoreRenameReferences(
 }
 
 export interface RenameReferencePreview {
-  readonly candidates: readonly DocName[];
-  rewrite(content: string, name: DocName): RenameRewriteResult;
+  readonly candidates: readonly DocumentPath[];
+  rewrite(content: string, name: DocumentPath): RenameRewriteResult;
 }
 
 export async function previewStoreRenameReferences(
   deps: CandidateHeadReads & {
-    readonly docExtensions: DocumentKindFacts;
     readonly documents: ReadonlyMap<string, Y.Doc>;
-    readonly documentNames: () => Iterable<string>;
+    readonly documentNames: () => Iterable<DocumentPath>;
     readonly filePaths: () => readonly string[];
-    readonly textDocumentNames: () => readonly string[];
+    readonly textDocumentNames: () => readonly DocumentPath[];
   },
   mapping: Pick<DocRenameMapping, 'from' | 'to'>,
 ): Promise<RenameReferencePreview> {
-  const heads = new Map<DocName, string>();
+  const heads = new Map<DocumentPath, string>();
   const scope: RenameScope = {
     renameMap: new Map([[mapping.from, mapping.to]]),
     movedDocs: [mapping.from],
@@ -1017,21 +1038,20 @@ export async function previewStoreRenameReferences(
   if (tally.kind !== 'ready') throw tally.refusal;
   for await (const batch of tally.pages)
     for (const head of batch) heads.set(head.name, head.content);
-  for (const [name, document] of deps.documents)
-    if (rewritesReferencesIn(deps, name)) heads.set(name, document.getText('source').toString());
+  for (const [name, content] of residentPages(deps)) heads.set(name, content);
   const { renameMap } = scope;
   const rewriteReferences = referenceRewriter(
-    createWikiRenameContext(new Set([...deps.documentNames(), mapping.from]), renameMap),
+    createWikiRenameContext(new Set([...deps.documentNames(), ...renameMap.keys()]), renameMap),
     [],
     [],
     deps.filePaths(),
     new Set(deps.textDocumentNames()),
   );
-  const rewrite = (content: string, name: DocName) =>
+  const rewrite = (content: string, name: DocumentPath) =>
     rewriteReferences(content, name, renameMap.get(name) ?? name);
   const candidates = [...heads]
     .filter(
-      ([name, content]) => rewritesReferencesIn(deps, name) && rewrite(content, name).rewrites > 0,
+      ([name, content]) => !isLinkSourceExcludedDoc(name) && rewrite(content, name).rewrites > 0,
     )
     .map(([name]) => name)
     .sort();

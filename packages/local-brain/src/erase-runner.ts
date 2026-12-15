@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { DocumentPath } from '@inkeep/openknowledge-core';
 import { getLogger } from '@inkeep/openknowledge-server/runtime-logger';
 import type { ArchivePrefixDelete } from '@inkeep/openknowledge-sqlite-storage/archive/archive';
 import type { BrainDb as ProjectDb } from '@inkeep/openknowledge-sqlite-storage/db/contract';
@@ -42,7 +43,7 @@ export interface LocalEraseRunnerOptions extends LocalEraseHooks {
   readonly db: ProjectDb;
   readonly projectId: string;
   readonly leaseKey: string;
-  readonly removedDocs?: { forget(name: string): void };
+  readonly removedDocs?: { forget(path: DocumentPath): void };
   readonly reconcileBytes?: () => Promise<void>;
   readonly now?: () => number;
   readonly unsettledRetryMs?: number;
@@ -148,15 +149,13 @@ export class LocalEraseRunner {
   }
 
   async #localStep(docId: string): Promise<void> {
-    const removedDocName = await this.#options.db.transaction((tx) =>
-      removedPageEntryName(tx, docId),
-    );
+    const removedPath = await this.#options.db.transaction((tx) => removedPageEntryName(tx, docId));
     log.info(
       { event: LOCAL_ERASE_STEP_EVENT, docId },
       'the erase started on a deleted page whose local folder records it removes with the page',
     );
     await this.#options.afterLocalSql?.(docId);
-    if (removedDocName !== undefined) this.#options.removedDocs?.forget(removedDocName);
+    if (removedPath !== undefined) this.#options.removedDocs?.forget(removedPath);
   }
 
   #arm(dueAt: number | null, at: number): void {

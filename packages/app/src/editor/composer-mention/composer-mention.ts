@@ -16,8 +16,6 @@ import Suggestion, {
 import { X } from 'lucide-react';
 import { fileEntryPathIconToSvgString } from '@/components/file-entry-icon';
 import { getEditorView } from '@/editor/utils/get-editor-view';
-import { docNameToComposerRelativePath } from '@/lib/brain-paths';
-import { normalizeDocNameInput } from '@/lib/doc-paths';
 import {
   clearSuggestionSelectableCount,
   createSuggestionPopup,
@@ -165,8 +163,7 @@ function listMentionPages(editor: Editor, signal: AbortSignal): Promise<PageItem
 }
 
 function rankByRecency(pages: PageItem[], recency: MentionRecency): PageItem[] {
-  const current =
-    recency.currentDocName === null ? null : normalizeDocNameInput(recency.currentDocName);
+  const current = recency.currentDocName;
   const order = new Map<string, number>();
   for (const [index, path] of recency.recentPaths.entries()) order.set(path, index + 1);
   const pinned: { page: PageItem; order: number }[] = [];
@@ -193,9 +190,7 @@ function rankByRecency(pages: PageItem[], recency: MentionRecency): PageItem[] {
 export const composerMentionSuggestionKey = new PluginKey('composerMentionSuggestion');
 
 export function pageItemToPath(item: PageItem): string {
-  if (item.kind === 'asset') return item.docName.replace(/^\//, '');
-  if (item.kind === 'folder') return item.docName;
-  return docNameToComposerRelativePath(item.docName, item.docExt);
+  return item.kind === 'asset' ? item.docName.replace(/^\//, '') : item.docName;
 }
 
 const ComposerDoc = Node.create({ name: 'doc', topNode: true, content: 'paragraph+' });

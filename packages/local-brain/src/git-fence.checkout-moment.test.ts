@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isBrainOpenRefusalCode } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { FolderSyncPausedError } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -82,7 +84,10 @@ const synced = (active: LocalBrainRuntime) =>
     'folder sync to run',
   );
 
-async function canonicalText(active: LocalBrainRuntime, documentName: string): Promise<string> {
+async function canonicalText(
+  active: LocalBrainRuntime,
+  documentName: DocumentPath,
+): Promise<string> {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
     NonNullable<typeof active.storage.collaborationPersistence.extension.onLoadDocument>
@@ -201,15 +206,15 @@ describe.skipIf(process.platform === 'win32')('a checkout held inside Git’s wi
     await ageGitMetadata();
     const active = await open({ gitSettleMs: HELD_CHECKOUT_SETTLE_MS });
     await synced(active);
-    expect(await canonicalText(active, 'note')).toBe(MAIN_NOTE);
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(MAIN_NOTE);
 
     const { release } = await holdCheckoutAfterIndexWrite();
     const held = await active.files.reconcile();
 
     expect(held.accepted).toBe(0);
     expect(held.fenced?.reasons).toEqual([GIT_SETTLING_FENCE]);
-    expect(await canonicalText(active, 'note')).toBe(MAIN_NOTE);
-    expect(active.storage.docRegistry.idForName('added')).toBeUndefined();
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(MAIN_NOTE);
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('added.md'))).toBeUndefined();
     expect(await headRef()).toBe('ref: refs/heads/main');
 
     expect(await finishCheckout(release)).toBe(0);
@@ -223,8 +228,8 @@ describe.skipIf(process.platform === 'win32')('a checkout held inside Git’s wi
         checkedOutRef: 'refs/heads/other',
       },
     ]);
-    expect(await canonicalText(active, 'note')).toBe(MAIN_NOTE);
-    expect(active.storage.docRegistry.idForName('added')).toBeUndefined();
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(MAIN_NOTE);
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('added.md'))).toBeUndefined();
     expect(errors).toEqual([]);
   });
 });
@@ -259,7 +264,7 @@ describe('the settle period on Git state', () => {
     const settled = await active.files.reconcileSettled();
 
     expect(settled.fenced).toBeUndefined();
-    expect(await canonicalText(active, 'note')).toBe('committed\n');
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe('committed\n');
     expect(errors).toEqual([]);
   });
 
@@ -272,7 +277,7 @@ describe('the settle period on Git state', () => {
     const projected = await active.files.project();
 
     expect(projected.fenced).toBeUndefined();
-    expect(await canonicalText(active, 'note')).toBe('committed\n');
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe('committed\n');
     expect(errors).toEqual([]);
   });
 
@@ -422,7 +427,7 @@ describe('the first import', () => {
     expect(active.gitFence.currentLock().policy?.associations).toEqual([
       expect.objectContaining({ coverageRoot: '', branchRef: 'refs/heads/main' }),
     ]);
-    expect(await canonicalText(active, 'note')).toBe(MAIN_NOTE);
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(MAIN_NOTE);
   });
 
   test('of a folder on a detached HEAD is refused with the reason, and a checked-out branch then imports', async () => {
@@ -439,8 +444,8 @@ describe('the first import', () => {
     git('checkout', '-q', 'main');
     const active = await open();
     await synced(active);
-    expect(await canonicalText(active, 'note')).toBe(MAIN_NOTE);
-    expect(active.storage.docRegistry.idForName('added')).toBeUndefined();
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(MAIN_NOTE);
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('added.md'))).toBeUndefined();
   });
 
   test('restarted on another branch is refused with both branches, and imports once the locked branch is back', async () => {
@@ -469,8 +474,8 @@ describe('the first import', () => {
     git('checkout', '-q', 'main');
     const active = await open();
     await synced(active);
-    expect(await canonicalText(active, 'note')).toBe(MAIN_NOTE);
-    expect(active.storage.docRegistry.idForName('added')).toBeUndefined();
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(MAIN_NOTE);
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('added.md'))).toBeUndefined();
     expect(errors).toEqual([]);
   });
 });
@@ -508,7 +513,7 @@ describe('the first import refuses Git states it cannot take in', () => {
     expect(active.gitFence.currentLock().policy?.associations).toEqual([
       expect.objectContaining({ coverageRoot: '', branchRef: 'refs/heads/other' }),
     ]);
-    expect(await canonicalText(active, 'note')).toBe(OTHER_NOTE);
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe(OTHER_NOTE);
   }, 20_000);
 
   test('a submodule refuses the import with its reason', async () => {

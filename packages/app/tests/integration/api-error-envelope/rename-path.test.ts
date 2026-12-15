@@ -29,8 +29,8 @@ describe('rename-path envelope (RFC 9457)', () => {
   test('happy path emits flat success body with application/json', async () => {
     const id = crypto.randomUUID().slice(0, 8);
     const sourcePath = `rp-src-${id}.md`;
-    const fromPath = `rp-src-${id}`;
-    const toPath = `rp-dst-${id}`;
+    const fromPath = sourcePath;
+    const toPath = `rp-dst-${id}.md`;
 
     await postCreate({ path: sourcePath });
 
@@ -79,8 +79,8 @@ describe('rename-path envelope (RFC 9457)', () => {
     const id = crypto.randomUUID().slice(0, 8);
     const srcPath = `rp-conflict-src-${id}.md`;
     const dstPath = `rp-conflict-dst-${id}.md`;
-    const fromPath = `rp-conflict-src-${id}`;
-    const toPath = `rp-conflict-dst-${id}`;
+    const fromPath = srcPath;
+    const toPath = dstPath;
 
     await postCreate({ path: srcPath });
     await postCreate({ path: dstPath });

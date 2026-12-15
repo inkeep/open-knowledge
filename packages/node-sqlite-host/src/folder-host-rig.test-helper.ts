@@ -277,7 +277,7 @@ export async function livePageNames(host: LocalFolderHost): Promise<string[]> {
     'SELECT name FROM docs WHERE deleted_at IS NULL ORDER BY name',
     [],
   );
-  return rows.map(({ name }) => name.replace(/\.mdx?$/, '')).sort();
+  return rows.map(({ name }) => name).sort();
 }
 
 const UNSETTLED_OBLIGATIONS =

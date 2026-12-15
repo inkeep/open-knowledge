@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   CATALOG_EVENT_OPERATIONS,
   IMPORT_RECORD_KINDS,
@@ -97,8 +98,11 @@ async function exportedFixtureBrain() {
   const lease = await storage.lease.acquire();
   try {
     const attribution = { actor: 'agent-import', session: 'import-source', summary: undefined };
-    const notes = await storage.docRegistry.create('notes', '.md', attribution);
-    const install = await storage.docRegistry.create('guides/setup/install', '.mdx', attribution);
+    const notes = await storage.docRegistry.create(storedDocumentPath('notes.md'), attribution);
+    const install = await storage.docRegistry.create(
+      storedDocumentPath('guides/setup/install.mdx'),
+      attribution,
+    );
     if (!notes.ok || !install.ok) throw new Error('fixture create failed');
     const link = await storage.docRegistry.createSymlink({
       path: 'guides/start.md',
@@ -110,20 +114,20 @@ async function exportedFixtureBrain() {
     const largeDoc = new Y.Doc();
     largeDoc.getText('source').insert(0, '# Install\n');
     largeDoc.getMap('metadata').set('payload', 'y'.repeat(700 * 1024));
-    for (const [docId, name, seq, bytes, principal, connectionType] of [
-      [notes.id, 'notes', 1, textUpdate(notesDoc, '# Notes\n'), OWNER_LOCAL, 'desktop'],
-      [notes.id, 'notes', 2, textUpdate(notesDoc, 'Agent line.\n'), OWNER_LOCAL, 'desktop_acp_mcp'],
+    for (const [docId, path, seq, bytes, principal, connectionType] of [
+      [notes.id, notes.path, 1, textUpdate(notesDoc, '# Notes\n'), OWNER_LOCAL, 'desktop'],
       [
-        install.id,
-        'guides/setup/install',
-        1,
-        Y.encodeStateAsUpdate(largeDoc),
-        OTHER_LOCAL,
-        'desktop',
+        notes.id,
+        notes.path,
+        2,
+        textUpdate(notesDoc, 'Agent line.\n'),
+        OWNER_LOCAL,
+        'desktop_acp_mcp',
       ],
+      [install.id, install.path, 1, Y.encodeStateAsUpdate(largeDoc), OTHER_LOCAL, 'desktop'],
     ] as const) {
-      const epoch = storage.docRegistry.currentEpochForName(name);
-      if (epoch === undefined) throw new Error(`fixture epoch of ${name} missing`);
+      const epoch = storage.docRegistry.currentEpochForPath(path);
+      if (epoch === undefined) throw new Error(`fixture epoch of ${path} missing`);
       await storage.transactCanonical((tx) =>
         insertUpdateFixture(tx, {
           docId,

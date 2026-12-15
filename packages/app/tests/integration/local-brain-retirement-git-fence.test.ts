@@ -64,25 +64,25 @@ test('a real busy git fence leaves a pending retirement untouched and a real ste
   const files = server.localBrain?.files;
   if (registry === undefined || files === undefined)
     throw new Error('the store-backed host exposes no local project');
-  const originalId = registry.idForName('page');
+  const originalId = registry.idForPath('page.md');
   if (originalId === undefined) throw new Error('page has no document id');
 
-  const tab = await createTestClient(server.port, 'page', {
+  const tab = await createTestClient(server.port, 'page.md', {
     createOnStoreBacked: false,
     resetOnCleanup: false,
   });
   registerCleanup(() => tab.cleanup());
-  const resident = server.hocuspocus.documents.get('page');
+  const resident = server.hocuspocus.documents.get('page.md');
   if (resident === undefined) throw new Error('the open tab left no resident');
 
-  const veto = vetoUnloads(server, 'page');
+  const veto = vetoUnloads(server, 'page.md');
   rmSync(join(server.contentDir, 'page.md'));
   const first = await files.reconcile();
   expect(first.fenced).toBeUndefined();
   expect(veto.refusals()).toBeGreaterThanOrEqual(1);
   expect(first.pendingRetirements?.retired).toEqual([]);
   expect(first.pendingRetirements?.blocked).toEqual([
-    expect.objectContaining({ name: 'page', docId: originalId, attempts: 1 }),
+    expect.objectContaining({ name: 'page.md', docId: originalId, attempts: 1 }),
   ]);
   const refusalsAfterFirst = veto.refusals();
 
@@ -92,16 +92,16 @@ test('a real busy git fence leaves a pending retirement untouched and a real ste
   expect(veto.refusals()).toBe(refusalsAfterFirst);
   expect(busy.pendingRetirements).toEqual({
     retired: [],
-    blocked: [expect.objectContaining({ name: 'page', docId: originalId, attempts: 1 })],
+    blocked: [expect.objectContaining({ name: 'page.md', docId: originalId, attempts: 1 })],
   });
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
   expect(resident.isDestroyed).toBe(false);
 
   rmSync(join(server.contentDir, '.git', 'index.lock'));
   veto.stop();
   const steady = await files.reconcileSettled();
   expect(steady.fenced).toBeUndefined();
-  expect(steady.pendingRetirements).toEqual({ retired: ['page'], blocked: [] });
-  expect(server.hocuspocus.documents.get('page')).not.toBe(resident);
+  expect(steady.pendingRetirements).toEqual({ retired: ['page.md'], blocked: [] });
+  expect(server.hocuspocus.documents.get('page.md')).not.toBe(resident);
   expect(resident.isDestroyed).toBe(true);
 });

@@ -1,5 +1,5 @@
 import type { PassageNoteMention } from '../acp/passage-note.ts';
-import { stripMdExt } from '../constants/cc1.ts';
+import { fileNameTitle } from '../constants/doc-extensions.ts';
 import { commentMentionToken, parseCommentTokens } from './mention-tokens.ts';
 
 export type PassageNotePart =
@@ -19,11 +19,10 @@ export function passageNoteParts(
       return { kind: 'person', userId: part.userId, displayName: names.get(part.userId) ?? null };
     }
     if (part.kind === 'file') {
-      const docName = stripMdExt(part.target);
       return {
         kind: 'file',
-        label: part.alias || docName.split('/').at(-1) || docName,
-        path: `${docName}${part.extension}${part.anchor ? `#${part.anchor}` : ''}`,
+        label: part.alias || fileNameTitle(part.target.split('/').at(-1) ?? '') || part.target,
+        path: `${part.target}${part.anchor ? `#${part.anchor}` : ''}`,
       };
     }
     return { kind: 'text', text: part.text };

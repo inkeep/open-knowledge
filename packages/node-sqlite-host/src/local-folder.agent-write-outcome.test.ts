@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -93,9 +94,9 @@ async function writeDocument(
   host: LocalFolderHost,
   content: string,
   position: 'append' | 'replace',
-  docName = 'doc',
+  path = 'doc.md',
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${docName}.md`, {
+  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, path, {
     content,
     mode: position,
   });
@@ -120,9 +121,9 @@ async function undoLast(
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
-async function documentText(host: LocalFolderHost, docName = 'doc'): Promise<string> {
+async function documentText(host: LocalFolderHost, path = 'doc.md'): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status).toBe(200);
@@ -153,7 +154,7 @@ test('a /v1 edit to a page whose file has a second hard link answers refused wit
   });
 
   const { status, body } = await sendEdit(host, 'patch', {
-    docName: 'doc',
+    path: 'doc.md',
     find: 'Tail.',
     replace: 'Tail, by the agent.',
     summary: 'Edit the tail',
@@ -181,7 +182,7 @@ test('a /v1 write to a page whose file has a second hard link answers refused wi
   expect(unconfirmedSaves()).toEqual([
     {
       event: 'agent-write-save-unconfirmed',
-      'doc.name': 'doc',
+      'doc.name': 'doc.md',
       reason: 'path-held',
       hazard: 'hard-link',
       heldPath: 'doc.md',
@@ -197,14 +198,23 @@ test('a /v1 write to a page whose file has a second hard link answers refused wi
 });
 
 test.skipIf(process.platform === 'win32')(
-  'a /v1 write to a page whose file was replaced by a symbolic link names the link as what holds its save',
+  'a /v1 write to a page with pending edits whose file was replaced by a symbolic link names the link as what holds its save',
   async () => {
-    const { host, file } = await bootFolder();
+    const { host, file, heldPublication } = await bootFolder({ 'target.md': '# Target\n' });
     await host.opening;
-    await writeFile(join(dirname(file), 'target.md'), '# Target\n');
-    await host.localBrain.files.reconcile();
-    await rm(file);
-    await symlink('target.md', file);
+    heldPublication.add('doc.md');
+    const pending = await writeDocument(host, EDITED_HERE, 'replace');
+    expect(pending.body).toMatchObject({ outcome: 'projection_held', saved: false });
+    const replacement = join(dirname(dirname(file)), 'replacement');
+    await symlink('target.md', replacement);
+    await rename(replacement, file);
+    heldPublication.clear();
+    const pass = await host.localBrain.files.reconcile();
+    expect(pass.heldNames).toContainEqual({
+      relPath: 'doc.md',
+      hazard: 'symlink',
+      kind: 'document',
+    });
     const unconfirmedSaves = watchUnconfirmedSaves();
 
     const { status, body } = await writeDocument(host, 'Agent line.\n', 'append');
@@ -235,7 +245,7 @@ test.skipIf(process.platform === 'win32')(
     await symlink(realDocs, docs);
     expect((await host.localBrain.files.reconcile()).heldNames).toBeUndefined();
 
-    const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'docs/a');
+    const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'docs/a.md');
 
     expect(status, JSON.stringify(body)).toBe(400);
     expect(body).toMatchObject({ code: 'BAD_REQUEST' });
@@ -294,7 +304,7 @@ test('a /v1 write that creates a page whose name differs from a page on disk onl
   await host.localBrain.files.reconcile();
   const unconfirmedSaves = watchUnconfirmedSaves();
 
-  const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'straße');
+  const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'straße.md');
 
   expect(status, JSON.stringify(body)).toBe(409);
   expect(body).toMatchObject({
@@ -320,7 +330,7 @@ test('a /v1 write to a page whose file was renamed on disk to a name that differ
   await host.localBrain.files.reconcile();
   const unconfirmedSaves = watchUnconfirmedSaves();
 
-  const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'other');
+  const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'other.md');
 
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body).toMatchObject({ outcome: 'refused', saved: false, nextStep: 'none' });
@@ -332,13 +342,13 @@ test('a /v1 write to a page whose file was renamed on disk to a name that differ
   expect(String(body.detail)).not.toContain('on its own');
   expect(unconfirmedSaves()).toEqual([
     expect.objectContaining({
-      'doc.name': 'other',
+      'doc.name': 'other.md',
       reason: 'path-held',
       hazard: 'name-clash',
       heldPath: 'notes.mdx',
     }),
   ]);
-  expect(await documentText(host, 'other')).toContain('Agent line.');
+  expect(await documentText(host, 'other.md')).toContain('Agent line.');
 
   await rename(join(dirname(file), 'notes.mdx'), join(dirname(file), 'renamed.mdx'));
   await host.localBrain.files.reconcile();
@@ -360,7 +370,7 @@ test('a /v1 write to a page whose folder was replaced by a file answers refused 
   });
   const unconfirmedSaves = watchUnconfirmedSaves();
 
-  const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'sub/inside');
+  const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'sub/inside.md');
 
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body).toMatchObject({ outcome: 'refused', saved: false, nextStep: 'none' });
@@ -371,13 +381,13 @@ test('a /v1 write to a page whose folder was replaced by a file answers refused 
   );
   expect(unconfirmedSaves()).toEqual([
     expect.objectContaining({
-      'doc.name': 'sub/inside',
+      'doc.name': 'sub/inside.md',
       reason: 'path-held',
       hazard: 'file-type',
       heldPath: 'sub',
     }),
   ]);
-  expect(await documentText(host, 'sub/inside')).toContain('Agent line.');
+  expect(await documentText(host, 'sub/inside.md')).toContain('Agent line.');
 
   await rm(sub);
   await host.localBrain.files.reconcile();
@@ -414,7 +424,7 @@ test('a /v1 edit over an outside edit to a block changed here keeps both version
   heldPublication.clear();
 
   const { status, body } = await sendEdit(host, 'patch', {
-    docName: 'doc',
+    path: 'doc.md',
     find: 'Tail.',
     replace: 'Tail, by the agent.',
     summary: 'Edit the tail',
@@ -460,12 +470,10 @@ async function editDocument(
 async function sendEdit(
   host: LocalFolderHost,
   route: 'patch' | 'write' | 'frontmatter/patch',
-  { docName, position, patch, ...request }: Readonly<Record<string, unknown>>,
+  { path, position, patch, ...request }: Readonly<Record<string, unknown>>,
 ): Promise<{ status: number; body: Record<string, unknown>; retryAfter: string | null }> {
-  const name = String(docName);
-  const path = /\.[a-z]+$/i.test(name) ? name : `${name}.md`;
   const located = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: String(path) })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   const found = (await located.json()) as Record<string, unknown> & { document?: { id: string } };
@@ -495,7 +503,7 @@ async function sendEdit(
 
 async function typeAsAPerson(host: LocalFolderHost, line: string): Promise<void> {
   const person = new Y.Doc();
-  await collaborate(host, 'doc', person);
+  await collaborate(host, 'doc.md', person);
   const source = person.getText('source');
   source.insert(source.length, `\n${line}\n`);
   await expect.poll(() => documentText(host), { timeout: 5_000 }).toContain(line);
@@ -572,7 +580,7 @@ test.each<FolderRefusal>([
     type: 'doc-in-conflict',
     code: 'DOC_IN_CONFLICT',
     route: 'patch',
-    request: { docName: 'doc', find: 'Tail.', replace: 'Tail, by the agent.' },
+    request: { path: 'doc.md', find: 'Tail.', replace: 'Tail, by the agent.' },
     onDisk: NOT_UTF8,
     status: 409,
     detail: NOT_UTF8_DETAIL,
@@ -581,7 +589,7 @@ test.each<FolderRefusal>([
     type: 'reserved-doc-name',
     code: 'RESERVED_DOC_NAME',
     route: 'patch',
-    request: { docName: '__template__/note', find: 'Tail.', replace: 'Tail, by the agent.' },
+    request: { path: '__template__/note.md', find: 'Tail.', replace: 'Tail, by the agent.' },
     status: 400,
     detail: 'addresses no document',
   },
@@ -590,7 +598,7 @@ test.each<FolderRefusal>([
     code: 'FRONTMATTER_MALFORMED',
     route: 'write',
     request: {
-      docName: 'doc',
+      path: 'doc.md',
       content: '---\ntitle: [unclosed\n---\n\nBody.\n',
       position: 'replace',
     },
@@ -602,14 +610,14 @@ test.each<FolderRefusal>([
     code: 'FRONTMATTER_EDIT_NOT_SUPPORTED',
     route: 'patch',
     pages: { 'doc.md': 'Body.\n' },
-    request: { docName: 'doc', find: 'Body.', replace: '---\ntitle: New\n---\n\nBody.' },
+    request: { path: 'doc.md', find: 'Body.', replace: '---\ntitle: New\n---\n\nBody.' },
     status: 400,
   },
   {
     type: 'invalid-frontmatter-patch',
     code: 'BAD_REQUEST',
     route: 'frontmatter/patch',
-    request: { docName: 'doc', patch: { frontmatter: 'reserved' } },
+    request: { path: 'doc.md', patch: { frontmatter: 'reserved' } },
     status: 400,
   },
 ])('a /v1 $route the folder refuses with $type answers $status', async (refusal) => {
@@ -633,12 +641,12 @@ test('a /v1 write to a page whose deletion is still closing answers with the wai
   const { host } = await bootFolder();
   await host.opening;
   const { application, hocuspocus } = host.runtime;
-  const resident = await hocuspocus.openDirectConnection('doc');
+  const resident = await hocuspocus.openDirectConnection('doc.md');
   const unloading = Promise.withResolvers<void>();
   const releaseUnloading = Promise.withResolvers<void>();
   hocuspocus.configuration.extensions.push({
     async beforeUnloadDocument({ documentName }) {
-      if (documentName !== 'doc') return;
+      if (documentName !== 'doc.md') return;
       unloading.resolve();
       await releaseUnloading.promise;
     },
@@ -646,13 +654,13 @@ test('a /v1 write to a page whose deletion is still closing answers with the wai
   try {
     const deleting = application.deleteDocuments?.({
       scope: 'doc',
-      name: 'doc',
+      path: storedDocumentPath('doc.md'),
       attribution: { actor: 'agent-deleter', session: 'deleter', summary: undefined },
     });
     await unloading.promise;
 
     const { status, body, retryAfter } = await sendEdit(host, 'write', {
-      docName: 'doc',
+      path: 'doc.md',
       content: '# Replaced\n',
       position: 'replace',
       summary: 'Replace the page',
@@ -694,14 +702,14 @@ test('a page a collaboration client marks in conflict still takes agent edits an
   const { host, file } = await bootFolder();
   await host.opening;
   const client = new Y.Doc();
-  await collaborate(host, 'doc', client);
+  await collaborate(host, 'doc.md', client);
   client.getMap('lifecycle').set('status', 'conflict');
   const status = () =>
-    host.runtime.hocuspocus.documents.get('doc')?.getMap('lifecycle').get('status');
+    host.runtime.hocuspocus.documents.get('doc.md')?.getMap('lifecycle').get('status');
   await expect.poll(status, { timeout: 5_000 }).toBe('conflict');
 
   const edited = await sendEdit(host, 'patch', {
-    docName: 'doc',
+    path: 'doc.md',
     find: 'Tail.',
     replace: 'Tail, by the agent.',
     summary: 'Edit the tail',
@@ -732,7 +740,7 @@ test('a /v1 lookup of a page whose file was renamed on disk answers doc-not-foun
 
   expect(located.status, JSON.stringify(body)).toBe(404);
   expect(body).toMatchObject({ data: { type: 'urn:openknowledge:error:doc-not-found' } });
-  expect(String(body.message)).toContain('journal/today was renamed to journal/yesterday.md');
+  expect(String(body.message)).toContain('journal/today.md was renamed to journal/yesterday.md');
 });
 
 function takeEveryAgentSessionSlot(host: LocalFolderHost): void {
@@ -747,11 +755,11 @@ function takeEveryAgentSessionSlot(host: LocalFolderHost): void {
 
 test('a /v1 edit to a page that is not open while every agent session slot is taken answers 503 TOO_MANY_AGENT_SESSIONS and a Retry-After', async () => {
   const { host } = await bootFolder({ 'cold.md': '# Cold\n' });
-  expect(host.runtime.hocuspocus.documents.has('cold')).toBe(false);
+  expect(host.runtime.hocuspocus.documents.has('cold.md')).toBe(false);
   takeEveryAgentSessionSlot(host);
 
   const { status, body, retryAfter } = await sendEdit(host, 'patch', {
-    docName: 'cold',
+    path: 'cold.md',
     find: '# Cold',
     replace: '# Warm',
   });
@@ -761,12 +769,12 @@ test('a /v1 edit to a page that is not open while every agent session slot is ta
     retryAfter: '10',
     code: 'TOO_MANY_AGENT_SESSIONS',
   });
-  expect(await documentText(host, 'cold')).toBe('# Cold\n');
+  expect(await documentText(host, 'cold.md')).toBe('# Cold\n');
 });
 
 test('a /v1 write to a page that is not open while every agent session slot is taken answers 503 TOO_MANY_AGENT_SESSIONS and a Retry-After', async () => {
   const { host } = await bootFolder({ 'cold.md': '# Cold\n' });
-  expect(host.runtime.hocuspocus.documents.has('cold')).toBe(false);
+  expect(host.runtime.hocuspocus.documents.has('cold.md')).toBe(false);
   takeEveryAgentSessionSlot(host);
 
   const response = await writeDocumentAt(

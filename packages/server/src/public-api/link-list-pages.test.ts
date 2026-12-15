@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   createPublicApiClient,
   PAGE_CURSOR_MAX_LENGTH,
@@ -39,7 +40,7 @@ function nameOf(entry: { readonly path: string }): string {
 }
 
 function hub(name: string, count: number): KnownHubEntry {
-  return { kind: 'document', target: name, ...document(name), count };
+  return { kind: 'document', target: document(name).path, ...document(name), count };
 }
 
 function reads(overrides: Partial<LinkGraphReads> = {}): LinkGraphReads {
@@ -64,9 +65,12 @@ function fixture(links: LinkGraphReads, projectId = 'local') {
     registry: {
       resolvePath: (path: string) =>
         path.endsWith('.md')
-          ? { ok: true as const, id: parseDocId(idOf(path)), name: path.slice(0, -3) }
+          ? { ok: true as const, id: parseDocId(idOf(path)), path: storedDocumentPath(path) }
           : { ok: false as const, reason: 'not-found' as const },
-      pathForId: (id: string) => [...ids].find(([, known]) => known === id)?.[0],
+      pathForId: (id: string) => {
+        const path = [...ids].find(([, known]) => known === id)?.[0];
+        return path === undefined ? undefined : storedDocumentPath(path);
+      },
     },
     authorize: async () => ({
       outcome: 'resolved' as const,
@@ -302,7 +306,7 @@ describe('link and tag list pages', () => {
     ];
     const resolved = (name: string) => ({
       kind: 'document' as const,
-      target: name,
+      target: document(name).path,
       ...document(name),
       anchor: null,
     });
@@ -358,7 +362,7 @@ describe('link and tag list pages', () => {
       limit: 2,
       cursor: first.nextCursor ?? undefined,
     });
-    expect(hubs).toHaveBeenLastCalledWith(3, { count: 3, docName: 'b' });
+    expect(hubs).toHaveBeenLastCalledWith(3, { count: 3, docName: 'b.md' });
     expect(second.items).toMatchObject([{ target: 'c.md' }, { target: 'd.md' }]);
     expect(second.nextCursor).toBeNull();
   });
@@ -396,7 +400,7 @@ describe('link and tag list pages', () => {
     const second = await api.brains.links.hubs.list({ brainId: 'local', limit: 2, cursor });
     expect(second.items).toMatchObject([{ target: 'q.md' }, { target: 'r.md' }]);
     expect(second.nextCursor).toBeNull();
-    ranking = ranking.filter((hub) => hub.target !== long);
+    ranking = ranking.filter((hub) => hub.target !== document(long).path);
     await expect(
       api.brains.links.hubs.list({ brainId: 'local', limit: 2, cursor }),
     ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
@@ -525,12 +529,13 @@ describe('link and tag list pages', () => {
       deadLinks: async (sources) => ({
         items: deadTargets
           .filter(
-            ({ from }) => sources === undefined || from.some((name) => sources.includes(name)),
+            ({ from }) =>
+              sources === undefined || from.some((name) => sources.includes(document(name).path)),
           )
           .map(({ target, from }) => ({ target, sources: from.map(document) })),
       }),
       backlinks: async (docName) => ({
-        items: names(docName === 'x' ? 7 : 4, `${docName}-source`).map(backlink),
+        items: names(docName === 'x.md' ? 7 : 4, 'source').map(backlink),
         ...NO_UNINDEXED,
       }),
       orphans: async (mode) => ({ items: names(mode === 'incoming' ? 6 : 4, mode).map(document) }),
@@ -545,7 +550,7 @@ describe('link and tag list pages', () => {
       }),
       forwardLinks: async (docName) => ({
         items: [
-          ...names(docName === 'x' ? 3 : 2, `${docName}-target`).map((target) => ({
+          ...names(docName === 'x.md' ? 3 : 2, 'target').map((target) => ({
             kind: 'document' as const,
             target,
             ...document(target),

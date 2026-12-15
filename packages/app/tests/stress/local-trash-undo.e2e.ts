@@ -249,8 +249,8 @@ test('a rename and a drag move in the sidebar undo with Cmd/Ctrl+Z, and the rena
     await shoot(page, '11-move-undone');
   } finally {
     await removeAndEmptyTrash(workerServer.baseURL, [
-      { kind: 'file', path: PAGE },
-      { kind: 'file', path: RENAMED },
+      { kind: 'file', path: `${PAGE}.md` },
+      { kind: 'file', path: `${RENAMED}.md` },
       { kind: 'folder', path: TRIP },
       { kind: 'folder', path: INNER },
       { kind: 'file', path: NUDGE },
@@ -303,6 +303,6 @@ test('a page created in the sidebar goes to the trash with Cmd/Ctrl+Z and comes 
     );
     await shoot(page, '14-create-redone');
   } finally {
-    await removeAndEmptyTrash(workerServer.baseURL, [{ kind: 'file', path: CREATED }]);
+    await removeAndEmptyTrash(workerServer.baseURL, [{ kind: 'file', path: `${CREATED}.md` }]);
   }
 });

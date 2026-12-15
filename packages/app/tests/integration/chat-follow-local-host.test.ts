@@ -108,7 +108,7 @@ async function chatMcpClient(context: TestContext, path: '/brain-mcp', thread: s
 }
 
 async function pageFlashes(context: TestContext, docName: string) {
-  await createDocument(server.port, `${docName}.md`);
+  await createDocument(server.port, docName);
   context.signal.throwIfAborted();
   const page = await syncedProvider(docName, (release) => context.onTestFinished(release));
   return page.document.getMap<AgentFlashEntry>('agent-flash');
@@ -118,7 +118,7 @@ test("a chat's own write through this host's project MCP door moves the person f
   await followAsThisHostsPerson(context);
   const thread = randomUUID();
   const chat = threadAgentSessionId(thread);
-  const docName = `chat-follow-${randomUUID().slice(0, 8)}`;
+  const docName = `chat-follow-${randomUUID().slice(0, 8)}.md`;
   const flashes = await pageFlashes(context, docName);
   const opened = new Set<string>();
   const followedInChatPanel = new Set<string>();
@@ -134,7 +134,7 @@ test("a chat's own write through this host's project MCP door moves the person f
 
   const written = await client.callTool({
     name: 'exec',
-    arguments: { command: `printf '%s\\n' 'chat line' >> '${docName}.md'` },
+    arguments: { command: `printf '%s\\n' 'chat line' >> '${docName}'` },
   });
   expect(written.isError ?? false, JSON.stringify(written)).toBe(false);
   await pollUntil(() => flashes.size > 0, 5_000, 20, 'the chat write flashes the page');

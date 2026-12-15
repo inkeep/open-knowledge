@@ -1,3 +1,4 @@
+import { wikiLinkStem } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import {
   AUDIO_EXTENSIONS,
   DEFAULT_DEDUP_UI,
@@ -30,6 +31,7 @@ import { holdDaemonLinkLease } from '@/lib/daemon-link-lease';
 import { daemonUploadRemovalPending, trackOwnDaemonLink } from '@/lib/daemon-upload-actions';
 import { type DaemonWrite, writeThroughDaemon } from '@/lib/daemon-upload-path';
 import { fileOpsWaitForSetup, getFileOpsCapabilities } from '@/lib/file-ops-capability-store';
+import { isPagePath } from '@/lib/listed-entry';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { storageLimitRefusingAny, uploadActionOf } from '@/lib/storage-limit-capability';
 import { toast } from '@/lib/toast';
@@ -402,13 +404,12 @@ export async function uploadAndInsert(
   origin: { readonly entry?: EditorUploadEntry; readonly intake?: PastedUploadIntake } = {},
 ): Promise<void> {
   if (!admitAssetUpload(editor, [file])) return;
-  const docName = docNameFromEditor(editor);
-  if (!docName) {
+  const parentDocName = docNameFromEditor(editor);
+  if (!parentDocName) {
     toast.show({ title: t`Cannot upload: no document is open`, tone: 'error' });
     return;
   }
-  const parentDocName = `${docName}.md`;
-  const attempt = noteUploadAttempt(file, origin.entry, { docName });
+  const attempt = noteUploadAttempt(file, origin.entry, { docName: parentDocName });
   const uploadId = attempt.id;
 
   const skeletonWidget = createSkeletonWidget(file);
@@ -512,7 +513,7 @@ async function insertDaemonWrite(
     fileSize: file.size,
     parentDocName,
     assetContentPath: path,
-    pageDocName: written.page ? markdownDocName(path) : undefined,
+    pagePath: written.page ? pagePathOf(path) : undefined,
     shape: insertShapeForUpload(path, parentDocName),
     pasted: intake === 'clipboard_paste',
     track,
@@ -618,7 +619,7 @@ async function uploadCloudAndInsert(
           fileSize: file.size,
           parentDocName,
           assetContentPath: link.path,
-          pageDocName: link.docName,
+          pagePath: link.docName,
           shape: insertShapeForUpload(link.path, parentDocName),
           pasted: target.intake === 'clipboard_paste',
           track: !link.deduped,
@@ -688,14 +689,13 @@ interface UploadedLink {
   readonly fileSize: number;
   readonly parentDocName: string;
   readonly assetContentPath: string;
-  readonly pageDocName: string | undefined;
+  readonly pagePath: string | undefined;
   readonly shape: InsertShape;
   readonly track: boolean;
 }
 
-function markdownDocName(path: string): string | undefined {
-  const docName = path.replace(/\.(md|mdx)$/i, '');
-  return docName === path || docName === '' ? undefined : docName;
+function pagePathOf(path: string): string | undefined {
+  return isPagePath(path) ? path : undefined;
 }
 
 function insertedJsxPos(tr: Transaction, resolvedSrc: string): number | undefined {
@@ -837,7 +837,7 @@ function insertUploadedLink(
         resolvedSrc,
       }),
     );
-  } else if (shape.kind === 'wiki-link' && link.pageDocName !== undefined) {
+  } else if (shape.kind === 'wiki-link' && link.pagePath !== undefined) {
     const wikiLinkNode = state.schema.nodes.wikiLink;
     if (!wikiLinkNode) {
       console.error('[uploadAndInsert] wikiLink node missing from schema');
@@ -846,7 +846,7 @@ function insertUploadedLink(
     }
     tr.insert(
       mappedPos,
-      wikiLinkNode.create({ target: link.pageDocName, alias: null, anchor: null }),
+      wikiLinkNode.create({ target: wikiLinkStem(link.pagePath), alias: null, anchor: null }),
     );
   } else {
     const linkMark = state.schema.marks.link;

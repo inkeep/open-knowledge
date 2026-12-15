@@ -47,10 +47,11 @@ afterAll(async () => {
 async function fixture(kind: 'recreated' | 'retained', replaceBeforeIncoming = false) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-recreation-folder-')));
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-recreation-state-')));
-  const docName = `absence-recreation-${crypto.randomUUID()}`;
-  const relPath = `${docName}.md`;
+  const stem = `absence-recreation-${crypto.randomUUID()}`;
+  const docName = `${stem}.md`;
+  const relPath = docName;
   const target = join(folder, relPath);
-  const movedPath = join(folder, `${docName}-moved.md`);
+  const movedPath = join(folder, `${stem}-moved.md`);
   const key = { workspaceId: docName, docId: docName };
   const base = '# Recreation\n\nThe base paragraph.\n';
   const incoming = base.replace('base paragraph', 'peer paragraph');
@@ -158,7 +159,7 @@ async function fixture(kind: 'recreated' | 'retained', replaceBeforeIncoming = f
     workspaceId: docName,
     serverUrl: server.baseUrl,
     changeDriven: false,
-    docFilter: (name) => name.startsWith(docName),
+    docFilter: (name) => name.startsWith(stem),
     logger: createDaemonLogger('absence-recreation-test', { level: 'silent' }),
   });
   await coordinator.initialScanSettled;
@@ -180,6 +181,7 @@ async function fixture(kind: 'recreated' | 'retained', replaceBeforeIncoming = f
   return {
     folder,
     stateDir,
+    stem,
     docName,
     relPath,
     key,
@@ -222,7 +224,7 @@ for (const strategy of ['mine', 'cloud', 'both'] as const) {
       state.ytext.unobserve(observe);
     }
     expect(readFileSync(f.target, 'utf8')).toBe(expected);
-    expect(await readServerText(server.baseUrl, `${f.docName}.md`)).toBe(expected);
+    expect(await readServerText(server.baseUrl, f.docName)).toBe(expected);
     if (strategy === 'both') {
       const copyName = new RegExp(
         `^${f.relPath.replaceAll('.', '\\.')}\\.sync-conflict-\\d{8}-\\d{6}-${bindingActor(f.stateDir)}$`,
@@ -232,7 +234,7 @@ for (const strategy of ['mine', 'cloud', 'both'] as const) {
       const [copy = ''] = copies;
       expect(readFileSync(join(f.folder, copy), 'utf8')).toBe(f.local);
       expect(fileRouteOfName(copy)).toBe('file');
-      expect(readdirSync(server.contentDir).filter((name) => name.startsWith(f.docName))).toEqual([
+      expect(readdirSync(server.contentDir).filter((name) => name.startsWith(f.stem))).toEqual([
         f.relPath,
       ]);
     }
@@ -274,7 +276,7 @@ test.each([false, true])(
           owner: 'user',
         }),
       );
-      expect.soft(await readServerText(server.baseUrl, `${f.docName}.md`)).toBe(f.incoming);
+      expect.soft(await readServerText(server.baseUrl, f.docName)).toBe(f.incoming);
     } finally {
       store.close();
     }

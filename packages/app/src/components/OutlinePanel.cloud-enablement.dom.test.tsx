@@ -28,7 +28,7 @@ const { OutlinePanel } = await import('./OutlinePanel');
 const { PageListProvider } = await import('./PageListContext');
 const { __resetDocumentListInflightForTests } = await import('@/lib/documents-fetch');
 
-const DOC_NAME = 'qa-journey-alpha';
+const DOC_PATH = 'qa-journey-alpha.md';
 
 const HEADINGS = [
   { level: 1, text: 'Alpha Heading', slug: 'alpha-heading' },
@@ -41,18 +41,17 @@ let originalFetch: typeof globalThis.fetch;
 beforeEach(() => {
   headingsRequests = [];
   setBrowserBrainId('project-1');
-  publishListedDocuments({ 'qa-journey-alpha': 'qa-journey-alpha.md' });
+  publishListedDocuments([DOC_PATH]);
   __resetDocumentListInflightForTests();
   listBrainEntries.mockResolvedValue(
     listingOf([
       {
         kind: 'document',
-        docName: DOC_NAME,
+        docName: DOC_PATH,
         docExt: '.md',
         size: 0,
         modified: '1970-01-01T00:00:00.000Z',
         isSymlink: false,
-        canonicalDocName: null,
         targetPath: null,
       },
     ]),
@@ -83,7 +82,7 @@ describe('OutlinePanel under the cloud endpoint shape', () => {
   test('an untitled registry doc still gets its headings fetched and rendered', async () => {
     render(
       <PageListProvider>
-        <OutlinePanel docName={DOC_NAME} isSourceMode={false} />
+        <OutlinePanel docName={DOC_PATH} isSourceMode={false} />
       </PageListProvider>,
     );
 
@@ -92,7 +91,7 @@ describe('OutlinePanel under the cloud endpoint shape', () => {
     expect(screen.queryByText('No headings yet.')).toBeNull();
 
     await waitFor(() => {
-      expect(headingsRequests).toContain(DOC_NAME);
+      expect(headingsRequests).toContain(DOC_PATH);
     });
   });
 });

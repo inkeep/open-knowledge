@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { configureTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
 import {
@@ -46,7 +48,7 @@ afterEach(async () => {
 async function watchedFolder(
   fail: {
     readonly publication?: (docId: string) => boolean;
-    readonly invalidation?: (name: string) => boolean;
+    readonly invalidation?: (path: DocumentPath) => boolean;
   } = {},
   seedFolders: readonly string[] = [],
   starting: {
@@ -133,7 +135,7 @@ async function watchedFolder(
     deliverAs,
     folders,
     folderDecisions,
-    docId: (name: string) => runtime.storage.docRegistry.idForName(name),
+    docId: (name: DocumentPath) => runtime.storage.docRegistry.idForPath(name),
     registry: runtime.storage.docRegistry,
     kindsOf: (name: string) =>
       decisions.filter(([, path]) => path === join(folder, name)).map(([, , kind]) => kind),
@@ -210,7 +212,7 @@ test('a pass that fails keeps its unrecorded events for the next pass and record
       return true;
     },
   });
-  target = f.docId('z');
+  target = f.docId(storedDocumentPath('z.md'));
   expect(target).toBeDefined();
   await writeFile(join(f.folder, 'z.md'), '# Z\n\nEdited outside.\n');
 
@@ -395,7 +397,7 @@ test('an outside delete retried after its pass failed is still recorded as dispa
   let failing = true;
   const f = await watchedFolder({
     invalidation: (name) => {
-      if (!failing || name !== 'z') return false;
+      if (!failing || name !== 'z.md') return false;
       failing = false;
       return true;
     },
@@ -416,7 +418,7 @@ test('an outside rename retried after its pass failed records the old path as di
   let failing = true;
   const f = await watchedFolder({
     invalidation: (name) => {
-      if (!failing || name !== 'z') return false;
+      if (!failing || name !== 'z.md') return false;
       failing = false;
       return true;
     },
@@ -472,7 +474,7 @@ test('a folder event waiting through a failed pass is recorded once, after the n
       return true;
     },
   });
-  target = f.docId('z');
+  target = f.docId(storedDocumentPath('z.md'));
   expect(target).toBeDefined();
   await writeFile(join(f.folder, 'z.md'), '# Z\n\nEdited outside.\n');
   await mkdir(join(f.folder, 'made'));
@@ -661,7 +663,7 @@ test.each([
       timeout: PASS_WAIT_MS,
     });
 
-    expect(f.docId('shelf/inside')).toBeDefined();
+    expect(f.docId(storedDocumentPath('shelf/inside.md'))).toBeDefined();
     expect(fence?.learned).toEqual(['shelf']);
     expect(f.decisions).toEqual([['dispatched', join(f.folder, 'shelf/inside.md'), 'create']]);
     expect(f.errors).toEqual([]);

@@ -38,16 +38,16 @@ test('a skill deleted in the app is one trash entry for 30 days that restores it
   const skillDir = join(rig.folder, '.agents/skills/tidy');
   const pagesBefore = livePages(host);
   expect(pagesBefore).toEqual([
-    '.agents/skills/tidy/SKILL',
-    '.agents/skills/tidy/guide',
+    '.agents/skills/tidy/SKILL.md',
+    '.agents/skills/tidy/guide.md',
     '.agents/skills/tidy/scripts/run.py',
-    'kept',
+    'kept.md',
   ]);
 
   const deleted = await call(host, 'DELETE', 'skills/tidy');
   expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
   expect(await onDisk(join(skillDir, 'SKILL.md'))).toBeNull();
-  expect(livePages(host)).toEqual(['kept']);
+  expect(livePages(host)).toEqual(['kept.md']);
 
   const listed = await call(host, 'GET', 'trash');
   expect(listed.status).toBe(200);

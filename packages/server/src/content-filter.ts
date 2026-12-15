@@ -50,7 +50,7 @@ import {
 import ignore from 'ignore';
 import { isReservedForUserTree } from './cc1-broadcast.ts';
 import { withHiddenWindowsConsole } from './child-process-windows-hide.ts';
-import { isSupportedDocFile, stripDocExtension } from './doc-extensions.ts';
+import { isSupportedDocFile } from './doc-extensions.ts';
 import { isProjectRoot } from './fs/find-brain-root.ts';
 import { isRelativePathOutsideRoot } from './fs/path-containment.ts';
 import { gitExecutable } from './git-preflight.ts';
@@ -399,7 +399,7 @@ function decideFolderStructurallyWithheld(
   relativePath: string,
   admitsSkill: (relativePath: string) => boolean,
 ): FloorVerdict {
-  if (isReservedForUserTree(stripDocExtension(relativePath))) return WITHHELD;
+  if (isReservedForUserTree(relativePath)) return WITHHELD;
   if (isSkillContentFile(relativePath) || admitsSkill(relativePath)) return ADMITTED;
   if (pathHasAlwaysSkipSegment(relativePath)) return WITHHELD;
   return UNDECIDED;
@@ -1468,8 +1468,7 @@ function createContentFilterWithReader(
   refreshDirCount();
 
   function isReservedDocName(relativePath: string): boolean {
-    const docName = stripDocExtension(relativePath);
-    return isReservedForUserTree(docName);
+    return isReservedForUserTree(relativePath);
   }
 
   function isPathIgnored(relativePath: string, opts?: ContentFilterPathReadOpts): boolean {
@@ -1516,7 +1515,7 @@ function createContentFilterWithReader(
   const admitsSkillFolderFile = (relativePath: string): boolean =>
     (snapshot === undefined || !isPathIgnored(relativePath)) &&
     !isSecretPath(relativePath, secretFileHeadAt(contentDir, relativePath)) &&
-    !isReservedForUserTree(stripDocExtension(relativePath)) &&
+    !isReservedForUserTree(relativePath) &&
     !isIgnored(relativePath) &&
     !descendantBrains.isInside(relativePath, false);
 
@@ -2137,8 +2136,7 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
   }
 
   function isReservedDocName(relativePath: string): boolean {
-    const docName = stripDocExtension(relativePath);
-    return isReservedForUserTree(docName);
+    return isReservedForUserTree(relativePath);
   }
   function isPathIgnored(relativePath: string, opts?: ContentFilterPathReadOpts): boolean {
     const floor = decideAlwaysWithheld(
@@ -2304,7 +2302,7 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
             hasExactSkillManifest(contentDir, document),
         ) &&
         !isSecretPath(relativePath, secretFileHeadAt(contentDir, relativePath)) &&
-        !isReservedForUserTree(stripDocExtension(relativePath)) &&
+        !isReservedForUserTree(relativePath) &&
         !isIgnored(relativePath) &&
         !descendantBrains.isInside(relativePath, false)
       );

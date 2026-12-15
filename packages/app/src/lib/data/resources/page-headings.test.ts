@@ -1,4 +1,3 @@
-import { publicApiNotFoundResource } from '@inkeep/openknowledge-core/public-api';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { __resetPageListCacheForTests } from '@/editor/page-list-cache';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
@@ -12,7 +11,6 @@ import {
   documentMetadataAnswer,
 } from '@/test-utils/document-versions-fetch.test-helper';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
-import { ResourceError } from '../resource-error';
 import { pageHeadings } from './page-headings';
 
 const BRAIN_ID = 'project-1';
@@ -38,7 +36,7 @@ function serve(answer: (cursor: string | null, query: URLSearchParams) => Respon
   );
 }
 
-function load(docName = 'notes') {
+function load(docName = 'notes.md') {
   return pageHeadings.source.load({ signal: new AbortController().signal }, docName);
 }
 
@@ -49,7 +47,7 @@ beforeEach(() => {
   limits = [];
   setBrowserBrainId(BRAIN_ID);
   vi.stubGlobal('window', { location: new URL('http://local/') });
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {
@@ -98,12 +96,5 @@ describe('page headings resource', () => {
     );
     await expect(load()).rejects.toMatchObject({ status: 412 });
     expect(cursors).toEqual([null, 'next', null, 'next', null, 'next']);
-  });
-
-  test('reports a page the listing does not have as a document missing from the server', async () => {
-    serve(() => Response.json({ document: NOTES, items: [], nextCursor: null }));
-    const failure = await load('missing').catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(ResourceError);
-    expect(publicApiNotFoundResource((failure as ResourceError).cause)).toBe('document');
   });
 });

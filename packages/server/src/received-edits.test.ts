@@ -1,4 +1,5 @@
 import { Hocuspocus, MessageType } from '@hocuspocus/server';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import { expect, onTestFinished, test } from 'vitest';
@@ -53,17 +54,17 @@ test('settling a document resolves only once the edits its release hands the ser
       },
     ],
   });
-  const client = await attachedClient(hocuspocus, 'README');
+  const client = await attachedClient(hocuspocus, 'README.md');
   const typist = new Y.Doc();
   typist.getText('source').insert(0, 'received;');
-  const held = frame('README', MessageType.Sync, (encoder) =>
+  const held = frame('README.md', MessageType.Sync, (encoder) =>
     syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(typist)),
   );
   const settle = settleReceivedEditsOf(hocuspocus, (documentName) => {
-    if (documentName === 'README') client.handleMessage(held);
+    if (documentName === 'README.md') client.handleMessage(held);
   });
 
-  await settle('README');
+  await settle(storedDocumentPath('README.md'));
 
-  expect(hocuspocus.documents.get('README')?.getText('source').toString()).toBe('received;');
+  expect(hocuspocus.documents.get('README.md')?.getText('source').toString()).toBe('received;');
 });

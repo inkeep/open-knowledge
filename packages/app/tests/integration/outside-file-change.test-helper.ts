@@ -83,7 +83,7 @@ export async function startBrain(
     writeFileSync(join(contentDir, name), content);
   server = await createTestServer({ contentDir });
   const running = server;
-  const path = (docName: string) => join(contentDir, `${docName}.md`);
+  const path = (docName: string) => join(contentDir, docName);
   let fences = 0;
 
   return {
@@ -135,7 +135,7 @@ export async function startBrain(
       return peer;
     },
     async readContent(docName) {
-      const response = await fetchDocumentContent(running.baseUrl, `${docName}.md`);
+      const response = await fetchDocumentContent(running.baseUrl, docName);
       if (response.status !== 200) {
         await response.body?.cancel();
         return { status: response.status, content: null };
@@ -159,7 +159,7 @@ export async function startBrain(
     async recreate(docName, deadlineMs = POLL_MS) {
       const deadline = Date.now() + deadlineMs;
       for (;;) {
-        const response = await createPageRequest(running, { path: `${docName}.md` });
+        const response = await createPageRequest(running, { path: docName });
         const body = await response.text();
         if (response.ok) return;
         const notYetTakenIn =
@@ -175,7 +175,7 @@ export async function startBrain(
     },
     async fence() {
       fences += 1;
-      const name = `fence-${fences}-${crypto.randomUUID()}`;
+      const name = `fence-${fences}-${crypto.randomUUID()}.md`;
       writeFileSync(path(name), `# Fence ${fences}\n`);
       await pollUntil(
         async () => (await readListedDocumentNames(running.baseUrl)).includes(name),

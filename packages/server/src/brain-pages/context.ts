@@ -1,3 +1,4 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { RawWriterId } from '../agent-id.ts';
 import type { BrainActionAccess } from '../brain-action-authority.ts';
 import type { BrainApplication } from '../brain-application.ts';
@@ -30,12 +31,12 @@ export function textSiblingTakeover({
 
 export function recordPageCreator(
   application: BrainApplication,
-  docName: string,
+  path: DocumentPath,
   content: string | undefined,
   suppliedWriterId: RawWriterId | undefined,
 ): void {
   if (suppliedWriterId === undefined || !content) return;
-  const documentId = application.docRegistry.idForName(docName);
+  const documentId = application.docRegistry.idForPath(path);
   if (documentId !== undefined)
     application.sessionManager.recordAgentCreate(documentId, suppliedWriterId);
 }

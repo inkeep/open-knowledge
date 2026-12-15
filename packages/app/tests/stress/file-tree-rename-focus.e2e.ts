@@ -21,7 +21,7 @@ test('new files receive editor focus after committing their inline names', async
 
     await expect(page).toHaveURL(new RegExp(`#/${docName}\\.md$`));
     const editor = page.locator(
-      `[data-ok-activity-host="${docName}"] .ProseMirror[contenteditable="true"]`,
+      `[data-ok-activity-host="${docName}.md"] .ProseMirror[contenteditable="true"]`,
     );
     await expect(editor).toBeVisible();
     await expect(editor).toBeFocused();

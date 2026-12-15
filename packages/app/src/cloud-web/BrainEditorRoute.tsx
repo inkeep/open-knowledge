@@ -8,6 +8,7 @@ import {
 } from '@/components/navigation-targets';
 import { useDocumentContext } from '@/editor/DocumentContext';
 import { brainSkillTabParts, tabParts } from '@/editor/editor-tabs';
+import { pageExtensionOf } from '@/lib/listed-entry';
 import { useUnresolvedPageAddress } from '@/lib/unresolved-page-address';
 import { BrainShown } from './BrainShown';
 import { registerBrainEditorRoute } from './brain-switch';
@@ -22,7 +23,7 @@ function editorTabName(target: ResolvedNavigationTarget | null): string | null {
   if (target.kind === 'doc' && target.view === 'studio')
     return brainSkillTabParts(target.docName)?.label ?? null;
   const path = docNameForNavigationTarget(target) ?? addressNameForNavigationTarget(target);
-  return path === '' ? null : tabParts(path, '').label;
+  return path === '' ? null : tabParts(path, pageExtensionOf(path)).baseName;
 }
 
 export function BrainEditorRoute() {

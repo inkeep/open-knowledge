@@ -71,7 +71,7 @@ test("moving a page rebases the page's own links in every form", async () => {
       'b/index.md': '# B\n',
     },
     async (host, folder) => {
-      await movePath(host, { kind: 'file', fromPath: 'a/note', toPath: 'b/note' });
+      await movePath(host, { kind: 'file', fromPath: 'a/note.md', toPath: 'b/note.md' });
       await settled(host);
       expect(await readFile(join(folder, 'b/note.md'), 'utf8')).toBe(
         [

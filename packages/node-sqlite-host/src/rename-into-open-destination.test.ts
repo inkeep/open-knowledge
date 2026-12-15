@@ -55,18 +55,14 @@ function awaitWithTimeout<T>(promise: Promise<T>, label: string, timeoutMs = 10_
   });
 }
 
-async function openEditor(
-  wsUrl: string,
-  docName: string,
-  reauthOnReset = false,
-): Promise<OpenEditor> {
+async function openEditor(wsUrl: string, path: string, reauthOnReset = false): Promise<OpenEditor> {
   const doc = new Y.Doc();
   const synced = Promise.withResolvers<void>();
   const closeReasons: string[] = [];
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `${wsUrl}/collab`,
-    name: docName,
+    name: path,
     document: doc,
     onSynced: ({ state }) => {
       if (state) synced.resolve();
@@ -84,14 +80,15 @@ async function openEditor(
     doc.destroy();
   };
   cleanups.push(close);
-  await awaitWithTimeout(synced.promise, `${docName} initial sync`);
+  await awaitWithTimeout(synced.promise, `${path} initial sync`);
   return { doc, source: doc.getText('source'), provider, closeReasons, close };
 }
 
 async function openDestinationRig() {
-  const from = `moved-${randomUUID().slice(0, 8)}`;
-  const to = `${from}-renamed`;
-  const rig: FolderHostRig = await bootFolderHostRig({ [`${from}.md`]: MOVED });
+  const stem = `moved-${randomUUID().slice(0, 8)}`;
+  const from = `${stem}.md`;
+  const to = `${stem}-renamed.md`;
+  const rig: FolderHostRig = await bootFolderHostRig({ [from]: MOVED });
   cleanups.push(() => rig.close());
   await rig.host.opening;
   const wsUrl = rig.url.replace(/^http/, 'ws');
@@ -109,8 +106,8 @@ async function openDestinationRig() {
     expect(result.isError ?? false, JSON.stringify(result)).toBe(false);
     return result;
   };
-  const sourcePath = join(rig.folder, `${from}.md`);
-  const targetPath = join(rig.folder, `${to}.md`);
+  const sourcePath = join(rig.folder, from);
+  const targetPath = join(rig.folder, to);
   const early = await openEditor(wsUrl, to, true);
   expect({ disk: existsSync(targetPath), editor: early.source.toString() }).toEqual({
     disk: false,
@@ -134,7 +131,7 @@ async function openDestinationRig() {
       expect(early.doc.getMap('lifecycle').get('status')).toBeUndefined();
       const fresh = await openEditor(wsUrl, to);
       expect(fresh.source.toString()).toBe(MOVED);
-      await v1(`documents/${await documentIdOf(rig.host, `${to}.md`)}/content/frontmatter/patch`, {
+      await v1(`documents/${await documentIdOf(rig.host, to)}/content/frontmatter/patch`, {
         set: FRONTMATTER_PATCH,
       });
       await expect.poll(() => readFileSync(targetPath, 'utf8'), POLL).toBe(MOVED_AFTER_PATCH);
@@ -147,8 +144,8 @@ async function openDestinationRig() {
 test('a managed move into a name an editor already has open converges to the moved content', async () => {
   const rig = await openDestinationRig();
 
-  await rig.v1(`documents/${await documentIdOf(rig.rig.host, `${rig.from}.md`)}/move`, {
-    path: `${rig.to}.md`,
+  await rig.v1(`documents/${await documentIdOf(rig.rig.host, rig.from)}/move`, {
+    path: rig.to,
   });
 
   await rig.expectDestinationHoldsMovedDocument();
@@ -157,7 +154,7 @@ test('a managed move into a name an editor already has open converges to the mov
 test('an exec mv into a name an editor already has open converges to the moved content', async () => {
   const rig = await openDestinationRig();
 
-  await rig.execCommand(`mv ${rig.from}.md ${rig.to}.md`);
+  await rig.execCommand(`mv ${rig.from} ${rig.to}`);
 
   await rig.expectDestinationHoldsMovedDocument();
 });
@@ -193,7 +190,7 @@ test('creating a page via first-edit or API while an editor holds a first-edit v
 
   await expect
     .poll(async () => {
-      const result = await writeAt(rig.rig.host, `${rig.to}.md`, {
+      const result = await writeAt(rig.rig.host, rig.to, {
         content: createdBody,
         mode: 'replace',
       });

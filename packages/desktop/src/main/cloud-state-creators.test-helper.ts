@@ -275,7 +275,6 @@ export async function runCloudStateCreator(name: string, home: string) {
       try {
         document.getText('source').insert(0, `${prefix}New body.\n`);
         await producer.storeManagedArtifactDoc(document, '__extskill__/cloud', 'agent', {
-          documentKinds: producer.managedArtifactDocumentKinds,
           projectDir: folder,
           homedirOverride: home,
           lkgCache: new Map(),
@@ -331,8 +330,11 @@ export async function runCloudStateCreator(name: string, home: string) {
     }
     case 'removed-document journal': {
       const producer = await import('../../../server/src/removed-docs-journal.ts');
+      const { storedDocumentPath } = await import('../../../core/src/document-path.ts');
       const folder = brainFolder(home);
-      producer.saveRemovedDocsJournal(folder, [['cloud.md', { kind: 'deleted', addedAt: 1 }]]);
+      producer.saveRemovedDocsJournal(folder, [
+        [storedDocumentPath('cloud.md'), { kind: 'deleted', addedAt: 1 }],
+      ]);
       assert.equal(producer.loadRemovedDocsJournal(folder).length, 1);
       break;
     }

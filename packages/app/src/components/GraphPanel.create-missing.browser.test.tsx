@@ -1,3 +1,4 @@
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -47,7 +48,7 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
     ...actualPageListContext,
     usePageList: () =>
       pageListDouble({
-        pages: new Set(['docs/Active', ...listing.pages]),
+        pages: createTargetNamespace('document', ['docs/Active.md', ...listing.pages]),
         error: listing.error,
         listed: listing.listed,
         addPage,
@@ -84,7 +85,7 @@ beforeEach(() => {
   listing.pages = new Set();
   listing.error = null;
   listing.listed = true;
-  window.location.hash = '#/docs/Active';
+  window.location.hash = '#/docs/Active.md';
 });
 afterEach(() => {
   window.removeEventListener('openknowledge:documents-changed', changed);
@@ -96,7 +97,7 @@ async function selectMissing(onDestinationRequested = vi.fn()) {
   const { GraphPanel } = await import('@/components/GraphPanel');
   render(
     <TooltipProvider>
-      <GraphPanel activeDocName="docs/Active" onDestinationRequested={onDestinationRequested} />
+      <GraphPanel activeDocName="docs/Active.md" onDestinationRequested={onDestinationRequested} />
     </TooltipProvider>,
   );
   await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
@@ -117,10 +118,10 @@ test.each([null, 'linked-heading'])(
   'returning to the active document preserves its location with graph anchor %s',
   async (anchor) => {
     const { GraphPanel } = await import('@/components/GraphPanel');
-    window.location.hash = '#/docs/Active#reading-position';
+    window.location.hash = '#/docs/Active.md#reading-position';
     render(
       <TooltipProvider>
-        <GraphPanel activeDocName="docs/Active" />
+        <GraphPanel activeDocName="docs/Active.md" />
       </TooltipProvider>,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
@@ -128,9 +129,9 @@ test.each([null, 'linked-heading'])(
       graph.select?.({
         kind: 'doc',
         linkKind: 'document',
-        id: 'docs/Active',
+        id: 'docs/Active.md',
         label: 'Active',
-        docName: 'docs/Active',
+        docName: 'docs/Active.md',
         anchor,
       }),
     );
@@ -138,7 +139,7 @@ test.each([null, 'linked-heading'])(
     returnToDocument.focus();
     await userEvent.keyboard('{Enter}');
 
-    expect(window.location.hash).toBe('#/docs/Active#reading-position');
+    expect(window.location.hash).toBe('#/docs/Active.md#reading-position');
     expect(screen.queryByRole('group', { name: 'Expanded graph mode' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Expand graph' }));
   },
@@ -150,10 +151,10 @@ test('returning stays on the current document through repeated activation while 
   const destination = vi.fn((_docName: string, onReady?: () => void) => {
     ready = onReady;
   });
-  window.location.hash = '#/docs/Active#reading-position';
+  window.location.hash = '#/docs/Active.md#reading-position';
   render(
     <TooltipProvider>
-      <GraphPanel activeDocName="docs/Active" onDestinationRequested={destination} />
+      <GraphPanel activeDocName="docs/Active.md" onDestinationRequested={destination} />
     </TooltipProvider>,
   );
   await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
@@ -161,34 +162,34 @@ test('returning stays on the current document through repeated activation while 
     graph.select?.({
       kind: 'doc',
       linkKind: 'document',
-      id: 'docs/Active',
+      id: 'docs/Active.md',
       label: 'Active',
-      docName: 'docs/Active',
+      docName: 'docs/Active.md',
       anchor: 'linked-heading',
     }),
   );
   screen.getByRole('button', { name: 'Back to document view' }).focus();
   await userEvent.keyboard('{Enter}');
 
-  expect(destination).toHaveBeenCalledWith('docs/Active', expect.any(Function));
-  expect(window.location.hash).toBe('#/docs/Active#reading-position');
+  expect(destination).toHaveBeenCalledWith('docs/Active.md', expect.any(Function));
+  expect(window.location.hash).toBe('#/docs/Active.md#reading-position');
   expect(document.activeElement).toBe(
     screen.getByRole('button', { name: 'Back to document view' }),
   );
   await userEvent.keyboard('{Enter}');
-  expect(window.location.hash).toBe('#/docs/Active#reading-position');
+  expect(window.location.hash).toBe('#/docs/Active.md#reading-position');
   expect(screen.getByRole('group', { name: 'Expanded graph mode' })).toBeTruthy();
 
   act(() => ready?.());
 
-  expect(window.location.hash).toBe('#/docs/Active#reading-position');
+  expect(window.location.hash).toBe('#/docs/Active.md#reading-position');
   expect(screen.queryByRole('group', { name: 'Expanded graph mode' })).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Expand graph' }));
 });
 
 test('opening another document keeps its selection until the host completes navigation', async () => {
   const { GraphPanel } = await import('@/components/GraphPanel');
-  listing.pages = new Set(['docs/Other']);
+  listing.pages = new Set(['docs/Other.md']);
   let ready: (() => void) | undefined;
   const destination = vi.fn((_docName: string, onReady?: () => void) => {
     ready = onReady;
@@ -198,23 +199,23 @@ test('opening another document keeps its selection until the host completes navi
       <GraphPanel activeDocName={activeDocName} onDestinationRequested={destination} />
     </TooltipProvider>
   );
-  const { rerender } = render(panel('docs/Active'));
+  const { rerender } = render(panel('docs/Active.md'));
   await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
   act(() =>
     graph.select?.({
       kind: 'doc',
       linkKind: 'document',
-      id: 'docs/Other',
+      id: 'docs/Other.md',
       label: 'Other',
-      docName: 'docs/Other',
+      docName: 'docs/Other.md',
       anchor: 'linked-heading',
     }),
   );
   await userEvent.click(screen.getByRole('button', { name: 'Open', exact: true }));
   expect(window.location.hash).toBe('#/docs/Other.md#linked-heading');
-  expect(destination).toHaveBeenCalledWith('docs/Other', expect.any(Function));
+  expect(destination).toHaveBeenCalledWith('docs/Other.md', expect.any(Function));
 
-  rerender(panel('docs/Other'));
+  rerender(panel('docs/Other.md'));
 
   const selected = screen.getByRole('status', { name: 'Selected graph item' });
   expect(within(selected).getByRole('button', { name: 'Open', exact: true })).toBeTruthy();
@@ -225,7 +226,7 @@ test('opening another document keeps its selection until the host completes navi
 });
 
 test('creating a graph target waits for creation before registering and opening it', async () => {
-  const pending = Promise.withResolvers<{ ok: true; docName: string }>();
+  const pending = Promise.withResolvers<{ ok: true; path: string }>();
   create.mockReturnValue(pending.promise);
   let ready: (() => void) | undefined;
   const destination = await selectMissing(
@@ -237,10 +238,12 @@ test('creating a graph target waits for creation before registering and opening 
   expect(create).toHaveBeenCalledWith({ path: 'docs/New.md' });
   expect(addPage).not.toHaveBeenCalled();
   expect(destination).not.toHaveBeenCalled();
-  expect(window.location.hash).toBe('#/docs/Active');
-  await act(async () => pending.resolve({ ok: true, docName: 'docs/New' }));
-  await waitFor(() => expect(destination).toHaveBeenCalledWith('docs/New', expect.any(Function)));
-  expect(addPage).toHaveBeenCalledExactlyOnceWith('docs/New', undefined, 'docs/New.md');
+  expect(window.location.hash).toBe('#/docs/Active.md');
+  await act(async () => pending.resolve({ ok: true, path: 'docs/New.md' }));
+  await waitFor(() =>
+    expect(destination).toHaveBeenCalledWith('docs/New.md', expect.any(Function)),
+  );
+  expect(addPage).toHaveBeenCalledExactlyOnceWith('docs/New.md');
   expect(changed).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ detail: { channels: ['files', 'backlinks', 'graph'] } }),
   );
@@ -250,21 +253,15 @@ test('creating a graph target waits for creation before registering and opening 
   expect(screen.getByTestId('graph-view').getAttribute('data-expanded')).toBe('false');
 });
 
-test('a created page the server named apart from the request is not opened at the requested address', async () => {
-  create.mockResolvedValue({ ok: true, docName: 'docs/Chosen' });
+test('a created page the server named apart from the request opens at the path the server answered', async () => {
+  create.mockResolvedValue({ ok: true, path: 'docs/Chosen.md' });
   const destination = await selectMissing();
   await userEvent.click(screen.getByRole('button', { name: 'Create page' }));
+  await waitFor(() => expect(addPage).toHaveBeenCalledExactlyOnceWith('docs/Chosen.md'));
   await waitFor(() =>
-    expect(addPage).toHaveBeenCalledExactlyOnceWith('docs/Chosen', undefined, undefined),
+    expect(destination).toHaveBeenCalledWith('docs/Chosen.md', expect.any(Function)),
   );
-  await waitFor(() =>
-    expect(screen.queryByRole('button', { name: 'Create page' })?.hasAttribute('aria-busy')).toBe(
-      false,
-    ),
-  );
-  await act(async () => {});
-  expect(window.location.hash).toBe('#/docs/Active');
-  expect(destination).not.toHaveBeenCalled();
+  expect(window.location.hash).toBe('#/docs/Chosen.md');
 });
 
 test('a refused graph creation leaves inspection open without navigating or registering a page', async () => {
@@ -286,12 +283,12 @@ test('a refused graph creation leaves inspection open without navigating or regi
   expect(destination).not.toHaveBeenCalled();
   expect(addPage).not.toHaveBeenCalled();
   expect(refetch).not.toHaveBeenCalled();
-  expect(window.location.hash).toBe('#/docs/Active');
+  expect(window.location.hash).toBe('#/docs/Active.md');
   expect(screen.getByTestId('graph-view').getAttribute('data-expanded')).toBe('true');
 });
 
 test('a repeated activation while creation is pending sends one request and keeps the action focusable', async () => {
-  const pending = Promise.withResolvers<{ ok: true; docName: string }>();
+  const pending = Promise.withResolvers<{ ok: true; path: string }>();
   create.mockReturnValue(pending.promise);
   await selectMissing();
   const selected = screen.getByRole('status', { name: 'Selected graph item' });
@@ -310,12 +307,12 @@ test('a repeated activation while creation is pending sends one request and keep
     'true',
   );
   expect(button.hasAttribute('disabled')).toBe(false);
-  await act(async () => pending.resolve({ ok: true, docName: 'docs/New' }));
+  await act(async () => pending.resolve({ ok: true, path: 'docs/New.md' }));
 });
 
 test('each selected graph target owns its pending state and can be created independently', async () => {
-  const first = Promise.withResolvers<{ ok: true; docName: string }>();
-  const second = Promise.withResolvers<{ ok: true; docName: string }>();
+  const first = Promise.withResolvers<{ ok: true; path: string }>();
+  const second = Promise.withResolvers<{ ok: true; path: string }>();
   create.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
   const destination = await selectMissing();
   await userEvent.click(screen.getByRole('button', { name: 'Create page' }));
@@ -336,27 +333,27 @@ test('each selected graph target owns its pending state and can be created indep
   expect(create).toHaveBeenCalledTimes(2);
   expect(create).toHaveBeenNthCalledWith(2, { path: 'docs/Other.md' });
   expect(button.getAttribute('aria-busy')).toBe('true');
-  await act(async () => first.resolve({ ok: true, docName: 'docs/New' }));
+  await act(async () => first.resolve({ ok: true, path: 'docs/New.md' }));
   expect(button.getAttribute('aria-busy')).toBe('true');
   expect(destination).not.toHaveBeenCalled();
-  await act(async () => second.resolve({ ok: true, docName: 'docs/Other' }));
+  await act(async () => second.resolve({ ok: true, path: 'docs/Other.md' }));
   expect(button.hasAttribute('aria-busy')).toBe(false);
-  expect(destination).toHaveBeenCalledWith('docs/Other', expect.any(Function));
+  expect(destination).toHaveBeenCalledWith('docs/Other.md', expect.any(Function));
 });
 
 test('a completed create does not navigate after the graph was dismissed', async () => {
-  const pending = Promise.withResolvers<{ ok: true; docName: string }>();
+  const pending = Promise.withResolvers<{ ok: true; path: string }>();
   create.mockReturnValue(pending.promise);
   const destination = await selectMissing();
   await userEvent.click(screen.getByRole('button', { name: 'Create page' }));
   await userEvent.keyboard('{Escape}');
-  await act(async () => pending.resolve({ ok: true, docName: 'docs/New' }));
+  await act(async () => pending.resolve({ ok: true, path: 'docs/New.md' }));
   expect(destination).not.toHaveBeenCalled();
-  expect(window.location.hash).toBe('#/docs/Active');
+  expect(window.location.hash).toBe('#/docs/Active.md');
 });
 
 test('a completed create does not navigate over a different graph selection', async () => {
-  const pending = Promise.withResolvers<{ ok: true; docName: string }>();
+  const pending = Promise.withResolvers<{ ok: true; path: string }>();
   create.mockReturnValue(pending.promise);
   const destination = await selectMissing();
   await userEvent.click(screen.getByRole('button', { name: 'Create page' }));
@@ -370,10 +367,10 @@ test('a completed create does not navigate over a different graph selection', as
       anchor: null,
     }),
   );
-  await act(async () => pending.resolve({ ok: true, docName: 'docs/New' }));
+  await act(async () => pending.resolve({ ok: true, path: 'docs/New.md' }));
   expect(destination).not.toHaveBeenCalled();
-  expect(window.location.hash).toBe('#/docs/Active');
-  expect(addPage).toHaveBeenCalledExactlyOnceWith('docs/New', undefined, 'docs/New.md');
+  expect(window.location.hash).toBe('#/docs/Active.md');
+  expect(addPage).toHaveBeenCalledExactlyOnceWith('docs/New.md');
 });
 
 test('an unknown creation outcome keeps its readback instruction visible', async () => {
@@ -407,7 +404,7 @@ test('a create refused because the page already exists re-reads the listing and 
     ok: false,
     error: { kind: 'http', status: 409, title: 'File already exists.' },
   });
-  refetch.mockImplementation(() => listing.pages.add('docs/New'));
+  refetch.mockImplementation(() => listing.pages.add('docs/New.md'));
   const destination = await selectMissing();
   const selected = screen.getByRole('status', { name: 'Selected graph item' });
   await userEvent.click(within(selected).getByRole('button', { name: 'Create page' }));
@@ -446,11 +443,11 @@ test('a failed re-read after an unknown outcome keeps the broken link and its Cr
 });
 
 test('an existing page is not offered as a broken link after the listing resets and its reload fails', async () => {
-  listing.pages = new Set(['docs/Existing']);
+  listing.pages = new Set(['docs/Existing.md']);
   const { GraphPanel } = await import('@/components/GraphPanel');
   const tree = () => (
     <TooltipProvider>
-      <GraphPanel activeDocName="docs/Active" onDestinationRequested={vi.fn()} />
+      <GraphPanel activeDocName="docs/Active.md" onDestinationRequested={vi.fn()} />
     </TooltipProvider>
   );
   const { rerender } = render(tree());
@@ -459,9 +456,9 @@ test('an existing page is not offered as a broken link after the listing resets 
     graph.select?.({
       kind: 'doc',
       linkKind: 'document',
-      id: 'docs/Existing',
-      label: 'docs/Existing',
-      docName: 'docs/Existing',
+      id: 'docs/Existing.md',
+      label: 'docs/Existing.md',
+      docName: 'docs/Existing.md',
       anchor: null,
     }),
   );

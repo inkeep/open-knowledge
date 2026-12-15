@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { HocuspocusProvider } from '@hocuspocus/provider';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { type HocuspocusAuthToken, loadPrincipal } from '@inkeep/openknowledge-server';
 import { expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
@@ -7,7 +8,6 @@ import {
   bootFolderHostRig,
   type DocumentHistory,
   documentHistory,
-  livePageNames,
 } from './folder-host-rig.test-helper.ts';
 import type { LocalFolderHost } from './local-folder.ts';
 
@@ -53,8 +53,8 @@ function addedSince(
 }
 
 test.each([
-  { page: 'notes', described: 'a page that exists', exists: true },
-  { page: 'fresh', described: 'a page that has no document yet', exists: false },
+  { page: 'notes.md', described: 'a page that exists', exists: true },
+  { page: 'fresh.md', described: 'a page that has no document yet', exists: false },
 ])(
   'an edit a window types into $described is stored under the person the window names',
   async ({ page, exists }) => {
@@ -67,20 +67,22 @@ test.each([
       tabSessionId,
       collaborationRoleHint: 'page',
     });
-    const importedBy = editors(await documentHistory(rig.host, `${page}.md`));
-    expect((await livePageNames(rig.host)).includes(page)).toBe(exists);
+    const importedBy = editors(await documentHistory(rig.host, page));
+    expect(
+      rig.host.localBrain.storage.docRegistry.idForPath(storedDocumentPath(page)) !== undefined,
+    ).toBe(exists);
 
     const paragraph = new Y.XmlElement('paragraph');
     paragraph.insert(0, [new Y.XmlText('Typed in a window.')]);
     document.getXmlFragment('default').push([paragraph]);
 
     await expect
-      .poll(async () => editors(await documentHistory(rig.host, `${page}.md`)).length, {
+      .poll(async () => editors(await documentHistory(rig.host, page)).length, {
         timeout: 10_000,
         interval: 100,
       })
       .toBeGreaterThan(importedBy.length);
-    expect(addedSince(importedBy, editors(await documentHistory(rig.host, `${page}.md`)))).toEqual([
+    expect(addedSince(importedBy, editors(await documentHistory(rig.host, page)))).toEqual([
       principal.id,
     ]);
   },

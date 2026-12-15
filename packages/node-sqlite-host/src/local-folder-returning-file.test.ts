@@ -1,5 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, expect, test } from 'vitest';
 import {
   bootFolderHostRig,
@@ -19,8 +21,8 @@ afterEach(async () => {
   for (const sandbox of sandboxes.splice(0)) await sandbox.close();
 });
 
-function pageId(host: LocalFolderHost, name: string): string | undefined {
-  return host.localBrain.storage.docRegistry.idForName(name);
+function pageId(host: LocalFolderHost, name: DocumentPath): string | undefined {
+  return host.localBrain.storage.docRegistry.idForPath(name);
 }
 
 async function trashEntries(host: LocalFolderHost) {
@@ -36,7 +38,7 @@ test('a file that reappears at a deleted page path is a new page, and the old pa
   await host.opening;
   const imported = await newestVersion(host, 'plan.md');
   await writeAsAgent(host, 'plan', '# Plan\n\nOld words, edited.\n');
-  const oldId = pageId(host, 'plan');
+  const oldId = pageId(host, storedDocumentPath('plan.md'));
   expect(oldId).toEqual(expect.any(String));
   const oldHistory = await documentHistory(host, 'plan.md');
   expect(oldHistory.versions[0]?.version).not.toBe(imported);
@@ -48,7 +50,7 @@ test('a file that reappears at a deleted page path is a new page, and the old pa
   await writeFile(join(rig.folder, 'plan.md'), '# Plan\n\nNew words.\n');
   await host.localBrain.files.reconcile();
 
-  const newId = pageId(host, 'plan');
+  const newId = pageId(host, storedDocumentPath('plan.md'));
   expect(newId).toEqual(expect.any(String));
   expect(newId).not.toBe(oldId);
   expect(await documentContent(host, 'plan')).toBe('# Plan\n\nNew words.\n');
@@ -64,8 +66,8 @@ test('a file that reappears at a deleted page path is a new page, and the old pa
   expect(await readFile(join(rig.folder, 'plan-1.md'), 'utf8')).toBe(
     '# Plan\n\nOld words, edited.\n',
   );
-  expect(pageId(host, 'plan-1')).toBe(oldId);
-  expect(pageId(host, 'plan')).toBe(newId);
+  expect(pageId(host, storedDocumentPath('plan-1.md'))).toBe(oldId);
+  expect(pageId(host, storedDocumentPath('plan.md'))).toBe(newId);
   expect(await documentHistory(host, 'plan-1.md')).toEqual(oldHistory);
   expect(await trashEntries(host)).toEqual([]);
 }, 60_000);

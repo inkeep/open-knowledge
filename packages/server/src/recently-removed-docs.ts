@@ -1,20 +1,22 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+
 const DEFAULT_CAPACITY = 10_000;
 
 export type RemovalEntry =
-  | { kind: 'renamed'; newDocName: string; addedAt: number }
+  | { kind: 'renamed'; newDocName: DocumentPath; addedAt: number }
   | { kind: 'deleted'; addedAt: number };
 
 export interface RecentlyRemovedDocsHooks {
-  onEviction?: (docName: string) => void;
+  onEviction?: (docName: DocumentPath) => void;
   onSizeChange?: (size: number) => void;
   onMutate?: () => void;
   now?: () => number;
 }
 
 export class RecentlyRemovedDocs {
-  private readonly map = new Map<string, RemovalEntry>();
+  private readonly map = new Map<DocumentPath, RemovalEntry>();
   private readonly capacity: number;
-  private readonly onEviction: ((docName: string) => void) | undefined;
+  private readonly onEviction: ((docName: DocumentPath) => void) | undefined;
   private readonly onSizeChange: ((size: number) => void) | undefined;
   private readonly onMutate: (() => void) | undefined;
   private readonly now: () => number;
@@ -27,15 +29,15 @@ export class RecentlyRemovedDocs {
     this.now = hooks.now ?? Date.now;
   }
 
-  setRenamed(oldDocName: string, newDocName: string): void {
+  setRenamed(oldDocName: DocumentPath, newDocName: DocumentPath): void {
     this.put(oldDocName, { kind: 'renamed', newDocName, addedAt: this.now() });
   }
 
-  setDeleted(docName: string): void {
+  setDeleted(docName: DocumentPath): void {
     this.put(docName, { kind: 'deleted', addedAt: this.now() });
   }
 
-  get(docName: string): RemovalEntry | undefined {
+  get(docName: DocumentPath): RemovalEntry | undefined {
     const entry = this.map.get(docName);
     if (entry === undefined) return undefined;
     this.map.delete(docName);
@@ -43,18 +45,18 @@ export class RecentlyRemovedDocs {
     return entry;
   }
 
-  has(docName: string): boolean {
+  has(docName: DocumentPath): boolean {
     return this.map.has(docName);
   }
 
-  peek(docName: string): RemovalEntry | undefined {
+  peek(docName: DocumentPath): RemovalEntry | undefined {
     return this.map.get(docName);
   }
 
-  renamedTo(docName: string): string | undefined {
-    const visited = new Set([docName]);
+  renamedTo(docName: DocumentPath): DocumentPath | undefined {
+    const visited = new Set<DocumentPath>([docName]);
     let entry = this.map.get(docName);
-    let target: string | undefined;
+    let target: DocumentPath | undefined;
     while (entry?.kind === 'renamed') {
       target = entry.newDocName;
       if (visited.has(target)) return undefined;
@@ -64,7 +66,7 @@ export class RecentlyRemovedDocs {
     return target;
   }
 
-  delete(docName: string): void {
+  delete(docName: DocumentPath): void {
     if (this.map.delete(docName)) {
       this.onSizeChange?.(this.map.size);
       this.onMutate?.();
@@ -75,15 +77,15 @@ export class RecentlyRemovedDocs {
     return this.map.size;
   }
 
-  entries(): Array<[string, RemovalEntry]> {
+  entries(): Array<[DocumentPath, RemovalEntry]> {
     return [...this.map.entries()];
   }
 
-  restore(docName: string, entry: RemovalEntry): void {
+  restore(docName: DocumentPath, entry: RemovalEntry): void {
     this.put(docName, entry);
   }
 
-  private put(docName: string, entry: RemovalEntry): void {
+  private put(docName: DocumentPath, entry: RemovalEntry): void {
     if (this.capacity === 0) {
       this.onSizeChange?.(0);
       return;

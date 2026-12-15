@@ -7,7 +7,7 @@ import {
 } from '@inkeep/openknowledge-core';
 import { CustodyStore } from '@inkeep/openknowledge-daemon';
 import type { BrainTransaction as ProjectTransaction } from '@inkeep/openknowledge-sqlite-storage/db/contract';
-import { importedDocNameForFile } from './document-class.ts';
+import { documentPathOfFile } from './document-class.ts';
 
 export const DOCUMENT_NOTICE_ACTOR = 'local-file-sync';
 export const KEPT_VERSION_NOTICE_REASON = 'document-version-kept';
@@ -94,7 +94,7 @@ export function resolveKeptVersionNotice(
   if (doc === undefined || doc.deleted_at !== null) return { state: 'withdrawn' };
   const file = mappedFileOf(tx, brainId, row.doc_id) ?? notice.file;
   if (file === notice.file) return { state: 'current', notice };
-  return { state: 'updated', notice: { ...notice, docName: importedDocNameForFile(file), file } };
+  return { state: 'updated', notice: { ...notice, docName: documentPathOfFile(file), file } };
 }
 
 export function settleKeptVersionNotice(

@@ -61,7 +61,6 @@ describe('local: a PDF shown while the first listing is in flight', () => {
           modified: '2026-10-01T00:00:00.000Z',
           changeKey: CHANGE_KEY,
           isSymlink: false,
-          canonicalDocName: null,
           targetPath: null,
         },
       ]);

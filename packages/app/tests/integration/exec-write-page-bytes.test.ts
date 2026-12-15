@@ -59,7 +59,7 @@ async function openPage(s: TestServer, docName: string, content: string): Promis
 }
 
 async function putSkillFile(s: TestServer, docName: string, content: string): Promise<Response> {
-  return writeDocumentAt(`${s.baseUrl}/v1/brains/local`, `${docName}.md`, {
+  return writeDocumentAt(`${s.baseUrl}/v1/brains/local`, docName, {
     content,
     mode: 'replace',
   });
@@ -81,7 +81,7 @@ async function createSkillReference(
     /\/SKILL\.md$/,
     '',
   );
-  const docName = `${skillDir}/references/notes`;
+  const docName = `${skillDir}/references/notes.md`;
   const seeded = await putSkillFile(s, docName, SKILL_REFERENCE);
   expect(seeded.status, await seeded.clone().text()).toBe(200);
   return { docName, file: join(s.contentDir, skillDir, 'references', 'notes.md') };

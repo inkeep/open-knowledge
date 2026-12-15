@@ -13,7 +13,7 @@ import {
 } from '../page-list-cache';
 import { toWikiLinkSlug } from './wiki-link-helpers';
 
-const PAGES = new Set(['index', 'notes/acp.daemon', 'notes/roadmap']);
+const PAGES = new Set(['index.md', 'notes/acp.daemon.md', 'notes/roadmap.md']);
 const ASSET_PATHS = new Set(['files/meeting.pdf']);
 
 vi.doMock('../link-preview/use-internal-doc-preview.ts', () => ({
@@ -38,11 +38,7 @@ vi.doMock('../../components/PageListContext', () => ({
 }));
 
 beforeEach(() => {
-  publishListedDocuments({
-    index: 'index.md',
-    'notes/acp.daemon': 'notes/acp.daemon.md',
-    'notes/roadmap': 'notes/roadmap.md',
-  });
+  publishListedDocuments(['index.md', 'notes/acp.daemon.md', 'notes/roadmap.md']);
 });
 
 afterEach(() => {

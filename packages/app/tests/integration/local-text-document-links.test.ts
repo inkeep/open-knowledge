@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import { z } from 'zod';
 import {
@@ -13,7 +14,7 @@ const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 const BacklinksSchema = z.object({ items: z.array(z.object({ path: z.string() })) });
 const RenameResponseSchema = z.object({
-  renamed: z.array(z.object({ fromDocName: z.string(), toDocName: z.string() })),
+  renamed: z.array(z.object({ fromPath: z.string(), toPath: z.string() })),
 });
 
 async function readBody<T>(response: Promise<Response>, schema: z.ZodType<T>): Promise<T> {
@@ -84,7 +85,7 @@ describe('text documents in the local link index', () => {
   test('renaming a page leaves a text document that names it in link form byte-identical', async () => {
     await withHarnessLocalHost(LINKING_TEXT_DOCUMENTS, async (probe) => {
       await appendLive(probe, 'config.yaml', `#${LINK_FORMS}`);
-      await appendLive(probe, 'journal', `\nNow linked:${LINK_FORMS}`);
+      await appendLive(probe, 'journal.md', `\nNow linked:${LINK_FORMS}`);
       await pollUntil(
         async () => (await backlinkSources(probe, 'notes.md')).includes('journal.md'),
         15_000,
@@ -103,8 +104,8 @@ describe('text documents in the local link index', () => {
 
       const { renamed } = await renamePage(probe, 'notes.md', 'renamed.md');
 
-      expect(renamed).toEqual([{ fromDocName: 'notes', toDocName: 'renamed' }]);
-      expect((await readLoadedDocument(probe, 'journal')).source).toContain('[x](renamed.md)');
+      expect(renamed).toEqual([{ fromPath: 'notes.md', toPath: 'renamed.md' }]);
+      expect((await readLoadedDocument(probe, 'journal.md')).source).toContain('[x](renamed.md)');
       expect((await readLoadedDocument(probe, 'config.yaml')).source).toBe(textBefore);
       expect(await readFile(join(folder, 'config.yaml'))).toEqual(diskBefore);
     });
@@ -123,7 +124,7 @@ describe('text documents in the local link index', () => {
       await renamePage(probe, 'data.json', 'rows.json');
       await renamePage(probe, 'report.csv', 'summary.csv');
 
-      expect((await readLoadedDocument(probe, 'page')).source).toBe(
+      expect((await readLoadedDocument(probe, 'page.md')).source).toBe(
         '# Page\n\n[c](settings.yaml)\n\n[[settings.yaml]]\n\n![[rows.json]]\n\n<File src="summary.csv" />\n',
       );
       expect((await readLoadedDocument(probe, 'app.ts')).source).toBe(MOVED_CODE);
@@ -136,21 +137,22 @@ describe('text documents in the local link index', () => {
     await withHarnessLocalHost(CONVERTED_TEXT_DOCUMENT, async (probe) => {
       const persistence = probe.server.localBrain.storage.collaborationPersistence;
       await pollUntil(
-        async () => (await persistence.readMirroredHead?.('ideas.txt'))?.ok === true,
+        async () =>
+          (await persistence.readMirroredHead?.(storedDocumentPath('ideas.txt')))?.ok === true,
         15_000,
         50,
         'the head mirror of ideas.txt to be written',
       );
 
       expect((await renamePage(probe, 'ideas.txt', 'ideas.md')).renamed).toEqual([
-        { fromDocName: 'ideas.txt', toDocName: 'ideas' },
+        { fromPath: 'ideas.txt', toPath: 'ideas.md' },
       ]);
-      expect(probe.server.serverInstance.hocuspocus.documents.has('ideas')).toBe(false);
+      expect(probe.server.serverInstance.hocuspocus.documents.has('ideas.md')).toBe(false);
 
       const { renamed } = await renamePage(probe, 'other.md', 'renamed.md');
 
-      expect(renamed).toEqual([{ fromDocName: 'other', toDocName: 'renamed' }]);
-      expect((await readLoadedDocument(probe, 'ideas')).source).toBe(
+      expect(renamed).toEqual([{ fromPath: 'other.md', toPath: 'renamed.md' }]);
+      expect((await readLoadedDocument(probe, 'ideas.md')).source).toBe(
         'See [x](renamed.md) for more.\n',
       );
     });

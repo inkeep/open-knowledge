@@ -44,7 +44,7 @@ test.describe('FileTree sidebar rename — content preservation', () => {
     await renameInput.press('Enter');
 
     const destination = page.locator(
-      '[data-ok-activity-host="renamed-doc"] .ProseMirror[contenteditable="true"]',
+      '[data-ok-activity-host="renamed-doc.md"] .ProseMirror[contenteditable="true"]',
     );
     await expect(destination).toBeVisible({ timeout: 15_000 });
     await expect(destination).toContainText(MARKER);
@@ -53,7 +53,7 @@ test.describe('FileTree sidebar rename — content preservation', () => {
         'keydown',
         (event) => {
           const editor = document.querySelector(
-            '[data-ok-activity-host="renamed-doc"] .ProseMirror[contenteditable="true"]',
+            '[data-ok-activity-host="renamed-doc.md"] .ProseMirror[contenteditable="true"]',
           );
           document.body.dataset.renameFirstKeyTarget =
             editor?.contains(event.target as Node) === true ? 'editor' : 'other';
@@ -119,7 +119,7 @@ test.describe('FileTree sidebar rename — content preservation', () => {
       const response = await route.fetch();
       if (
         (body?.kind === 'file' &&
-          body?.fromPath === 'bar/hello' &&
+          body?.fromPath === 'bar/hello.md' &&
           body?.toPath === 'bar/something.md') ||
         body?.path === 'bar/something.md'
       ) {
@@ -157,7 +157,7 @@ test.describe('FileTree sidebar rename — content preservation', () => {
       timeout: 10_000,
     });
     const destination = page.locator(
-      '[data-ok-activity-host="bar/something"] .ProseMirror[contenteditable="true"]',
+      '[data-ok-activity-host="bar/something.md"] .ProseMirror[contenteditable="true"]',
     );
     await expect(destination).toBeVisible({ timeout: 15_000 });
     await expect(destination).toContainText('rename-stays-here');
@@ -174,7 +174,7 @@ test.describe('FileTree sidebar rename — content preservation', () => {
     await page.goto('/#/source-mode-doc.md');
     await page.getByRole('button', { name: 'Markdown editor', pressed: false }).click();
     const source = page.locator(
-      '[data-ok-activity-host="source-mode-doc"] .cm-content[contenteditable="true"]',
+      '[data-ok-activity-host="source-mode-doc.md"] .cm-content[contenteditable="true"]',
     );
     await expect(source).toBeVisible({ timeout: 15_000 });
     await expect(source).toContainText('source-before');
@@ -192,7 +192,7 @@ test.describe('FileTree sidebar rename — content preservation', () => {
 
     await expect(page).toHaveURL(/#\/source-mode-renamed\.md$/);
     const destination = page.locator(
-      '[data-ok-activity-host="source-mode-renamed"] .cm-content[contenteditable="true"]',
+      '[data-ok-activity-host="source-mode-renamed.md"] .cm-content[contenteditable="true"]',
     );
     await expect(destination).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => readSourceCaretHead(page)).toBe(sourceCaret);

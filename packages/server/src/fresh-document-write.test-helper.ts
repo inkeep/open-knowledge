@@ -22,7 +22,7 @@ const CALLABLE_CONTEXTS = new Set([
 
 export function isFreshDocumentWrite(call: Node): boolean {
   if (!Node.isCallExpression(call)) return false;
-  const document = call.getArguments()[1];
+  const document = call.getArguments()[0];
   if (!document || !Node.isIdentifier(document)) return false;
   const declaration = document.getSymbol()?.getDeclarations().find(Node.isVariableDeclaration);
   if (!declaration) return false;
@@ -58,7 +58,7 @@ export function isFreshDocumentWrite(call: Node): boolean {
   if (
     call
       .getArguments()
-      .slice(2)
+      .slice(1)
       .some(
         (argument) =>
           Node.isCallExpression(argument) ||

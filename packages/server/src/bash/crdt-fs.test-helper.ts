@@ -1,6 +1,6 @@
 import { cloudAssetContentType } from '@inkeep/openknowledge-core/asset-type';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import * as Y from 'yjs';
-import { createDocExtensions, splitDocFilename } from '../doc-extensions.ts';
 import {
   createAssetMoveRewriteContext,
   rewriteAssetLinksForMoves,
@@ -25,8 +25,6 @@ import { storedTextReader } from '../storage/stored-text-reader.ts';
 import { stagedUpdate } from './commit-staged.ts';
 import type { StagedDocument, StoredFileDeps } from './crdt-fs.ts';
 import { RefusalLog } from './refusals.ts';
-
-const docExtensions = createDocExtensions();
 
 interface StoredFile {
   readonly content: string;
@@ -135,11 +133,11 @@ export function memoryStore(
   const byName = new Map<string, LedgerFile>();
   for (const [filename, value] of Object.entries(files)) {
     const file = typeof value === 'string' ? { content: value } : value;
-    const { name, suffix } = splitDocFilename(filename);
+    const path = storedDocumentPath(filename);
     const doc = new Y.Doc();
     doc.getText('source').insert(0, file.content);
-    byName.set(name, {
-      entry: { id: parseDocId(filename), name, suffix, canonicalPath: filename },
+    byName.set(path, {
+      entry: { id: parseDocId(filename), path },
       updates: [Y.encodeStateAsUpdate(doc)],
       modifiedAt: file.modifiedAt ?? 0,
       mirrorSeq: file.mirrored === false ? undefined : 1,
@@ -172,7 +170,7 @@ export function memoryStore(
     ]),
   );
   const assetHeadReads: string[] = [];
-  const writtenBy = new Map<string, Set<string>>();
+  const writtenBy = new Map<string, Set<DocumentPath>>();
   const readable = (name: string): LedgerFile | undefined => {
     if (failing.has(name)) throw storageOutage();
     return byName.get(name);
@@ -199,7 +197,6 @@ export function memoryStore(
   const stagedUpdateOf = async (document: StagedDocument | undefined): Promise<Uint8Array> => {
     if (!document) return new Uint8Array();
     const built = await stagedUpdate(
-      docExtensions,
       replayStoredState,
       document,
       options.maxDocBytes ?? 16 * 1024 * 1024,
@@ -214,7 +211,10 @@ export function memoryStore(
     replayStoredState,
     stagedUpdateOf,
     recordWrite: (session: string, name: string): void => {
-      writtenBy.set(session, new Set([...(writtenBy.get(session) ?? []), name]));
+      writtenBy.set(
+        session,
+        new Set([...(writtenBy.get(session) ?? []), storedDocumentPath(name)]),
+      );
     },
     headText: (name: string): string => {
       const file = fileNamed(name);
@@ -283,7 +283,7 @@ export function memoryStore(
           const content = textAt(file, file.mirrorSeq);
           if (!needles.some((needle) => content.includes(needle))) return [];
           return [
-            { name: file.entry.name, content, changeKey: `${file.entry.name}:${file.mirrorSeq}` },
+            { name: file.entry.path, content, changeKey: `${file.entry.path}:${file.mirrorSeq}` },
           ];
         });
         if (options !== undefined && heads.length > options.limit) return { truncated: true };
@@ -298,16 +298,16 @@ export function memoryStore(
               return new Map(
                 [...byName.values()].flatMap((file) => {
                   if (file.mirrorSeq === undefined) return [];
-                  if (file.updates.length > file.mirrorSeq) return [[file.entry.name, true]];
+                  if (file.updates.length > file.mirrorSeq) return [[file.entry.path, true]];
                   const content = asciiFold(textAt(file, file.mirrorSeq));
-                  return [[file.entry.name, folded.some((needle) => content.includes(needle))]];
+                  return [[file.entry.path, folded.some((needle) => content.includes(needle))]];
                 }),
               );
             },
           }),
-      statStoredHeads: async (names: readonly string[]) => {
+      statStoredHeads: async (names: readonly DocumentPath[]) => {
         calls.statStoredHeads++;
-        const stats = new Map<string, StoredHeadStat>();
+        const stats = new Map<DocumentPath, StoredHeadStat>();
         for (const name of names) {
           const file = readable(name);
           if (file) {
@@ -333,7 +333,7 @@ export function memoryStore(
         const seq = file.updates.length;
         return { ok: true, content: textAt(file, seq), version: { epoch: EPOCH, seq } };
       },
-      recentlyWrittenDocs: async (session: string): Promise<readonly string[]> => [
+      recentlyWrittenDocs: async (session: string): Promise<readonly DocumentPath[]> => [
         ...(writtenBy.get(session) ?? []),
       ],
       readStoredTextAt: storedTextReader(replayStoredState),

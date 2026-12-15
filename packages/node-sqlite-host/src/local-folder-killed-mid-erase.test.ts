@@ -94,7 +94,7 @@ test.each(['step-before-json', 'erase-before-handoff'] as const)(
       }),
     ).toEqual({});
     expect(readFileSync(journal, 'utf8')).not.toContain('"plan"');
-    expect(host.localBrain.storage.docRegistry.list()).toEqual(['kept']);
+    expect(host.localBrain.storage.docRegistry.list()).toEqual(['kept.md']);
   },
 );
 

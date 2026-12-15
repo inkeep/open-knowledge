@@ -11,7 +11,7 @@ import { isUnauthorized } from '@/lib/cloud-brain-catalog';
 import { accountQueryPrefix } from '@/lib/data/query-client';
 import { PENDING_MENTION_NAME } from '@/lib/data/resources/mention-people';
 import { readEveryoneWithBrainAccess } from '@/lib/data/settings-reads';
-import { isPagePath } from '@/lib/document-paths';
+import { isPagePath } from '@/lib/listed-entry';
 import { cloudAccountRef, cloudBrainStorageScope } from '@/lib/storage-scope';
 import { accountApiOf } from './shell-data';
 

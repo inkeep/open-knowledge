@@ -1,4 +1,4 @@
-import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { DocExtension } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -32,7 +32,6 @@ import {
   type ShortcutEventLike,
   type ShortcutPlatform,
 } from '@/lib/keyboard-shortcuts';
-import type { DocExtension } from './extension-picker-utils';
 
 interface NewItemDialogProps {
   open: boolean;
@@ -68,12 +67,6 @@ function pathErrorDescriptor(error: PathValidationError): MessageDescriptor {
     case 'null-byte':
       return msg`Path cannot contain null bytes`;
   }
-}
-
-export function ensureMdExtension(name: string): string {
-  const lower = name.toLowerCase();
-  if (lower.endsWith('.md') || lower.endsWith('.mdx')) return name;
-  return `${name}.md`;
 }
 
 export function composeNewItemPath(args: {
@@ -200,13 +193,8 @@ export function NewItemDialog({
       return;
     }
     onOpenChange(false);
-    openCreatedPage(
-      result.docName,
-      storedDocumentPath(path),
-      addPage,
-      createStartedInScopeGeneration,
-    );
-    onCreated?.(result.docName);
+    openCreatedPage(result.path, addPage, createStartedInScopeGeneration);
+    onCreated?.(result.path);
   }
 
   const dirDisplay = initialDir || t`(root)`;

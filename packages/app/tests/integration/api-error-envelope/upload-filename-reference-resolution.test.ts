@@ -8,6 +8,7 @@ import {
   createTestServer,
   pollUntil,
   readTestDoc,
+  recheckLocalFiles,
   type TestServer,
 } from '../test-harness';
 
@@ -35,10 +36,11 @@ function codePointsOf(s: string): number[] {
   return [...s].map((c) => c.codePointAt(0) as number);
 }
 
-function seedDir(id: string): string {
+async function seedDir(id: string): Promise<string> {
   const dir = join(server.contentDir, 'docs', id);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'guide.md'), '# Guide\n');
+  await recheckLocalFiles(server);
   return dir;
 }
 
@@ -60,7 +62,7 @@ describe('uploaded asset names, from the wire to the reader', () => {
 
   test('the bytes on disk are the bytes the reader gets, and the reference resolves', async () => {
     const id = 'ref-resolution';
-    const dir = seedDir(id);
+    const dir = await seedDir(id);
 
     const uploaded = await uploadOverV1(server.baseUrl, pngFixture(), {
       name: SENT,
@@ -80,12 +82,14 @@ describe('uploaded asset names, from the wire to the reader', () => {
     ).toBe(false);
 
     await agentWriteMd(server.port, `\n![shot](guide.assets/${src})\n`, {
-      docName: `docs/${id}/guide`,
+      docName: `docs/${id}/guide.md`,
       position: 'append',
     });
-    await pollUntil(() => readTestDoc(server.contentDir, `docs/${id}/guide`).includes('![shot]('));
+    await pollUntil(() =>
+      readTestDoc(server.contentDir, `docs/${id}/guide.md`).includes('![shot]('),
+    );
 
-    const doc = readTestDoc(server.contentDir, `docs/${id}/guide`);
+    const doc = readTestDoc(server.contentDir, `docs/${id}/guide.md`);
     const ref = /!\[shot\]\(([^)]*)\)/.exec(doc)?.[1];
     expect(ref, `document was: ${JSON.stringify(doc)}`).toBeDefined();
 

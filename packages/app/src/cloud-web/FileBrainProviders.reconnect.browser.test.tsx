@@ -59,7 +59,7 @@ const access: FileAccess = {
   brainId: '11111111-2222-4333-8444-555555555555',
   documentId: '22222222-2222-4333-8444-555555555555',
   path: storedDocumentPath('shared.md'),
-  docName: 'shared',
+  docName: 'shared.md',
   docExt: '.md',
   principalId: 'guest-id',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,
@@ -323,7 +323,7 @@ test('a stale-name protocol denial follows the still-shared stable ID instead of
   );
   rig.href = '/workspace/project/~/renamed.md';
   refresh();
-  await waitFor(() => expect(currentPool()?.readOnlyDocument?.docName).toBe('renamed'));
+  await waitFor(() => expect(currentPool()?.readOnlyDocument?.docName).toBe('renamed.md'));
   expect(currentPool()?.readOnlyDocument?.collaborationUrl).toContain(
     `documentId=${access.documentId}`,
   );

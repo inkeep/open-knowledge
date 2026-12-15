@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import type { StagedCommitOutcome } from './bash/commit-staged.ts';
 import type { ExecCallDeps } from './bash/exec-call.ts';
@@ -8,8 +9,12 @@ import {
 } from './document-to-stored-file.ts';
 import { parseDocId } from './storage/doc-id.ts';
 
-const TEXT = 'notes/run.sh';
-const PAGE = { kind: 'create', path: `${TEXT}.md`, content: '# Run\n' } as const;
+const TEXT = storedDocumentPath('notes/run.sh');
+const PAGE = {
+  kind: 'create',
+  path: storedDocumentPath('notes/run.sh.md'),
+  content: '# Run\n',
+} as const;
 const CALLER = { attribution: { actor: 'agent-test', session: 'session-test' } };
 
 function commitAnswered(outcome: StagedCommitOutcome): PageOverTextSiblingDeps {
@@ -18,7 +23,7 @@ function commitAnswered(outcome: StagedCommitOutcome): PageOverTextSiblingDeps {
     docRegistry: {
       resolvePath: (path) =>
         path === TEXT
-          ? { ok: true, kind: 'doc', id: 'doc-run', name: TEXT }
+          ? { ok: true, id: parseDocId('doc-run'), path: TEXT }
           : { ok: false, reason: 'not-found' },
       pathForId: (id) => (id === 'doc-run' ? TEXT : undefined),
     } as PageOverTextSiblingDeps['docRegistry'],
@@ -60,7 +65,7 @@ describe('a page taking the name a text document holds', () => {
       commitAnswered({
         kind: 'committed',
         committed: [],
-        docIds: new Map([[TEXT, { id, epoch: '1' }]]),
+        docIds: new Map([[PAGE.path, { id, epoch: '1' }]]),
       }),
       PAGE,
       CALLER,
@@ -71,7 +76,7 @@ describe('a page taking the name a text document holds', () => {
   test('a page whose name no text document holds answers not-found', async () => {
     const placed = await placePageOverTextSibling(
       commitAnswered({ kind: 'committed', committed: [], docIds: new Map() }),
-      { kind: 'create', path: 'notes/other.md', content: '' },
+      { kind: 'create', path: storedDocumentPath('notes/other.md'), content: '' },
       CALLER,
     );
 

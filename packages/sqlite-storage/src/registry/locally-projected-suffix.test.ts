@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
@@ -44,40 +46,56 @@ async function storedName(id: DocId): Promise<string | undefined> {
   return result.rows[0]?.name;
 }
 
-function snapshotSuffix(registry: SqliteDocRegistry, name: string): string | undefined {
-  return registry.catalogSnapshot().find((entry) => entry.name === name)?.suffix;
+function snapshotPath(registry: SqliteDocRegistry, id: DocId): string | undefined {
+  return registry.catalogSnapshot().find((entry) => entry.id === id)?.path;
 }
 
-async function created(registry: SqliteDocRegistry, name: string): Promise<DocId> {
-  const result = await registry.create(name, '', attribution);
+async function created(
+  registry: SqliteDocRegistry,
+  name: DocumentPath,
+): Promise<{ readonly id: DocId; readonly path: DocumentPath }> {
+  const result = await registry.create(name, attribution);
   if (!result.ok) throw new Error(`create ${name} refused: ${result.reason}`);
-  return result.id;
+  return result;
 }
 
 test('on a locally projected brain an svg page is stored, reported and reloaded as Markdown', async () => {
   const registry = await openRegistry(true);
-  const id = await created(registry, 'img/logo.svg');
+  const { id } = await created(registry, storedDocumentPath('img/logo.svg'));
 
   expect(registry.pathForId(id)).toBe('img/logo.svg.md');
-  expect(snapshotSuffix(registry, 'img/logo.svg')).toBe('.md');
+  expect(snapshotPath(registry, id)).toBe('img/logo.svg.md');
   expect(await storedName(id)).toBe('logo.svg.md');
 
   const reopened = await createSqliteDocRegistry({ db, brainId });
   expect(reopened.pathForId(id)).toBe('img/logo.svg.md');
-  expect(snapshotSuffix(reopened, 'img/logo.svg')).toBe('.md');
+  expect(snapshotPath(reopened, id)).toBe('img/logo.svg.md');
 });
 
 test('on a locally projected brain a rename keeps the stored class and never stores an svg as text-only', async () => {
   const registry = await openRegistry(true);
-  const svg = await created(registry, 'logo.svg');
-  const mermaid = await created(registry, 'flow.mmd');
+  const { id: svg, path: svgPath } = await created(registry, storedDocumentPath('logo.svg'));
+  const { id: mermaid, path: mermaidPath } = await created(
+    registry,
+    storedDocumentPath('flow.mmd'),
+  );
   expect(await storedName(mermaid)).toBe('flow.mmd');
 
   expect(
-    await registry.rename({ scope: 'doc', from: 'logo.svg', to: 'diagram.mmd', attribution }),
+    await registry.rename({
+      scope: 'doc',
+      from: svgPath,
+      to: storedDocumentPath('diagram.mmd.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   expect(
-    await registry.rename({ scope: 'doc', from: 'flow.mmd', to: 'flow.svg', attribution }),
+    await registry.rename({
+      scope: 'doc',
+      from: mermaidPath,
+      to: storedDocumentPath('flow.svg'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
 
   expect(await storedName(svg)).toBe('diagram.mmd.md');
@@ -105,29 +123,31 @@ test('on a locally projected brain an exec-created page keeps an empty suffix on
       renamedDocs: [],
       createdFolders: [],
       createdDocs: [
-        { name: 'icon.svg', suffix: '' },
-        { name: 'logo.png', suffix: '' },
-        { name: 'flow.mmd', suffix: '' },
+        storedDocumentPath('icon.svg'),
+        storedDocumentPath('logo.png'),
+        storedDocumentPath('flow.mmd'),
       ],
       createdAssets: [],
       attribution,
     },
   );
-  const stored = async (name: string) => {
-    const id = registry.idForName(name);
-    if (id === undefined) throw new Error(`exec created no ${name} page`);
-    return { path: registry.pathForId(id), name: await storedName(id) };
+  const storedNameAt = async (path: DocumentPath) => {
+    const id = registry.idForPath(path);
+    if (id === undefined) throw new Error(`exec created no ${path} page`);
+    return storedName(id);
   };
 
-  expect(await stored('icon.svg')).toEqual({ path: 'icon.svg.md', name: 'icon.svg.md' });
-  expect(await stored('logo.png')).toEqual({ path: 'logo.png.md', name: 'logo.png.md' });
-  expect(await stored('flow.mmd')).toEqual({ path: 'flow.mmd', name: 'flow.mmd' });
+  expect(registry.idForPath(storedDocumentPath('icon.svg'))).toBeUndefined();
+  expect(await storedNameAt(storedDocumentPath('icon.svg.md'))).toBe('icon.svg.md');
+  expect(registry.idForPath(storedDocumentPath('logo.png'))).toBeUndefined();
+  expect(await storedNameAt(storedDocumentPath('logo.png.md'))).toBe('logo.png.md');
+  expect(await storedNameAt(storedDocumentPath('flow.mmd'))).toBe('flow.mmd');
 });
 
 test('on a locally projected brain an exec rename to a non-document name is stored as Markdown', async () => {
   const registry = await openRegistry(true);
-  const page = await created(registry, 'note');
-  const mermaid = await created(registry, 'flow.mmd');
+  const { id: page } = await created(registry, storedDocumentPath('note.md'));
+  const { id: mermaid } = await created(registry, storedDocumentPath('flow.mmd'));
   await registry.runExecCommit(
     async (plan) => {
       if (!plan.ok) throw new Error(`exec plan refused: ${plan.reason}`);
@@ -139,8 +159,8 @@ test('on a locally projected brain an exec rename to a non-document name is stor
       deletedDocs: [],
       deletedFolders: [],
       renamedDocs: [
-        { from: 'note', to: 'logo.png', suffix: '' },
-        { from: 'flow.mmd', to: 'chart.mmd', suffix: '' },
+        { from: storedDocumentPath('note.md'), to: storedDocumentPath('logo.png') },
+        { from: storedDocumentPath('flow.mmd'), to: storedDocumentPath('chart.mmd') },
       ],
       createdFolders: [],
       createdDocs: [],
@@ -157,12 +177,12 @@ test('on a locally projected brain an exec rename to a non-document name is stor
 
 test('without a local projection an empty suffix is stored as requested', async () => {
   const registry = await openRegistry(false);
-  const svg = await created(registry, 'logo.svg');
-  const png = await created(registry, 'logo.png');
+  const { id: svg } = await created(registry, storedDocumentPath('logo.svg'));
+  const { id: png } = await created(registry, storedDocumentPath('logo.png'));
 
   expect(registry.pathForId(svg)).toBe('logo.svg');
   expect(registry.pathForId(png)).toBe('logo.png');
-  expect(snapshotSuffix(registry, 'logo.svg')).toBe('');
+  expect(snapshotPath(registry, svg)).toBe('logo.svg');
   expect(await storedName(svg)).toBe('logo.svg');
   expect(await storedName(png)).toBe('logo.png');
 

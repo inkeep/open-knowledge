@@ -1607,7 +1607,7 @@ function loneFileSessionOf(appWindow: AppWindow<BrowserWindow>): LoneFileSession
   if (identity === undefined || context?.ephemeral === undefined) return null;
   return {
     origin: loneFileServerOrigin(context.port),
-    documentName: identity.docName,
+    documentName: identity.documentPath,
     fileName: basename(identity.canonicalFilePath),
     path: identity.canonicalFilePath,
   };
@@ -1872,7 +1872,7 @@ async function openLoneFile(
   await wm.createEphemeralWindow({
     canonicalFilePath: plan.canonicalFilePath,
     contentDir: plan.contentDir,
-    docName: plan.docName,
+    documentPath: plan.path,
     bounds: placement.bounds,
   });
   appState = addRecentFile(appState, plan.canonicalFilePath, basename(plan.canonicalFilePath));

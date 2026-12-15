@@ -35,14 +35,14 @@ afterEach(() => {
 
 describe('the read-only banner shows a size only while it describes the current file', () => {
   test.each([
-    ['its content changes', () => noteServerContentChanged(['notes/big'])],
+    ['its content changes', () => noteServerContentChanged(['notes/big.md'])],
     ['every page may have changed', () => noteServerContentChanged(undefined)],
     [
       'the connection comes back',
       () => emitDocumentsChanged(['files', 'comments'], { reconnect: true }),
     ],
   ])('after %s, the banner names the limit without the opening size', async (_case, notify) => {
-    openPageAt600KiB('notes/big');
+    openPageAt600KiB('notes/big.md');
     expect(bannerText()).toContain('big.md is 600 KiB, over the 512 KiB limit for editing');
 
     act(notify);
@@ -54,12 +54,12 @@ describe('the read-only banner shows a size only while it describes the current 
   });
 
   test('a change to another page leaves the opening size in place', () => {
-    openPageAt600KiB('notes/big');
+    openPageAt600KiB('notes/big.md');
 
-    act(() => noteServerContentChanged(['notes/other']));
+    act(() => noteServerContentChanged(['notes/other.md']));
     expect(bannerText()).toContain('big.md is 600 KiB');
 
-    act(() => noteServerContentChanged(['notes/big']));
+    act(() => noteServerContentChanged(['notes/big.md']));
     expect(bannerText()).toContain('big.md is over the 512 KiB limit for editing');
   });
 });

@@ -99,12 +99,12 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => pool.dispose());
 
-    pool.open('test-doc');
-    pool.setActive('test-doc');
+    pool.open('test-doc.md');
+    pool.setActive('test-doc.md');
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
 
-    const preState = getServerState(server, 'test-doc');
+    const preState = getServerState(server, 'test-doc.md');
     if (!preState) throw new Error('server has no test-doc loaded pre-move');
     const preJson = yXmlFragmentToProseMirrorRootNode(
       preState.fragment,
@@ -125,7 +125,7 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
 
     await pollUntil(
       () => {
-        const state = getServerState(server, 'test-doc');
+        const state = getServerState(server, 'test-doc.md');
         if (!state) return false;
         const json = yXmlFragmentToProseMirrorRootNode(
           state.fragment,
@@ -142,7 +142,7 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
       100,
     );
 
-    const postState = getServerState(server, 'test-doc');
+    const postState = getServerState(server, 'test-doc.md');
     if (!postState) throw new Error('server has no test-doc loaded post-move');
     const postJson = yXmlFragmentToProseMirrorRootNode(
       postState.fragment,
@@ -183,12 +183,12 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => pool.dispose());
 
-    pool.open('test-doc');
-    pool.setActive('test-doc');
+    pool.open('test-doc.md');
+    pool.setActive('test-doc.md');
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
 
-    const preState = getServerState(server, 'test-doc');
+    const preState = getServerState(server, 'test-doc.md');
     if (!preState) throw new Error('server has no test-doc loaded pre-delete');
     const preJson = yXmlFragmentToProseMirrorRootNode(
       preState.fragment,
@@ -209,7 +209,7 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
 
     await pollUntil(
       () => {
-        const state = getServerState(server, 'test-doc');
+        const state = getServerState(server, 'test-doc.md');
         if (!state) return false;
         const json = yXmlFragmentToProseMirrorRootNode(
           state.fragment,
@@ -226,7 +226,7 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
       100,
     );
 
-    const postState = getServerState(server, 'test-doc');
+    const postState = getServerState(server, 'test-doc.md');
     if (!postState) throw new Error('server has no test-doc loaded post-delete');
     const postJson = yXmlFragmentToProseMirrorRootNode(
       postState.fragment,
@@ -263,10 +263,10 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
     cleanups.push(() => server.shutdown());
     for (const [docName, markdown] of [
       [
-        'test-doc',
+        'test-doc.md',
         `## Guide\n\nIntro paragraph.\n\n<Steps>\n\n<Step>\n\n${STALE}\n\n</Step>\n\n</Steps>\n\n![[photo.png]]\n`,
       ],
-      ['control-doc', '# Control\n\n![[photo.png]]\n'],
+      ['control-doc.md', '# Control\n\n![[photo.png]]\n'],
     ] as const) {
       const written = await agentWriteMdRequest(server.port, {
         markdown,
@@ -278,13 +278,13 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
 
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => pool.dispose());
-    pool.open('control-doc');
-    pool.open('test-doc');
-    pool.setActive('test-doc');
+    pool.open('control-doc.md');
+    pool.open('test-doc.md');
+    pool.setActive('test-doc.md');
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
 
-    const state = getServerState(server, 'test-doc');
+    const state = getServerState(server, 'test-doc.md');
     if (!state) throw new Error('server has no test-doc loaded');
     const doc = state.fragment.doc as Y.Doc;
     const serverFragment = () =>
@@ -308,7 +308,7 @@ describe('asset-move embed re-resolution — head-watcher-independent fallback',
       );
       return (embed?.attrs?.props as Record<string, unknown> | undefined)?.src;
     };
-    const controlSrc = () => embedSrcIn(getServerState(server, 'control-doc')?.fragment);
+    const controlSrc = () => embedSrcIn(getServerState(server, 'control-doc.md')?.fragment);
     const clientDoc = () => {
       const entry = pool.getActive();
       if (!entry) throw new Error('pool has no active entry');

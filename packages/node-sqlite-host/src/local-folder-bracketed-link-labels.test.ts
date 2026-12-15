@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { connectFetchMcpClient } from '@inkeep/openknowledge-server/testing';
 import { expect, test } from 'vitest';
@@ -51,7 +52,7 @@ test.for([
           (
             await host.localBrain.project.db.query(
               'SELECT k.key FROM lg_dep k JOIN lg_doc d ON d.id = k.source_id WHERE d.name = ? AND k.key = ?',
-              ['Index', 'r:0123456789abcdef0123456789abcdef'],
+              ['Index.md', 'r:0123456789abcdef0123456789abcdef'],
             )
           ).rowCount,
       )
@@ -94,8 +95,13 @@ test('folder link graph includes bracketed labels in backlinks and dead links', 
   const host = await sandbox.start();
   await openLinkIndex(host, signal);
   await expect
-    .poll(() => indexedTargets(host, 'Index'))
-    .toEqual(['Absent', 'Drafts/Trail Notes [summer]', 'Drafts/Trail Notes [winter]', 'Plain']);
+    .poll(() => indexedTargets(host, 'Index.md'))
+    .toEqual([
+      'Absent.md',
+      'Drafts/Trail Notes [summer].md',
+      'Drafts/Trail Notes [winter].md',
+      'Plain.md',
+    ]);
   const { links } = createPublicApiClient({
     connection: { connectionType: 'cli' },
     origin: host.url,
@@ -120,7 +126,7 @@ test('folder link graph includes bracketed labels in backlinks and dead links', 
     plain.items.map(({ path }) => path),
     'backlink control',
   ).toEqual(['Index.md']);
-  expect(deadTargets, 'dead link control').toContainEqual(['Absent', ['Index.md']]);
+  expect(deadTargets, 'dead link control').toContainEqual(['Absent.md', ['Index.md']]);
   expect
     .soft(
       bracketed.items.map(({ path }) => path),
@@ -129,7 +135,7 @@ test('folder link graph includes bracketed labels in backlinks and dead links', 
     .toEqual(['Index.md']);
   expect
     .soft(deadTargets, 'missing bracketed page and its source')
-    .toContainEqual(['Drafts/Trail Notes [winter]', ['Index.md']]);
+    .toContainEqual(['Drafts/Trail Notes [winter].md', ['Index.md']]);
 });
 
 test('folder forward links place each balanced bracket label reference at its opening bracket', async ({
@@ -148,8 +154,9 @@ test('folder forward links place each balanced bracket label reference at its op
   await openLinkIndex(host, signal);
   await expect
     .poll(async () => {
-      const head =
-        await host.runtime.application.documentCorpusReadService.readMirroredHead('Index');
+      const head = await host.runtime.application.documentCorpusReadService.readMirroredHead(
+        storedDocumentPath('Index.md'),
+      );
       return head.ok ? head.content : undefined;
     })
     .toBe(source);
@@ -189,13 +196,13 @@ test('a folder brain with a version 7.3 index recovers a bracketed backlink on r
   onTestFinished(() => sandbox.close());
   const host = await sandbox.start();
   await openLinkIndex(host, signal);
-  await expect.poll(() => indexedTargets(host, 'Witness')).toEqual(['Guide']);
+  await expect.poll(() => indexedTargets(host, 'Witness.md')).toEqual(['Guide.md']);
   await expect
     .poll(
       async () =>
         (
           await host.localBrain.project.db.query(
-            "SELECT id FROM lg_doc WHERE name = 'Index' AND indexed = 1",
+            "SELECT id FROM lg_doc WHERE name = 'Index.md' AND indexed = 1",
           )
         ).rowCount,
     )
@@ -208,12 +215,13 @@ test('a folder brain with a version 7.3 index recovers a bracketed backlink on r
   const baseline = await links.backlinks.list({ brainId: 'local', path: 'Guide.md' }, { signal });
   expect(baseline.items.map(({ path }) => path)).toContain('Witness.md');
   await host.localBrain.project.db.transaction((tx) => {
-    const source = "SELECT id FROM lg_doc WHERE name = 'Index'";
+    const source = "SELECT id FROM lg_doc WHERE name = 'Index.md'";
     tx.query(`DELETE FROM lg_edge WHERE source_id = (${source})`);
     tx.query(`DELETE FROM lg_dep WHERE source_id = (${source})`);
     expect(
-      tx.query("UPDATE lg_doc SET links = '[]', deps = '[]' WHERE name = 'Index' AND indexed = 1")
-        .rowCount,
+      tx.query(
+        "UPDATE lg_doc SET links = '[]', deps = '[]' WHERE name = 'Index.md' AND indexed = 1",
+      ).rowCount,
     ).toBe(1);
     expect(tx.query("UPDATE lg_state SET value = '7.3' WHERE key = 'built_version'").rowCount).toBe(
       1,
@@ -257,7 +265,7 @@ test('folder moves rewrite only the destination selected inside or around a brac
       async () =>
         (
           await host.localBrain.project.db.query(
-            "SELECT name FROM lg_doc WHERE indexed = 1 AND name IN ('Defined', 'Undefined', 'PlainReference', 'Inline')",
+            "SELECT name FROM lg_doc WHERE indexed = 1 AND name IN ('Defined.md', 'Undefined.md', 'PlainReference.md', 'Inline.md')",
           )
         ).rowCount,
     )

@@ -84,11 +84,11 @@ test('a reopened folder reads no saved acknowledgements at boot and restores a p
   expect(restoreOne).not.toHaveBeenCalled();
   expect(await diskAcks(host)).toEqual({});
 
-  await host.runtime.hocuspocus.openDirectConnection('notes');
+  await host.runtime.hocuspocus.openDirectConnection('notes.md');
 
   const acks = await diskAcks(host);
-  expect(Object.keys(acks)).toEqual(['notes']);
-  expect(acks.notes).toMatch(/^[A-Za-z0-9+/]+=*$/);
+  expect(Object.keys(acks)).toEqual(['notes.md']);
+  expect(acks['notes.md']).toMatch(/^[A-Za-z0-9+/]+=*$/);
   expect(restoreAll).not.toHaveBeenCalled();
   expect(restoreOne).toHaveBeenCalledTimes(1);
 });

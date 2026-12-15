@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { openLocalBrainRuntime } from '@inkeep/openknowledge-local-brain';
 import { type ContentFilter, createContentFilter } from '@inkeep/openknowledge-server';
 import { waitWithinTestBudget } from '@inkeep/openknowledge-server/testing';
@@ -48,7 +49,7 @@ test('a ._ sidecar page imported before the built-in rule is retired on the next
     onError: () => undefined,
   });
   const seededBrainId = earlier.project.projectId;
-  const sidecarDocId = earlier.storage.docRegistry.idForName('notes/._iota');
+  const sidecarDocId = earlier.storage.docRegistry.idForPath(storedDocumentPath('notes/._iota.md'));
   try {
     expect(sidecarDocId).toBeDefined();
   } finally {
@@ -59,8 +60,8 @@ test('a ._ sidecar page imported before the built-in rule is retired on the next
   expect(host.localBrain.project.projectId).toBe(seededBrainId);
   expect(await host.settleProjection(10_000)).toBe(true);
   const registry = host.localBrain.storage.docRegistry;
-  expect(registry.idForName('notes/iota')).toBeDefined();
-  expect(registry.idForName('notes/._iota')).toBeUndefined();
+  expect(registry.idForPath(storedDocumentPath('notes/iota.md'))).toBeDefined();
+  expect(registry.idForPath(storedDocumentPath('notes/._iota.md'))).toBeUndefined();
   expect(new Uint8Array(await readFile(sidecar))).toEqual(new Uint8Array(APPLE_DOUBLE));
   const trash = await call(host, 'GET', 'trash');
   expect(trash).toMatchObject({ status: 200, body: { items: [] } });

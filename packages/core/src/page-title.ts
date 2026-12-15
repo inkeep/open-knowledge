@@ -1,3 +1,4 @@
+import { fileNameTitle } from './constants/doc-extensions.ts';
 import { extractFrontmatterScalar, stripFrontmatter } from './extensions/frontmatter.ts';
 import { DOCUMENT_TITLE_MAX_LENGTH } from './schemas/api/document-read.ts';
 
@@ -9,7 +10,9 @@ export function extractDeclaredPageTitle(content: string): string | undefined {
 }
 
 export function extractPageTitle(content: string, filename: string): string {
-  return extractDeclaredPageTitle(content) ?? filename.slice(0, DOCUMENT_TITLE_MAX_LENGTH);
+  return (
+    extractDeclaredPageTitle(content) ?? fileNameTitle(filename).slice(0, DOCUMENT_TITLE_MAX_LENGTH)
+  );
 }
 
 export function extractFirstHeading(body: string): string | undefined {

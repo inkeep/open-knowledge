@@ -1,7 +1,7 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   CappedStoredHeads,
   DocId,
-  DocName,
   MirroredHeadResult,
   StoredHeadEntry,
   StoredHeadStat,
@@ -38,7 +38,7 @@ const READ_STORED_HEADS_SPAN_NAME = 'persistence.cloud.readStoredHeads';
 
 export interface DocNameResolver {
   readonly brainId: string;
-  nameForId(id: DocId): DocName | undefined;
+  pathForId(id: DocId): DocumentPath | undefined;
 }
 
 export interface StoredHeadsReaderOptions {
@@ -74,13 +74,13 @@ const PENDING_HEADS_SQL = `SELECT j.doc_id, d.current_epoch AS epoch,
 
 interface LaggingDoc {
   readonly docId: string;
-  readonly name: DocName | undefined;
+  readonly name: DocumentPath | undefined;
   readonly epoch: string;
   readonly seq: number;
 }
 
 interface PendingHead extends LaggingDoc {
-  readonly name: DocName;
+  readonly name: DocumentPath;
 }
 
 function* pendingSearchHeads(
@@ -98,7 +98,7 @@ function* pendingSearchHeads(
     if (row.seq === null) continue;
     if (row.mirror_epoch === row.epoch && (row.mirror_seq ?? 0) >= row.seq) continue;
     if (!searchAdmitted(tx, row.doc_id, row.epoch)) continue;
-    const name = registry.nameForId(parseDocId(row.doc_id));
+    const name = registry.pathForId(parseDocId(row.doc_id));
     yield { docId: row.doc_id, name, epoch: row.epoch, seq: row.seq };
   }
 }
@@ -215,7 +215,7 @@ function* staleHeadMirrors(tx: BrainTransaction, registry: DocNameResolver): Gen
     [registry.brainId],
   ).rows;
   for (const row of rows) {
-    const name = registry.nameForId(parseDocId(row.doc_id));
+    const name = registry.pathForId(parseDocId(row.doc_id));
     if (name !== undefined && isSystemDoc(name)) continue;
     yield { docId: row.doc_id, name, epoch: row.epoch, seq: row.head_seq };
   }
@@ -242,7 +242,7 @@ export function likePatternContaining(needle: string): string {
 export function createMirroredHeadsMentioningReader(options: {
   readonly db: BrainDb;
   readonly registry: DocNameResolver;
-}): (needles: readonly string[]) => Promise<ReadonlyMap<DocName, boolean>> {
+}): (needles: readonly string[]) => Promise<ReadonlyMap<DocumentPath, boolean>> {
   const { db, registry } = options;
   return async (needles) => {
     const patterns = JSON.stringify(needles.map(likePatternContaining));
@@ -254,9 +254,9 @@ export function createMirroredHeadsMentioningReader(options: {
         [patterns, registry.brainId],
       )
     ).rows;
-    const hits = new Map<DocName, boolean>();
+    const hits = new Map<DocumentPath, boolean>();
     for (const row of rows) {
-      const name = registry.nameForId(parseDocId(row.doc_id));
+      const name = registry.pathForId(parseDocId(row.doc_id));
       if (name !== undefined) hits.set(name, row.hit === 1);
     }
     const pending = (
@@ -271,7 +271,7 @@ export function createMirroredHeadsMentioningReader(options: {
     for (const row of pending) {
       if (row.seq === null) continue;
       if (row.mirror_epoch === row.epoch && (row.mirror_seq ?? 0) >= row.seq) continue;
-      const name = registry.nameForId(parseDocId(row.doc_id));
+      const name = registry.pathForId(parseDocId(row.doc_id));
       if (name !== undefined) hits.set(name, true);
     }
     return hits;
@@ -401,9 +401,9 @@ export function createStoredHeadsReader(options: StoredHeadsReaderOptions): Stor
             if (budget !== undefined && liveBytes + replayedBytes(tx, replaying) > budget)
               return { truncated: true, unindexedCounted: true } as const;
             const heads: StoredHeadEntry[] = [];
-            const batched: { readonly docId: string; readonly name: DocName }[] = [];
+            const batched: { readonly docId: string; readonly name: DocumentPath }[] = [];
             for (const row of live) {
-              const name = registry.nameForId(parseDocId(row.doc_id));
+              const name = registry.pathForId(parseDocId(row.doc_id));
               if (name === undefined) {
                 dropped.add(row.doc_id);
                 continue;
@@ -508,7 +508,7 @@ const NOT_MIRRORED: MirroredHeadResult = { ok: false, reason: 'not-mirrored' };
 export function createMirroredHeadReader(options: {
   readonly db: BrainDb;
   readonly registry: DocLineageResolver;
-}): (name: DocName) => Promise<MirroredHeadResult> {
+}): (name: DocumentPath) => Promise<MirroredHeadResult> {
   const { db, registry } = options;
   return async (name) => {
     const lineage = registry.lookupForLoad(name);
@@ -535,7 +535,7 @@ const STAT_SQL = `SELECT w.key AS position,
   LEFT JOIN doc_md_heads h ON h.doc_id = w.doc_id`;
 
 interface StatTarget {
-  readonly name: DocName;
+  readonly name: DocumentPath;
   readonly id: DocId;
   readonly epoch: string;
 }
@@ -543,12 +543,12 @@ interface StatTarget {
 export function createStoredHeadStatReader(options: {
   readonly db: BrainDb;
   readonly registry: DocLineageResolver;
-}): (names: readonly DocName[]) => Promise<ReadonlyMap<DocName, StoredHeadStat>> {
+}): (names: readonly DocumentPath[]) => Promise<ReadonlyMap<DocumentPath, StoredHeadStat>> {
   const { db, registry } = options;
   return (names) =>
     db.transaction(
       (tx) => {
-        const stats = new Map<DocName, StoredHeadStat>();
+        const stats = new Map<DocumentPath, StoredHeadStat>();
         const targets: StatTarget[] = [];
         for (const name of names) {
           const lineage = registry.lookupForLoad(name);
@@ -590,13 +590,13 @@ export function createStoredHeadStatReader(options: {
 export function createRecentWritesReader(options: {
   readonly db: BrainDb;
   readonly registry: DocNameResolver;
-}): (session: string, since: number) => Promise<readonly DocName[]> {
+}): (session: string, since: number) => Promise<readonly DocumentPath[]> {
   const { db, registry } = options;
   return (session, since) =>
     db.transaction(
       (tx) =>
         readRecentlyWrittenDocIds(tx, session, since).flatMap(
-          (docId) => registry.nameForId(parseDocId(docId)) ?? [],
+          (docId) => registry.pathForId(parseDocId(docId)) ?? [],
         ),
       { mode: 'deferred' },
     );

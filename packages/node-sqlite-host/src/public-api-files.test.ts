@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPublicApiClient, type PublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import type { FileEntry, FilePage } from '@inkeep/openknowledge-core/schemas/api';
-import { localDocExtensions } from '@inkeep/openknowledge-server';
 import { type BrainRuntime, createBrainRuntime } from '@inkeep/openknowledge-server/brain-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
@@ -571,7 +570,6 @@ describe('/files with a listing revision, as OpenKnowledge Cloud serves it', () 
     });
     const runtime = await createBrainRuntime({
       websiteTransport: { fetch: globalThis.fetch },
-      docExtensions: localDocExtensions,
       projectId: BRAIN_ID,
       acceptLocalAlias: true,
       storage,

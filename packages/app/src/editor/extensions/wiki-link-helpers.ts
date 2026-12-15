@@ -15,22 +15,6 @@ export {
   toWikiLinkSlug,
 };
 
-export function canUseTargetAsPathSegment(target: string): boolean {
-  const trimmed = target.trim();
-  return (
-    trimmed.length > 0 &&
-    !/[\\/\0<>:"|?*]/.test(trimmed) &&
-    !/[. ]$/.test(trimmed) &&
-    trimmed !== '.' &&
-    trimmed !== '..'
-  );
-}
-
-export function wikiLinkSuggestedFilename(target: string): string {
-  const baseName = canUseTargetAsPathSegment(target) ? target.trim() : toWikiLinkSlug(target);
-  return `${baseName}.md`;
-}
-
 export function buildUnresolvedWikiLinkAttrs(query: string): {
   target: string;
   alias: string | null;

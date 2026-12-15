@@ -1,12 +1,12 @@
 import { epochMillisToIso } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseAgentBodyFields, type RawWriterId } from '../agent-id.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { BrainOperationError, operationProblem } from '../brain-operation-error.ts';
 import { caseClashProblem } from '../case-clash-refusal.ts';
-import { type DocExtensions, splitDocFilename } from '../doc-extensions.ts';
 import { secretPathProblem } from '../secret-path-refusal.ts';
 import type { LinkRewriteReport } from '../services/store-rename-references.ts';
-import type { DocMutationScope, DocRenameRefusal, WriterActor } from '../storage/providers.ts';
+import type { DocRenameRefusal, WriterActor } from '../storage/providers.ts';
 import type { StudioSkillDocuments } from './studio-writes.ts';
 
 export interface StudioWriter {
@@ -47,7 +47,6 @@ function renameRefused(
 export function studioSkillDocuments(
   application: Pick<BrainApplication, 'renameDocuments' | 'deleteDocuments' | 'editDocument'>,
   writer: StudioWriter,
-  docExtensions: Pick<DocExtensions, 'docNameToRelativePath'>,
 ): StudioSkillDocuments {
   const agent = {
     ...parseAgentBodyFields(
@@ -70,7 +69,7 @@ export function studioSkillDocuments(
   ) => {
     await application.editDocument({
       kind,
-      docName: splitDocFilename(path).name,
+      docName: path,
       body,
       agent,
       actor: writer.actor,
@@ -80,18 +79,15 @@ export function studioSkillDocuments(
     });
   };
   const rename = async (
-    scope: DocMutationScope,
+    subject: 'skill folder' | 'skill file',
     from: string,
     to: string,
     summary: string,
-    subject: 'skill folder' | 'skill file',
   ) => {
-    const target = scope === 'doc' ? splitDocFilename(to) : { name: to, suffix: undefined };
     const result = await application.renameDocuments?.({
-      scope,
-      from: scope === 'doc' ? splitDocFilename(from).name : from,
-      to: target.name,
-      ...(target.suffix === undefined ? {} : { suffix: target.suffix }),
+      ...(subject === 'skill file'
+        ? { scope: 'doc', from: storedDocumentPath(from), to: storedDocumentPath(to) }
+        : { scope: 'subtree', from, to }),
       attribution: attribution(summary),
     });
     if (!result) throw operationProblem(501, 'not-implemented', 'Rename is unavailable.');
@@ -103,14 +99,15 @@ export function studioSkillDocuments(
     return result.links;
   };
   const remove = async (
-    scope: DocMutationScope,
-    name: string,
+    subject: 'skill folder' | 'skill file',
+    path: string,
     summary: string,
     options: { readonly permanent?: true } = {},
   ) => {
     const result = await application.deleteDocuments?.({
-      scope,
-      name,
+      ...(subject === 'skill file'
+        ? { scope: 'doc', path: storedDocumentPath(path) }
+        : { scope: 'subtree', path }),
       attribution: attribution(summary),
       ...(options.permanent === true ? { permanent: true } : {}),
     });
@@ -121,19 +118,15 @@ export function studioSkillDocuments(
     links === undefined
       ? undefined
       : {
-          skipped: links.skipped.map(({ docName, reason }) => ({
-            path: docExtensions.docNameToRelativePath(docName),
-            reason,
-          })),
+          skipped: links.skipped.map(({ docName, reason }) => ({ path: docName, reason })),
           ...(links.notRewritten === undefined ? {} : { notRewritten: links.notRewritten }),
         };
   return {
     renameFolder: async (from, to, summary) =>
-      byPath(await rename('subtree', from, to, summary, 'skill folder')),
-    renameFile: async (from, to, summary) =>
-      byPath(await rename('doc', from, to, summary, 'skill file')),
+      byPath(await rename('skill folder', from, to, summary)),
+    renameFile: async (from, to, summary) => byPath(await rename('skill file', from, to, summary)),
     deleteFolder: async (folder, summary, options) => {
-      const result = await remove('subtree', folder, summary, options);
+      const result = await remove('skill folder', folder, summary, options);
       return {
         ok: result.ok,
         ...(result.ok && result.trashEntryId !== undefined
@@ -146,8 +139,7 @@ export function studioSkillDocuments(
           : {}),
       };
     },
-    deleteFile: async (path, summary) =>
-      (await remove('doc', splitDocFilename(path).name, summary)).ok,
+    deleteFile: async (path, summary) => (await remove('skill file', path, summary)).ok,
     patchFrontmatter: async (path, patch, summary, listChanges) => {
       try {
         await edit(

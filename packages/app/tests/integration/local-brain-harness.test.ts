@@ -28,7 +28,7 @@ async function createPage(port: number, path: string): Promise<string> {
 async function docRowCount(server: InspectableServer, docName: string): Promise<number> {
   const { rows } = await server.localBrain.project.db.query<{ n: number }>(
     'SELECT count(*) AS n FROM docs WHERE name = $1',
-    [`${docName}.md`],
+    [docName],
   );
   return Number(rows[0]?.n ?? 0);
 }
@@ -54,7 +54,7 @@ describe('createInspectableServer local-brain mode', () => {
       cleanups.push(() => server.shutdown());
 
       const docName = await createPage(server.port, `probe-${randomUUID()}.md`);
-      const file = join(contentDir, `${docName}.md`);
+      const file = join(contentDir, docName);
       expect(existsSync(file)).toBe(true);
       expect(await docRowCount(server, docName)).toBe(1);
       const marker = `marker-${randomUUID()}`;
@@ -67,7 +67,7 @@ describe('createInspectableServer local-brain mode', () => {
 
       server = await server.gracefulRestartOnSamePort();
       expect(await docRowCount(server, docName)).toBe(1);
-      const read = await fetchDocumentContent(server.port, `${docName}.md`);
+      const read = await fetchDocumentContent(server.port, docName);
       expect(read.status).toBe(200);
       expect(((await read.json()) as { content: string }).content).toContain(marker);
     },
@@ -137,7 +137,7 @@ describe('createInspectableServer local-brain mode', () => {
       expect(stored?.ok).toBe(true);
       if (stored?.ok) expect(stored.content).toContain(expected);
       server = await server.gracefulRestartOnSamePort();
-      const read = await fetchDocumentContent(server.port, `${docName}.md`);
+      const read = await fetchDocumentContent(server.port, docName);
       expect(read.status).toBe(200);
       expect(((await read.json()) as { content: string }).content).toContain(expected);
     },

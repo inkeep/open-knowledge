@@ -194,10 +194,10 @@ test('exec advertises an optional retry delay in whole seconds', () => {
 
 describe('a strict MCP client and refusals from the store at commit', () => {
   test.each([
-    ['not-found', 'moved', 'brain-changed', '/brain/moved.md', true],
-    ['duplicate', 'moved', 'name-collision', '/brain/moved.md', false],
+    ['not-found', 'moved.md', 'brain-changed', '/brain/moved.md', true],
+    ['duplicate', 'moved.md', 'name-collision', '/brain/moved.md', false],
     ['name-collision', 'img/logo-2.png', 'name-collision', '/brain/img/logo-2.png', false],
-    ['reserved-name', 'moved', 'reserved-path', '/brain/moved.md', false],
+    ['reserved-name', 'moved.md', 'reserved-path', '/brain/moved.md', false],
     ['asset-uploading', 'img/photo.png', 'asset-uploading', '/brain/img/photo.png', true],
     ['case-clash', 'img/LOGO.png', 'case-clash', '/brain/img/LOGO.png', false],
     ['page-extension', 'img/logo.md', 'page-extension', '/brain/img/logo.md', false],

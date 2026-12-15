@@ -8,6 +8,7 @@ const CONTEXT_AFTER = 120;
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 export function searchSnippetTerm(query: string): string | undefined {
+  // oxlint-disable-next-line ok/no-document-name-guess -- a search snippet highlights the query term, which drops an extension typed into it
   const normalized = query
     .trim()
     .replace(/\.(?:md|mdx)$/i, '')

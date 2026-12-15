@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
 import type { StoredFileRow } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -43,8 +45,8 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function createDoc(name: string, suffix: '.md' | '.mdx' | ''): Promise<string> {
-  const created = await registry.create(name, suffix, attribution);
+async function createDoc(path: DocumentPath): Promise<string> {
+  const created = await registry.create(path, attribution);
   if (!created.ok) throw new Error(`doc setup failed: ${created.reason}`);
   return created.id;
 }
@@ -119,12 +121,12 @@ async function rootRevision(): Promise<number> {
 
 describe('SqliteNamespaceRepository', () => {
   test('lists the entries directly inside the brain root by default, one row per kind', async () => {
-    await registry.createFolder({ name: 'guides', attribution });
-    await registry.createFolder({ name: 'empty', attribution });
-    const pageId = await createDoc('guides/setup', '.md');
-    const introId = await createDoc('intro', '.mdx');
-    const csvId = await createDoc('data.csv', '');
-    const notesId = await createDoc('notes', '.md');
+    await registry.createFolder({ path: 'guides', attribution });
+    await registry.createFolder({ path: 'empty', attribution });
+    const pageId = await createDoc(storedDocumentPath('guides/setup.md'));
+    const introId = await createDoc(storedDocumentPath('intro.mdx'));
+    const csvId = await createDoc(storedDocumentPath('data.csv'));
+    const notesId = await createDoc(storedDocumentPath('notes.md'));
     const imageId = await createImage('', 'logo.png');
     const uploadingId = await reserveHeldUpload('clip.mp4', 'mp4');
     const linkId = await link('start.md', 'notes.md');
@@ -147,21 +149,15 @@ describe('SqliteNamespaceRepository', () => {
     expect(rowAt(listing.rows, 'intro.mdx')).toMatchObject({
       kind: 'document',
       id: introId,
-      docName: 'intro',
-      suffix: '.mdx',
       executable: false,
     });
     expect(rowAt(listing.rows, 'notes.md')).toMatchObject({
       kind: 'document',
       id: notesId,
-      docName: 'notes',
-      suffix: '.md',
     });
     expect(rowAt(listing.rows, 'data.csv')).toMatchObject({
       kind: 'document',
       id: csvId,
-      docName: 'data.csv',
-      suffix: '',
     });
     expect(rowAt(listing.rows, 'logo.png')).toMatchObject({
       kind: 'asset',
@@ -220,9 +216,9 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('lists a folder by its ID or its path with the full paths of what it holds', async () => {
-    await createDoc('guides/deep/setup', '.md');
+    await createDoc(storedDocumentPath('guides/deep/setup.md'));
     await createImage('guides/deep', 'map.png');
-    await createDoc('other/page', '.md');
+    await createDoc(storedDocumentPath('other/page.md'));
     const deep = await folderId('guides/deep');
 
     const byId = await repository.listFiles({ folder: { id: deep }, recursive: false });
@@ -234,15 +230,15 @@ describe('SqliteNamespaceRepository', () => {
     expect(byId).toMatchObject({ folderId: deep, folderPath: 'guides/deep' });
     expect(paths(byId.rows)).toEqual(['guides/deep/map.png', 'guides/deep/setup.md']);
     expect(rowAt(byId.rows, 'guides/deep/setup.md')).toMatchObject({
-      docName: 'guides/deep/setup',
+      kind: 'document',
     });
     expect(byPath).toEqual(byId);
   });
 
   test('refuses a folder that does not exist or was deleted', async () => {
-    await registry.createFolder({ name: 'gone', attribution });
+    await registry.createFolder({ path: 'gone', attribution });
     const gone = await folderId('gone');
-    await registry.delete({ scope: 'subtree', name: 'gone', attribution });
+    await registry.delete({ scope: 'subtree', path: 'gone', attribution });
 
     for (const folder of [
       { id: gone },
@@ -256,12 +252,12 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('lists everything under a folder when recursive, leaving out the folder itself and everything outside it', async () => {
-    await createDoc('guides/setup', '.md');
-    await createDoc('guides/deep/notes', '.md');
+    await createDoc(storedDocumentPath('guides/setup.md'));
+    await createDoc(storedDocumentPath('guides/deep/notes.md'));
     await createImage('guides/deep', 'map.png');
     await link('guides/start.md', 'setup.md');
-    await createDoc('other/page', '.md');
-    await createDoc('top', '.md');
+    await createDoc(storedDocumentPath('other/page.md'));
+    await createDoc(storedDocumentPath('top.md'));
 
     const guides = await repository.listFiles({ folder: { path: 'guides' }, recursive: true });
     const root = await repository.listFiles({ folder: null, recursive: true });
@@ -274,7 +270,7 @@ describe('SqliteNamespaceRepository', () => {
       'guides/start.md',
     ]);
     expect(rowAt(guides.rows, 'guides/deep/notes.md')).toMatchObject({
-      docName: 'guides/deep/notes',
+      kind: 'document',
     });
     expect(paths(root.rows)).toEqual([
       'guides',
@@ -290,12 +286,12 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('answers the folder revision with its rows, the one a revision read gives, and moves it when a child is added', async () => {
-    await registry.createFolder({ name: 'guides', attribution });
+    await registry.createFolder({ path: 'guides', attribution });
     const guides = await folderId('guides');
     const before = await repository.listFiles({ folder: { id: guides }, recursive: false });
     expect((await repository.readRevisions([guides])).revisions).toEqual([before.folderRevision]);
 
-    await createDoc('guides/setup', '.md');
+    await createDoc(storedDocumentPath('guides/setup.md'));
     const after = await repository.listFiles({ folder: { id: guides }, recursive: false });
 
     expect(after.folderRevision).toBeGreaterThan(before.folderRevision);
@@ -304,8 +300,8 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('reads folder revisions in request order and answers null for a deleted or unknown folder', async () => {
-    await registry.createFolder({ name: 'kept', attribution });
-    await registry.createFolder({ name: 'gone', attribution });
+    await registry.createFolder({ path: 'kept', attribution });
+    await registry.createFolder({ path: 'gone', attribution });
     const kept = await folderId('kept');
     const gone = await folderId('gone');
     const unknown = `fld_${randomUUID()}`;
@@ -313,8 +309,8 @@ describe('SqliteNamespaceRepository', () => {
     expect(before.revisions[0]).toEqual(expect.any(Number));
     expect(before.revisions[2]).toBeNull();
 
-    await createDoc('kept/page', '.md');
-    await registry.delete({ scope: 'subtree', name: 'gone', attribution });
+    await createDoc(storedDocumentPath('kept/page.md'));
+    await registry.delete({ scope: 'subtree', path: 'gone', attribution });
     const after = await repository.readRevisions([gone, kept, unknown]);
 
     expect(after.revisions[0]).toBeNull();
@@ -334,7 +330,7 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('lists a folder reached through a link under its real path', async () => {
-    await createDoc('guides/setup', '.md');
+    await createDoc(storedDocumentPath('guides/setup.md'));
     const guides = await folderId('guides');
     await link('shortcut', 'guides');
 
@@ -350,7 +346,7 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('reads a folder, asset and link by ID with their full paths, and nothing for another kind or a deleted entry', async () => {
-    await registry.createFolder({ name: 'img', attribution });
+    await registry.createFolder({ path: 'img', attribution });
     const img = await folderId('img');
     const imageId = await createImage('img', 'logo.png');
     const uploadingId = await reserveHeldUpload('clip.mp4', 'mp4');
@@ -388,7 +384,7 @@ describe('SqliteNamespaceRepository', () => {
 
   test('reads a folder or an asset at a path, following a link to an asset, and nothing at the root or a document path', async () => {
     const imageId = await createImage('img', 'logo.png');
-    await createDoc('img/readme', '.md');
+    await createDoc(storedDocumentPath('img/readme.md'));
     await link('logo-link.png', 'img/logo.png');
     const uploadingId = await reserveHeldUpload('clip.mp4', 'mp4');
 
@@ -418,8 +414,8 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('resolves a working link to what it reaches and a broken link to null', async () => {
-    const notesId = await createDoc('notes', '.md');
-    await registry.createFolder({ name: 'guides', attribution });
+    const notesId = await createDoc(storedDocumentPath('notes.md'));
+    await registry.createFolder({ path: 'guides', attribution });
     const guides = await folderId('guides');
     await link('start.md', 'notes.md');
     await link('later.md', 'not-yet.md');
@@ -435,7 +431,9 @@ describe('SqliteNamespaceRepository', () => {
     });
     expect(rowAt(listing.rows, 'later.md')).toMatchObject({ resolved: null });
 
-    expect(await registry.delete({ scope: 'doc', name: 'notes', attribution })).toMatchObject({
+    expect(
+      await registry.delete({ scope: 'doc', path: storedDocumentPath('notes.md'), attribution }),
+    ).toMatchObject({
       ok: true,
     });
     const afterDelete = await repository.listFiles({ folder: null, recursive: false });
@@ -443,8 +441,8 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('answers the time each entry was added, as its record stores it', async () => {
-    await registry.createFolder({ name: 'Folder2', attribution });
-    await createDoc('file2', '.md');
+    await registry.createFolder({ path: 'Folder2', attribution });
+    await createDoc(storedDocumentPath('file2.md'));
     await createImage('', 'asset3.png');
     await reserveHeldUpload('clip.mp4', 'mp4');
     await link('alias.md', 'file2.md');
@@ -472,8 +470,8 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('keeps the time an entry was added when it is renamed or moved', async () => {
-    await registry.createFolder({ name: 'Folder2', attribution });
-    await createDoc('file2', '.md');
+    await registry.createFolder({ path: 'Folder2', attribution });
+    await createDoc(storedDocumentPath('file2.md'));
     await createImage('', 'asset3.png');
     await db.query('UPDATE docs SET created_at = ? WHERE name = ?', [
       1_700_000_000_010,
@@ -484,7 +482,12 @@ describe('SqliteNamespaceRepository', () => {
       'asset3.png',
     ]);
     expect(
-      await registry.rename({ scope: 'doc', from: 'file2', to: 'Folder2/notes', attribution }),
+      await registry.rename({
+        scope: 'doc',
+        from: storedDocumentPath('file2.md'),
+        to: storedDocumentPath('Folder2/notes.md'),
+        attribution,
+      }),
     ).toMatchObject({ ok: true });
     expect(
       await registry.renameAssetRecord({
@@ -507,7 +510,7 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('answers the durable content-modified time of a document as its update time', async () => {
-    const old = await createDoc('old', '.md');
+    const old = await createDoc(storedDocumentPath('old.md'));
     const row = (
       await db.query<{ current_epoch: string; content_modified_at: number }>(
         'SELECT current_epoch, content_modified_at FROM docs WHERE doc_id = ?',
@@ -535,7 +538,7 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('coalesces content-modified revision bumps inside the resolution window', async () => {
-    const created = await createDoc('busy', '.md');
+    const created = await createDoc(storedDocumentPath('busy.md'));
     const state = async () =>
       (
         await db.query<{ current_epoch: string; content_modified_at: number }>(
@@ -571,8 +574,8 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('resolves each folder path segment through the live sibling-name index', async () => {
-    await registry.createFolder({ name: 'outer', attribution });
-    await registry.createFolder({ name: 'outer/inner', attribution });
+    await registry.createFolder({ path: 'outer', attribution });
+    await registry.createFolder({ path: 'outer/inner', attribution });
     statements.length = 0;
     await repository.listFiles({ folder: { path: 'outer/inner' }, recursive: false });
     const lookups = [
@@ -591,7 +594,7 @@ describe('SqliteNamespaceRepository', () => {
 
   test('lists entries under their current names after a rename, a restore and a held upload', async () => {
     await createImage('', 'report.pdf');
-    await createDoc('zeta.txt', '');
+    await createDoc(storedDocumentPath('zeta.txt'));
     await createImage('', 'image.bmp');
     expect(
       await registry.renameAssetRecord({
@@ -601,7 +604,12 @@ describe('SqliteNamespaceRepository', () => {
       }),
     ).toMatchObject({ ok: true });
     expect(
-      await registry.rename({ scope: 'doc', from: 'zeta.txt', to: 'zeta.json', attribution }),
+      await registry.rename({
+        scope: 'doc',
+        from: storedDocumentPath('zeta.txt'),
+        to: storedDocumentPath('zeta.json'),
+        attribution,
+      }),
     ).toMatchObject({ ok: true });
     const deleted = await registry.deleteAssetRecord({ path: 'image.bmp', attribution });
     if (!deleted.ok || deleted.trashEntryId === undefined) throw new Error('delete setup failed');
@@ -623,16 +631,21 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('moving a document advances both folder revisions and keeps its ID', async () => {
-    await registry.createFolder({ name: 'from', attribution });
-    await registry.createFolder({ name: 'to', attribution });
-    const created = await createDoc('from/page', '.md');
+    await registry.createFolder({ path: 'from', attribution });
+    await registry.createFolder({ path: 'to', attribution });
+    const created = await createDoc(storedDocumentPath('from/page.md'));
     const fromId = await folderId('from');
     const toId = await folderId('to');
     const list = (id: string) => repository.listFiles({ folder: { id }, recursive: false });
     const beforeFrom = await list(fromId);
     const beforeTo = await list(toId);
 
-    await registry.rename({ scope: 'doc', from: 'from/page', to: 'to/page', attribution });
+    await registry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('from/page.md'),
+      to: storedDocumentPath('to/page.md'),
+      attribution,
+    });
     const afterFrom = await list(fromId);
     const afterTo = await list(toId);
 
@@ -645,8 +658,8 @@ describe('SqliteNamespaceRepository', () => {
   });
 
   test('an exec move, copy and delete of an asset advance the folder revisions a listing is bound to', async () => {
-    await registry.createFolder({ name: 'from', attribution });
-    await registry.createFolder({ name: 'to', attribution });
+    await registry.createFolder({ path: 'from', attribution });
+    await registry.createFolder({ path: 'to', attribution });
     const assetId = await createImage('from', 'logo.png');
     const fromId = await folderId('from');
     const toId = await folderId('to');
@@ -694,7 +707,7 @@ describe('SqliteNamespaceRepository', () => {
     'native skill companion copies and renames preserve opaque markdown only within verified skills: %s',
     async (targetRoot) => {
       const sourceRoot = '.agents/skills/source';
-      await registry.create(`${sourceRoot}/SKILL`, '.md', attribution);
+      await registry.create(storedDocumentPath(`${sourceRoot}/SKILL.md`), attribution);
       const asset = await registry.createAsset({
         folder: `${sourceRoot}/references`,
         filename: 'raw.md',
@@ -734,7 +747,7 @@ describe('SqliteNamespaceRepository', () => {
       });
       expect(
         await commit({
-          createdDocs: [{ name: `${targetRoot}/SKILL`, suffix: '.md' }],
+          createdDocs: [storedDocumentPath(`${targetRoot}/SKILL.md`)],
           createdAssets: [{ from, to }],
         }),
       ).toEqual({ ok: true });
@@ -758,7 +771,10 @@ describe('SqliteNamespaceRepository', () => {
         });
       }
       expect(
-        await commit({ deletedDocs: [`${targetRoot}/SKILL`], createdAssets: [{ from, to }] }),
+        await commit({
+          deletedDocs: [storedDocumentPath(`${targetRoot}/SKILL.md`)],
+          createdAssets: [{ from, to }],
+        }),
       ).toMatchObject({ ok: false, reason: 'page-extension' });
       const ordinary = await registry.createAsset({
         folder: sourceRoot,
@@ -779,7 +795,7 @@ describe('SqliteNamespaceRepository', () => {
   );
 
   test('a folder import keeps a text-named script inside a verified skill as a skill file', async () => {
-    await registry.create('.agents/skills/example/SKILL', '.md', attribution);
+    await registry.create(storedDocumentPath('.agents/skills/example/SKILL.md'), attribution);
     const importAt = (path: string, ext: string) =>
       registry.runExecCommit(
         async (plan) => {

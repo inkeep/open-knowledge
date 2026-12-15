@@ -62,12 +62,12 @@ test.describe('editor mode-flip cross-doc bleed', () => {
   }) => {
     test.setTimeout(60_000);
 
-    const seedAName = `seed-a-${randomUUID()}`;
-    const seedBName = `seed-b-${randomUUID()}`;
+    const seedAName = `seed-a-${randomUUID()}.md`;
+    const seedBName = `seed-b-${randomUUID()}.md`;
     await api.seedDocs([{ name: seedAName, markdown: SEED_A_BODY }]);
-    await api.createPage(`${seedBName}.md`);
+    await api.createPage(seedBName);
 
-    await page.goto(`/#/${seedAName}.md`);
+    await page.goto(`/#/${seedAName}`);
     await page.waitForLoadState('domcontentloaded');
     await expect(page.getByText(CANARY)).toBeVisible({ timeout: 30_000 });
     await waitForActiveProviderSynced(page);
@@ -76,7 +76,7 @@ test.describe('editor mode-flip cross-doc bleed', () => {
       visibleScrollContainer(page).locator('.tiptap.ProseMirror:not(.composer-prosemirror)'),
     ).toHaveCount(1);
 
-    await page.goto(`/#/${seedBName}.md`);
+    await page.goto(`/#/${seedBName}`);
     await page.waitForFunction(
       (expected) => window.__providerPool?.getActiveDocName?.() === expected,
       seedBName,

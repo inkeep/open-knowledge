@@ -1,9 +1,11 @@
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core';
 import { isInsideLocalHostSandbox } from '@inkeep/openknowledge-core/server';
 import type { LocalFileSync } from '@inkeep/openknowledge-local-brain';
 import {
   type AgentPresenceBroadcaster,
   type AgentSessionManager,
   BrainOpenRefusal,
+  documentPathOfRoom,
   getLogger,
   isSystemDoc,
   jsonResponseHeaders,
@@ -34,14 +36,13 @@ function matchTestHookRoute(pathname: string): (typeof TEST_HOOK_ROUTES)[number]
 interface ServerResetDeps {
   readonly sessions: Pick<AgentSessionManager, 'closeAll' | 'liveSessionCount'>;
   readonly presence: Pick<AgentPresenceBroadcaster, 'getPresenceMap' | 'clearPresence'>;
-  readonly unloadResident: (docName: string) => Promise<void>;
+  readonly unloadResident: (path: DocumentPath) => Promise<void>;
   readonly removedDocs: Pick<RecentlyRemovedDocs, 'entries' | 'delete'>;
   readonly resetSettings: (() => Promise<void>) | undefined;
 }
 
 export interface TestHookDeps {
   readonly contentDir: string;
-  readonly docExtensions: Parameters<typeof safeContentPath>[0];
   readonly runtime: Pick<BrainRuntime, 'hocuspocus' | 'cc1Broadcaster'>;
   readonly settleLinks: () => Promise<void>;
   readonly opened: () => Promise<boolean>;
@@ -107,16 +108,7 @@ function isUnusableDocName(error: unknown): error is Error {
 }
 
 export function createTestHooks(deps: TestHookDeps): TestHooks {
-  const {
-    contentDir,
-    docExtensions,
-    runtime,
-    opened,
-    files,
-    settleProjection,
-    admitOrigin,
-    serverReset,
-  } = deps;
+  const { contentDir, runtime, opened, files, settleProjection, admitOrigin, serverReset } = deps;
   const log = getLogger('local-folder-test-hooks');
 
   function unsettled(docName: string, phase: ResetPhase, title: string, reason: string): Response {
@@ -159,11 +151,13 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
 
   async function resetServerState(): Promise<void> {
     const { presence, unloadResident, removedDocs, resetSettings } = serverReset;
-    for (const docName of Array.from(runtime.hocuspocus.documents.keys())) {
-      if (!isSystemDoc(docName)) await unloadResident(docName);
+    for (const room of Array.from(runtime.hocuspocus.documents.keys())) {
+      const path = documentPathOfRoom(room);
+      if (path !== undefined) await unloadResident(path);
+      else if (!isSystemDoc(room)) await unload(room);
     }
     for (const agentId of Object.keys(presence.getPresenceMap())) presence.clearPresence(agentId);
-    for (const [docName] of removedDocs.entries()) removedDocs.delete(docName);
+    for (const [path] of removedDocs.entries()) removedDocs.delete(path);
     await resetSettings?.();
   }
 
@@ -248,11 +242,12 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
       }
       if (scope === 'server' && serverReset.resetSettings === undefined)
         return invalid('scope=server needs a server started with an isolated config home.');
-      const docName = url.searchParams.get('docName') ?? 'test-doc';
-      if (docName === '') return invalid('Invalid docName.', 'docName is empty.');
+      const requested = url.searchParams.get('docName') ?? 'test-doc.md';
+      if (requested === '') return invalid('Invalid docName.', 'docName is empty.');
+      const docName = storedDocumentPath(requested);
       let filePath: string;
       try {
-        filePath = safeContentPath(docExtensions, docName, contentDir);
+        filePath = safeContentPath(docName, contentDir);
       } catch (error) {
         if (!isUnusableDocName(error)) return threw(docName, 'before-truncate', error);
         return invalid('Invalid docName.', error.message);

@@ -34,7 +34,7 @@ async function openActionPages() {
   const written = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
   await openBrainWindow({
     viewport: { width: 1440, height: 900 },
-    documents: ['first', 'second'],
+    documents: ['first.md', 'second.md'],
     members: { clipboard: { writeText: written, copyImage: vi.fn() } },
   });
 
@@ -61,7 +61,7 @@ test('Copy page follows the selected tab while its editor render is held', async
   const exportPage = button('Copy page');
   const entered = vi.fn();
   const release = Promise.withResolvers<void>();
-  renderGate.hold = { docName: 'second', entered, release: release.promise };
+  renderGate.hold = { docName: 'second.md', entered, release: release.promise };
   onTestFinished(() => {
     renderGate.hold = null;
     release.resolve();
@@ -139,10 +139,10 @@ test('each visible pane exports its own page and projecting a pane removes the o
 });
 
 test('crowded tabs leave room between New tab and page actions on either side of 30rem', async () => {
-  const documents = Array.from({ length: 6 }, (_, i) => `chapter-${i + 1}`);
+  const documents = Array.from({ length: 6 }, (_, i) => `chapter-${i + 1}.md`);
   await openBrainWindow({ viewport: { width: 1440, height: 900 }, documents });
-  for (const name of documents) {
-    await page.getByRole('treeitem', { name: `${name}.md`, exact: true }).dblClick();
+  for (const path of documents) {
+    await page.getByRole('treeitem', { name: path, exact: true }).dblClick();
   }
   const newTab = button('New tab');
   const group = page.getByRole('group', { name: 'pane 1 chapter-6' });

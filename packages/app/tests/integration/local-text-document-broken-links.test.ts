@@ -13,7 +13,7 @@ const TEXT_DOCUMENTS = {
 } as const;
 
 const PAGE_PATH = 'notes.md';
-const PAGE_DOC_NAME = 'notes';
+const PAGE_DOC_NAME = 'notes.md';
 
 const fixture = new Map<string, Uint8Array>([
   [PAGE_PATH, new TextEncoder().encode(MARKDOWN_LOOKING)],

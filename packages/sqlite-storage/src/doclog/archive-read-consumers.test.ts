@@ -1,4 +1,6 @@
 import { Buffer } from 'node:buffer';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { VersionContentResult } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
@@ -155,7 +157,7 @@ async function pruneThrough(
 
 async function readAll(
   store: SqliteHistoryStore,
-  name: string,
+  name: DocumentPath,
   versions: readonly string[],
 ): Promise<Map<string, VersionContentResult>> {
   const reads = new Map<string, VersionContentResult>();
@@ -193,12 +195,12 @@ function countingArchive(
 
 interface History {
   readonly doc: SealDoc;
-  readonly name: string;
+  readonly name: DocumentPath;
   readonly versions: readonly string[];
   readonly prunable: number;
 }
 
-async function sealedHistory(name: string): Promise<History> {
+async function sealedHistory(name: DocumentPath): Promise<History> {
   const doc = await createSealDoc(fixture, name);
   const write = async (lines: readonly string[]) => {
     for (const line of lines) {
@@ -236,21 +238,21 @@ async function rowsObjectHolding(doc: SealDoc, seq: number): Promise<string> {
 }
 
 test('an edit whose rows left the live log reads back exactly as it did before', async () => {
-  const doc = await createSealDoc(fixture, 'tracer');
+  const doc = await createSealDoc(fixture, storedDocumentPath('tracer.md'));
   await writeLines(doc, ['one ', 'two ', 'three ']);
   await seal(doc);
   const store = historyOver();
   const versions = [1, 2, 3].map((seq) => encodeSqliteVersionId(doc.epoch, seq));
-  const before = await readAll(store, 'tracer', versions);
+  const before = await readAll(store, storedDocumentPath('tracer.md'), versions);
   expect(before.get(versions[2] ?? '')).toMatchObject({ ok: true, content: 'one two three ' });
 
   await pruneThrough(doc, 3, { keepBaseKeyframe: false });
 
-  expect(await readAll(store, 'tracer', versions)).toEqual(before);
+  expect(await readAll(store, storedDocumentPath('tracer.md'), versions)).toEqual(before);
 });
 
 test('every edit of a sealed, pruned document reads back as it did, from empty or an anchor', async () => {
-  const history = await sealedHistory('anchored');
+  const history = await sealedHistory(storedDocumentPath('anchored.md'));
   const archive = countingArchive(fixture.archive);
   const store = historyOver(archive);
   const before = await readAll(store, history.name, history.versions);
@@ -273,7 +275,7 @@ test('every edit of a sealed, pruned document reads back as it did, from empty o
 });
 
 test('a version at or above the truncation point reads from its base keyframe and never touches the archive', async () => {
-  const history = await sealedHistory('based');
+  const history = await sealedHistory(storedDocumentPath('based.md'));
   const archive = countingArchive(fixture.archive);
   const store = historyOver(archive);
   const local = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((seq) =>
@@ -288,7 +290,7 @@ test('a version at or above the truncation point reads from its base keyframe an
 });
 
 test('concurrent archived reads of one document return identical content', async () => {
-  const history = await sealedHistory('concurrent');
+  const history = await sealedHistory(storedDocumentPath('concurrent.md'));
   const burst = [...history.versions, ...history.versions];
   const store = historyOver(fixture.archive, new ArchivedReadGate(burst.length));
   await pruneThrough(history.doc, history.prunable, { keepBaseKeyframe: false });
@@ -334,7 +336,7 @@ function persistenceOver(
 
 async function replayedAt(
   archive: Archive,
-  name: string,
+  name: DocumentPath,
   at?: { readonly epoch: string; readonly seq: number },
   archivedReads?: ArchivedReadGate,
 ) {
@@ -354,7 +356,7 @@ async function replayedAt(
 }
 
 test('an archived read past the cap this brain holds is refused as saturated while the cap is held, and admitted once a read finishes', async () => {
-  const history = await sealedHistory('saturated');
+  const history = await sealedHistory(storedDocumentPath('saturated.md'));
   await pruneThrough(history.doc, history.prunable, { keepBaseKeyframe: true });
   const held = holdingArchive(fixture.archive);
   const archivedReads = new ArchivedReadGate(1);
@@ -389,7 +391,7 @@ test('an archived read past the cap this brain holds is refused as saturated whi
 });
 
 test('an archived read whose objects each answer slowly is refused as unavailable once the read budget passes, and frees its permit', async () => {
-  const history = await sealedHistory('slow');
+  const history = await sealedHistory(storedDocumentPath('slow.md'));
   await pruneThrough(history.doc, history.prunable, { keepBaseKeyframe: true });
   let slow = true;
   const archive = countingArchive(fixture.archive, (_key, got) => {
@@ -427,7 +429,7 @@ test('an archived read whose objects each answer slowly is refused as unavailabl
 });
 
 test('an unreachable archive refuses the read as unavailable without content', async () => {
-  const history = await sealedHistory('outage');
+  const history = await sealedHistory(storedDocumentPath('outage.md'));
   await pruneThrough(history.doc, history.prunable, { keepBaseKeyframe: false });
   const outage = new FaultInjectingArchive(fixture.archive);
   outage.failNext(100);
@@ -479,7 +481,7 @@ const DAMAGE = [
 ] as const;
 
 test.each(DAMAGE)('a version whose $damage is refused as unreadable ($cause)', async (damage) => {
-  const history = await sealedHistory('damaged');
+  const history = await sealedHistory(storedDocumentPath('damaged.md'));
   await pruneThrough(history.doc, history.prunable, { keepBaseKeyframe: false });
   const target = await rowsObjectHolding(history.doc, 10);
   if ('records' in damage) await fixture.db.query(damage.records(target));
@@ -506,7 +508,7 @@ test.each(DAMAGE)('a version whose $damage is refused as unreadable ($cause)', a
 });
 
 test('an anchor missing a fragment receipt is passed over for an older anchor or the empty start', async () => {
-  const history = await sealedHistory('anchor-lost');
+  const history = await sealedHistory(storedDocumentPath('anchor-lost.md'));
   await pruneThrough(history.doc, history.prunable, { keepBaseKeyframe: false });
   const store = historyOver();
   const version = encodeSqliteVersionId(history.doc.epoch, 14);
@@ -519,7 +521,7 @@ test('an anchor missing a fragment receipt is passed over for an older anchor or
 });
 
 test('an uploaded object its seal never committed is ignored by reads', async () => {
-  const doc = await createSealDoc(fixture, 'uncommitted');
+  const doc = await createSealDoc(fixture, storedDocumentPath('uncommitted.md'));
   await writeLines(doc, ['one ', 'two ', 'three ']);
   await expect(
     sealArchive({
@@ -545,13 +547,13 @@ test('an uploaded object its seal never committed is ignored by reads', async ()
 
   expect(
     await store.readVersionContent({
-      doc: 'uncommitted',
+      doc: storedDocumentPath('uncommitted.md'),
       version: encodeSqliteVersionId(doc.epoch, 3),
     }),
   ).toEqual({ ok: false, reason: 'not-found' });
   expect(
     await store.readVersionContent({
-      doc: 'uncommitted',
+      doc: storedDocumentPath('uncommitted.md'),
       version: encodeSqliteVersionId(doc.epoch, 4),
     }),
   ).toEqual({ ok: false, reason: 'version-unreadable', cause: 'gap' });
@@ -559,7 +561,7 @@ test('an uploaded object its seal never committed is ignored by reads', async ()
 });
 
 test('an editing period that continues below the cut lists from the cut up and names the archived version at the cut as its parent', async () => {
-  const doc = await createSealDoc(fixture, 'parented');
+  const doc = await createSealDoc(fixture, storedDocumentPath('parented.md'));
   for (const [index, line] of [
     'one ',
     'two ',
@@ -575,11 +577,18 @@ test('an editing period that continues below the cut lists from the cut up and n
   await seal(doc);
   const store = historyOver();
   const parent = encodeSqliteVersionId(doc.epoch, 4);
-  const before = await store.readVersionContent({ doc: 'parented', version: parent });
+  const before = await store.readVersionContent({
+    doc: storedDocumentPath('parented.md'),
+    version: parent,
+  });
 
   await pruneThrough(doc, 4, { keepBaseKeyframe: false });
 
-  const listing = await store.listHistory({ doc: 'parented', offset: 0, limit: 10 });
+  const listing = await store.listHistory({
+    doc: storedDocumentPath('parented.md'),
+    offset: 0,
+    limit: 10,
+  });
   expect(listing.entries.map((entry) => [entry.version, entry.startedAt, entry.endedAt])).toEqual([
     [
       encodeSqliteVersionId(doc.epoch, 8),
@@ -590,11 +599,13 @@ test('an editing period that continues below the cut lists from the cut up and n
   expect(listing.entries[0].contributors).toEqual([{ createdBy: null, actor: null }]);
   expect(listing.hasMore).toBe(false);
   expect(listing.entries[0].previousVersion).toBe(parent);
-  expect(await store.readVersionContent({ doc: 'parented', version: parent })).toEqual(before);
+  expect(
+    await store.readVersionContent({ doc: storedDocumentPath('parented.md'), version: parent }),
+  ).toEqual(before);
 });
 
 test('a seq missing above the archived range is unreadable, naming the first seq nothing holds', async () => {
-  const doc = await createSealDoc(fixture, 'holed');
+  const doc = await createSealDoc(fixture, storedDocumentPath('holed.md'));
   await writeLines(doc, ['one ', 'two ', 'three ']);
   await seal(doc);
   await writeLines(doc, ['four ', 'five ', 'six ', 'seven ']);
@@ -606,7 +617,7 @@ test('a seq missing above the archived range is unreadable, naming the first seq
 
   expect(
     await historyOver(archive).readVersionContent({
-      doc: 'holed',
+      doc: storedDocumentPath('holed.md'),
       version: encodeSqliteVersionId(doc.epoch, 7),
     }),
   ).toEqual({ ok: false, reason: 'version-unreadable', cause: 'gap' });
@@ -616,7 +627,7 @@ test('a seq missing above the archived range is unreadable, naming the first seq
   expect(archive.gets()).toBe(0);
   expect(
     await historyOver(archive).readVersionContent({
-      doc: 'holed',
+      doc: storedDocumentPath('holed.md'),
       version: encodeSqliteVersionId(doc.epoch, 4),
     }),
   ).toMatchObject({ ok: true, content: 'one two three four ' });
@@ -631,7 +642,7 @@ async function replayEverySeq(archive: Archive, history: History) {
 }
 
 test('a base version whose rows left the live log replays from the archive into the same state it had before', async () => {
-  const history = await sealedHistory('based-exec');
+  const history = await sealedHistory(storedDocumentPath('based-exec.md'));
   const archive = countingArchive(fixture.archive);
   const before = await replayEverySeq(archive, history);
   expect(archive.gets()).toBe(0);
@@ -651,7 +662,7 @@ test('a base version whose rows left the live log replays from the archive into 
 });
 
 test('an archived base the archive cannot serve is refused as unavailable, without content', async () => {
-  const history = await sealedHistory('based-outage');
+  const history = await sealedHistory(storedDocumentPath('based-outage.md'));
   await pruneThrough(history.doc, history.prunable, { keepBaseKeyframe: true });
   const outage = new FaultInjectingArchive(fixture.archive);
   outage.failNext(100);
@@ -673,7 +684,7 @@ test('an archived base the archive cannot serve is refused as unavailable, witho
 });
 
 test('an archived base whose object is missing is refused as unreadable', async () => {
-  const history = await sealedHistory('based-missing');
+  const history = await sealedHistory(storedDocumentPath('based-missing.md'));
   await pruneThrough(history.doc, history.prunable, { keepBaseKeyframe: true });
   const target = await rowsObjectHolding(history.doc, 9);
   const missing = countingArchive(fixture.archive, (key, got) =>
@@ -689,19 +700,22 @@ test('an archived base whose object is missing is refused as unreadable', async 
 });
 
 test('a base on a host with no archive whose log lost an unarchived seq still replays what the log holds', async () => {
-  const doc = await createSealDoc(fixture, 'based-holed');
+  const doc = await createSealDoc(fixture, storedDocumentPath('based-holed.md'));
   await writeLines(doc, ['one ', 'two ', 'three ']);
   await fixture.db.transaction((tx) => {
     tx.query('DELETE FROM doc_update_chunks WHERE doc_id = ? AND seq = 2', [doc.docId]);
     tx.query('DELETE FROM doc_updates WHERE doc_id = ? AND seq = 2', [doc.docId]);
   });
 
-  expect(await replayedAt(NULL_ARCHIVE, 'based-holed', { epoch: doc.epoch, seq: 3 })).toMatchObject(
-    {
-      result: { ok: true, version: { epoch: doc.epoch, seq: 3 } },
-      text: 'one ',
-    },
-  );
+  expect(
+    await replayedAt(NULL_ARCHIVE, storedDocumentPath('based-holed.md'), {
+      epoch: doc.epoch,
+      seq: 3,
+    }),
+  ).toMatchObject({
+    result: { ok: true, version: { epoch: doc.epoch, seq: 3 } },
+    text: 'one ',
+  });
   expect(fixture.eventsNamed(REFUSED_READ)).toEqual([]);
   expect(fixture.eventsNamed(LOG_GAP_EVENT)).toEqual([
     {
@@ -715,7 +729,9 @@ test('a base on a host with no archive whose log lost an unarchived seq still re
 });
 
 test('a base of a document the registry does not know is not found', async () => {
-  expect((await replayedAt(fixture.archive, 'never-created')).result).toEqual({
+  expect(
+    (await replayedAt(fixture.archive, storedDocumentPath('never-created.md'))).result,
+  ).toEqual({
     ok: false,
     reason: 'not-found',
   });

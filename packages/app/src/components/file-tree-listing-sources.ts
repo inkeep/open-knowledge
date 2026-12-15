@@ -11,11 +11,7 @@ import {
 import { knownAssetMediaKind } from '@inkeep/openknowledge-core/schemas/api';
 import { BrainApiUnavailableError } from '@/lib/brain-api-support';
 import { publicApiBrainId } from '@/lib/brain-capabilities';
-import {
-  type ListedDocumentName,
-  type ListedDocumentPath,
-  listedDocumentNamer,
-} from '@/lib/listed-document-names';
+import { documentNameParts } from '@/lib/listed-entry';
 import {
   pagesCarriedFromSetup,
   pendingBrainListEntries,
@@ -83,11 +79,7 @@ function linkToFileEntry(path: string, item: Extract<ListedFile, { kind: 'symlin
   };
 }
 
-function listedFileToFileEntry(
-  directory: string,
-  item: ListedFile,
-  documentNameOf: (document: ListedDocumentPath) => ListedDocumentName,
-): FileEntry {
+function listedFileToFileEntry(directory: string, item: ListedFile): FileEntry {
   const name = leafOf(item.path);
   const path = joinPath(directory, name);
   switch (item.kind) {
@@ -102,17 +94,14 @@ function listedFileToFileEntry(
         modified: item.updatedAt,
         hasChildren: item.hasChildren,
       };
-    case 'document': {
-      const { docName, docExt } = documentNameOf({ path, documentType: item.documentType });
+    case 'document':
       return {
         kind: 'document',
         entryKey: `doc:${item.id}`,
-        docName,
-        docExt,
+        ...documentNameParts({ path, documentType: item.documentType }),
         size: item.size,
         modified: item.updatedAt,
       };
-    }
     case 'asset':
       return {
         kind: 'asset',
@@ -135,14 +124,7 @@ function listedFolderId(item: ListedFile): string | undefined {
 }
 
 function listedFilesToFileEntries(directory: string, items: readonly ListedFile[]): FileEntry[] {
-  const documentNameOf = listedDocumentNamer(
-    items.flatMap((item) =>
-      item.kind === 'document'
-        ? [{ path: joinPath(directory, leafOf(item.path)), documentType: item.documentType }]
-        : [],
-    ),
-  );
-  return items.map((item) => listedFileToFileEntry(directory, item, documentNameOf));
+  return items.map((item) => listedFileToFileEntry(directory, item));
 }
 
 function classifiedFailure(error: unknown, procedure: string): PublicApiErrorClassification {

@@ -268,7 +268,7 @@ function renameReferences(
           fromPath: operation.fromPath,
           toPath: operation.toPath,
         });
-        const referrers = candidates.flatMap((name) => job.host.registry.idForName(name) ?? []);
+        const referrers = candidates.flatMap((name) => job.host.registry.idForPath(name) ?? []);
         digests.set(
           referenceDigestKey(resource.target),
           referenceSetDigest(assetId, operation.toPath, referrers),

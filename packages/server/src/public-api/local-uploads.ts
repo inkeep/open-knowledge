@@ -29,7 +29,7 @@ export interface LocalUploadsPublicApiOptions extends BrainFamilyOptions {
   readonly uploads: LocalUploads;
   readonly namespace: Pick<NamespaceRepository, 'fileById' | 'fileAtPath'>;
   readonly items: FileItemOptions;
-  readonly registry: Pick<DocRegistry, 'nameForId'>;
+  readonly registry: Pick<DocRegistry, 'pathForId'>;
   readonly documentItem: DocumentItemReader;
 }
 
@@ -55,7 +55,7 @@ const ASSET_NOT_FOUND: LocalUploadRefusal = {
 export interface UploadedItemSource {
   readonly namespace: Pick<NamespaceRepository, 'fileById'>;
   readonly items: FileItemOptions;
-  readonly registry: Pick<DocRegistry, 'nameForId'>;
+  readonly registry: Pick<DocRegistry, 'pathForId'>;
   readonly documentItem: DocumentItemReader;
   readonly projectId: string;
 }

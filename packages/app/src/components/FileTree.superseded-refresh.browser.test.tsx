@@ -34,13 +34,13 @@ const folderListings = serveFolderListings(async () => {
   documentsCallCount += 1;
   const next = documentsListingPlan.shift();
   if (next) return (await next()).entries;
-  return [docEntry('fallback')];
+  return [docEntry('fallback.md')];
 });
 
-function docEntry(docName: string) {
+function docEntry(path: string) {
   return {
     kind: 'document',
-    docName,
+    docName: path,
     docExt: '.md',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -282,7 +282,7 @@ describe('FileTree superseded documents refresh', () => {
     expect(screen.queryByText(/no files yet/i)).toBeNull();
     expect(screen.getByRole('status', { name: /loading files/i })).toBeTruthy();
 
-    resolveTrailingDocuments?.([docEntry('a')]);
+    resolveTrailingDocuments?.([docEntry('a.md')]);
     await screen.findByTestId('fake-pierre-tree');
     expect(screen.queryByText(/cannot read the server's answer/i)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -295,10 +295,10 @@ describe('FileTree superseded documents refresh', () => {
 
   test('after a successful load: a refresh requested mid-flight runs again and the fresh listing wins', async () => {
     documentsListingPlan.push(
-      () => listingOf([docEntry('a')]),
+      () => listingOf([docEntry('a.md')]),
       () => deferredDocumentsListing(),
-      () => listingOf([docEntry('a'), docEntry('b')]),
-      () => listingOf([docEntry('a'), docEntry('b')]),
+      () => listingOf([docEntry('a.md'), docEntry('b.md')]),
+      () => listingOf([docEntry('a.md'), docEntry('b.md')]),
     );
     renderWithI18n(<FileTree />);
     await screen.findByTestId('fake-pierre-tree');
@@ -316,7 +316,7 @@ describe('FileTree superseded documents refresh', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByTestId('fake-pierre-tree')).toBeTruthy();
 
-    resolveTrailingDocuments?.([docEntry('stale')]);
+    resolveTrailingDocuments?.([docEntry('stale.md')]);
     await waitFor(() => expect(documentsCallCount).toBeGreaterThanOrEqual(3));
     await waitFor(() => expect(model.items.has('b.md')).toBe(true));
     expect(model.items.has('stale.md')).toBe(false);

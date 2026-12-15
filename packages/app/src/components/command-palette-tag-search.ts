@@ -2,7 +2,6 @@ import { type DocumentPath, DocumentPathSchema } from '@inkeep/openknowledge-cor
 import type { TagsDocEntry as TaggedDocument } from '@inkeep/openknowledge-core/schemas/api';
 import { brainSearchBasename } from '@inkeep/openknowledge-core/search/brain-search';
 import type { BrainSearchEntry } from '@/components/command-palette-search';
-import { treeFilePathToDocName } from '@/components/file-tree-adapter';
 import { listTaggedDocuments } from '@/lib/link-graph-client';
 import {
   fetchTags,
@@ -59,7 +58,7 @@ export interface TagDocEntry {
 
 export function tagDocEntryOf(row: TaggedDocument): TagDocEntry {
   return {
-    docName: treeFilePathToDocName(row.path),
+    docName: row.path,
     path: DocumentPathSchema.parse(row.path),
     title: row.title,
     matchingTags: row.matchingTags,
@@ -67,12 +66,11 @@ export function tagDocEntryOf(row: TaggedDocument): TagDocEntry {
 }
 
 export function tagPageEntryOf(row: TaggedDocument): BrainSearchEntry {
-  const docName = treeFilePathToDocName(row.path);
   return {
     kind: 'file',
-    path: docName,
+    path: row.path,
     documentPath: DocumentPathSchema.parse(row.path),
-    name: brainSearchBasename(docName),
+    name: brainSearchBasename(row.path),
     bodyIndexed: true,
     ...(row.title === '' ? {} : { title: row.title }),
   };

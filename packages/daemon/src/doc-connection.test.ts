@@ -44,8 +44,8 @@ afterAll(async () => {
 });
 
 async function seedDoc(body: string): Promise<string> {
-  const docName = `daemon-${crypto.randomUUID()}`;
-  writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
+  const docName = `daemon-${crypto.randomUUID()}.md`;
+  writeFileSync(join(server.contentDir, docName), body, 'utf-8');
   await awaitFileWatcherIndexed(server, docName);
   return docName;
 }
@@ -92,7 +92,7 @@ describe('bindGuardedDoc', () => {
           bindGuardedDoc({
             serverUrl: server.baseUrl,
             docName,
-            path: `${docName}.md`,
+            path: docName,
             doc: replica,
             ownsDoc,
             assertAdmitted: () => {
@@ -122,7 +122,7 @@ describe('bindGuardedDoc', () => {
         const connection = await bindGuardedDoc({
           serverUrl: server.baseUrl,
           docName,
-          path: `${docName}.md`,
+          path: docName,
         });
         try {
           expect(tokens.map((token) => JSON.parse(token))).toEqual([
@@ -167,7 +167,7 @@ describe('bindGuardedDoc', () => {
         const failure: unknown = await bindGuardedDoc({
           serverUrl: server.baseUrl,
           docName,
-          path: `${docName}.md`,
+          path: docName,
           transport,
           syncTimeoutMs: 30_000,
         }).catch((error: unknown) => error);
@@ -182,23 +182,23 @@ describe('bindGuardedDoc', () => {
   });
 
   test('refuses to bind a docName that does not exist server-side and creates no doc', async () => {
-    const missing = `daemon-${crypto.randomUUID()}`;
+    const missing = `daemon-${crypto.randomUUID()}.md`;
 
     await expect(
-      bindGuardedDoc({ serverUrl: server.baseUrl, docName: missing, path: `${missing}.md` }),
+      bindGuardedDoc({ serverUrl: server.baseUrl, docName: missing, path: missing }),
     ).rejects.toThrow(DocNotFoundError);
     expect(getServerState(server, missing)).toBeNull();
   });
 
   test('reads only the server naming the document as missing, not a missing brain or route', async () => {
     const docName = await seedDoc('present\n');
-    const missing = `daemon-${crypto.randomUUID()}`;
+    const missing = `daemon-${crypto.randomUUID()}.md`;
     const rewritten = (from: string, to: string): DaemonTransport => ({
       fetch: (url, init) => fetch(url.replace(from, to), init),
     });
     const { client, projectId: brainId } = daemonPublicApi(server.baseUrl);
     const missingDocument = await client.brains.documents
-      .lookup({ brainId, path: `${missing}.md` })
+      .lookup({ brainId, path: missing })
       .catch((err: unknown) => err);
     expect(classifyPublicApiError(missingDocument)).toMatchObject({
       code: 'NOT_FOUND',
@@ -220,7 +220,7 @@ describe('bindGuardedDoc', () => {
         const bind = bindGuardedDoc({
           serverUrl: server.baseUrl,
           docName: name,
-          path: `${name}.md`,
+          path: name,
           transport,
         });
         await expect(bind).rejects.toThrow(expected.replace('%s', name));
@@ -228,7 +228,7 @@ describe('bindGuardedDoc', () => {
       }
     }
     const routeMiss = await daemonPublicApi(server.baseUrl, otherRoute)
-      .client.brains.documents.lookup({ brainId, path: `${missing}.md` })
+      .client.brains.documents.lookup({ brainId, path: missing })
       .catch((err: unknown) => err);
     expect(classifyPublicApiError(routeMiss)).toMatchObject({ code: 'NOT_FOUND', defined: true });
     expect(routeMiss).toHaveProperty('data', { type: 'urn:openknowledge:error:not-found' });
@@ -236,22 +236,12 @@ describe('bindGuardedDoc', () => {
   });
 
   test.each([
-    {
-      label: 'an MDX page',
-      file: (stem: string) => `${stem}.mdx`,
-      docName: (stem: string) => stem,
-    },
-    {
-      label: 'a page whose name ends in .md',
-      file: (stem: string) => `${stem}.md.md`,
-      docName: (stem: string) => `${stem}.md`,
-    },
-  ])('$label is checked once, at exactly its own path', async ({ file, docName: nameOf }) => {
-    const stem = `daemon-${crypto.randomUUID()}`;
-    const path = file(stem);
-    const docName = nameOf(stem);
+    { label: 'an MDX page', file: (stem: string) => `${stem}.mdx` },
+    { label: 'a page whose name ends in .md', file: (stem: string) => `${stem}.md.md` },
+  ])('$label is checked once, at exactly its own path', async ({ file }) => {
+    const path = file(`daemon-${crypto.randomUUID()}`);
     writeFileSync(join(server.contentDir, path), 'exact path body\n', 'utf-8');
-    await awaitFileWatcherIndexed(server, docName);
+    await awaitFileWatcherIndexed(server, path);
     const lookups: (string | null)[] = [];
     const transport: DaemonTransport = {
       fetch: (url, init) => {
@@ -265,7 +255,7 @@ describe('bindGuardedDoc', () => {
       server.baseUrl,
       undefined,
       transport,
-    ).fetchServerDoc(docName, path);
+    ).fetchServerDoc(path, path);
     expect(lookups).toEqual([path]);
     expect(snapshot?.content).toBe('exact path body\n');
   });
@@ -281,7 +271,7 @@ describe('bindGuardedDoc', () => {
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
       transport,
     });
     try {
@@ -296,7 +286,7 @@ describe('bindGuardedDoc', () => {
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
     });
     try {
       expect(conn.isSynced).toBe(true);
@@ -315,7 +305,7 @@ describe('bindGuardedDoc', () => {
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
     });
     try {
       await pollUntil(() => !conn.hasUnsyncedChanges);
@@ -348,7 +338,7 @@ describe('bindGuardedDoc', () => {
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
     });
     try {
       await pollUntil(() => conn.guardedDoc.getXmlFragment('default').length > 0);
@@ -375,7 +365,7 @@ describe('bindGuardedDoc', () => {
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
     });
     try {
       await pollUntil(() => conn.guardedDoc.getXmlFragment('default').length > 0);
@@ -416,7 +406,7 @@ describe('bindGuardedDoc', () => {
     const pending = bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
       transport,
       syncTimeoutMs: 30_000,
     });
@@ -440,7 +430,7 @@ describe('bindGuardedDoc', () => {
       const failure: unknown = await bindGuardedDoc({
         serverUrl: server.baseUrl,
         docName,
-        path: `${docName}.md`,
+        path: docName,
         syncTimeoutMs: 30_000,
       }).catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(Error);
@@ -464,7 +454,7 @@ describe('bindGuardedDoc', () => {
       const failure: unknown = await bindGuardedDoc({
         serverUrl: server.baseUrl,
         docName,
-        path: `${docName}.md`,
+        path: docName,
         syncTimeoutMs: 30_000,
       }).catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(ResidentLimitError);
@@ -490,7 +480,7 @@ describe('bindGuardedDoc', () => {
       bindGuardedDoc({
         serverUrl: server.baseUrl,
         docName,
-        path: `${docName}.md`,
+        path: docName,
         syncTimeoutMs: 30_000,
       }).catch((error: unknown) => error),
     );
@@ -504,7 +494,7 @@ describe('bindGuardedDoc', () => {
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
       transport,
     });
     try {
@@ -548,7 +538,7 @@ describe('bindGuardedDoc', () => {
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
       transport,
     });
     vi.spyOn(Math, 'random').mockReturnValue(0);
@@ -570,7 +560,7 @@ describe('bindGuardedDoc', () => {
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
     });
     try {
       expect(conn.isSynced).toBe(true);
@@ -590,7 +580,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
     const holder = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
     });
     const tokens: string[] = [];
     const recorder = {
@@ -604,7 +594,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
         const conn = await bindGuardedDoc({
           serverUrl: server.baseUrl,
           docName,
-          path: `${docName}.md`,
+          path: docName,
           transport,
         });
         try {
@@ -647,7 +637,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
       bindGuardedDoc({
         serverUrl: server.baseUrl,
         docName,
-        path: `${docName}.md`,
+        path: docName,
         syncTimeoutMs: 30_000,
       }).catch((error: unknown) => error),
     );
@@ -673,7 +663,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
         bindGuardedDoc({
           serverUrl: server.baseUrl,
           docName,
-          path: `${docName}.md`,
+          path: docName,
           transport,
           syncTimeoutMs: 30_000,
         }).catch((error: unknown) => error),
@@ -692,13 +682,13 @@ describe('a cloud document whose lineage changes under a bound connection', () =
     const outdatedConn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName: outdatedDoc,
-      path: `${outdatedDoc}.md`,
+      path: outdatedDoc,
       transport: outdated.transport,
     });
     const controlConn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName: controlDoc,
-      path: `${controlDoc}.md`,
+      path: controlDoc,
       transport: control.transport,
     });
     let heard = 0;
@@ -747,7 +737,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
       transport,
     });
     const heard: string[] = [];
@@ -793,7 +783,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
       const conn = await bindGuardedDoc({
         serverUrl: server.baseUrl,
         docName,
-        path: `${docName}.md`,
+        path: docName,
         transport,
       });
       let denied = 0;
@@ -830,7 +820,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
 
   test.each([
     ['doc-deleted', DocNotFoundError, {}],
-    ['rename-redirect:elsewhere/moved', DocRedirectedError, { target: 'elsewhere/moved' }],
+    ['rename-redirect:elsewhere/moved.md', DocRedirectedError, { target: 'elsewhere/moved.md' }],
   ])(
     'a bound document the server closes and then refuses with %s stops waiting to settle',
     async (reason, kind, fields) => {
@@ -845,7 +835,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
         const conn = await bindGuardedDoc({
           serverUrl: server.baseUrl,
           docName,
-          path: `${docName}.md`,
+          path: docName,
         });
         try {
           refusing = true;
@@ -869,20 +859,20 @@ describe('a cloud document whose lineage changes under a bound connection', () =
     const docName = await seedDoc('redirected seed\n');
     const redirect = {
       async onAuthenticate({ documentName }: { documentName: string }) {
-        if (documentName === docName) throw { reason: 'rename-redirect:docs/real' };
+        if (documentName === docName) throw { reason: 'rename-redirect:docs/real.md' };
       },
     };
     const failure: unknown = await withServerExtension(redirect, () =>
       bindGuardedDoc({
         serverUrl: server.baseUrl,
         docName,
-        path: `${docName}.md`,
+        path: docName,
         syncTimeoutMs: 30_000,
       }).catch((error: unknown) => error),
     );
     expect(failure).not.toBeInstanceOf(DocNotFoundError);
     expect(failure).toBeInstanceOf(DocRedirectedError);
-    expect(failure).toMatchObject({ docName, target: 'docs/real' });
+    expect(failure).toMatchObject({ docName, target: 'docs/real.md' });
   });
 
   test('a document the server closes while its socket stays open rejoins, backing off until the closes stop', async () => {
@@ -898,7 +888,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
       transport,
     });
     const socket = opened.at(-1)?.socket;
@@ -952,12 +942,12 @@ describe('a cloud document whose lineage changes under a bound connection', () =
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
     });
     const other = await bindGuardedDoc({
       serverUrl: server.baseUrl,
       docName,
-      path: `${docName}.md`,
+      path: docName,
     });
     try {
       await conn.waitForIdle(5_000);

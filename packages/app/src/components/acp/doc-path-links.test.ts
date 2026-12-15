@@ -21,10 +21,7 @@ const windowsWorkspace: Brain = {
 };
 
 function listedDocs(...paths: string[]) {
-  return documentIndexOf(
-    new Map(paths.map((path) => [path.replace(/\.mdx?$/, ''), storedDocumentPath(path)])),
-    true,
-  );
+  return documentIndexOf(new Map(paths.map((path) => [path, storedDocumentPath(path)])), true);
 }
 
 describe('buildDocPathResolver', () => {
@@ -76,13 +73,7 @@ describe('buildDocPathResolver', () => {
   test('a path resolves to the listed file it names, even beside a same-stem sibling', () => {
     const resolve = buildDocPathResolver({
       workspace,
-      documentIndex: documentIndexOf(
-        new Map([
-          ['foo', storedDocumentPath('foo.md')],
-          ['foo.mdx', storedDocumentPath('foo.mdx')],
-        ]),
-        true,
-      ),
+      documentIndex: listedDocs('foo.md', 'foo.mdx'),
     });
     expect(resolve?.('foo.md')).toBe('foo.md');
     expect(resolve?.('foo.mdx')).toBe('foo.mdx');

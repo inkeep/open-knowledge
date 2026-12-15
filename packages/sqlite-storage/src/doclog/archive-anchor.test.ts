@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { sha256Hex } from '../archive/archive.ts';
 import { FaultInjectingArchive } from '../archive/fault-injecting-archive.ts';
@@ -37,7 +38,7 @@ const KEYFRAME = payloadOf(9, OBJECT_MAX_UNCOMPRESSED_BYTES + 3 * PAYLOAD_CHUNK_
 
 beforeEach(async () => {
   fixture = await openSealFixture();
-  doc = await createSealDoc(fixture, 'anchored');
+  doc = await createSealDoc(fixture, storedDocumentPath('anchored.md'));
   await fixture.db.transaction((tx) => {
     for (let seq = 1; seq <= 3; seq++) {
       appendLogUpdate(tx, {

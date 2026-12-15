@@ -42,7 +42,7 @@ describe('/api/create-page — simple file', () => {
   test('creates a file at root and returns docName', async () => {
     const { status, body } = await createPage('qa-simple-root.md');
     expect(status).toBe(200);
-    expect(body.docName).toBe('qa-simple-root');
+    expect(body.docName).toBe('qa-simple-root.md');
     expect(existsSync(join(server.contentDir, 'qa-simple-root.md'))).toBe(true);
     expect(readFileSync(join(server.contentDir, 'qa-simple-root.md'), 'utf-8')).toBe('');
   });
@@ -51,7 +51,7 @@ describe('/api/create-page — simple file', () => {
     await createPage('qa-pre/seed.md');
     const { status, body } = await createPage('qa-pre/child.md');
     expect(status).toBe(200);
-    expect(body.docName).toBe('qa-pre/child');
+    expect(body.docName).toBe('qa-pre/child.md');
     expect(existsSync(join(server.contentDir, 'qa-pre/child.md'))).toBe(true);
   });
 });
@@ -60,7 +60,7 @@ describe('/api/create-page — composite folder create (mkdirSync recursive)', (
   test('creates a new folder with an initial file in one round-trip', async () => {
     const { status, body } = await createPage('qa-new-folder/index.md');
     expect(status).toBe(200);
-    expect(body.docName).toBe('qa-new-folder/index');
+    expect(body.docName).toBe('qa-new-folder/index.md');
     expect(existsSync(join(server.contentDir, 'qa-new-folder'))).toBe(true);
     expect(existsSync(join(server.contentDir, 'qa-new-folder/index.md'))).toBe(true);
   });
@@ -68,7 +68,7 @@ describe('/api/create-page — composite folder create (mkdirSync recursive)', (
   test('creates deep, multi-level folder path that did not previously exist (QA-012)', async () => {
     const { status, body } = await createPage('deep/nested/folders/that/are/new/home.md');
     expect(status).toBe(200);
-    expect(body.docName).toBe('deep/nested/folders/that/are/new/home');
+    expect(body.docName).toBe('deep/nested/folders/that/are/new/home.md');
     expect(existsSync(join(server.contentDir, 'deep/nested/folders/that/are/new/home.md'))).toBe(
       true,
     );
@@ -80,7 +80,7 @@ describe('/api/create-page — 409 EEXIST (QA-008)', () => {
     const path = 'qa-conflict.md';
     const first = await createPage(path);
     expect(first.status).toBe(200);
-    expect(first.body.docName).toBe('qa-conflict');
+    expect(first.body.docName).toBe('qa-conflict.md');
 
     const second = await createPage(path);
     expect(second.status).toBe(409);
@@ -117,13 +117,13 @@ describe('/api/create-page — path rejection (QA-009)', () => {
   test('rejects missing .md extension', async () => {
     const { status, body } = await createPage('no-extension');
     expect(status).toBe(200);
-    expect(body).toEqual({ docName: 'no-extension' });
+    expect(body).toEqual({ docName: 'no-extension.md' });
   });
 });
 
 describe('/api/create-page — reserved name (QA-010)', () => {
   test('rejects __system__ with 400', async () => {
-    const { status, body } = await createPage('__system__.md');
+    const { status, body } = await createPage('__system__');
     expect(status).toBe(400);
     expect(body.type).toBe('urn:openknowledge:error:reserved-doc-name');
     expect(body.title).toMatch(/reserved/i);

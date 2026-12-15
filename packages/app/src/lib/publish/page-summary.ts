@@ -9,6 +9,7 @@ import {
   withoutHtmlTags,
 } from '@inkeep/openknowledge-core/markdown/raw-html';
 import type { Editor, JSONContent } from '@tiptap/core';
+import { pageTitleOf } from '@/lib/listed-entry';
 
 const PAGE_TITLE_MAX_LENGTH = 200;
 const PAGE_DESCRIPTION_MAX_LENGTH = 200;
@@ -198,8 +199,8 @@ function cut(text: string, max: number): string {
 }
 
 function leafOf(docName: string): string | undefined {
-  const leaf = docName.split('/').pop()?.trim();
-  return leaf === undefined || leaf === '' ? undefined : leaf;
+  const leaf = pageTitleOf(docName).trim();
+  return leaf === '' ? undefined : leaf;
 }
 
 export function pageSummaryOf(

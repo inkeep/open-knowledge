@@ -54,7 +54,7 @@ describe('a page that takes the name a renamed page started with', () => {
 
   function names() {
     const prefix = `renamed-key-${crypto.randomUUID().slice(0, 8)}`;
-    return { prefix, untitled: `${prefix}-Untitled`, renamed: `${prefix}-d` };
+    return { prefix, untitled: `${prefix}-Untitled.md`, renamed: `${prefix}-d.md` };
   }
 
   async function start(prefix: string, bindingIdleMs?: number): Promise<SyncCoordinator> {
@@ -140,11 +140,11 @@ describe('a page that takes the name a renamed page started with', () => {
     await seedCloudDocument(server, untitled, firstText);
     const coordinator = await start(prefix, bindingIdleMs);
     await coordinator.reconcileServerIndex();
-    expect(fileText(`${untitled}.md`)).toBe(firstText);
+    expect(fileText(untitled)).toBe(firstText);
     await renameCloud(untitled, renamed);
     await coordinator.reconcileServerIndex();
-    expect(fileText(`${renamed}.md`)).toBe(firstText);
-    expect(fileText(`${untitled}.md`)).toBeNull();
+    expect(fileText(renamed)).toBe(firstText);
+    expect(fileText(untitled)).toBeNull();
     return coordinator;
   }
 
@@ -160,7 +160,7 @@ describe('a page that takes the name a renamed page started with', () => {
     const secondText = '# Second page\n';
     await seedCloudDocument(server, untitled, secondText);
 
-    const relPath = `${untitled}.md`;
+    const relPath = untitled;
     let lastPollText: string | null | undefined;
     try {
       await coordinator.reconcileServerIndex();
@@ -175,10 +175,10 @@ describe('a page that takes the name a renamed page started with', () => {
       );
       await coordinator.reconcileServerIndex();
 
-      expect(folderEntries()).toEqual([`${renamed}.md`, `${untitled}.md`].sort());
+      expect(folderEntries()).toEqual([renamed, untitled].sort());
       expect(coordinator.stuckDocs()).toEqual([]);
-      expect(fileText(`${untitled}.md`)).toBe(secondText);
-      expect(fileText(`${renamed}.md`)).toBe(firstText);
+      expect(fileText(untitled)).toBe(secondText);
+      expect(fileText(renamed)).toBe(firstText);
     } catch (error) {
       try {
         const workspaceId = `ws-${prefix}`;
@@ -211,7 +211,7 @@ describe('a page that takes the name a renamed page started with', () => {
       throw error;
     }
     await stop();
-    const [renamedKey, newcomerKey] = mappedKeys(prefix, [`${renamed}.md`, `${untitled}.md`]);
+    const [renamedKey, newcomerKey] = mappedKeys(prefix, [renamed, untitled]);
     expect(renamedKey).not.toBeNull();
     expect(newcomerKey).not.toBeNull();
     expect(newcomerKey).not.toBe(renamedKey);
@@ -222,19 +222,16 @@ describe('a page that takes the name a renamed page started with', () => {
     await pollUntil(
       async () => {
         await restarted.reconcileServerIndex();
-        return fileText(`${untitled}.md`) === editedText;
+        return fileText(untitled) === editedText;
       },
       20_000,
       100,
       'the cloud edit to the new page lands after a restart',
     );
-    expect(fileText(`${renamed}.md`)).toBe(firstText);
+    expect(fileText(renamed)).toBe(firstText);
     expect(restarted.stuckDocs()).toEqual([]);
     await stop();
-    expect(mappedKeys(prefix, [`${renamed}.md`, `${untitled}.md`])).toEqual([
-      renamedKey,
-      newcomerKey,
-    ]);
+    expect(mappedKeys(prefix, [renamed, untitled])).toEqual([renamedKey, newcomerKey]);
   }, 60_000);
 
   test('a new local file mints its page under its own key', async () => {
@@ -242,11 +239,11 @@ describe('a page that takes the name a renamed page started with', () => {
     await renameFirstPage(prefix, untitled, renamed);
     const localText = '# Local page\n';
 
-    writeFileSync(join(folder, `${untitled}.md`), localText, 'utf-8');
+    writeFileSync(join(folder, untitled), localText, 'utf-8');
     await pollUntil(
       () =>
         getServerState(server, untitled)?.ytext.toString() === localText ||
-        fileText(`${untitled}.md`) === null,
+        fileText(untitled) === null,
       20_000,
       100,
       'the local file reaches the cloud or leaves its path',
@@ -254,13 +251,13 @@ describe('a page that takes the name a renamed page started with', () => {
     if (running === undefined) throw new Error('Fixture coordinator is not running');
     await settleFolder(running);
 
-    expect(folderEntries()).toEqual([`${renamed}.md`, `${untitled}.md`].sort());
+    expect(folderEntries()).toEqual([renamed, untitled].sort());
     expect(running?.stuckDocs()).toEqual([]);
     expect(getServerState(server, untitled)?.ytext.toString()).toBe(localText);
     expect(getServerState(server, renamed)?.ytext.toString()).toBe(firstText);
-    expect(fileText(`${renamed}.md`)).toBe(firstText);
+    expect(fileText(renamed)).toBe(firstText);
     await stop();
-    const [renamedKey, newcomerKey] = mappedKeys(prefix, [`${renamed}.md`, `${untitled}.md`]);
+    const [renamedKey, newcomerKey] = mappedKeys(prefix, [renamed, untitled]);
     expect(renamedKey).not.toBeNull();
     expect(newcomerKey).not.toBeNull();
     expect(newcomerKey).not.toBe(renamedKey);
@@ -275,12 +272,12 @@ describe('a page that takes the name a renamed page started with', () => {
 
     await coordinator.reconcileServerIndex();
 
-    expect(folderEntries()).toEqual([`${renamed}.md`, `${untitled}.md`].sort());
+    expect(folderEntries()).toEqual([renamed, untitled].sort());
     expect(coordinator.stuckDocs()).toEqual([]);
-    expect(fileText(`${untitled}.md`)).toBe(secondText);
-    expect(fileText(`${renamed}.md`)).toBe(firstText);
+    expect(fileText(untitled)).toBe(secondText);
+    expect(fileText(renamed)).toBe(firstText);
     await stop();
-    const [renamedKey, newcomerKey] = mappedKeys(prefix, [`${renamed}.md`, `${untitled}.md`]);
+    const [renamedKey, newcomerKey] = mappedKeys(prefix, [renamed, untitled]);
     expect(renamedKey).not.toBeNull();
     expect(newcomerKey).not.toBeNull();
     expect(newcomerKey).not.toBe(renamedKey);
@@ -292,27 +289,27 @@ describe('a page that takes the name a renamed page started with', () => {
     const secondText = '# Second page\n';
     await seedCloudDocument(server, untitled, secondText);
     await coordinator.reconcileServerIndex();
-    expect(fileText(`${untitled}.md`)).toBe(secondText);
-    const [renamedKey] = mappedKeys(prefix, [`${renamed}.md`]);
+    expect(fileText(untitled)).toBe(secondText);
+    const [renamedKey] = mappedKeys(prefix, [renamed]);
     if (renamedKey === null) throw new Error('Fixture renamed page has no custody mapping');
 
     expect(await coordinator.repairDoc(untitled)).toEqual({ ok: true });
 
-    expect(mappedKeys(prefix, [`${renamed}.md`])).toEqual([renamedKey]);
+    expect(mappedKeys(prefix, [renamed])).toEqual([renamedKey]);
     expect(baseText(prefix, renamedKey)).toBe(firstText);
-    expect(fileText(`${renamed}.md`)).toBe(firstText);
-    expect(fileText(`${untitled}.md`)).toBe(secondText);
+    expect(fileText(renamed)).toBe(firstText);
+    expect(fileText(untitled)).toBe(secondText);
     expect(coordinator.stuckDocs()).toEqual([]);
     const renamedEdit = '# First page\n\nedited after the repair\n';
     await writeCloud(renamed, renamedEdit);
     await pollUntil(
-      () => fileText(`${renamed}.md`) === renamedEdit,
+      () => fileText(renamed) === renamedEdit,
       10_000,
       100,
       'the renamed page binding delivers a cloud edit without a reconcile pass',
     );
     await stop();
-    const [renamedAfter, newcomerAfter] = mappedKeys(prefix, [`${renamed}.md`, `${untitled}.md`]);
+    const [renamedAfter, newcomerAfter] = mappedKeys(prefix, [renamed, untitled]);
     expect(renamedAfter).toBe(renamedKey);
     expect(newcomerAfter).not.toBeNull();
     expect(newcomerAfter).not.toBe(renamedKey);
@@ -321,7 +318,7 @@ describe('a page that takes the name a renamed page started with', () => {
   test('two new cloud pages in one pass never share a key', async () => {
     const { prefix, untitled, renamed } = names();
     const coordinator = await renameFirstPage(prefix, untitled, renamed);
-    const suffixed = `${untitled}~2`;
+    const suffixed = untitled.replace(/\.md$/, '~2.md');
     const secondText = '# Second page\n';
     const thirdText = '# Third page\n';
     await seedCloudDocument(server, untitled, secondText);
@@ -329,13 +326,13 @@ describe('a page that takes the name a renamed page started with', () => {
 
     await coordinator.reconcileServerIndex();
 
-    expect(folderEntries()).toEqual([`${renamed}.md`, `${suffixed}.md`, `${untitled}.md`].sort());
+    expect(folderEntries()).toEqual([renamed, suffixed, untitled].sort());
     expect(coordinator.stuckDocs()).toEqual([]);
-    expect(fileText(`${untitled}.md`)).toBe(secondText);
-    expect(fileText(`${suffixed}.md`)).toBe(thirdText);
-    expect(fileText(`${renamed}.md`)).toBe(firstText);
+    expect(fileText(untitled)).toBe(secondText);
+    expect(fileText(suffixed)).toBe(thirdText);
+    expect(fileText(renamed)).toBe(firstText);
     await stop();
-    const keys = mappedKeys(prefix, [`${renamed}.md`, `${untitled}.md`, `${suffixed}.md`]);
+    const keys = mappedKeys(prefix, [renamed, untitled, suffixed]);
     expect(keys).not.toContain(null);
     expect(new Set(keys).size).toBe(3);
   }, 60_000);

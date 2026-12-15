@@ -17,7 +17,7 @@ import {
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-const DOC_NAME = 'guides/onboarding';
+const DOC_PATH = 'guides/onboarding.md';
 
 type Listener = (payload?: unknown) => void;
 
@@ -50,7 +50,7 @@ class FakeProvider {
 const state = vi.hoisted(() => ({
   documentContext: {
     activeProvider: null as unknown,
-    activeDocName: 'guides/onboarding',
+    activeDocName: 'guides/onboarding.md',
     readOnlyDocument: undefined as { docName: string; docExt: '.md'; content: string } | undefined,
   },
   listedPages: new Set<string>(),
@@ -72,7 +72,7 @@ const SHARED_FILE: FileAccess = {
   workspaceId: 'review-crew',
   brainId: '11111111-2222-4333-8444-555555555555',
   documentId: '22222222-2222-4333-8444-555555555555',
-  docName: DOC_NAME,
+  docName: DOC_PATH,
   docExt: '.md',
   principalId: 'principal-guest',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,
@@ -134,13 +134,13 @@ afterEach(() => {
 
 describe('OutlinePanel on a shared file page in Cloud web', () => {
   test('waits for the page and never shows a heading failure while it loads', async () => {
-    state.documentContext.readOnlyDocument = { docName: DOC_NAME, docExt: '.md', content: '' };
+    state.documentContext.readOnlyDocument = { docName: DOC_PATH, docExt: '.md', content: '' };
     const provider = new FakeProvider();
     state.documentContext.activeProvider = provider as unknown as HocuspocusProvider;
 
     renderWithI18n(
       <FileAccessContext value={SHARED_FILE}>
-        <OutlinePanel docName={DOC_NAME} isSourceMode={false} />
+        <OutlinePanel docName={DOC_PATH} isSourceMode={false} />
       </FileAccessContext>,
     );
     expect(await screen.findByRole('heading', { name: 'Outline' })).toBeTruthy();
@@ -164,19 +164,19 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
     {
       failure: 'a server error',
       answer: () => new Response('unavailable', { status: 500 }),
-      asked: [`${DOC_NAME}.md`],
+      asked: [DOC_PATH],
     },
     {
       failure: 'a brain the server does not have',
       answer: () => publicApiError(404, 'NOT_FOUND', 'Brain not found', { resource: 'brain' }),
-      asked: [`${DOC_NAME}.md`],
+      asked: [DOC_PATH],
     },
   ])(
     'a brain page whose headings request meets $failure still shows the failure',
     async ({ answer, asked }) => {
       setBrowserBrainId(SHARED_FILE.brainId);
-      publishListedDocuments({ [DOC_NAME]: `${DOC_NAME}.md` });
-      state.listedPages = new Set([DOC_NAME]);
+      publishListedDocuments([DOC_PATH]);
+      state.listedPages = new Set([DOC_PATH]);
       state.documentContext.activeProvider = new FakeProvider() as unknown as HocuspocusProvider;
       vi.stubGlobal(
         'fetch',
@@ -186,7 +186,7 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
         }),
       );
 
-      renderWithI18n(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+      renderWithI18n(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
 
       expect(await screen.findByText('Failed to load headings')).toBeTruthy();
       expect(failureShown).toBe(true);
@@ -196,8 +196,8 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
 
   test('a brain page the server does not have yet waits for the open page, never a heading failure', async () => {
     setBrowserBrainId(SHARED_FILE.brainId);
-    publishListedDocuments({ [DOC_NAME]: `${DOC_NAME}.md` });
-    state.listedPages = new Set([DOC_NAME]);
+    publishListedDocuments([DOC_PATH]);
+    state.listedPages = new Set([DOC_PATH]);
     const provider = new FakeProvider();
     state.documentContext.activeProvider = provider as unknown as HocuspocusProvider;
     vi.stubGlobal(
@@ -208,8 +208,8 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
       }),
     );
 
-    renderWithI18n(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
-    await waitFor(() => expect(outlineRequests).toEqual([`${DOC_NAME}.md`]));
+    renderWithI18n(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+    await waitFor(() => expect(outlineRequests).toEqual([DOC_PATH]));
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
     expect(screen.queryByText('No headings yet.')).toBeNull();
@@ -230,8 +230,8 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       setBrowserBrainId(SHARED_FILE.brainId);
-      publishListedDocuments({ [DOC_NAME]: `${DOC_NAME}.md` });
-      state.listedPages = new Set([DOC_NAME]);
+      publishListedDocuments([DOC_PATH]);
+      state.listedPages = new Set([DOC_PATH]);
       state.documentContext.activeProvider = new FakeProvider() as unknown as HocuspocusProvider;
       vi.stubGlobal(
         'fetch',
@@ -241,8 +241,8 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
         }),
       );
 
-      renderWithI18n(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
-      await vi.waitFor(() => expect(outlineRequests).toEqual([`${DOC_NAME}.md`]));
+      renderWithI18n(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+      await vi.waitFor(() => expect(outlineRequests).toEqual([DOC_PATH]));
       await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(29_000);
@@ -256,7 +256,7 @@ describe('OutlinePanel on a shared file page in Cloud web', () => {
       await vi.waitFor(() => expect(screen.getByText('Failed to load headings')).toBeTruthy());
       expect(logged).toHaveBeenCalledWith(
         '[outline] heading request failed',
-        expect.objectContaining({ docName: DOC_NAME }),
+        expect.objectContaining({ docName: DOC_PATH }),
       );
     } finally {
       logged.mockRestore();

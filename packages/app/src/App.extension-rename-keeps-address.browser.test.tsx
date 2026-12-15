@@ -1,4 +1,6 @@
 import { LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core/constants/doc-lifecycle';
+import { toWikiLinkSlug } from '@inkeep/openknowledge-core/utils/slug';
+import { buildPagesBySlugIndex } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import { type ReactNode, useSyncExternalStore } from 'react';
@@ -34,7 +36,8 @@ vi.doMock('@/lib/use-collab-url', async (importOriginal) => {
   };
 });
 
-const PLAN = 'notes/plan';
+const PLAN = 'notes/plan.md';
+const PLAN_MDX = 'notes/plan.mdx';
 
 const listingAsMarkdown = pageListDouble({
   pages: new Set([PLAN]),
@@ -43,8 +46,9 @@ const listingAsMarkdown = pageListDouble({
 });
 
 const listingAsMdx = pageListDouble({
-  pages: new Set([PLAN]),
-  pageExtensions: new Map([[PLAN, '.mdx']]),
+  pages: new Set([PLAN_MDX]),
+  pagesBySlug: buildPagesBySlugIndex(new Set([PLAN_MDX]), toWikiLinkSlug),
+  pageExtensions: new Map([[PLAN_MDX, '.mdx']]),
   folderPaths: new Set(['notes']),
 });
 
@@ -216,14 +220,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function pathWith(docExt: string): string {
+  return docExt === '.mdx' ? PLAN_MDX : PLAN;
+}
+
 function pageMetaOf(docId: string, docExt: string): Map<string, PageMeta> {
-  return new Map([[PLAN, { size: 1, modified: '2026-12-01T00:00:00.000Z', docId, docExt }]]);
+  return new Map([
+    [pathWith(docExt), { size: 1, modified: '2026-12-01T00:00:00.000Z', docId, docExt }],
+  ]);
 }
 
 function listingOf(docExt: string, docId: string, extra: Partial<PageList> = {}): PageList {
   return pageListDouble({
-    pages: new Set([PLAN]),
-    pageExtensions: new Map([[PLAN, docExt]]),
+    pages: new Set([pathWith(docExt)]),
+    pagesBySlug: buildPagesBySlugIndex(new Set([pathWith(docExt)]), toWikiLinkSlug),
+    pageExtensions: new Map([[pathWith(docExt), docExt]]),
     pageMeta: pageMetaOf(docId, docExt),
     folderPaths: new Set(['notes']),
     ...extra,
@@ -255,14 +266,14 @@ async function renderAppAt(hash: string, listing: PageList) {
   await waitFor(() => expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(PLAN)));
 }
 
-test('an open, synced page renamed from notes/plan.md to notes/plan.mdx moves its address to the new file', async () => {
+test('a synced page keeps its anchor when the same document moves from .md to .mdx', async () => {
   await renderAppAt('#/notes/plan.md#goals', listingOf('.md', 'doc-plan'));
   showSyncedPlanWithLineage('doc-plan');
 
   showListing(listingOf('.mdx', 'doc-plan'));
 
   await waitFor(() => expect(window.location.hash).toBe('#/notes/plan.mdx#goals'));
-  expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(PLAN));
+  expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(PLAN_MDX));
 });
 
 test('a different page listed under the open page name at notes/plan.mdx does not take the notes/plan.md address', async () => {
@@ -295,22 +306,4 @@ test('going back to notes/plan.md from a file after the page became notes/plan.m
     expect(screen.getByTestId('unresolved-address').textContent).toBe('not-found'),
   );
   expect(window.location.hash).toBe('#/notes/plan.md');
-});
-
-test('renaming the open page notes/plan.md to notes/plan.mdx moves the address to the new file', async () => {
-  window.history.replaceState(null, '', `${window.location.pathname}#/notes/plan.md#goals`);
-  publishListing(shownListing);
-  renderWithI18n(
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <App />
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
-  await waitFor(() => expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(PLAN)));
-
-  showListing(listingAsMdx);
-
-  await waitFor(() => expect(window.location.hash).toBe('#/notes/plan.mdx#goals'));
-  expect(screen.getByTestId('active-tab').textContent).toBe(docTabId(PLAN));
 });

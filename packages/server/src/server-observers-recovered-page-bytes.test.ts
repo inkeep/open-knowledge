@@ -6,7 +6,6 @@ import { composeAndWriteRawBody, replaceRawBody } from './bridge-intake.ts';
 import { __resetBridgeWatchdogForTests } from './bridge-watchdog.ts';
 import { applyCommittedPublication } from './committed-publication.ts';
 import { applyDiskContentToDoc, FILE_WATCHER_ORIGIN } from './disk-content-intake.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { plainText, xmlTextContaining } from './fragment-text.test-helper.ts';
 import { mdManager, schema } from './md-manager.ts';
 import { resetMetrics } from './metrics.ts';
@@ -225,7 +224,6 @@ async function seed(server: Y.Doc, writer: Y.Doc, route: Route, body: string): P
         server,
         DOC_NAME,
         Y.encodeStateAsUpdate(staged, Y.encodeStateVector(server)),
-        createDocExtensions(),
         undefined,
       );
       return;

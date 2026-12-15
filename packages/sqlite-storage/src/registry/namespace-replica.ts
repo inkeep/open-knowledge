@@ -1,14 +1,13 @@
 import type { StoredAssetScanVerdict } from '@inkeep/openknowledge-core';
 import type { StoredUploadListingState } from '@inkeep/openknowledge-core/uploads';
 import {
-  type DocFileSuffix,
   type DocId,
-  type DocName,
   foldAssetName,
   foldCatalogName,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import type { FoldCollision } from '../db/catalog-name-folds.ts';
 import type { AssetDigestKind, SymlinkTargetKind } from '../db/schema.ts';
+import { splitDocFileName } from './catalog/names.ts';
 import { portableNameKey } from './catalog/portable-name.ts';
 
 export interface ReplicaFolderNode {
@@ -24,7 +23,6 @@ export interface ReplicaDocNode {
   readonly id: DocId;
   readonly parentFolderId: string | null;
   readonly name: string;
-  readonly suffix: DocFileSuffix;
   readonly currentEpoch: string;
   readonly executable: boolean;
   readonly createdAt?: number;
@@ -89,7 +87,6 @@ export interface DocRowInput {
   readonly id: DocId;
   readonly parentFolderId: string | null;
   readonly name: string;
-  readonly suffix: DocFileSuffix;
   readonly currentEpoch: string;
   readonly createdAt?: number;
   readonly executable?: boolean;
@@ -118,6 +115,10 @@ function enlist<T>(index: Map<string, T[]>, name: string, node: T, owner: boolea
   if (!group) index.set(fold, [node]);
   else if (owner) group.unshift(node);
   else group.push(node);
+}
+
+function stemOf(fileName: string): string {
+  return splitDocFileName(fileName).leaf;
 }
 
 function delist<T>(index: Map<string, T[]> | undefined, name: string, node: T): void {
@@ -229,14 +230,13 @@ export class NamespaceReplica {
       id: row.id,
       parentFolderId: row.parentFolderId,
       name: row.name,
-      suffix: row.suffix,
       currentEpoch: row.currentEpoch,
       executable: row.executable ?? false,
       createdAt: row.createdAt,
     };
     this.nodeById.set(node.id, node);
     bucket.docs.set(node.name, node);
-    enlist(bucket.docFolds, node.name, node, row.holdsFold !== false);
+    enlist(bucket.docFolds, stemOf(node.name), node, row.holdsFold !== false);
   }
 
   setDocExecutable(id: DocId, executable: boolean): void {
@@ -245,7 +245,7 @@ export class NamespaceReplica {
     const bucket = this.bucketFor(node.parentFolderId);
     const marked: ReplicaDocNode = { ...node, executable };
     bucket.docs.set(marked.name, marked);
-    const group = bucket.docFolds.get(foldCatalogName(marked.name));
+    const group = bucket.docFolds.get(foldCatalogName(stemOf(marked.name)));
     const slot = group?.indexOf(node) ?? -1;
     if (group !== undefined && slot !== -1) group[slot] = marked;
     this.nodeById.set(marked.id, marked);
@@ -446,7 +446,7 @@ export class NamespaceReplica {
       if (!children) continue;
       for (const child of children.folders.values())
         queue.push({ folderId: child.folderId, prefix: `${prefix}${child.name}/` });
-      for (const doc of children.docs.values()) found.push(`${prefix}${doc.name}${doc.suffix}`);
+      for (const doc of children.docs.values()) found.push(`${prefix}${doc.name}`);
       for (const asset of children.assets.values()) found.push(`${prefix}${asset.name}`);
       for (const upload of children.uploads.values()) found.push(`${prefix}${upload.name}`);
     }
@@ -479,7 +479,7 @@ export class NamespaceReplica {
     for (const nameFold of bucket?.assets.keys() ?? []) taken.add(nameFold);
     for (const nameFold of bucket?.uploads.keys() ?? []) taken.add(nameFold);
     for (const nameFold of bucket?.symlinks.keys() ?? []) taken.add(nameFold);
-    for (const doc of bucket?.docs.values() ?? []) taken.add(fold(`${doc.name}${doc.suffix}`));
+    for (const doc of bucket?.docs.values() ?? []) taken.add(fold(doc.name));
     for (const folder of bucket?.folders.values() ?? []) taken.add(fold(folder.name));
     return taken;
   }
@@ -499,10 +499,8 @@ export class NamespaceReplica {
     };
     for (const node of [...bucket.assets.values(), ...bucket.uploads.values()])
       if (holdsExactly(node.name, node.assetId, () => this.pathOf(node))) return undefined;
-    for (const doc of bucket.docs.values()) {
-      const path = () => `${this.pathOf(doc)}${doc.suffix}`;
-      if (holdsExactly(`${doc.name}${doc.suffix}`, doc.id, path)) return undefined;
-    }
+    for (const doc of bucket.docs.values())
+      if (holdsExactly(doc.name, doc.id, () => this.pathOf(doc))) return undefined;
     for (const folder of bucket.folders.values())
       if (holdsExactly(folder.name, folder.folderId, () => this.pathOf(folder))) return undefined;
     return clash;
@@ -513,7 +511,6 @@ export class NamespaceReplica {
     destination: {
       readonly parentFolderId: string | null;
       readonly name: string;
-      readonly suffix?: DocFileSuffix;
     },
   ): void {
     const node = this.nodeById.get(id);
@@ -555,15 +552,14 @@ export class NamespaceReplica {
         );
       }
       source?.docs.delete(node.name);
-      delist(source?.docFolds, node.name, node);
+      delist(source?.docFolds, stemOf(node.name), node);
       const moved: ReplicaDocNode = {
         ...node,
         parentFolderId: destination.parentFolderId,
         name: destination.name,
-        suffix: destination.suffix ?? node.suffix,
       };
       target.docs.set(moved.name, moved);
-      enlist(target.docFolds, moved.name, moved, true);
+      enlist(target.docFolds, stemOf(moved.name), moved, true);
       this.nodeById.set(moved.id, moved);
     }
   }
@@ -574,7 +570,7 @@ export class NamespaceReplica {
     const siblings = this.childrenByParent.get(node.parentFolderId);
     if (node.kind === 'doc') {
       siblings?.docs.delete(node.name);
-      delist(siblings?.docFolds, node.name, node);
+      delist(siblings?.docFolds, stemOf(node.name), node);
       this.nodeById.delete(node.id);
       return;
     }
@@ -608,32 +604,33 @@ export class NamespaceReplica {
     return node;
   }
 
-  resolveDoc(name: DocName): ReplicaDocNode | undefined {
-    const slash = name.lastIndexOf('/');
+  resolveDoc(path: string): ReplicaDocNode | undefined {
+    const slash = path.lastIndexOf('/');
     let parentFolderId: string | null = null;
     if (slash >= 0) {
-      const parent = this.resolveFolder(name.slice(0, slash));
+      const parent = this.resolveFolder(path.slice(0, slash));
       if (!parent) return undefined;
       parentFolderId = parent.folderId;
     }
-    const leaf = slash < 0 ? name : name.slice(slash + 1);
-    return this.childrenByParent.get(parentFolderId)?.docs.get(leaf);
+    const fileName = slash < 0 ? path : path.slice(slash + 1);
+    return this.childrenByParent.get(parentFolderId)?.docs.get(fileName);
   }
 
-  resolveDocSpelling(name: DocName): ReplicaDocNode | undefined {
-    const exact = this.resolveDoc(name);
+  resolveDocSpelling(path: string): ReplicaDocNode | undefined {
+    const exact = this.resolveDoc(path);
     if (exact) return exact;
-    const slash = name.lastIndexOf('/');
+    const slash = path.lastIndexOf('/');
     let parentFolderId: string | null = null;
     if (slash >= 0) {
-      const parent = this.resolveFolderByFold(name.slice(0, slash));
+      const parent = this.resolveFolderByFold(path.slice(0, slash));
       if (!parent) return undefined;
       parentFolderId = parent.folderId;
     }
-    const leaf = slash < 0 ? name : name.slice(slash + 1);
+    const fileName = slash < 0 ? path : path.slice(slash + 1);
+    const fold = foldCatalogName(fileName);
     return (
-      this.childrenByParent.get(parentFolderId)?.docs.get(leaf) ??
-      this.docOccupants(parentFolderId, leaf)[0]
+      this.childrenByParent.get(parentFolderId)?.docs.get(fileName) ??
+      this.stemOccupants(parentFolderId, fileName).find((doc) => foldCatalogName(doc.name) === fold)
     );
   }
 
@@ -645,8 +642,11 @@ export class NamespaceReplica {
     return this.childrenByParent.get(parentFolderId)?.folderFolds.get(foldCatalogName(name)) ?? [];
   }
 
-  docOccupants(parentFolderId: string | null, name: string): readonly ReplicaDocNode[] {
-    return this.childrenByParent.get(parentFolderId)?.docFolds.get(foldCatalogName(name)) ?? [];
+  stemOccupants(parentFolderId: string | null, fileName: string): readonly ReplicaDocNode[] {
+    return (
+      this.childrenByParent.get(parentFolderId)?.docFolds.get(foldCatalogName(stemOf(fileName))) ??
+      []
+    );
   }
 
   folderNamed(parentFolderId: string | null, name: string): ReplicaFolderNode | undefined {

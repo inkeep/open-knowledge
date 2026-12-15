@@ -213,7 +213,7 @@ async function resyncRig(settle: () => Promise<boolean>) {
   let edit: (id: DocId) => void = () => {};
   copies.startResync({
     skillsHome: join(root, 'home'),
-    nameForId: () => '.agents/skills/kept-in-sync/SKILL.md',
+    pathForId: () => '.agents/skills/kept-in-sync/SKILL.md',
     onAppended: (listener) => {
       edit = listener;
       return () => {};
@@ -259,7 +259,7 @@ test('a brain with no skills at startup waits on the folder projection only for 
   closers.push(() => copies.close());
   copies.startResync({
     skillsHome: join(root, 'home'),
-    nameForId: () => undefined,
+    pathForId: () => undefined,
     onAppended: () => () => {},
     onCatalogChange: () => () => {},
     catalogPaths: () => [],
@@ -285,7 +285,7 @@ test('a same-hash copy present at startup stays paired when the canonical change
   closers.push(() => copies.close());
   copies.startResync({
     skillsHome: join(root, 'home'),
-    nameForId: () => undefined,
+    pathForId: () => undefined,
     onAppended: () => () => {},
     onCatalogChange: () => () => {},
     catalogPaths: () => [],

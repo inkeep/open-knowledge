@@ -155,7 +155,7 @@ export interface BrainContext {
 export interface EphemeralOpenIdentity {
   canonicalFilePath: string;
   contentDir: string;
-  docName: string;
+  documentPath: string;
 }
 
 export interface SpawnedServer {
@@ -524,7 +524,7 @@ export class WindowManager {
       const recreated = await this.createEphemeralWindow({
         canonicalFilePath: identity.canonicalFilePath,
         contentDir: identity.contentDir,
-        docName: identity.docName,
+        documentPath: identity.documentPath,
       });
       this.deps.log?.info(
         {
@@ -594,7 +594,7 @@ export class WindowManager {
   async createEphemeralWindow(opts: {
     canonicalFilePath: string;
     contentDir: string;
-    docName: string;
+    documentPath: string;
     bounds?: PersistedWindowBounds | null;
   }): Promise<BrainContext> {
     const canonicalKey = this.canonicalizeKey(opts.canonicalFilePath);
@@ -652,7 +652,7 @@ export class WindowManager {
     opts: {
       canonicalFilePath: string;
       contentDir: string;
-      docName: string;
+      documentPath: string;
       bounds?: PersistedWindowBounds | null;
     },
     canonicalKey: string,
@@ -767,7 +767,7 @@ export class WindowManager {
     this.ephemeralWindowIdentity.set(window, {
       canonicalFilePath: opts.canonicalFilePath,
       contentDir: opts.contentDir,
-      docName: opts.docName,
+      documentPath: opts.documentPath,
     });
 
     try {

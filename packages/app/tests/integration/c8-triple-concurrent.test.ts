@@ -61,8 +61,8 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
 
 describe('C8: triple concurrent write surfaces', () => {
   test('file-watcher + agent + WYSIWYG — all three contributions preserved', async () => {
-    const docName = `c8-triple-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `c8-triple-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, '# C8 Triple Test\n\nSeed content.\n', 'utf-8');
 
     await wait(500);
@@ -111,8 +111,8 @@ describe('C8: triple concurrent write surfaces', () => {
   });
 
   test('file-watcher + agent + WYSIWYG with two clients — convergence across all', async () => {
-    const docName = `c8-multi-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `c8-multi-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, '# C8 Multi-Client\n\nBase.\n', 'utf-8');
     await wait(500);
 
@@ -157,8 +157,8 @@ describe('C8: triple concurrent write surfaces', () => {
   });
 
   test('agent write then file-watcher overwrite — file-watcher content wins reconciliation', async () => {
-    const docName = `c8-overwrite-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `c8-overwrite-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, '# C8 Overwrite\n\nOriginal.\n', 'utf-8');
     await wait(500);
 
@@ -191,8 +191,8 @@ describe('C8: triple concurrent write surfaces', () => {
   });
 
   test('WYSIWYG edit then file-watcher change — WYSIWYG content preserved through reconciliation', async () => {
-    const docName = `c8-wysiwyg-file-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `c8-wysiwyg-file-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, '# C8 WYSIWYG File\n\nSeed.\n', 'utf-8');
     await wait(500);
 

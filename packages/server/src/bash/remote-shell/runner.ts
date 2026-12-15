@@ -29,7 +29,7 @@ import {
   type RemoteShellTree,
   type RemoteShellTreeRef,
 } from './contract.ts';
-import { documentKinds, stagedAdvice, storeAdvisor } from './write-advice.ts';
+import { stagedAdvice, storeAdvisor } from './write-advice.ts';
 
 const log = getLogger('exec-runner');
 const RUNNER_READ_BUDGET = { files: Number.POSITIVE_INFINITY, bytes: Number.POSITIVE_INFINITY };
@@ -141,7 +141,7 @@ export async function runRemoteShellRequest(
   const tree = await treeAt(request.tree, deps);
   const views = new ConnectionViews(now);
   if (request.connectionId !== undefined) {
-    const listed = new Set(tree.catalog.map((entry) => entry.name));
+    const listed = new Set<string>(tree.catalog.map((entry) => entry.path));
     views.remember(
       request.connectionId,
       request.seen.filter((seen) => listed.has(seen.docName)),
@@ -267,8 +267,7 @@ export async function runRemoteMovesRequest(
     {
       ledger: withBrainReadTexts(store, deps.reads, deadline.signal).ledger,
       advise: storeAdvisor(
-        documentKinds(tree.catalog.map((entry) => entry.canonicalPath)),
-        tree.catalog.map((entry) => entry.name),
+        tree.catalog.map((entry) => entry.path),
         { folderGraph: () => tree.folders, catalogSnapshot: () => tree.catalog },
       ),
       mentions: corpusMentions(store.corpus, () => tree.catalog, request.linkCandidateCap),

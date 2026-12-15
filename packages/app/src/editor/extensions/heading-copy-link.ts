@@ -3,8 +3,7 @@ import { Extension } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { currentDocumentIndex } from '@/editor/page-list-cache';
-import { hashFromListedDoc } from '@/lib/doc-hash';
+import { hashFromDocOrArtifactName } from '@/lib/doc-hash';
 import { copyLinkForHash } from '@/lib/document-link';
 import { OPT_OUT_ATTR } from '../clipboard/index.ts';
 import { editsParagraphText } from './edits-paragraph-text';
@@ -23,8 +22,7 @@ function copyLinkMarker(docName: string, slug: string): HTMLElement {
   marker.setAttribute(OPT_OUT_ATTR, 'true');
   marker.addEventListener('mousedown', (event) => event.preventDefault());
   marker.addEventListener('click', () => {
-    const hash = hashFromListedDoc(currentDocumentIndex(), docName, slug);
-    if (hash !== null) copyLinkForHash(hash);
+    copyLinkForHash(hashFromDocOrArtifactName(docName, slug));
   });
   return marker;
 }

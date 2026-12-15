@@ -141,13 +141,13 @@ async function onDisk(folder: string, path: string): Promise<string | undefined>
 
 function v1Write(
   host: LocalFolderHost,
-  docName: string,
+  path: string,
   content: string,
   options: { readonly signal?: AbortSignal; readonly position?: 'replace' | 'append' } = {},
 ) {
   return writeDocumentAt(
     `${host.url}/v1/brains/local`,
-    `${docName}.md`,
+    path,
     { content, mode: options.position ?? 'replace' },
     {
       headers: { origin: host.url },
@@ -252,7 +252,7 @@ async function failedOpen() {
 test('a /v1 write sent while a first open checks its import waits, then lands once the check passes', async () => {
   const { folder, host, reached, check, settledOpen } = await hostInWindow();
   const held = reached();
-  const write = v1Write(host, 'held-page', '# Held\n');
+  const write = v1Write(host, 'held-page.md', '# Held\n');
   await held;
   expect(await onDisk(folder, 'held-page.md')).toBeUndefined();
 
@@ -306,7 +306,7 @@ test('a /v1 delete into the trash sent while a first open checks its import wait
 test('a /v1 write held by a first open whose check fails is refused for good, and nothing is written', async () => {
   const { folder, host, reached, check } = await hostInWindow();
   const held = reached();
-  const write = v1Write(host, 'held-page', '# Held\n');
+  const write = v1Write(host, 'held-page.md', '# Held\n');
   await held;
 
   check.fail('welcome.md');
@@ -314,7 +314,7 @@ test('a /v1 write held by a first open whose check fails is refused for good, an
   expect(response.status).toBe(503);
   expect(response.headers.get('retry-after')).toBeNull();
   await expect(host.opening).rejects.toThrow();
-  const later = await v1Write(host, 'later-page', '# Later\n');
+  const later = await v1Write(host, 'later-page.md', '# Later\n');
   expect(later.status).toBe(503);
   expect(await onDisk(folder, 'held-page.md')).toBeUndefined();
   expect(await onDisk(folder, 'later-page.md')).toBeUndefined();
@@ -323,7 +323,7 @@ test('a /v1 write held by a first open whose check fails is refused for good, an
 test('a legacy /api write sent during the window waits, then lands once the check passes', async () => {
   const { folder, host, reached, check, settledOpen } = await hostInWindow();
   const held = reached();
-  const rename = renamePath(host, 'welcome', 'hello');
+  const rename = renamePath(host, 'welcome.md', 'hello.md');
   await held;
   expect(await onDisk(folder, 'welcome.md')).toBe('# Welcome\n');
 
@@ -337,7 +337,7 @@ test('a legacy /api write sent during the window waits, then lands once the chec
 
 test('a legacy /api write after a failed check is refused for good, and nothing moves', async () => {
   const { folder, host } = await failedOpen();
-  await expectOpenFailed(await renamePath(host, 'welcome', 'hello'));
+  await expectOpenFailed(await renamePath(host, 'welcome.md', 'hello.md'));
   expect(await onDisk(folder, 'welcome.md')).toBe('# Welcome\n');
   expect(await onDisk(folder, 'hello.md')).toBeUndefined();
 });
@@ -345,7 +345,7 @@ test('a legacy /api write after a failed check is refused for good, and nothing 
 test('a legacy /api write held when the brain closes during the window is refused as shutting down, and nothing moves', async () => {
   const { folder, host, reached, check } = await hostInWindow();
   const held = reached();
-  const rename = renamePath(host, 'welcome', 'hello');
+  const rename = renamePath(host, 'welcome.md', 'hello.md');
   await held;
 
   const closing = host.close();
@@ -579,7 +579,7 @@ function connect(host: LocalFolderHost, name: string) {
 }
 
 async function postComment(host: LocalFolderHost) {
-  const editor = connect(host, 'welcome');
+  const editor = connect(host, 'welcome.md');
   await editor.synced;
   const docId = editor.document.getMap('lifecycle').get(LINEAGE_DOC_ID_KEY);
   expect(docId).toEqual(expect.any(String));
@@ -638,7 +638,7 @@ function appendTyped(document: Y.Doc, text: string) {
 
 test('an editor edit sent during the window is refused and kept by the client, then saved when the client syncs again after the check', async () => {
   const { folder, host, check, settledOpen } = await hostInWindow();
-  const editor = connect(host, 'welcome');
+  const editor = connect(host, 'welcome.md');
   await editor.synced;
 
   await editor.expectRefused(() => appendTyped(editor.document, '\nTyped in the window.\n'));
@@ -682,7 +682,7 @@ test('a brain settings read during the window answers at once, and a change sent
 
 test('an editor edit after a failed check is refused, and nothing reaches the page or the disk', async () => {
   const { folder, host } = await failedOpen();
-  const editor = connect(host, 'welcome');
+  const editor = connect(host, 'welcome.md');
   await editor.synced;
 
   await editor.expectRefused(() => appendTyped(editor.document, '\nTyped after the failure.\n'));
@@ -719,10 +719,10 @@ test('writes held during the window from one MCP session and the /v1 API are sav
     });
     await firstHeld;
     const secondHeld = reached();
-    const v1Second = v1Write(host, 'order', '# Two\n');
+    const v1Second = v1Write(host, 'order.md', '# Two\n');
     await secondHeld;
     const thirdHeld = reached();
-    const v1Third = v1Write(host, 'reverse', '# Three\n');
+    const v1Third = v1Write(host, 'reverse.md', '# Three\n');
     await thirdHeld;
     const fourthHeld = reached();
     const execFourth = client.callTool({
@@ -758,13 +758,13 @@ test('a held write whose caller hangs up leaves the queue and is never applied',
   const { folder, host, reached, check, settledOpen } = await hostInWindow();
   const controller = new AbortController();
   const held = reached();
-  const abandoned = v1Write(host, 'abandoned', '# Abandoned\n', { signal: controller.signal });
+  const abandoned = v1Write(host, 'abandoned.md', '# Abandoned\n', { signal: controller.signal });
   await held;
   controller.abort();
   await expect(abandoned).rejects.toThrow();
 
   const keptHeld = reached();
-  const kept = v1Write(host, 'kept', '# Kept\n');
+  const kept = v1Write(host, 'kept.md', '# Kept\n');
   await keptHeld;
   check.release();
   expect((await kept).status).toBe(200);
@@ -778,7 +778,7 @@ test('a retire request during the window is accepted, and the close it leads to 
   const window = await hostInWindow({ onRetireRequested: () => retired.resolve() });
   const { folder, host, reached, check } = window;
   const held = reached();
-  const write = v1Write(host, 'held-page', '# Held\n');
+  const write = v1Write(host, 'held-page.md', '# Held\n');
   await held;
 
   const secret = await readRetireSecret(host.lockDir);
@@ -825,12 +825,12 @@ test('after a check that found a damaged stored copy, stopping the server and op
   expect((await readdir(brains)).filter((name) => !name.startsWith('.'))).toEqual([failedBrain]);
   expect(await aliasOf(failedBrain)).toBe('notes');
   expect(reopened.localBrain.project.earlierBrainDatabases).toBeUndefined();
-  const welcome = await contentRead(reopened, 'welcome');
+  const welcome = await contentRead(reopened, 'welcome.md');
   expect(await welcome.json()).toMatchObject({
     document: { path: 'welcome.md' },
     content: '# Welcome\n',
   });
-  const write = await v1Write(reopened, 'after-reopen', '# After\n');
+  const write = await v1Write(reopened, 'after-reopen.md', '# After\n');
   expect(write.status, await write.clone().text()).toBe(200);
   expect(await reopened.settleProjection(10_000)).toBe(true);
   expect(await onDisk(folder, 'after-reopen.md')).toBe('# After\n');
@@ -1009,7 +1009,7 @@ test('after a check that found a damaged stored copy, a file changed on disk bef
 
   const reopened = await reopen(folder);
   await reopened.opening;
-  const write = await v1Write(reopened, 'after-reopen', '# After\n');
+  const write = await v1Write(reopened, 'after-reopen.md', '# After\n');
   expect(write.status, await write.clone().text()).toBe(200);
   expect(await reopened.settleProjection(10_000)).toBe(true);
   expect(await onDisk(folder, 'after-reopen.md')).toBe('# After\n');
@@ -1018,7 +1018,7 @@ test('after a check that found a damaged stored copy, a file changed on disk bef
 test('an exec sent during the window that edits a page a write sent before it changed merges into that change and says so', async () => {
   const { folder, host, reached, check, settledOpen } = await hostInWindow();
   const appendHeld = reached();
-  const append = v1Write(host, 'welcome', 'Added by the API.\n', { position: 'append' });
+  const append = v1Write(host, 'welcome.md', 'Added by the API.\n', { position: 'append' });
   await appendHeld;
   const execHeld = reached();
   const exec = mcpCall(host, 'exec', { command: "sed -i 's/Welcome/Hello/' welcome.md" });
@@ -1042,18 +1042,17 @@ test('an exec sent during the window that edits a page a write sent before it ch
   expect(page).toContain('Added by the API.');
 });
 
-function contentRead(host: LocalFolderHost, docName: string) {
-  return fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
-    { headers: { 'openknowledge-connection-type': 'cli' } },
-  );
+function contentRead(host: LocalFolderHost, path: string) {
+  return fetch(`${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`, {
+    headers: { 'openknowledge-connection-type': 'cli' },
+  });
 }
 
 test('a /v1 read of a page that is only on disk waits for the check, then answers with the page', async () => {
   const { folder, host, reached, check } = await hostInWindow();
   await writeFile(join(folder, 'later.md'), '# Later\n');
   const held = reached();
-  const read = contentRead(host, 'later');
+  const read = contentRead(host, 'later.md');
   await held;
 
   check.release();
@@ -1070,7 +1069,7 @@ test('a /v1 read of a page only on disk in a folder whose name starts with ._ wa
   await mkdir(join(folder, '._stash'));
   await writeFile(join(folder, '._stash/later.md'), '# Later\n');
   const held = reached();
-  const read = contentRead(host, '._stash/later');
+  const read = contentRead(host, '._stash/later.md');
   const first = await Promise.race([held.then(() => 'waited for the check'), read]);
   expect(typeof first === 'string' ? first : `answered ${first.status} at once`).toBe(
     'waited for the check',
@@ -1087,10 +1086,10 @@ test('a /v1 read of a page only on disk in a folder whose name starts with ._ wa
 
 test('a /v1 read during the window of a page the import read, or of a name on neither disk nor store, answers at once', async () => {
   const { host, check } = await hostInWindow();
-  const captured = await contentRead(host, 'welcome');
+  const captured = await contentRead(host, 'welcome.md');
   expect(captured.status).toBe(200);
   expect(await captured.json()).toMatchObject({ content: '# Welcome\n' });
-  const missing = await contentRead(host, 'nowhere');
+  const missing = await contentRead(host, 'nowhere.md');
   expect(missing.status).toBe(404);
   await missing.body?.cancel();
   check.release();
@@ -1104,7 +1103,7 @@ test('a /v1 read during the window of a page the brain never takes in answers at
   const held = window.reached();
   const first = await Promise.race([
     held.then(() => 'waited for the check'),
-    contentRead(window.host, 'drafts/ignored'),
+    contentRead(window.host, 'drafts/ignored.md'),
   ]);
   if (typeof first === 'string') throw new Error(first);
   expect(first.status).toBe(404);
@@ -1119,7 +1118,7 @@ test('opening a page only on disk in the editor while the brain is still opening
   replaceReadWait(host.runtime.writeAdmission, () =>
     Promise.reject(BrainOpenRefusal.opening().forRead()),
   );
-  const editor = connect(host, 'later');
+  const editor = connect(host, 'later.md');
   const reason = await new Promise<string>((resolve) =>
     editor.provider.on('authenticationFailed', (failure: { reason: string }) =>
       resolve(failure.reason),
@@ -1132,7 +1131,7 @@ test('opening a page only on disk in the editor while the brain is still opening
 test('opening a page only on disk in the editor after a failed check is turned away as a brain that could not finish opening, never as access denied', async () => {
   const { folder, host } = await failedOpen();
   await writeFile(join(folder, 'later.md'), '# Later\n');
-  const editor = connect(host, 'later');
+  const editor = connect(host, 'later.md');
   const reason = await new Promise<string>((resolve) =>
     editor.provider.on('authenticationFailed', (failure: { reason: string }) =>
       resolve(failure.reason),
@@ -1144,7 +1143,7 @@ test('opening a page only on disk in the editor after a failed check is turned a
 test('a /v1 read of a page only on disk after a failed check answers with the failed-open refusal', async () => {
   const { folder, host } = await failedOpen();
   await writeFile(join(folder, 'later.md'), '# Later\n');
-  const response = await contentRead(host, 'later');
+  const response = await contentRead(host, 'later.md');
   expect(response.status).toBe(503);
   expect(response.headers.get('retry-after')).toBeNull();
   expect(await response.json()).toMatchObject({
@@ -1155,7 +1154,7 @@ test('a /v1 read of a page only on disk after a failed check answers with the fa
         "OpenKnowledge's copy of this brain's files doesn't match them, so it cannot load this file. The files on disk are unchanged.",
     },
   });
-  const missing = await contentRead(host, 'nowhere');
+  const missing = await contentRead(host, 'nowhere.md');
   expect(missing.status).toBe(404);
   await missing.body?.cancel();
 });
@@ -1164,7 +1163,7 @@ test('opening a page that is only on disk in the editor waits for the check, the
   const { folder, host, reached, check } = await hostInWindow();
   await writeFile(join(folder, 'later.md'), '# Later\n');
   const held = reached();
-  const editor = connect(host, 'later');
+  const editor = connect(host, 'later.md');
   await held;
   let synced = false;
   void editor.synced.then(() => {
@@ -1243,7 +1242,7 @@ test('an MCP exec that writes a page and reads a file only on disk runs again af
   expect(result.structuredContent).toMatchObject({ stdout: '# Later\n', exitCode: 0 });
   await settledOpen();
   expect(await onDisk(folder, 'welcome.md')).toBe('# Welcome\nAgent line.\n');
-  expect(await (await contentRead(host, 'welcome')).json()).toMatchObject({
+  expect(await (await contentRead(host, 'welcome.md')).json()).toMatchObject({
     content: '# Welcome\nAgent line.\n',
   });
 });

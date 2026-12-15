@@ -8,12 +8,9 @@ import {
   applyAgentMarkdownWrite,
   applyAgentUndo,
 } from './agent-sessions.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { getLogger as getNodeLogger } from './logger.ts';
 import { getMetrics, resetMetrics } from './metrics.ts';
 import { setRuntimeLoggerFactory } from './runtime-logger.ts';
-
-const docExtensions = createDocExtensions();
 
 function createMockHocuspocus(options: { deferCreates?: boolean; holdDisconnects?: number } = {}) {
   const ydocs = new Map<string, Y.Doc>();
@@ -345,7 +342,7 @@ describe('LRU-idle eviction at the session cap', () => {
 
     const session = await manager.getSession('doc-undo.md', 'agent-undo-evict');
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(docExtensions, session.dc.document, '# Before eviction\n', 'replace');
+      applyAgentMarkdownWrite(session.dc.document, '# Before eviction\n', 'replace');
     }, session.origin);
     session.um.stopCapturing();
     expect(session.um.undoStack.length).toBeGreaterThan(0);
@@ -357,7 +354,7 @@ describe('LRU-idle eviction at the session cap', () => {
     const fresh = await manager.getSession('doc-undo.md', 'agent-undo-evict');
     expect(fresh).not.toBe(session);
     expect(fresh.um.undoStack.length).toBe(0);
-    expect(applyAgentUndo(docExtensions, fresh, 'all').undone).toBe(false);
+    expect(applyAgentUndo(fresh, 'all').undone).toBe(false);
     expect(fresh.dc.document.getText('source').toString()).toBe('# Before eviction\n');
 
     await manager.closeAll();

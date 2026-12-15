@@ -1,3 +1,4 @@
+import { wikiLinkStem } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import { wikiLinkHoldsTarget } from '@inkeep/openknowledge-core/extensions/wiki-link';
 import { isExternalHref } from '@inkeep/openknowledge-core/utils/link-targets';
 import { encodeHrefPath } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
@@ -22,8 +23,8 @@ export function existingPathInsertContent(
   fromDocName: string,
   { slideDeck = false }: { slideDeck?: boolean } = {},
 ): JSONContent {
-  const path = reference.kind === 'page' ? `${reference.docName}.md` : reference.path;
-  const wikiTarget = reference.kind === 'page' ? reference.docName : reference.path;
+  const path = reference.kind === 'page' ? reference.docName : reference.path;
+  const wikiTarget = reference.kind === 'page' ? wikiLinkStem(reference.docName) : reference.path;
   const resolvedSrc = `/${path}`;
   const shape = pickInsertShape(path).kind;
   const kind = insertKindFor(
@@ -68,7 +69,7 @@ export function existingPathInsertContent(
         marks: [
           {
             type: 'link',
-            attrs: { href: encodeHrefPath(shortestImageRef(path, `${fromDocName}.md`)) },
+            attrs: { href: encodeHrefPath(shortestImageRef(path, fromDocName)) },
           },
         ],
       };

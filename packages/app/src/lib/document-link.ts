@@ -3,7 +3,6 @@ import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { t } from '@lingui/core/macro';
 import type { BrainAccessClassification } from '@/cloud-web/brain-access';
 import { presentedBrainAccessAt, usePresentedBrainAccessAt } from '@/cloud-web/file-access';
-import { currentDocumentIndex } from '@/editor/page-list-cache';
 import { toast } from '@/lib/toast';
 import { brainAddressOfRoute } from './app-route';
 import { getCloudBrain, getControlPlane } from './brain-capabilities';
@@ -11,7 +10,7 @@ import { getBrainScope, shownServerOrigin } from './brain-scope';
 import { copyLinkWithToast } from './copy-text-with-toast';
 import type { CloudBrainRef } from './data/clients/clients';
 import { loadResource, useResource, useResourceQuery } from './data/resource';
-import { hashFromDocPath, hashFromListedDoc } from './doc-hash';
+import { hashFromDocOrArtifactName, hashFromDocPath } from './doc-hash';
 import { loadCloudBrainShareAddress, shareBrain, shareWorkspaces } from './share/share-reads';
 
 export interface BrainAddress {
@@ -87,8 +86,7 @@ export function documentLink(
   anchor?: string | null,
   address?: BrainAddress | null,
 ): string | null {
-  const hash = hashFromListedDoc(currentDocumentIndex(), docName, anchor);
-  return hash === null ? null : linkForHash(hash, address);
+  return linkForHash(hashFromDocOrArtifactName(docName, anchor), address);
 }
 
 export function documentLinkForCloudBrain(

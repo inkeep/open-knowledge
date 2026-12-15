@@ -8,10 +8,10 @@ import { openBrainWindow } from '@/components/brain-window.test-helper';
 import { currentRoute, subscribeRoute } from '@/lib/app-route';
 import { desktopWindowRouter } from './window-router';
 
-const DOCUMENTS = ['note', 'notes/idea', '.claude/skills/demo/SKILL'] as const;
+const DOCUMENTS = ['note.md', 'notes/idea.md', '.claude/skills/demo/SKILL.md'] as const;
 
-function documentText(docName: string): string {
-  return `This is the ${docName} page.`;
+function documentText(path: string): string {
+  return `This is the ${path} page.`;
 }
 
 async function openDeviceBrainWindow(documents: readonly string[] = DOCUMENTS) {
@@ -42,19 +42,14 @@ async function landInShownBrain(destination: BrainDestination, route: string) {
 }
 
 test.for([
-  ['a file the brain serves', 'notes/idea', 'notes/idea.md', '#/notes/idea.md'],
-  [
-    'a skill file in the brain',
-    '.claude/skills/demo/SKILL',
-    '.claude/skills/demo/SKILL.md',
-    '#/.claude/skills/demo/SKILL.md',
-  ],
+  ['a file the brain serves', 'notes/idea.md', '#/notes/idea.md'],
+  ['a skill file in the brain', '.claude/skills/demo/SKILL.md', '#/.claude/skills/demo/SKILL.md'],
 ] as const)(
   'Open file… on %s, sent to the window already showing that device brain, opens it in the editor',
-  async ([, doc, path, route]) => {
+  async ([, path, route]) => {
     await landInShownBrain({ kind: 'doc', path: storedDocumentPath(path) }, route);
 
-    await expect.element(page.getByText(documentText(doc), { exact: true })).toBeVisible();
+    await expect.element(page.getByText(documentText(path), { exact: true })).toBeVisible();
   },
 );
 
@@ -76,7 +71,7 @@ test.for([
   async ([, destination]) => {
     const { opened, brain } = await openDeviceBrainWindow();
     await page.getByRole('treeitem', { name: 'note.md', exact: true }).click();
-    const fileText = page.getByText(documentText('note'), { exact: true });
+    const fileText = page.getByText(documentText('note.md'), { exact: true });
     await expect.element(fileText).toBeVisible();
     expect(currentRoute()).toBe('#/note.md');
     const chatsRequested: string[] = [];
@@ -114,49 +109,49 @@ test("Recent brain, sent to a window showing that device brain's settings, takes
   await expect.element(page.getByTestId('brain-settings-dialog')).not.toBeInTheDocument();
 });
 
-const TAB_DOCUMENTS = ['note', 'plan', 'agenda', 'draft'] as const;
+const TAB_DOCUMENTS = ['note.md', 'plan.md', 'agenda.md', 'draft.md'] as const;
 
-function editorText(doc: string) {
-  return page.getByText(documentText(doc), { exact: true });
+function editorText(path: string) {
+  return page.getByText(documentText(path), { exact: true });
 }
 
-function tabCloseButton(doc: string) {
-  return page.getByRole('button', { name: `Close ${doc}.md`, exact: true });
+function tabCloseButton(path: string) {
+  return page.getByRole('button', { name: `Close ${path}`, exact: true });
 }
 
-async function clickInSidebar(doc: string) {
-  await page.getByRole('treeitem', { name: `${doc}.md`, exact: true }).click();
-  await expect.element(editorText(doc)).toBeVisible();
+async function clickInSidebar(path: string) {
+  await page.getByRole('treeitem', { name: path, exact: true }).click();
+  await expect.element(editorText(path)).toBeVisible();
 }
 
 test.for([['Open file…'], ['a sidebar click']] as const)(
   'Open file… on a file reached earlier with Back, after %s opened another, opens it in a tab the next sidebar click does not replace',
   async ([opensOther]) => {
     const { opened, brain } = await openDeviceBrainWindow(TAB_DOCUMENTS);
-    const openFile = async (doc: string) => {
+    const openFile = async (path: string) => {
       opened.bridge.sendTarget({
         kind: 'brain',
         brain,
-        destination: { kind: 'doc', path: storedDocumentPath(`${doc}.md`) },
+        destination: { kind: 'doc', path: storedDocumentPath(path) },
       });
-      await expect.element(editorText(doc)).toBeVisible();
+      await expect.element(editorText(path)).toBeVisible();
     };
-    await clickInSidebar('note');
-    await clickInSidebar('agenda');
-    await expect.element(tabCloseButton('agenda')).toBeInTheDocument();
-    expect(tabCloseButton('note').elements()).toHaveLength(0);
+    await clickInSidebar('note.md');
+    await clickInSidebar('agenda.md');
+    await expect.element(tabCloseButton('agenda.md')).toBeInTheDocument();
+    expect(tabCloseButton('note.md').elements()).toHaveLength(0);
 
     window.history.back();
     await expect.poll(currentRoute).toBe('#/note.md');
-    await expect.element(editorText('note')).toBeVisible();
+    await expect.element(editorText('note.md')).toBeVisible();
 
-    if (opensOther === 'Open file…') await openFile('plan');
-    else await clickInSidebar('plan');
-    await openFile('note');
+    if (opensOther === 'Open file…') await openFile('plan.md');
+    else await clickInSidebar('plan.md');
+    await openFile('note.md');
     expect(currentRoute()).toBe('#/note.md');
 
-    await clickInSidebar('draft');
-    await expect.element(tabCloseButton('draft')).toBeInTheDocument();
-    expect(tabCloseButton('note').elements()).toHaveLength(1);
+    await clickInSidebar('draft.md');
+    await expect.element(tabCloseButton('draft.md')).toBeInTheDocument();
+    expect(tabCloseButton('note.md').elements()).toHaveLength(1);
   },
 );

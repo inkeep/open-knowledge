@@ -19,7 +19,6 @@ import {
 } from './folder-escape.ts';
 import { type DaemonLogger, getDaemonLogger } from './logger.ts';
 import type { NoticeRecorder } from './notices.ts';
-import { serverDocName } from './rename-sync.ts';
 
 const encoder = new TextEncoder();
 
@@ -149,7 +148,7 @@ export class CreateCollisionResolver {
   }
 
   async resolve(create: LocalCreate, seq: number): Promise<CollisionResolution> {
-    const docName = serverDocName(create.relPath);
+    const docName = create.relPath;
     if (await this.#boundElsewhere(create.docId ?? docName, create.relPath)) {
       return this.#moveToCopy(docName, create.relPath, create);
     }
@@ -199,7 +198,7 @@ export class CreateCollisionResolver {
   }
 
   keepAside(relPath: string): Promise<SetAside> {
-    return this.#moveToCopy(serverDocName(relPath), relPath, null);
+    return this.#moveToCopy(relPath, relPath, null);
   }
 
   async #moveToCopy(
@@ -259,7 +258,7 @@ export class CreateCollisionResolver {
       if (await this.#fs.exists(join(this.#boundFolder, candidate))) continue;
       let snapshot: ServerDocSnapshot | null;
       try {
-        snapshot = await this.#server.fetchServerDoc(serverDocName(candidate), candidate);
+        snapshot = await this.#server.fetchServerDoc(candidate, candidate);
       } catch (error) {
         throw new CopyNameUnavailableError('lookup', { cause: error });
       }

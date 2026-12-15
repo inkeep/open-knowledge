@@ -37,7 +37,7 @@ describe('C20: a page whose frontmatter follows a byte-order mark keeps the mark
     ['an edit in a later block of a CRLF page', CRLF_PAGE, 'Another'],
     ['an edit in the first block of a CRLF page', CRLF_PAGE, 'Intro'],
   ])('%s', async (_name, page, editBefore) => {
-    const docName = `c20-bom-frontmatter-${crypto.randomUUID()}`;
+    const docName = `c20-bom-frontmatter-${crypto.randomUUID()}.md`;
     const edited = page.replace(editBefore, `ZZ ${editBefore}`);
     const clients = await createTestClients(server.port, { count: 2, docName });
     try {
@@ -74,7 +74,7 @@ describe('C20: a page whose frontmatter follows a byte-order mark keeps the mark
   });
 
   test('a frontmatter patch over HTTP rewrites only the frontmatter', async () => {
-    const docName = `c20-bom-frontmatter-patch-${crypto.randomUUID()}`;
+    const docName = `c20-bom-frontmatter-patch-${crypto.randomUUID()}.md`;
     const patched = LF_PAGE.replace('title: T', 'title: U');
     const clients = await createTestClients(server.port, { count: 2, docName });
     try {

@@ -1,6 +1,8 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import {
   forgetNativeSubscriptions,
@@ -82,8 +84,8 @@ async function watchedFolder() {
     deliver: (type: 'create' | 'update', name: string) =>
       nativeSubscriptionOn(folder).deliver([{ path: join(folder, name), type }]),
     asset: (path: string) => registry.resolveAssetPath(path)?.assetId,
-    page: (relPath: string, docName: string) => {
-      const docId = registry.idForName(docName);
+    page: (relPath: string, docName: DocumentPath) => {
+      const docId = registry.idForPath(docName);
       return docId !== undefined && registry.pathForId(docId) === relPath;
     },
   };
@@ -114,7 +116,9 @@ test('a file the asset lane holds is a page after the first file pass that reads
   await writeFile(join(folder, 'notes.md'), '# Notes\n');
   expect((await runtime.files.reconcile()).conflicts).toEqual([]);
 
-  expect(await runtime.storage.collaborationPersistence.readStoredHead('notes')).toMatchObject({
+  expect(
+    await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath('notes.md')),
+  ).toMatchObject({
     ok: true,
     content: '# Notes\n',
   });
@@ -128,11 +132,11 @@ test('a file that was an asset becomes a page on its own once its bytes are UTF-
   await writeFile(join(f.folder, 'notes.md'), LATIN1);
   await f.deliver('create', 'notes.md');
   await expect.poll(() => f.asset('notes.md'), POLL).toBeDefined();
-  expect(f.page('notes.md', 'notes')).toBe(false);
+  expect(f.page('notes.md', storedDocumentPath('notes.md'))).toBe(false);
 
   await writeFile(join(f.folder, 'notes.md'), '# Notes\n');
   await f.deliver('update', 'notes.md');
-  await expect.poll(() => f.page('notes.md', 'notes'), POLL).toBe(true);
+  await expect.poll(() => f.page('notes.md', storedDocumentPath('notes.md')), POLL).toBe(true);
   expect(f.asset('notes.md')).toBeUndefined();
   expect(await readFile(join(f.folder, 'notes.md'), 'utf8')).toBe('# Notes\n');
 });

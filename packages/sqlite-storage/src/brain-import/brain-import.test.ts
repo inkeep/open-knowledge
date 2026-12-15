@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core/constants/document-open';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type LeaseHandle,
   MAX_DOCUMENT_STATE_BYTES,
@@ -117,11 +118,15 @@ async function seedSource(): Promise<{
   nestedId: string;
   texts: Map<string, string>;
 }> {
-  const notes = await sourceStorage.docRegistry.create('notes');
-  const nested = await sourceStorage.docRegistry.create('guides/setup/install', '.mdx');
+  const notes = await sourceStorage.docRegistry.create(storedDocumentPath('notes.md'));
+  const nested = await sourceStorage.docRegistry.create(
+    storedDocumentPath('guides/setup/install.mdx'),
+  );
   if (!notes.ok || !nested.ok) throw new Error('fixture create failed');
-  const notesEpoch = sourceStorage.docRegistry.currentEpochForName('notes');
-  const nestedEpoch = sourceStorage.docRegistry.currentEpochForName('guides/setup/install');
+  const notesEpoch = sourceStorage.docRegistry.currentEpochForPath(storedDocumentPath('notes.md'));
+  const nestedEpoch = sourceStorage.docRegistry.currentEpochForPath(
+    storedDocumentPath('guides/setup/install.mdx'),
+  );
   if (!notesEpoch || !nestedEpoch) throw new Error('fixture epoch missing');
   const first = updateFor('# Notes\n');
   await appendUpdate(notes.id, notesEpoch, 1, first.bytes, OWNER_LOCAL);
@@ -249,8 +254,10 @@ test('a local brain round-trips into an empty brain with matching receipts and m
   });
   const cloudLease = await cloudStorage.lease.acquire();
   try {
-    expect(cloudStorage.docRegistry.idForName('notes')).toBe(notesId);
-    expect(cloudStorage.docRegistry.idForName('guides/setup/install')).toBe(nestedId);
+    expect(cloudStorage.docRegistry.idForPath(storedDocumentPath('notes.md'))).toBe(notesId);
+    expect(cloudStorage.docRegistry.idForPath(storedDocumentPath('guides/setup/install.mdx'))).toBe(
+      nestedId,
+    );
     for (const [docId, text] of texts) {
       const doc = new Y.Doc();
       const epoch = (
@@ -458,8 +465,9 @@ test.each([
   ['principal-unattributed', 'd14c7e831cfd54b3479e7e80896c0961'],
   ['principal-anonymous', '497d8001013325e0e2e378f6865d9c8f'],
 ])('import hashes the retired writer %s into an imported contributor ID', async (writer, id) => {
-  const page = await sourceStorage.docRegistry.create('notes');
-  const epoch = sourceStorage.docRegistry.currentEpochForName('notes');
+  const path = storedDocumentPath('notes.md');
+  const page = await sourceStorage.docRegistry.create(path);
+  const epoch = sourceStorage.docRegistry.currentEpochForPath(path);
   if (!page.ok || !epoch) throw new Error('fixture create failed');
   const { bytes, doc } = updateFor('An old edit');
   await appendUpdate(page.id, epoch, 1, bytes, writer);
@@ -495,7 +503,7 @@ test("an imported page's history names a teammate's edits as an imported contrib
   const teammate = importedContributorId(OTHER_LOCAL);
 
   const { entries } = await cloudStorage.historyStore.listHistory({
-    doc: 'notes',
+    doc: storedDocumentPath('notes.md'),
     limit: 50,
     offset: 0,
   });
@@ -761,8 +769,10 @@ test.each([
 ])(
   'an import of a page $page is refused by name only when it cannot stay a page',
   async ({ write, refused }) => {
-    const created = await sourceStorage.docRegistry.create('guides/large');
-    const epoch = sourceStorage.docRegistry.currentEpochForName('guides/large');
+    const created = await sourceStorage.docRegistry.create(storedDocumentPath('guides/large.md'));
+    const epoch = sourceStorage.docRegistry.currentEpochForPath(
+      storedDocumentPath('guides/large.md'),
+    );
     if (!created.ok || !epoch) throw new Error('fixture create failed');
     const doc = new Y.Doc();
     write(doc);
@@ -862,7 +872,7 @@ test.each([
 });
 
 async function exportedDocumentWithId(docId: string): Promise<readonly BrainImportBatch[]> {
-  const created = await sourceStorage.docRegistry.create('draft');
+  const created = await sourceStorage.docRegistry.create(storedDocumentPath('draft.md'));
   if (!created.ok) throw new Error('fixture create failed');
   const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
   return batches.map((batch) => ({
@@ -885,8 +895,8 @@ test('public import refuses a new document ID that is not a safe key segment', a
 });
 
 test('an import refuses a brain holding two pages that a Mac folds onto one name, as Straße and strasse', async () => {
-  const kept = await sourceStorage.docRegistry.create('strasse');
-  const renamed = await sourceStorage.docRegistry.create('draft');
+  const kept = await sourceStorage.docRegistry.create(storedDocumentPath('strasse.md'));
+  const renamed = await sourceStorage.docRegistry.create(storedDocumentPath('draft.md'));
   if (!kept.ok || !renamed.ok) throw new Error('fixture create failed');
   await source.query('UPDATE docs SET name = ? WHERE doc_id = ?', ['Straße.md', renamed.id]);
   const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
@@ -907,8 +917,8 @@ test.each([
 ])(
   'an import refuses two documents in one folder, %s and %s, that share a name apart from the extension',
   async (first, second) => {
-    const kept = await sourceStorage.docRegistry.create('kept');
-    const renamed = await sourceStorage.docRegistry.create('renamed');
+    const kept = await sourceStorage.docRegistry.create(storedDocumentPath('kept.md'));
+    const renamed = await sourceStorage.docRegistry.create(storedDocumentPath('renamed.md'));
     if (!kept.ok || !renamed.ok) throw new Error('fixture create failed');
     await source.query('UPDATE docs SET name = ? WHERE doc_id = ?', [first, kept.id]);
     await source.query('UPDATE docs SET name = ? WHERE doc_id = ?', [second, renamed.id]);
@@ -933,8 +943,8 @@ test.each([
 );
 
 test('an import keeps Notes.md beside notes.mdx, two pages the catalog creates side by side', async () => {
-  const upper = await sourceStorage.docRegistry.create('Notes');
-  const lower = await sourceStorage.docRegistry.create('notes', '.mdx');
+  const upper = await sourceStorage.docRegistry.create(storedDocumentPath('Notes.md'));
+  const lower = await sourceStorage.docRegistry.create(storedDocumentPath('notes.mdx'));
   if (!upper.ok || !lower.ok) throw new Error('fixture create failed');
   const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
   const target = await freshDb();
@@ -948,8 +958,8 @@ test('an import keeps Notes.md beside notes.mdx, two pages the catalog creates s
 });
 
 test('an import keeps a page and a text file in one folder whose names differ apart from the extension', async () => {
-  const page = await sourceStorage.docRegistry.create('notes');
-  const text = await sourceStorage.docRegistry.create('readme');
+  const page = await sourceStorage.docRegistry.create(storedDocumentPath('notes.md'));
+  const text = await sourceStorage.docRegistry.create(storedDocumentPath('readme.md'));
   if (!page.ok || !text.ok) throw new Error('fixture create failed');
   await source.query('UPDATE docs SET name = ? WHERE doc_id = ?', ['README', text.id]);
   const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
@@ -966,7 +976,7 @@ test('an import keeps a page and a text file in one folder whose names differ ap
 test.each(['.md', '.mdx'])(
   'an import refuses a page named only its extension, %s, naming the path',
   async (name) => {
-    const created = await sourceStorage.docRegistry.create('draft');
+    const created = await sourceStorage.docRegistry.create(storedDocumentPath('draft.md'));
     if (!created.ok) throw new Error('fixture create failed');
     await source.query('UPDATE docs SET name = ? WHERE doc_id = ?', [name, created.id]);
     const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
@@ -991,14 +1001,6 @@ const credentialsName = (path: string) =>
 const invalidName = (path: string) => ({ path, reason: 'invalid-path', field: 'name' });
 
 test.each([
-  [
-    'a page named __system__',
-    'docs',
-    '__system__',
-    'reserved-path',
-    { path: '__system__.md' },
-    reservedName('__system__.md'),
-  ],
   [
     'a folder named .openknowledge',
     'folders',
@@ -1086,7 +1088,7 @@ test.each([
   'an import refuses %s while applying its rows, naming the path',
   async (_label, table, name, code, details, message) => {
     const created = await sourceStorage.docRegistry.create(
-      table === 'docs' ? 'draft' : 'guides/draft',
+      storedDocumentPath(table === 'docs' ? 'draft.md' : 'guides/draft.md'),
     );
     if (!created.ok) throw new Error('fixture create failed');
     if (table === 'docs')
@@ -1157,10 +1159,10 @@ async function renamedInSource(table: 'folders' | 'docs', from: string, to: stri
   ]);
 }
 
-async function createdInSource(...names: string[]): Promise<void> {
-  for (const name of names) {
-    const created = await sourceStorage.docRegistry.create(name);
-    if (!created.ok) throw new Error(`fixture create of ${name} failed`);
+async function createdInSource(...paths: string[]): Promise<void> {
+  for (const path of paths) {
+    const created = await sourceStorage.docRegistry.create(storedDocumentPath(path));
+    if (!created.ok) throw new Error(`fixture create of ${path} failed`);
   }
 }
 
@@ -1177,7 +1179,7 @@ test.each([
     kept: 'a folder named .ok that holds a template page',
     refused: 'reserved-path',
     batches: async () => {
-      await createdInSource('legacy/templates/meeting');
+      await createdInSource('legacy/templates/meeting.md');
       await renamedInSource('folders', 'legacy', '.ok');
       return sourceBatches();
     },
@@ -1186,7 +1188,7 @@ test.each([
     kept: 'a page whose name starts like a key file',
     refused: 'secret-path',
     batches: async () => {
-      await createdInSource('ops/rotation');
+      await createdInSource('ops/rotation.md');
       await renamedInSource('docs', 'rotation.md', 'id_rsa rotation.md');
       return sourceBatches();
     },
@@ -1195,7 +1197,7 @@ test.each([
     kept: 'two pages a Mac folds onto one name, as Straße and strasse',
     refused: 'invalid-record',
     batches: async () => {
-      await createdInSource('strasse', 'draft');
+      await createdInSource('strasse.md', 'draft.md');
       await renamedInSource('docs', 'draft.md', 'Straße.md');
       return sourceBatches();
     },
@@ -1204,7 +1206,7 @@ test.each([
     kept: 'a page whose name holds a backslash',
     refused: 'invalid-record',
     batches: async () => {
-      await createdInSource('notes/draft');
+      await createdInSource('notes/draft.md');
       await renamedInSource('docs', 'draft.md', 'a\\b.md');
       return sourceBatches();
     },
@@ -1213,7 +1215,7 @@ test.each([
     kept: 'a page created at a fraction of a millisecond',
     refused: 'invalid-record',
     batches: async () => {
-      await createdInSource('notes/draft');
+      await createdInSource('notes/draft.md');
       await source.query("UPDATE docs SET created_at = 1.5 WHERE name = 'draft.md'");
       return sourceBatches();
     },
@@ -1232,7 +1234,7 @@ test.each([
 });
 
 test('an import refuses an archive whose pages still carry the extension column', async () => {
-  const created = await sourceStorage.docRegistry.create('draft');
+  const created = await sourceStorage.docRegistry.create(storedDocumentPath('draft.md'));
   if (!created.ok) throw new Error('fixture create failed');
   const built = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
   const batches = built.batches.map((batch) =>
@@ -1353,7 +1355,7 @@ test.each([
 ] as const)(
   'an import refuses %s, naming it, since no listing can answer its time',
   async (_label, table, createdAt, path) => {
-    const created = await sourceStorage.docRegistry.create('notes/draft');
+    const created = await sourceStorage.docRegistry.create(storedDocumentPath('notes/draft.md'));
     if (!created.ok) throw new Error('fixture create failed');
     const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
 
@@ -1388,7 +1390,7 @@ test('an import refuses a link created after 9999, naming it', async () => {
 });
 
 test('an import keeps a creation time before 1970 that a listing can answer', async () => {
-  const created = await sourceStorage.docRegistry.create('notes/draft');
+  const created = await sourceStorage.docRegistry.create(storedDocumentPath('notes/draft.md'));
   if (!created.ok) throw new Error('fixture create failed');
   const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
   const cloud = await freshDb();
@@ -1400,7 +1402,7 @@ test('an import keeps a creation time before 1970 that a listing can answer', as
 });
 
 test('an import admits a page and a folder whose names hold .. inside a longer name', async () => {
-  const created = await sourceStorage.docRegistry.create('a..b/v1..2');
+  const created = await sourceStorage.docRegistry.create(storedDocumentPath('a..b/v1..2'));
   if (!created.ok) throw new Error('fixture create failed');
   const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
   const cloud = await freshDb();
@@ -1418,7 +1420,7 @@ test('an import admits a page and a folder whose names hold .. inside a longer n
   onTestFinished(async () => {
     await storage.collaborationPersistence.drain?.(5000);
   });
-  expect(storage.docRegistry.idForName('a..b/v1..2')).toBe(created.id);
+  expect(storage.docRegistry.idForPath(storedDocumentPath('a..b/v1..2'))).toBe(created.id);
 });
 
 async function seedImportedSkill(): Promise<{

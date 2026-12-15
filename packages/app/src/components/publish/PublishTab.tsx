@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { TextLinkButton } from '@/components/ui/text-link';
 import { useMentionName } from '@/hooks/use-mention-name';
+import { pageTitleOf } from '@/lib/listed-entry';
 import type { PageSummary } from '@/lib/publish/page-summary';
 import type { SitePage } from '@/lib/publish/site-api';
 import { timeAgo } from '@/lib/time-display';
@@ -204,7 +205,7 @@ function AttemptMessage({ attempt }: { attempt: PublishAttempt }) {
 function PagePreview({ publish }: { publish: PublishDocument }) {
   const { t } = useLingui();
   const nameOf = useMentionName(true, { showLoading: false });
-  const fallbackTitle = publish.docName?.split('/').at(-1) ?? t`Untitled`;
+  const fallbackTitle = publish.docName === null ? t`Untitled` : pageTitleOf(publish.docName);
   const [summary, setSummary] = useState<PageSummary | null>(null);
   const summarize = useEffectEvent(() => publish.summarize(nameOf));
   const fallbackSummary = useEffectEvent(

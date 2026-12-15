@@ -127,12 +127,8 @@ export function classifyContextMenuTarget(
   if (node.type.name === 'wikiLink') {
     const target: unknown = node.attrs.target;
     if (typeof target !== 'string' || target === '') return null;
-    return {
-      kind: 'wiki-link',
-      relPath: `${target}.md`,
-      title: target,
-      docName: linkedDocName(target),
-    };
+    const docName = linkedDocName(target);
+    return { kind: 'wiki-link', relPath: docName ?? target, title: target, docName };
   }
   return classifyAssetReference(assetReferenceOf(node, sourceDocName, doc), sourceDocName);
 }

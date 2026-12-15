@@ -1,7 +1,7 @@
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { createBrainDocumentsPublicApi } from '@inkeep/openknowledge-server/brain-public-api';
-import { createDocExtensions } from '@inkeep/openknowledge-server/doc-extensions';
 import { afterEach, expect, test } from 'vitest';
 import { NULL_ARCHIVE } from '../archive/archive.ts';
 import { ArchivedReadGate } from '../doclog/archived-reads.ts';
@@ -24,7 +24,6 @@ afterEach(() => {
 function versionsApi(opened: SealFixture) {
   const handler = createBrainDocumentsPublicApi({
     projectId: opened.brainId,
-    docExtensions: createDocExtensions(),
     history: new SqliteHistoryStore({
       archivedReads: new ArchivedReadGate(),
       archive: NULL_ARCHIVE,
@@ -53,8 +52,14 @@ function versionsApi(opened: SealFixture) {
 test('a trashed page that was never written keeps an empty history under its ID, unlike an ID no page ever had', async () => {
   const opened = await openSealFixture({ now: () => T0, trashLifetimeMs: CLOUD_TRASH_LIFETIME_MS });
   fixture = opened;
-  const page = await createSealDoc(opened, 'draft');
-  expect(await opened.registry.delete({ scope: 'doc', name: 'draft', attribution })).toMatchObject({
+  const page = await createSealDoc(opened, storedDocumentPath('draft.md'));
+  expect(
+    await opened.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('draft.md'),
+      attribution,
+    }),
+  ).toMatchObject({
     ok: true,
   });
   const api = versionsApi(opened);

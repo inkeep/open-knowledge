@@ -211,11 +211,11 @@ describe('timed freshness re-check', () => {
 
     clock.advance(4_999);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(eventsFor(events, 'create', 'silent')).toHaveLength(0);
+    expect(eventsFor(events, 'create', 'silent.md')).toHaveLength(0);
 
     await runTimedPass(1);
-    expect(eventsFor(events, 'create', 'silent')).toHaveLength(1);
-    expect(handle?.getFileIndex().has('silent')).toBe(true);
+    expect(eventsFor(events, 'create', 'silent.md')).toHaveLength(1);
+    expect(handle?.getFileIndex().has('silent.md')).toBe(true);
     expect(getMetrics().freshnessFinds - findsBefore).toBe(1);
   });
 
@@ -226,7 +226,7 @@ describe('timed freshness re-check', () => {
     clock.advance(FRESHNESS_MAX_INTERVAL_MS * 2);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(getMetrics().freshnessPasses).toBe(passesBefore);
-    expect(eventsFor(events, 'create', 'library-default')).toHaveLength(0);
+    expect(eventsFor(events, 'create', 'library-default.md')).toHaveLength(0);
   });
 
   test('a null interval turns the timed pass off, and an explicit re-check still finds the write', async () => {
@@ -236,11 +236,11 @@ describe('timed freshness re-check', () => {
     clock.advance(FRESHNESS_MAX_INTERVAL_MS * 2);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(getMetrics().freshnessPasses).toBe(passesBefore);
-    expect(eventsFor(events, 'create', 'off')).toHaveLength(0);
+    expect(eventsFor(events, 'create', 'off.md')).toHaveLength(0);
 
     const result = await (handle as WatcherHandle).recheck();
     expect(result.status).toBe('completed');
-    expect(eventsFor(events, 'create', 'off')).toHaveLength(1);
+    expect(eventsFor(events, 'create', 'off.md')).toHaveLength(1);
   });
 
   test('a pass reads only the files whose size, time or identity changed', async () => {
@@ -259,7 +259,7 @@ describe('timed freshness re-check', () => {
     const hashedBeforeEdit = getMetrics().freshnessFilesHashed;
     await runTimedPass(5_000);
     expect(getMetrics().freshnessFilesHashed - hashedBeforeEdit).toBe(1);
-    expect(eventsFor(events, 'update', 'two')).toHaveLength(1);
+    expect(eventsFor(events, 'update', 'two.md')).toHaveLength(1);
     expect(events).toHaveLength(1);
 
     const hashedAfterIntake = getMetrics().freshnessFilesHashed;
@@ -313,7 +313,7 @@ describe('timed freshness re-check', () => {
     writeFileSync(same, '# BBBB\n');
     moveModificationTimeLater(same);
     await runTimedPass(5_000);
-    expect(eventsFor(events, 'update', 'same')).toHaveLength(1);
+    expect(eventsFor(events, 'update', 'same.md')).toHaveLength(1);
   });
 
   test('an edit that keeps the file size and the modification time is still found by the timed pass', async () => {
@@ -323,7 +323,7 @@ describe('timed freshness re-check', () => {
 
     keepModificationTime(same, () => writeFileSync(same, '# BBBB\n'));
     await runTimedPass(5_000);
-    expect(eventsFor(events, 'update', 'same')).toHaveLength(1);
+    expect(eventsFor(events, 'update', 'same.md')).toHaveLength(1);
   });
 
   test.runIf(CAN_REVOKE_READ).each([
@@ -349,14 +349,14 @@ describe('timed freshness re-check', () => {
       writeFileSync(join(contentDir, 'open.md'), '# Open, edited outside\n');
       reconciled.mockClear();
       await runTimedPass(5_000);
-      expect(eventsFor(events, 'update', 'open')).toHaveLength(1);
-      expect(eventsFor(events, 'delete', 'locked')).toHaveLength(0);
-      expect(handle?.getFileIndex().has('locked')).toBe(true);
+      expect(eventsFor(events, 'update', 'open.md')).toHaveLength(1);
+      expect(eventsFor(events, 'delete', 'locked.md')).toHaveLength(0);
+      expect(handle?.getFileIndex().has('locked.md')).toBe(true);
       expect(reconciled).not.toHaveBeenCalled();
 
       writeFileSync(join(contentDir, 'open.md'), '# Open, edited again\n');
       await runTimedPass(5_000);
-      expect(eventsFor(events, 'update', 'open')).toHaveLength(2);
+      expect(eventsFor(events, 'update', 'open.md')).toHaveLength(2);
       expect(getMetrics().watcherUnreadableEntries - unreadableBefore).toBe(1);
 
       chmodSync(locked, 0o644);
@@ -378,10 +378,10 @@ describe('timed freshness re-check', () => {
       revokeRead(join(contentDir, 'private'));
       writeFileSync(join(contentDir, 'open.md'), '# Open, edited outside\n');
       await runTimedPass(5_000);
-      expect(eventsFor(events, 'update', 'open')).toHaveLength(1);
+      expect(eventsFor(events, 'update', 'open.md')).toHaveLength(1);
       expect(events.filter((event) => event.kind === 'delete')).toHaveLength(0);
       expect(events.filter((event) => event.kind === 'folder-delete')).toHaveLength(0);
-      expect(handle?.getFileIndex().has('private/inside')).toBe(true);
+      expect(handle?.getFileIndex().has('private/inside.md')).toBe(true);
     },
   );
 
@@ -407,14 +407,14 @@ describe('timed freshness re-check', () => {
     writeFileSync(delivered, '# Delivered\n');
     double.subscriptionFor(contentDir).deliver([{ type: 'create', path: delivered }]);
     await until(
-      () => eventsFor(events, 'create', 'delivered').length === 1,
+      () => eventsFor(events, 'create', 'delivered.md').length === 1,
       'the delivered event while the pass is still walking',
     );
     expect(getMetrics().freshnessPasses).toBe(passesBefore);
 
     walkGate.release?.();
     await until(() => getMetrics().freshnessPasses > passesBefore, 'the timed pass to finish');
-    expect(eventsFor(events, 'create', 'delivered')).toHaveLength(1);
+    expect(eventsFor(events, 'create', 'delivered.md')).toHaveLength(1);
   });
 
   test('a skill folder added outside the app between passes is admitted by the next timed pass', async () => {
@@ -443,8 +443,8 @@ describe('timed freshness re-check', () => {
     expect(filter.isExcluded('.claude/skills/added-later/SKILL.md')).toBe(true);
 
     await runTimedPass(5_000);
-    expect(eventsFor(events, 'create', '.claude/skills/added-later/SKILL')).toHaveLength(1);
-    expect(handle.getFileIndex().has('.claude/skills/added-later/SKILL')).toBe(true);
+    expect(eventsFor(events, 'create', '.claude/skills/added-later/SKILL.md')).toHaveLength(1);
+    expect(handle.getFileIndex().has('.claude/skills/added-later/SKILL.md')).toBe(true);
   });
 
   test('a change intake applies while a timed pass walks is kept, and the pass walks the tree once', async () => {
@@ -469,9 +469,9 @@ describe('timed freshness re-check', () => {
 
     expect(walkGate.directoryReads.get(contentDir)).toBe(1);
     expect(lastKnownHash.get(raced)).toBe(contentHash(latest));
-    expect(eventsFor(events, 'update', 'raced')).toHaveLength(1);
+    expect(eventsFor(events, 'update', 'raced.md')).toHaveLength(1);
     await runTimedPass(5_000);
-    expect(eventsFor(events, 'update', 'raced')).toHaveLength(1);
+    expect(eventsFor(events, 'update', 'raced.md')).toHaveLength(1);
   });
 
   test('a Markdown link pointed at another file outside the app is followed by the timed pass', async () => {
@@ -481,12 +481,12 @@ describe('timed freshness re-check', () => {
     symlinkSync(join(contentDir, 'first.md'), pointer);
     settleTimestamps();
     await watch(5_000);
-    expect(handle?.getAliasMap().get('pointer')).toBe('first');
+    expect(handle?.getAliasMap().get('pointer.md')).toBe('first.md');
 
     rmSync(pointer);
     symlinkSync(join(contentDir, 'second.md'), pointer);
     await runTimedPass(5_000);
-    expect(handle?.getAliasMap().get('pointer')).toBe('second');
+    expect(handle?.getAliasMap().get('pointer.md')).toBe('second.md');
   });
 
   test('a re-read while the content folder is missing reports no document deleted', async () => {
@@ -498,7 +498,7 @@ describe('timed freshness re-check', () => {
     const result = await (handle as WatcherHandle).recheckPaths([kept]);
     expect(result).toEqual({ checked: 0, found: 0 });
     expect(events.filter((event) => event.kind === 'delete')).toHaveLength(0);
-    expect(handle?.getFileIndex().has('kept')).toBe(true);
+    expect(handle?.getFileIndex().has('kept.md')).toBe(true);
   });
 
   test('a re-read under an intact content folder reports a file deleted outside the app', async () => {
@@ -509,7 +509,7 @@ describe('timed freshness re-check', () => {
     rmSync(gone);
     const result = await (handle as WatcherHandle).recheckPaths([gone]);
     expect(result).toEqual({ checked: 1, found: 1 });
-    expect(eventsFor(events, 'delete', 'gone')).toHaveLength(1);
+    expect(eventsFor(events, 'delete', 'gone.md')).toHaveLength(1);
   });
 
   test('stopping the watcher while a timed pass walks the tree waits for that pass, which counts nothing afterwards', async () => {
@@ -546,7 +546,7 @@ describe('timed freshness re-check', () => {
       contentDir,
       async (event) => {
         events.push(event);
-        if (event.kind === 'create' && event.docName === 'blocker') await queueHeld;
+        if (event.kind === 'create' && event.docName === 'blocker.md') await queueHeld;
       },
       undefined,
       { nativeBackend: double.backend, clock, freshnessIntervalMs: 5_000 },
@@ -554,7 +554,10 @@ describe('timed freshness re-check', () => {
     const blocker = join(contentDir, 'blocker.md');
     writeFileSync(blocker, '# Blocker\n');
     double.subscriptionFor(contentDir).deliver([{ type: 'create', path: blocker }]);
-    await until(() => eventsFor(events, 'create', 'blocker').length === 1, 'the queue to be held');
+    await until(
+      () => eventsFor(events, 'create', 'blocker.md').length === 1,
+      'the queue to be held',
+    );
 
     const total = FRESHNESS_HASH_BUDGET.files + 40;
     for (let index = 0; index < total; index++) {
@@ -584,8 +587,8 @@ describe('timed freshness re-check', () => {
     }
 
     await runTimedPass(5_000);
-    expect(eventsFor(events, 'delete', 'zz-kept')).toHaveLength(0);
-    expect(handle?.getFileIndex().has('zz-kept')).toBe(true);
+    expect(eventsFor(events, 'delete', 'zz-kept.md')).toHaveLength(0);
+    expect(handle?.getFileIndex().has('zz-kept.md')).toBe(true);
   });
 
   test.runIf(process.platform !== 'win32')(
@@ -643,13 +646,13 @@ describe('timed freshness re-check', () => {
   test('a content root that is gone leaves the known documents in place instead of deleting them', async () => {
     writeFileSync(join(contentDir, 'kept.md'), '# Kept\n');
     await watch(null);
-    expect(handle?.getFileIndex().has('kept')).toBe(true);
+    expect(handle?.getFileIndex().has('kept.md')).toBe(true);
 
     rmSync(contentDir, { recursive: true, force: true });
     const result = await (handle as WatcherHandle).recheck();
     expect(result.status).toBe('incomplete');
     expect(events.filter((event) => event.kind === 'delete')).toHaveLength(0);
-    expect(handle?.getFileIndex().has('kept')).toBe(true);
+    expect(handle?.getFileIndex().has('kept.md')).toBe(true);
   });
 });
 

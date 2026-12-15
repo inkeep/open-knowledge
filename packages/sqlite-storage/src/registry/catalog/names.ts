@@ -1,9 +1,8 @@
 import { isReservedCatalogPath, isTextDocumentName } from '@inkeep/openknowledge-core';
-import { stripDocExtension } from '@inkeep/openknowledge-server/doc-extensions';
-import type { DocFileSuffix, DocName } from '@inkeep/openknowledge-server/storage-runtime';
+import type { DocFileSuffix } from '@inkeep/openknowledge-server/storage-runtime';
 
-export function isReservedDocName(name: DocName): boolean {
-  return isReservedCatalogPath(name);
+export function isReservedDocName(path: string): boolean {
+  return isReservedCatalogPath(path);
 }
 
 export function splitPath(path: string): { readonly parentPath: string; readonly leaf: string } {
@@ -13,36 +12,35 @@ export function splitPath(path: string): { readonly parentPath: string; readonly
     : { parentPath: path.slice(0, slash), leaf: path.slice(slash + 1) };
 }
 
-export function folderOf(name: DocName): string {
-  return splitPath(name).parentPath;
+export function folderOf(path: string): string {
+  return splitPath(path).parentPath;
 }
 
-export function toDocName(path: string): DocName {
-  const name = path.startsWith('./') ? path.slice(2) : path;
-  return stripDocExtension(name);
-}
-
-export function suffixOfDocPath(path: string): DocFileSuffix {
-  const normalized = path.startsWith('./') ? path.slice(2) : path;
-  const suffix = normalized.slice(stripDocExtension(normalized).length).toLowerCase();
-  return suffix === '.md' || suffix === '.mdx' ? suffix : '';
-}
-
-export function filenameOf(node: { readonly suffix: DocFileSuffix }, path: string): string {
-  return `${path}${node.suffix}`;
-}
-
-export function storedSuffixFor(
-  suffix: DocFileSuffix,
-  name: string,
-  locallyProjected: boolean,
-): DocFileSuffix {
-  return locallyProjected && suffix === '' && !isTextDocumentName(name) ? '.md' : suffix;
+export function storedDocFileName(fileName: string, locallyProjected: boolean): string {
+  return locallyProjected && docFileSuffix(fileName) === '' && !isTextDocumentName(fileName)
+    ? `${fileName}.md`
+    : fileName;
 }
 
 export function docFileSuffix(fileName: string): DocFileSuffix {
-  if (fileName.endsWith('.mdx')) return '.mdx';
-  return fileName.endsWith('.md') ? '.md' : '';
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith('.mdx')) return '.mdx';
+  return lower.endsWith('.md') ? '.md' : '';
+}
+
+export function withoutDocSuffix(path: string): string {
+  return path.slice(0, path.length - docFileSuffix(path).length);
+}
+
+export function commentLinkRenames(
+  moves: Iterable<readonly [from: string, to: string]>,
+): Map<string, string> {
+  const renames = new Map<string, string>();
+  for (const [from, to] of moves) {
+    renames.set(withoutDocSuffix(from), withoutDocSuffix(to));
+    renames.set(from, to);
+  }
+  return renames;
 }
 
 export function splitDocFileName(fileName: string): {
@@ -54,7 +52,7 @@ export function splitDocFileName(fileName: string): {
 }
 
 export function docSuffixSql(alias: string): string {
-  return `CASE WHEN ${alias}.name GLOB '*.mdx' THEN '.mdx' WHEN ${alias}.name GLOB '*.md' THEN '.md' ELSE '' END`;
+  return `CASE WHEN lower(${alias}.name) GLOB '*.mdx' THEN '.mdx' WHEN lower(${alias}.name) GLOB '*.md' THEN '.md' ELSE '' END`;
 }
 
 export function docLeafSql(alias: string): string {
@@ -62,5 +60,5 @@ export function docLeafSql(alias: string): string {
 }
 
 export function textDocSql(alias: string): string {
-  return `NOT (${alias}.name GLOB '*.md' OR ${alias}.name GLOB '*.mdx')`;
+  return `NOT (lower(${alias}.name) GLOB '*.md' OR lower(${alias}.name) GLOB '*.mdx')`;
 }

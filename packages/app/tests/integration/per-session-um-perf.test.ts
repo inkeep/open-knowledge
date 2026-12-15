@@ -17,8 +17,8 @@ async function runSessionBatch(
   n: number,
   transactsPerSession: number,
 ): Promise<{ durationMs: number; heapDeltaBytes: number }> {
-  const docName = `nfr7-${crypto.randomUUID()}`;
-  const created = await createPageRequest(server, { path: `${docName}.md` });
+  const docName = `nfr7-${crypto.randomUUID()}.md`;
+  const created = await createPageRequest(server, { path: docName });
   expect(created.status, await created.clone().text()).toBe(201);
 
   const heapBefore = process.memoryUsage().heapUsed;

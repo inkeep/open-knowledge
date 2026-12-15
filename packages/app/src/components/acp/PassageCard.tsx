@@ -8,7 +8,8 @@ import { COMMENT_FILE_CHIP_CLASS, COMMENT_PERSON_CHIP_CLASS } from '@/comments/c
 import { Button } from '@/components/ui/base-button';
 import { revealPassage } from '@/editor/reveal-passage';
 import { useMentionName } from '@/hooks/use-mention-name';
-import { type PassageAttachment, passageDocLabel } from '@/lib/acp/passage-attachment';
+import type { PassageAttachment } from '@/lib/acp/passage-attachment';
+import { pageTitleOf } from '@/lib/listed-entry';
 import { cn } from '@/lib/utils';
 
 type PassageCardProps = {
@@ -66,7 +67,7 @@ export function PassageCard(props: PassageCardProps): ReactNode {
   const quoteId = useId();
   const noteId = useId();
   const { docName, selection } = passage.source;
-  const docLabel = passageDocLabel(docName);
+  const docLabel = pageTitleOf(docName);
   const note = passageNoteText(passage.note);
   const plainPreview = markdownToPlainText(passage.data);
   const hasMentions = markdownToPlainText(passage.data, () => '') !== plainPreview;

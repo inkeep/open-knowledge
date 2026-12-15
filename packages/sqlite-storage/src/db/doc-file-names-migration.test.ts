@@ -126,18 +126,9 @@ test('the folder listing reads each document by its full file name', async () =>
     });
     expect(
       listing.rows
-        .flatMap((row) =>
-          row.kind === 'document'
-            ? [{ path: row.path, docName: row.docName, suffix: row.suffix }]
-            : [],
-        )
-        .sort((left, right) => left.path.localeCompare(right.path)),
-    ).toEqual([
-      { path: 'beta.md.md', docName: 'beta.md', suffix: '.md' },
-      { path: 'config.yaml', docName: 'config.yaml', suffix: '' },
-      { path: 'notes.md', docName: 'notes', suffix: '.md' },
-      { path: 'setup.mdx', docName: 'setup', suffix: '.mdx' },
-    ]);
+        .flatMap((row) => (row.kind === 'document' ? [row.path] : []))
+        .sort((left, right) => left.localeCompare(right)),
+    ).toEqual(['beta.md.md', 'config.yaml', 'notes.md', 'setup.mdx']);
   } finally {
     db.close();
   }

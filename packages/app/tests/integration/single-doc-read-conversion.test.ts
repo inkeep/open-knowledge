@@ -80,7 +80,7 @@ describe('single-doc read conversion — local-profile deltas', () => {
     expect(headFoo.status).toBe(404);
     const write = await agentWriteMdRequest(server, {
       markdown: '# Via Alias\n',
-      docName: 'foo',
+      docName: 'foo.md',
       position: 'replace',
     });
     expect(write.status).toBe(409);
@@ -89,13 +89,13 @@ describe('single-doc read conversion — local-profile deltas', () => {
     expect(lstatSync(join(server.contentDir, 'foo.md')).isSymbolicLink()).toBe(true);
     expect(readFileSync(join(server.contentDir, 'target.md'), 'utf-8')).toBe(TARGET_MARKDOWN);
     expect((await getDocument(server.port, 'target.md')).body.content).toBe(docTarget.body.content);
-    expect(await readListedDocumentNames(server.port)).not.toContain('foo');
+    expect(await readListedDocumentNames(server.port)).not.toContain('foo.md');
   });
 
   test('a .gitignore-excluded on-disk doc 404s where existsSync served it before', async () => {
     const listed = await readListedDocumentNames(server.port);
-    expect(listed).toContain('visible');
-    expect(listed).not.toContain('secret');
+    expect(listed).toContain('visible.md');
+    expect(listed).not.toContain('secret.md');
 
     const doc = await getDocument(server.port, 'secret.md');
     expect(doc.status).toBe(404);
@@ -111,10 +111,10 @@ describe('single-doc read conversion — local-profile deltas', () => {
     const writeRes = await agentWriteMdRequest(server.port, {
       markdown: '# Written\n\n## Now Loaded\n',
       position: 'replace',
-      docName: 'secret',
+      docName: 'secret.md',
     });
     expect(writeRes.ok).toBe(true);
-    await pollUntil(() => server.hocuspocus.documents.has('secret'), 5_000, 25);
+    await pollUntil(() => server.hocuspocus.documents.has('secret.md'), 5_000, 25);
 
     const doc = await getDocument(server.port, 'secret.md');
     expect(doc.status).toBe(200);
@@ -127,7 +127,7 @@ describe('single-doc read conversion — local-profile deltas', () => {
 
     rmSync(join(server.contentDir, 'toctou.md'));
     await pollUntil(
-      async () => !(await readListedDocumentNames(server.port)).includes('toctou'),
+      async () => !(await readListedDocumentNames(server.port)).includes('toctou.md'),
       15_000,
       50,
     );
@@ -137,14 +137,16 @@ describe('single-doc read conversion — local-profile deltas', () => {
   });
 
   test('a reserved path yields no document ID to list headings for: its lookup is refused with BAD_REQUEST', async () => {
-    const res = await fetchDocumentLookup(server.port, '__system__.md');
+    const res = await fetchDocumentLookup(server.port, '__system__');
     expect(res.status).toBe(400);
     const body = (await res.json()) as PublicApiErrorBody;
     expect(body.code).toBe('RESERVED_DOC_NAME');
   });
 
   test('listDocumentHeadings reflects a loaded document live edit before it persists', async () => {
-    const client = await createTestClient(server.port, 'liveedit', { skipInvariantWatcher: true });
+    const client = await createTestClient(server.port, 'liveedit.md', {
+      skipInvariantWatcher: true,
+    });
     const empty = await getHeadings(server.port, 'liveedit.md');
     expect(empty.status).toBe(200);
     expect(empty.body.items).toEqual([]);

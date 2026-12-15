@@ -40,7 +40,7 @@ test('a create answers the new document, the etag of its content and the advice 
     });
     expect(created).not.toHaveProperty('warnings');
     expect(created.brokenLinks).toEqual([
-      { href: 'missing.md', resolvedTo: 'notes/missing', reason: 'no_such_document' },
+      { href: 'missing.md', resolvedTo: 'notes/missing.md', reason: 'no_such_document' },
     ]);
     expect(created.brokenLinkSuppression).toBeNull();
     expect(created.hints).toEqual([

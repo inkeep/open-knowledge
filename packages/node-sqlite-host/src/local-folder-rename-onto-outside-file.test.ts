@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test } from 'vitest';
 import {
   deletePage,
@@ -213,7 +214,7 @@ for (const { toPath, docName } of RENAMED_AGAIN) {
 
 test('deleting a page held by a file file sync had not read leaves the page deleted, removes its old file and leaves the outside file as a page of its own', async () => {
   const { host, oldFile, newFile } = await renamedOntoAnOutsideFile();
-  const page = host.localBrain.storage.docRegistry.idForName('renamed');
+  const page = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'));
   expect({
     held: await appendAsAgent(host, 'renamed', 'Agent line.\n'),
     conflicts: await openConflicts(host),

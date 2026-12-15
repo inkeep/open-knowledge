@@ -134,7 +134,7 @@ describe('SyncCoordinator with Git coverage', () => {
   }
 
   async function seedServerDoc(docName: string, body: string): Promise<void> {
-    writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
+    writeFileSync(join(server.contentDir, docName), body, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
   }
 
@@ -172,11 +172,11 @@ describe('SyncCoordinator with Git coverage', () => {
   }
 
   async function legacyBindingWithUnsentEdit(prefix: string, body: string): Promise<string> {
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     await seedServerDoc(doc, body);
     const first = await startCoordinator(prefix);
-    await first.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body);
+    await first.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body);
     await stopCoordinator(first);
 
     const raw = new DatabaseSync(join(stateDir, 'custody.db'));
@@ -197,7 +197,7 @@ describe('SyncCoordinator with Git coverage', () => {
     } finally {
       raw.close();
     }
-    leavePushUnconfirmed(stateDir, `ws-${prefix}`, `${doc}.md`);
+    leavePushUnconfirmed(stateDir, `ws-${prefix}`, doc);
     return doc;
   }
 
@@ -238,16 +238,16 @@ describe('SyncCoordinator with Git coverage', () => {
     expect(holdKinds(adopted)).toEqual([]);
     expect(storedLockedRefs(`ws-${prefix}`)).toEqual({ '': 'refs/heads/main' });
     await pollUntil(async () => (await serverText(doc)) === `${body}${UNSENT}`, 30_000);
-    await pollUntil(() => fileText(`${doc}.md`) === `${body}${UNSENT}`, 30_000);
+    await pollUntil(() => fileText(doc) === `${body}${UNSENT}`, 30_000);
   }, 120_000);
 
   test('another branch at the same commit holds the whole binding in both directions, and returning clears only the Git hold', async () => {
     const prefix = `switch-${crypto.randomUUID()}`;
-    const outer = `${prefix}-outer`;
-    const inner = `repo/${prefix}-inner`;
+    const outer = `${prefix}-outer.md`;
+    const inner = `repo/${prefix}-inner.md`;
     const repo = fixture.initRepo(join(folder, 'repo'), { commit: false });
     fixture.commit(repo, 'initial', { [`${prefix}-inner.md`]: '# Inner\n\nfirst\n' });
-    writeFileSync(join(folder, `${outer}.md`), '# Outer\n\nfirst\n');
+    writeFileSync(join(folder, outer), '# Outer\n\nfirst\n');
 
     const coordinator = await startCoordinator(prefix);
     expect(holdKinds(coordinator)).toEqual([]);
@@ -258,11 +258,11 @@ describe('SyncCoordinator with Git coverage', () => {
       30_000,
     );
 
-    writeFileSync(join(folder, `${outer}.md`), '# Outer\n\nsynced edit\n');
+    writeFileSync(join(folder, outer), '# Outer\n\nsynced edit\n');
     await pollUntil(async () => (await serverText(outer)) === '# Outer\n\nsynced edit\n', 30_000);
     await editInCloud(inner, '# Inner\n\nsynced cloud edit\n');
     await coordinator.reconcileServerIndex();
-    await pollUntil(() => fileText(`${inner}.md`) === '# Inner\n\nsynced cloud edit\n', 30_000);
+    await pollUntil(() => fileText(inner) === '# Inner\n\nsynced cloud edit\n', 30_000);
 
     fixture.git(repo, ['checkout', '-q', '-b', 'other']);
     await pollUntil(() => holdKinds(coordinator).join() === 'branch-mismatch', 15_000);
@@ -274,35 +274,35 @@ describe('SyncCoordinator with Git coverage', () => {
     });
 
     const localBefore = deferrals('local-change');
-    writeFileSync(join(folder, `${outer}.md`), '# Outer\n\nheld edit\n');
+    writeFileSync(join(folder, outer), '# Outer\n\nheld edit\n');
     await pollUntil(() => deferrals('local-change') > localBefore, 15_000);
     const incomingBefore = deferrals('incoming-change', inner);
     await editInCloud(inner, '# Inner\n\nheld cloud edit\n');
     await coordinator.reconcileServerIndex();
     await pollUntil(() => deferrals('incoming-change', inner) > incomingBefore, 15_000);
     expect(await serverText(outer)).toBe('# Outer\n\nsynced edit\n');
-    expect(fileText(`${inner}.md`)).toBe('# Inner\n\nsynced cloud edit\n');
+    expect(fileText(inner)).toBe('# Inner\n\nsynced cloud edit\n');
 
     expect(coordinator.safety.raise('access-unavailable', { cause: 'test' })).toBe(true);
     fixture.git(repo, ['checkout', '-q', 'main']);
     await pollUntil(() => holdKinds(coordinator).join() === 'access-unavailable', 15_000);
     await coordinator.reconcileServerIndex();
     expect(await serverText(outer)).toBe('# Outer\n\nsynced edit\n');
-    expect(fileText(`${inner}.md`)).toBe('# Inner\n\nsynced cloud edit\n');
+    expect(fileText(inner)).toBe('# Inner\n\nsynced cloud edit\n');
 
     expect(coordinator.safety.clear('access-unavailable')).toBe(true);
     await pollUntil(
       async () =>
         (await serverText(outer)) === '# Outer\n\nheld edit\n' &&
-        fileText(`${inner}.md`) === '# Inner\n\nheld cloud edit\n',
+        fileText(inner) === '# Inner\n\nheld cloud edit\n',
       30_000,
     );
   }, 120_000);
 
   test('git init of a new folder inside a synced plain folder locks its branch and keeps syncing', async () => {
     const prefix = `init-${crypto.randomUUID()}`;
-    const before = `${prefix}-before`;
-    writeFileSync(join(folder, `${before}.md`), '# Before\n');
+    const before = `${prefix}-before.md`;
+    writeFileSync(join(folder, before), '# Before\n');
     const coordinator = await startCoordinator(prefix);
     expect(holdKinds(coordinator)).toEqual([]);
     await pollUntil(async () => (await serverText(before)) === '# Before\n', 30_000);
@@ -313,14 +313,17 @@ describe('SyncCoordinator with Git coverage', () => {
     expect(holdKinds(coordinator)).toEqual([]);
 
     writeFileSync(join(folder, 'sub', `${prefix}-after.md`), '# After\n');
-    await pollUntil(async () => (await serverText(`sub/${prefix}-after`)) === '# After\n', 30_000);
+    await pollUntil(
+      async () => (await serverText(`sub/${prefix}-after.md`)) === '# After\n',
+      30_000,
+    );
   }, 120_000);
 
   test('a commit on the selected branch is checked and keeps syncing', async () => {
     const prefix = `commit-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     fixture.initRepo(folder, { commit: false });
-    fixture.commit(folder, 'initial', { [`${doc}.md`]: '# Doc\n' });
+    fixture.commit(folder, 'initial', { [doc]: '# Doc\n' });
     const coordinator = await startCoordinator(prefix);
     await pollUntil(async () => (await serverText(doc)) === '# Doc\n', 30_000);
 
@@ -331,8 +334,8 @@ describe('SyncCoordinator with Git coverage', () => {
         events.slice(mark).some((event) => event.kind === 'safety' && event.phase === 'checking'),
       15_000,
     );
-    await pollUntil(async () => (await serverText(`${prefix}-added`)) === '# Added\n', 30_000);
-    writeFileSync(join(folder, `${doc}.md`), '# Doc\n\nafter the commit\n');
+    await pollUntil(async () => (await serverText(`${prefix}-added.md`)) === '# Added\n', 30_000);
+    writeFileSync(join(folder, doc), '# Doc\n\nafter the commit\n');
     await pollUntil(async () => (await serverText(doc)) === '# Doc\n\nafter the commit\n', 30_000);
     const gitHolds = events
       .slice(mark)
@@ -344,9 +347,9 @@ describe('SyncCoordinator with Git coverage', () => {
 
   test('checking, confirming and following Git changes nothing in Git and runs no repository hook', async () => {
     const prefix = `canary-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     fixture.initRepo(folder, { commit: false });
-    fixture.commit(folder, 'initial', { [`${doc}.md`]: '# Canary\n' });
+    fixture.commit(folder, 'initial', { [doc]: '# Canary\n' });
     const markers = fixture.path('markers');
     mkdirSync(markers);
     for (const hook of CANARY_HOOKS)
@@ -365,7 +368,7 @@ describe('SyncCoordinator with Git coverage', () => {
     await editInCloud(doc, '# Canary\n\nfrom the cloud\n');
     await coordinator.reconcileServerIndex();
     await pollUntil(
-      () => fileText(`${doc}.md`) === '# Canary\n\nfrom the cloud\n',
+      () => fileText(doc) === '# Canary\n\nfrom the cloud\n',
       30_000,
       100,
       `${doc} to land`,
@@ -375,8 +378,8 @@ describe('SyncCoordinator with Git coverage', () => {
 
     expect(snapshotTree(join(folder, '.git'))).toEqual(before);
     expect(readdirSync(markers)).toEqual([]);
-    expect(getServerState(server, `.git/${prefix}-gitstate`)).toBeNull();
-    expect(await listCloudDocNames(server.baseUrl)).not.toContain(`.git/${prefix}-gitstate`);
+    expect(getServerState(server, `.git/${prefix}-gitstate.md`)).toBeNull();
+    expect(await listCloudDocNames(server.baseUrl)).not.toContain(`.git/${prefix}-gitstate.md`);
 
     fixture.git(folder, ['commit', '-q', '--allow-empty', '-m', 'control']);
     expect(readdirSync(markers).sort()).toEqual(['fsmonitor', 'hooks']);

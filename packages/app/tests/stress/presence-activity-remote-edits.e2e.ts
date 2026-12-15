@@ -76,7 +76,7 @@ async function openIdleTab(page: Page, docName: string): Promise<void> {
         humanPresence.currentDoc === name
       );
     },
-    { provider: system, name: docName },
+    { provider: system, name: `${docName}.md` },
   );
   await system.dispose();
 }

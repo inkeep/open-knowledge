@@ -54,7 +54,7 @@ function serverSourceLine(docName: string, needle: string): string | undefined {
 async function openSeededDoc(
   clientCount: number,
 ): Promise<{ docName: string; clients: TestClient[] }> {
-  const docName = `rederive-untouched-line-${crypto.randomUUID()}`;
+  const docName = `rederive-untouched-line-${crypto.randomUUID()}.md`;
   const clients: TestClient[] = [];
   for (let i = 0; i < clientCount; i++) {
     clients.push(await createTestClient(server.port, docName, { skipInvariantWatcher: true }));

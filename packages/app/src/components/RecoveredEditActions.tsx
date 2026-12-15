@@ -7,7 +7,7 @@ import { ConfirmationDialog } from '@/components/confirmation/confirmation';
 import { EntityName } from '@/components/entity-name';
 import { NoticeActionControl, NoticeFocusAfterRemoval } from '@/components/notice-card';
 import type { RecoveryCopyActions, RecoveryVersion } from '@/editor/recovery-copy-offers';
-import { assetFileName } from '@/lib/asset-file-name';
+import { pageLabelOf, pageTitleOf } from '@/lib/listed-entry';
 
 function recoveryVersionLabel(version: RecoveryVersion) {
   const number = version.number;
@@ -54,7 +54,7 @@ export function DiscardRecoveryCopy({
     const removed = await onDiscard();
     setQuestion(removed === undefined ? 'open' : removed ? 'discarded' : 'failed');
   };
-  const pageName = <EntityName>{assetFileName(docName)}</EntityName>;
+  const pageName = <EntityName>{pageTitleOf(docName)}</EntityName>;
   return (
     <>
       <NoticeActionControl
@@ -112,7 +112,7 @@ export function DiscardRecoveryCopy({
 export function recoveredEditActions(copy: RecoveryCopyActions, displayName?: string) {
   const actionName = (message: (name: string) => MessageDescriptor) => {
     if (!copy.version && displayName === undefined) return undefined;
-    const page = displayName ?? escapeNameForDisplay(copy.docName);
+    const page = displayName ?? escapeNameForDisplay(pageLabelOf(copy.docName));
     return (translate: I18n['_']) => {
       const name = copy.version
         ? `${page} · ${translate(recoveryVersionLabel(copy.version))}`

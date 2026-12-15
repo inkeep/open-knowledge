@@ -29,8 +29,7 @@ export function useOpenSkillForEdit(): (
       target,
       opts?.replaceActive ? { tabBehavior: 'replace-active', disposition } : { disposition },
     );
-    const hash = hashFromDocNavigationTarget(target);
-    if (hash !== null) replaceHashWithoutNavigation(hash, disposition);
+    replaceHashWithoutNavigation(hashFromDocNavigationTarget(target), disposition);
     return { ok: true, docName };
   };
 }

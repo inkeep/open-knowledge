@@ -279,13 +279,13 @@ function visibleEditorTexts(): string[] {
 rememberBrowserLocalBrainId(TEST_LOCAL_BRAIN_ID);
 
 const RECOVERY_SCOPE = { namespace: null, storageScope: localBrainScope() };
-const HELD_PAGE = 'notes/untitled';
-const HELD_DOCUMENT = documentItem(`${HELD_PAGE}.md`, { brainId: TEST_LOCAL_BRAIN_ID });
+const HELD_PAGE = 'notes/untitled.md';
+const HELD_DOCUMENT = documentItem(HELD_PAGE, { brainId: TEST_LOCAL_BRAIN_ID });
 const KEY_OF_THE_CRASHED_WINDOW = crypto.randomUUID();
 const FORGOTTEN_KEY = crypto.randomUUID();
 const KEPT_TEXT = 'Kept through a crash';
 
-const recoveryTitleStart = `Unsent edits to ${HELD_PAGE} were saved on this device`;
+const recoveryTitleStart = 'Unsent edits to notes/untitled were saved on this device';
 
 function expectNoRecoveryOffer(): void {
   expect(recoveryCopyOffers().map(({ docName }) => docName)).not.toContain(HELD_PAGE);
@@ -339,7 +339,7 @@ beforeEach(async () => {
     'fetch',
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => answer(input, init)),
   );
-  window.history.replaceState(null, '', `${window.location.pathname}#/${HELD_PAGE}.md`);
+  window.history.replaceState(null, '', `${window.location.pathname}#/${HELD_PAGE}`);
   setBrainRuntime(true);
   publishListing(listing);
 });
@@ -378,12 +378,12 @@ describe('a new page a window was still creating when it crashed', () => {
     await waitFor(
       () =>
         expect(creates.map(({ path, key }) => ({ path, key }))).toEqual([
-          { path: `${HELD_PAGE}.md`, key: KEY_OF_THE_CRASHED_WINDOW },
+          { path: HELD_PAGE, key: KEY_OF_THE_CRASHED_WINDOW },
         ]),
       { timeout: 10_000 },
     );
     await waitFor(() => expect(visibleEditorTexts()).toContain(KEPT_TEXT));
-    expect(pendingRows()).toEqual([`${HELD_PAGE}.md`]);
+    expect(pendingRows()).toEqual([HELD_PAGE]);
     expectNoRecoveryOffer();
 
     (await heldCreate(0)).answer(Response.json({ document: HELD_DOCUMENT }, { status: 201 }));

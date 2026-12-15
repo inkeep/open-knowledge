@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { publicationArtifactPath } from '@inkeep/openknowledge-daemon';
 import { stageFileContent } from '@inkeep/openknowledge-server';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -97,15 +99,14 @@ async function openFolder(files: Readonly<Record<string, string | Uint8Array>>) 
       nativeSubscriptionOn(folder).deliver(
         events.map(([type, relPath]) => ({ path: join(folder, relPath), type })),
       ),
-    head: (name: string) => runtime.storage.collaborationPersistence.readStoredHead(name),
-    create: (name: string, content: string) =>
+    head: (name: DocumentPath) => runtime.storage.collaborationPersistence.readStoredHead(name),
+    create: (name: DocumentPath, content: string) =>
       runtime.storage.docRegistry.createSeeded(
         name,
-        '.md',
         attribution,
         stageFileContent(undefined, content),
       ),
-    async writeThroughApp(documentName: string, content: string): Promise<void> {
+    async writeThroughApp(documentName: DocumentPath, content: string): Promise<void> {
       const document = new Y.Doc();
       type LoadPayload = Parameters<
         NonNullable<typeof runtime.storage.collaborationPersistence.extension.onLoadDocument>
@@ -179,7 +180,9 @@ test('a page created in the app is on disk when its projection returns, without 
   const f = await openFolder({ 'note.md': '# Note\n' });
   const passesAtStart = f.passes.length;
 
-  expect(await f.create('new', '# Typed in the app\n')).toMatchObject({ ok: true });
+  expect(await f.create(storedDocumentPath('new.md'), '# Typed in the app\n')).toMatchObject({
+    ok: true,
+  });
   const pass = await f.runtime.files.project();
 
   expect(await f.read('new.md')).toBe('# Typed in the app\n');
@@ -192,7 +195,7 @@ test('an outside edit no watcher event has reported yet ends where a full pass e
   const [fullPass, projection] = await sameEndThroughProjectionAndFullPass(
     async (f) => {
       await writeFile(join(f.folder, 'note.md'), '# Note\n\nEdited outside.\n');
-      await f.writeThroughApp('note', '# Note\n\nTyped in the app.\n');
+      await f.writeThroughApp(storedDocumentPath('note.md'), '# Note\n\nTyped in the app.\n');
     },
     { 'note.md': '# Note\n' },
     ['note.md'],
@@ -206,7 +209,9 @@ test('an outside file no watcher event has reported yet ends where a full pass e
   const [fullPass, projection] = await sameEndThroughProjectionAndFullPass(
     async (f) => {
       await writeFile(join(f.folder, 'new.md'), '# Created outside\n');
-      expect(await f.create('new', '# Typed in the app\n')).toMatchObject({ ok: true });
+      expect(await f.create(storedDocumentPath('new.md'), '# Typed in the app\n')).toMatchObject({
+        ok: true,
+      });
     },
     { 'note.md': '# Note\n' },
     ['new.md'],
@@ -227,7 +232,9 @@ const STAGED_PUBLICATION = publicationArtifactPath(
 
 test("the watcher's report of the host's own page write queues no full file sync pass", async () => {
   const f = await openFolder({ 'note.md': '# Note\n' });
-  expect(await f.create('new', '# Typed in the app\n')).toMatchObject({ ok: true });
+  expect(await f.create(storedDocumentPath('new.md'), '# Typed in the app\n')).toMatchObject({
+    ok: true,
+  });
   await f.runtime.files.project();
   const passesAfterCreate = f.passes.length;
 
@@ -245,7 +252,9 @@ test("the watcher's report of the host's own page write queues no full file sync
 
 test("one watcher report mixing the host's own write with an outside edit runs the full pass that takes the edit in", async () => {
   const f = await openFolder({ 'note.md': '# Note\n' });
-  expect(await f.create('new', '# Typed in the app\n')).toMatchObject({ ok: true });
+  expect(await f.create(storedDocumentPath('new.md'), '# Typed in the app\n')).toMatchObject({
+    ok: true,
+  });
   await f.runtime.files.project();
   const passesAfterCreate = f.passes.length;
   await writeFile(join(f.folder, 'note.md'), '# Note\n\nEdited outside.\n');
@@ -254,7 +263,10 @@ test("one watcher report mixing the host's own write with an outside edit runs t
   await f.runtime.files.project();
 
   expect(f.passes.length).toBeGreaterThan(passesAfterCreate);
-  expect(await f.head('note')).toMatchObject({ ok: true, content: '# Note\n\nEdited outside.\n' });
+  expect(await f.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# Note\n\nEdited outside.\n',
+  });
   expect(f.errors).toEqual([]);
 });
 
@@ -262,7 +274,7 @@ test('an app edit with no request behind it reaches disk without a full file syn
   const f = await openFolder({ 'note.md': '# Note\n' });
   const passesAtStart = f.passes.length;
 
-  await f.writeThroughApp('note', '# Note\n\nTyped in the app.\n');
+  await f.writeThroughApp(storedDocumentPath('note.md'), '# Note\n\nTyped in the app.\n');
 
   await expect
     .poll(() => f.read('note.md'), { timeout: 5_000, interval: 25 })
@@ -276,7 +288,9 @@ test('a projection that fails on its own falls back to the full file sync pass, 
   const f = await openFolder({ 'note.md': '# Note\n' });
   const passesAtStart = f.passes.length;
   vi.spyOn(LocalProjector.prototype, 'drain').mockRejectedValueOnce(new Error('drain failed'));
-  expect(await f.create('new', '# Typed in the app\n')).toMatchObject({ ok: true });
+  expect(await f.create(storedDocumentPath('new.md'), '# Typed in the app\n')).toMatchObject({
+    ok: true,
+  });
 
   const pass = await f.runtime.files.project();
 
@@ -298,7 +312,10 @@ test("a failed check of whether a watcher report was the host's own write runs t
 
   expect(warnings).toEqual([expect.objectContaining({ outcome: 'own-write-check-failed' })]);
   expect(f.passes.length).toBeGreaterThan(passesAtStart);
-  expect(await f.head('note')).toMatchObject({ ok: true, content: '# Note\n\nEdited outside.\n' });
+  expect(await f.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# Note\n\nEdited outside.\n',
+  });
   expect(f.errors).toEqual([]);
 });
 
@@ -363,7 +380,9 @@ test('projecting a page create leaves an asset file no watcher event has reporte
   const f = await openFolder({ 'note.md': '# Note\n' });
   await writeFile(join(f.folder, 'pic.png'), PIC_PNG);
 
-  expect(await f.create('new', '# Typed in the app\n')).toMatchObject({ ok: true });
+  expect(await f.create(storedDocumentPath('new.md'), '# Typed in the app\n')).toMatchObject({
+    ok: true,
+  });
   await f.runtime.files.project();
 
   expect(await f.read('new.md')).toBe('# Typed in the app\n');

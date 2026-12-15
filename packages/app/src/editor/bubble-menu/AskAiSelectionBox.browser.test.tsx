@@ -31,9 +31,7 @@ vi.mock('@/comments/v1-client', async (importOriginal) => {
 });
 vi.mock('@/editor/extensions/wiki-link-suggestion', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/extensions/wiki-link-suggestion')>()),
-  fetchPages: async () => [
-    { docName: 'notes/plan', title: 'Plan', path: 'notes/plan.md', kind: 'page' },
-  ],
+  fetchPages: async () => [{ docName: 'notes/plan.md', title: 'Plan', kind: 'page' }],
 }));
 
 import {

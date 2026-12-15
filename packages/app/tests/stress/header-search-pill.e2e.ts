@@ -38,9 +38,8 @@ async function clearVisibleContentEntries(baseURL: string, contentDir: string) {
       await deletePathIfExists(baseURL, 'folder', entry.name);
       continue;
     }
-    const docPath = entry.name.replace(/\.(md|mdx)$/i, '');
-    if (docPath !== entry.name) {
-      await deletePathIfExists(baseURL, 'file', docPath);
+    if (/\.(md|mdx)$/i.test(entry.name)) {
+      await deletePathIfExists(baseURL, 'file', entry.name);
       continue;
     }
     fs.rmSync(path.join(contentDir, entry.name), { recursive: true, force: true });
@@ -72,7 +71,7 @@ async function restoreRequiredFixtureEntries({
       const { items: documents } = await readBrainListing(baseURL);
       return (
         documents.some((entry) => entry.kind === 'folder' && entry.path === 'sidebar-folder') &&
-        documents.some((entry) => entry.kind === 'document' && entry.docName === 'test-doc')
+        documents.some((entry) => entry.kind === 'document' && entry.path === 'test-doc.md')
       );
     })
     .toBe(true);

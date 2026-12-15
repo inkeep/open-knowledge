@@ -105,7 +105,7 @@ afterEach(async () => {
   switchBrainScope({ brainPath: null });
   window.localStorage.clear();
   await Promise.all(
-    ['untitled', 'ideas', 'notes'].map(
+    ['untitled.md', 'ideas.md', 'notes.md'].map(
       (docName) =>
         new Promise<void>((resolve) => {
           const request = indexedDB.deleteDatabase(copyName(docName));
@@ -129,8 +129,8 @@ test('a draft renamed while its Brain is set up is listed only under its new nam
       },
       succeeds,
     ),
-  ).toEqual({ kind: 'renamed', renamed: [{ fromDocName: 'untitled', toDocName: 'ideas' }] });
-  expect(await listedNames()).toEqual(['ideas']);
+  ).toEqual({ kind: 'renamed', renamed: [{ fromPath: 'untitled.md', toPath: 'ideas.md' }] });
+  expect(await listedNames()).toEqual(['ideas.md']);
 });
 
 test('renaming a draft to a name that differs from another draft only by letter case is refused as the server would', async () => {
@@ -146,7 +146,7 @@ test('renaming a draft to a name that differs from another draft only by letter 
   expect(renderedMessageText(messageContent(result.message))).toBe(
     'Ideas.md clashes with ideas.md, whose name differs only by letter case or accents.',
   );
-  expect(await listedNames()).toEqual(['ideas', 'untitled']);
+  expect(await listedNames()).toEqual(['ideas.md', 'untitled.md']);
 });
 
 test('a draft can change only the letter case of its own name', async () => {
@@ -157,13 +157,16 @@ test('a draft can change only the letter case of its own name', async () => {
       brainId,
       {
         kind: 'file',
-        fromPath: 'untitled',
+        fromPath: 'untitled.md',
         toPath: 'Untitled.md',
       },
       succeeds,
     ),
-  ).toEqual({ kind: 'renamed', renamed: [{ fromDocName: 'untitled', toDocName: 'Untitled' }] });
-  expect(await listedNames()).toEqual(['Untitled']);
+  ).toEqual({
+    kind: 'renamed',
+    renamed: [{ fromPath: 'untitled.md', toPath: 'Untitled.md' }],
+  });
+  expect(await listedNames()).toEqual(['Untitled.md']);
 });
 
 test.each([
@@ -181,7 +184,7 @@ test.each([
         succeeds,
       ),
     ).toEqual({ kind: 'refused', message });
-    expect(await listedNames()).toEqual(['untitled']);
+    expect(await listedNames()).toEqual(['untitled.md']);
   },
 );
 
@@ -194,7 +197,7 @@ test('a reserved name is refused for a renamed draft with the reason the server 
       {
         kind: 'file',
         fromPath: 'untitled.md',
-        toPath: '__system__.md',
+        toPath: '__skill__/global/ideas.md',
       },
       succeeds,
     ),
@@ -243,8 +246,8 @@ test('a deleted draft leaves the page list, and folders wait for setup', async (
   await createPageRequest({ path: 'untitled.md' });
 
   expect(
-    await deletePendingDraftPath(brainId, { kind: 'file', path: 'untitled' }, succeeds),
-  ).toEqual({ kind: 'deleted', deletedDocNames: ['untitled'] });
+    await deletePendingDraftPath(brainId, { kind: 'file', path: 'untitled.md' }, succeeds),
+  ).toEqual({ kind: 'deleted', deletedDocNames: ['untitled.md'] });
   expect(await listedNames()).toEqual([]);
   expect(
     await deletePendingDraftPath(brainId, { kind: 'folder', path: 'notes' }, succeeds),
@@ -262,16 +265,16 @@ test('a rename that completes after another brain is shown still renames the pag
       { kind: 'file', fromPath: 'untitled.md', toPath: 'ideas.md' },
       showAnotherBrain,
     ),
-  ).toEqual({ kind: 'renamed', renamed: [{ fromDocName: 'untitled', toDocName: 'ideas' }] });
-  expect(pagesMadeDuringSetup(accountId, brainId)).toEqual(['ideas']);
+  ).toEqual({ kind: 'renamed', renamed: [{ fromPath: 'untitled.md', toPath: 'ideas.md' }] });
+  expect(pagesMadeDuringSetup(accountId, brainId)).toEqual(['ideas.md']);
 });
 
 test('a delete that completes after another brain is shown still drops the page kept for setup', async () => {
   await createPageRequest({ path: 'untitled.md' });
 
   expect(
-    await deletePendingDraftPath(brainId, { kind: 'file', path: 'untitled' }, showAnotherBrain),
-  ).toEqual({ kind: 'deleted', deletedDocNames: ['untitled'] });
+    await deletePendingDraftPath(brainId, { kind: 'file', path: 'untitled.md' }, showAnotherBrain),
+  ).toEqual({ kind: 'deleted', deletedDocNames: ['untitled.md'] });
   expect(pagesMadeDuringSetup(accountId, brainId)).toEqual([]);
 });
 
@@ -281,9 +284,13 @@ test('a deleted draft goes to the server once setup has finished', async () => {
   const discarded: string[] = [];
 
   expect(
-    await deletePendingDraftPath(brainId, { kind: 'file', path: 'untitled' }, async (docName) => {
-      discarded.push(docName);
-    }),
+    await deletePendingDraftPath(
+      brainId,
+      { kind: 'file', path: 'untitled.md' },
+      async (docName) => {
+        discarded.push(docName);
+      },
+    ),
   ).toEqual({ kind: 'setup-finished' });
   expect(discarded).toEqual([]);
 });
@@ -293,12 +300,16 @@ test('a page no longer kept as a draft on this device is not deleted on it', asy
   const discarded: string[] = [];
 
   expect(
-    await deletePendingDraftPath(brainId, { kind: 'file', path: 'elsewhere' }, async (docName) => {
-      discarded.push(docName);
-    }),
+    await deletePendingDraftPath(
+      brainId,
+      { kind: 'file', path: 'elsewhere.md' },
+      async (docName) => {
+        discarded.push(docName);
+      },
+    ),
   ).toEqual({ kind: 'refused', message: 'Failed to delete path' });
   expect(discarded).toEqual([]);
-  expect(await listedNames()).toEqual(['untitled']);
+  expect(await listedNames()).toEqual(['untitled.md']);
 });
 
 test('a draft whose move fails keeps its old name in the list, and the failure is reported', async () => {
@@ -313,52 +324,52 @@ test('a draft whose move fails keeps its old name in the list, and the failure i
   expect(renderedMessageText(messageContent(result.message))).toBe(
     'Couldn’t rename untitled.md. It’s still saved on this device under its old name.',
   );
-  expect(await listedNames()).toEqual(['untitled']);
+  expect(await listedNames()).toEqual(['untitled.md']);
 });
 
 test('a draft whose discard fails stays listed, and the failure is reported', async () => {
   await createPageRequest({ path: 'untitled.md' });
 
-  const result = await deletePendingDraftPath(brainId, { kind: 'file', path: 'untitled' }, () =>
+  const result = await deletePendingDraftPath(brainId, { kind: 'file', path: 'untitled.md' }, () =>
     Promise.reject(new Error('the device refused the delete')),
   );
   if (result.kind !== 'refused') throw new Error('expected the draft change to be refused');
   expect(renderedMessageText(messageContent(result.message))).toBe(
     'Couldn’t delete untitled.md. It’s still saved on this device.',
   );
-  expect(await listedNames()).toEqual(['untitled']);
+  expect(await listedNames()).toEqual(['untitled.md']);
 });
 
 test('while a cut-off rename waits to be settled, a move cut off before its new copy was complete lists only the old name', async () => {
-  await keepDraft('untitled', 'Written before the rename');
+  await keepDraft('untitled.md', 'Written before the rename');
   beginPendingDraftMove(scope, {
     branch,
-    fromDocName: 'untitled',
-    toDocName: 'ideas',
+    fromDocName: 'untitled.md',
+    toDocName: 'ideas.md',
   });
-  await keepDraft('ideas', 'Written before the rename');
+  await keepDraft('ideas.md', 'Written before the rename');
 
-  expect(await listedNames()).toEqual(['untitled']);
+  expect(await listedNames()).toEqual(['untitled.md']);
 });
 
 test('while a cut-off rename waits to be settled, a move cut off after its new copy was complete lists only the new name', async () => {
-  const written = await keepDraft('untitled', 'Written before the rename');
-  const move = { branch, fromDocName: 'untitled', toDocName: 'ideas' };
+  const written = await keepDraft('untitled.md', 'Written before the rename');
+  const move = { branch, fromDocName: 'untitled.md', toDocName: 'ideas.md' };
   beginPendingDraftMove(scope, move);
-  await writeAccountBoundCopy({ ...scope, branch, docName: 'ideas' }, written);
+  await writeAccountBoundCopy({ ...scope, branch, docName: 'ideas.md' }, written);
   notePendingDraftCopied(scope, move);
 
-  expect(await listedNames()).toEqual(['ideas']);
+  expect(await listedNames()).toEqual(['ideas.md']);
 });
 
 test('neither name of a move that has not finished can be taken by a new page', async () => {
-  await keepDraft('untitled', 'Written before the rename');
-  const move = { branch, fromDocName: 'untitled', toDocName: 'ideas' };
+  await keepDraft('untitled.md', 'Written before the rename');
+  const move = { branch, fromDocName: 'untitled.md', toDocName: 'ideas.md' };
   beginPendingDraftMove(scope, move);
-  await keepDraft('ideas', 'Written before the rename');
+  await keepDraft('ideas.md', 'Written before the rename');
   notePendingDraftCopied(scope, move);
 
-  expect(await listedNames()).toEqual(['ideas']);
+  expect(await listedNames()).toEqual(['ideas.md']);
   expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
     ok: false,
     error: { kind: 'http', status: 409, title: 'Something with that name already exists.' },
@@ -366,8 +377,8 @@ test('neither name of a move that has not finished can be taken by a new page', 
 });
 
 test('the name of a deleted draft whose copy is still kept cannot be taken by a new page', async () => {
-  await keepDraft('untitled', 'Written before the delete');
-  beginPendingDraftDiscard(scope, { branch, docName: 'untitled' });
+  await keepDraft('untitled.md', 'Written before the delete');
+  beginPendingDraftDiscard(scope, { branch, docName: 'untitled.md' });
 
   expect(await listedNames()).toEqual([]);
   expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
@@ -382,18 +393,21 @@ test('a rename whose old copy is left behind is reported as a rename with a warn
   const result = await renamePendingDraftPath(
     brainId,
     { kind: 'file', fromPath: 'untitled.md', toPath: 'ideas.md' },
-    () => Promise.reject(new PendingDraftCopyKeptError('untitled', 'ideas', new Error('blocked'))),
+    () =>
+      Promise.reject(
+        new PendingDraftCopyKeptError('untitled.md', 'ideas.md', new Error('blocked')),
+      ),
   );
   expect({
     ...result,
     warning: result.kind === 'renamed' ? renderedMessageText(result.warning) : undefined,
   }).toEqual({
     kind: 'renamed',
-    renamed: [{ fromDocName: 'untitled', toDocName: 'ideas' }],
+    renamed: [{ fromPath: 'untitled.md', toPath: 'ideas.md' }],
     warning:
       'Renamed. The old copy of untitled.md couldn’t be removed from this device yet, so that name stays taken for now.',
   });
-  expect(await listedNames()).toEqual(['ideas']);
+  expect(await listedNames()).toEqual(['ideas.md']);
 });
 
 test('a delete waits for another tab holding the drafts, and does nothing once the brain has changed', async () => {
@@ -404,7 +418,7 @@ test('a delete waits for another tab holding the drafts, and does nothing once t
 
   const deleting = deletePendingDraftPath(
     brainId,
-    { kind: 'file', path: 'untitled' },
+    { kind: 'file', path: 'untitled.md' },
     async (docName) => {
       discarded.push(docName);
     },

@@ -69,7 +69,7 @@ function writeDoc(name: string): string {
 async function deliverLiveCreate(watched: WatchedContent): Promise<string> {
   const before = writeDoc('before.md');
   await watched.subscription.deliver([{ type: 'create', path: before }]);
-  await vi.waitFor(() => expect(watched.dispatched).toEqual(['create before']), LIVENESS);
+  await vi.waitFor(() => expect(watched.dispatched).toEqual(['create before.md']), LIVENESS);
   return before;
 }
 
@@ -93,7 +93,7 @@ describe('releasing the file watcher on the parcel backend', () => {
 
       expect({ rawBatches: watched.rawBatches, dispatched: watched.dispatched }).toEqual({
         rawBatches: [[before]],
-        dispatched: ['create before'],
+        dispatched: ['create before.md'],
       });
     },
   );
@@ -110,7 +110,7 @@ describe('releasing the file watcher on the parcel backend', () => {
       expect(watched.subscription.nativeReleases(), 'native unsubscribe calls').toBe(1);
       expect({ rawBatches: watched.rawBatches, dispatched: watched.dispatched }).toEqual({
         rawBatches: [[before]],
-        dispatched: ['create before'],
+        dispatched: ['create before.md'],
       });
     },
   );

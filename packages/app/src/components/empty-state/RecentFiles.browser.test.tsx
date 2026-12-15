@@ -10,16 +10,15 @@ import { RecentFiles } from './RecentFiles';
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-function file(docName: string, age: number, fields: Partial<DocumentListEntry> = {}) {
+function file(path: string, age: number, fields: Partial<DocumentListEntry> = {}) {
   return DocumentListEntrySchema.parse({
     kind: 'document',
-    docName,
+    docName: path,
     docExt: '.md',
-    path: `${docName}.md`,
+    path,
     size: 12,
     modified: new Date(Date.now() - age).toISOString(),
     isSymlink: false,
-    canonicalDocName: null,
     targetPath: null,
     ...fields,
   });
@@ -35,12 +34,12 @@ test('lists the five most recently edited files, newest first, by name and edit 
   renderWithI18n(
     <RecentFiles
       entries={[
-        file('sixth', 6 * DAY),
-        file('meetings/third', 3 * DAY),
-        file('first', 12 * MINUTE),
-        file('fifth', 5 * DAY),
-        file('second', 2 * 60 * MINUTE),
-        file('fourth', 4 * DAY, { docExt: '.mdx', path: 'fourth.mdx' }),
+        file('sixth.md', 6 * DAY),
+        file('meetings/third.md', 3 * DAY),
+        file('first.md', 12 * MINUTE),
+        file('fifth.md', 5 * DAY),
+        file('second.md', 2 * 60 * MINUTE),
+        file('fourth.mdx', 4 * DAY, { docExt: '.mdx' }),
       ]}
     />,
   );
@@ -55,24 +54,27 @@ test('lists the five most recently edited files, newest first, by name and edit 
 });
 
 test('each row links to its file', () => {
-  renderWithI18n(<RecentFiles entries={[file('meetings/Weekly sync', DAY)]} />);
+  renderWithI18n(<RecentFiles entries={[file('meetings/Weekly sync.md', DAY)]} />);
   expect(screen.getByRole('link').getAttribute('href')).toBe('#/meetings/Weekly%20sync.md');
 });
 
 test.each([
-  { skipped: 'a file with no edit time', entry: file('notes', 0, { modified: undefined }) },
+  { skipped: 'a file with no edit time', entry: file('notes.md', 0, { modified: undefined }) },
   {
     skipped: 'a file with a 1970 edit time',
-    entry: file('notes', 0, { modified: '1970-01-01T00:00:00.000Z' }),
+    entry: file('notes.md', 0, { modified: '1970-01-01T00:00:00.000Z' }),
   },
   {
     skipped: 'a text file that is not Markdown',
-    entry: file('notes.txt', 0, { docExt: '', path: 'notes.txt' }),
+    entry: file('notes.txt', 0, { docExt: '' }),
   },
-  { skipped: 'a hidden file', entry: file('.drafts/notes', 0) },
+  { skipped: 'a hidden file', entry: file('.drafts/notes.md', 0) },
   {
     skipped: 'a link to another file',
-    entry: file('notes', 0, { isSymlink: true, canonicalDocName: 'real', targetPath: 'real.md' }),
+    entry: file('notes.md', 0, {
+      isSymlink: true,
+      targetPath: 'real.md',
+    }),
   },
 ])('hides the section when the only entry is $skipped', ({ entry }) => {
   renderWithI18n(<RecentFiles entries={[entry]} />);

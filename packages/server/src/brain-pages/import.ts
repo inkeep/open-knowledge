@@ -8,6 +8,7 @@ import {
 } from '@inkeep/openknowledge-core/asset-type';
 import { STORAGE_LIMIT_REACHED_MESSAGES } from '@inkeep/openknowledge-core/cloud-constants';
 import { isReservedCatalogPath } from '@inkeep/openknowledge-core/constants/cc1';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   documentImportRouteAndAdmit,
   isDocumentName,
@@ -20,6 +21,7 @@ import type { RawWriterId } from '../agent-id.ts';
 import type { BrainActionAccess, BrainActionAuthority } from '../brain-action-authority.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { catalogRouteScope } from '../brain-create-route.ts';
+import { admittedPath } from '../brain-document-name.ts';
 import {
   BrainOperationError,
   CommittedChangeError,
@@ -28,8 +30,6 @@ import {
 } from '../brain-operation-error.ts';
 import { agentWriteProblemOf } from '../brain-responses.ts';
 import { caseClashProblem } from '../case-clash-refusal.ts';
-import { isReservedForUserTree } from '../cc1-broadcast.ts';
-import { splitDocFilename } from '../doc-extensions.ts';
 import type {
   BrainUploadProblemType,
   BrainUploadRefusal,
@@ -51,7 +51,6 @@ import type { DocId } from '../storage/doc-id.ts';
 import {
   type AgentWriteAttribution,
   AgentWriteRefusedError,
-  type DocFileSuffix,
   QuarantinedDocumentError,
 } from '../storage/providers.ts';
 import { type PageWrite, recordPageCreator, textSiblingTakeover } from './context.ts';
@@ -226,6 +225,12 @@ function fileRefusal(
         'sync-not-active',
         refused.message ?? `'${path}' was not stored because folder sync is paused.`,
       );
+    case 'urn:openknowledge:error:doc-not-found':
+      return operationProblem(
+        404,
+        'doc-not-found',
+        refused.message ?? `'${path}' was not stored because its parent document does not exist.`,
+      );
     case 'urn:openknowledge:error:invalid-request':
     case 'urn:openknowledge:error:content-mismatch':
     case 'urn:openknowledge:error:part-size-mismatch':
@@ -284,8 +289,7 @@ function uploadActor(
 async function importPage(
   write: DocumentImportWrite,
   authority: BrainActionAuthority | undefined,
-  name: string,
-  suffix: DocFileSuffix,
+  requested: DocumentPath,
   source: string,
   { path: destination, suppliedWriterId }: DocumentImport,
 ): Promise<PageImport> {
@@ -293,39 +297,46 @@ async function importPage(
   const createWithContent = application.createDocumentWithContent;
   if (!createWithContent) throw unavailable('Document import');
   const takeover = textSiblingTakeover(write);
-  const create = (docName: string) =>
+  const create = (path: DocumentPath) =>
     overTextSibling(
-      () => createWithContent(docName, suffix, attribution, source, authority),
-      async () =>
-        takenFromTextSibling(
-          await takeover({ kind: 'create', path: `${docName}${suffix}`, content: source }),
-        ),
+      () => createWithContent(path, attribution, source, authority),
+      async () => takenFromTextSibling(await takeover({ kind: 'create', path, content: source })),
     );
-  const { folder, leaf } = splitFolder(name);
-  const candidates = assetCollisionCandidates(`${leaf}${suffix}`)
-    .map((candidate) => {
-      const stem = candidate.slice(0, candidate.length - suffix.length);
-      return folder === '' ? stem : `${folder}/${stem}`;
-    })
-    .filter((docName) => isDocumentName(`${docName}${suffix}`));
-  for (const [index, docName] of candidates.entries()) {
-    const path = `${docName}${suffix}`;
-    const result = await create(docName);
+  const { folder, leaf } = splitFolder(requested);
+  const candidates = assetCollisionCandidates(leaf)
+    .map((candidate) => (folder === '' ? candidate : `${folder}/${candidate}`))
+    .filter(isDocumentName)
+    .map(storedDocumentPath);
+  for (const [index, candidate] of candidates.entries()) {
+    const result = await create(candidate);
     if (result.ok) {
-      recordPageCreator(application, docName, source, suppliedWriterId);
-      return { kind: 'page', id: result.id, path, docName, docExt: suffix, deduped: false };
+      const path = 'path' in result ? result.path : candidate;
+      recordPageCreator(application, path, source, suppliedWriterId);
+      return {
+        kind: 'page',
+        id: result.id,
+        path,
+        docName: path,
+        deduped: false,
+      };
     }
     switch (result.reason) {
       case 'duplicate': {
-        const id = application.docRegistry.idForName(docName);
+        const id = application.docRegistry.idForPath(candidate);
         if (id === undefined) break;
-        const existing = await readUnlessQuarantined(application, docName);
+        const existing = await readUnlessQuarantined(application, candidate);
         if (
           existing?.ok &&
           existing.content === source &&
-          application.docRegistry.idForName(docName) === id
+          application.docRegistry.idForPath(candidate) === id
         )
-          return { kind: 'page', id, path, docName, docExt: suffix, deduped: true };
+          return {
+            kind: 'page',
+            id,
+            path: candidate,
+            docName: candidate,
+            deduped: true,
+          };
         break;
       }
       case 'parent-collision':
@@ -338,11 +349,15 @@ async function importPage(
           throw refusedImport('case-clash', caseClashProblem(destination, result.clashesWith));
         break;
       case 'secret-path':
-        throw refusedImport('secret-path', secretPathProblem(path));
+        throw refusedImport('secret-path', secretPathProblem(candidate));
       case 'reserved-name':
         throw refusedImport(
           'reserved-path',
-          operationProblem(400, 'reserved-doc-name', `'${path}' is reserved for the brain itself.`),
+          operationProblem(
+            400,
+            'reserved-doc-name',
+            `'${candidate}' is reserved for the brain itself.`,
+          ),
         );
     }
   }
@@ -351,7 +366,7 @@ async function importPage(
     operationProblem(
       409,
       'doc-already-exists',
-      `Every name from '${name}${suffix}' to '${candidates.at(-1)}${suffix}' already holds different content.`,
+      `Every name from '${requested}' to '${candidates.at(-1)}' already holds different content.`,
     ),
   );
 }
@@ -451,7 +466,6 @@ async function importDocument<Type extends BrainUploadProblemType>(
         `Only Markdown, code, config, text and diagram files can be imported. ${FILE_UPLOAD_GUIDANCE}`,
       ),
     );
-  const { name, suffix } = splitDocFilename(path);
   const source = decodeWholeFileUtf8(bytes);
   const routeAt = (relPath: string) =>
     documentImportRouteAndAdmit(
@@ -462,11 +476,7 @@ async function importDocument<Type extends BrainUploadProblemType>(
         readHead: () => bytes.subarray(0, SECRET_FILE_HEAD_BYTES),
       },
       {
-        refusal: (candidate) =>
-          isReservedCatalogPath(candidate) ||
-          isReservedForUserTree(splitDocFilename(candidate).name)
-            ? 'reserved-path'
-            : undefined,
+        refusal: (candidate) => (isReservedCatalogPath(candidate) ? 'reserved-path' : undefined),
         ...catalogRouteScope(write.application.docRegistry),
       },
     );
@@ -477,7 +487,7 @@ async function importDocument<Type extends BrainUploadProblemType>(
       outOfScopeProblem(path, verdict.reason),
     );
   if (verdict.route === 'page' && source !== undefined)
-    return importPage(write, authority, name, suffix, source, input);
+    return importPage(write, authority, admittedPath(path), source, input);
   const imported = await importFile(write, authority, input, upload);
   if (imported.kind !== 'uploaded') return imported;
   const assigned = imported.asset.path === path ? verdict : routeAt(imported.asset.path);
@@ -582,7 +592,7 @@ export async function importBrainDocument(
   }
 }
 
-async function readUnlessQuarantined(application: BrainApplication, docName: string) {
+async function readUnlessQuarantined(application: BrainApplication, docName: DocumentPath) {
   try {
     return await application.documentReadService.readDoc(docName);
   } catch (error) {
@@ -597,16 +607,14 @@ export async function existingPage(
 ): Promise<(BrainExistingPage & { readonly id: DocId }) | undefined> {
   if (!isAdmissibleDocumentName(path)) return undefined;
   if (!isDocumentName(path)) return undefined;
-  const { name, suffix } = splitDocFilename(path);
   const resolved = application.docRegistry.resolvePath(path);
-  if (!resolved.ok || application.docRegistry.pathForId(resolved.id) !== path) return undefined;
-  const read = await readUnlessQuarantined(application, name);
+  if (!resolved.ok || resolved.path !== path) return undefined;
+  const read = await readUnlessQuarantined(application, resolved.path);
   return read?.ok && application.docRegistry.pathForId(resolved.id) === path
     ? {
         id: resolved.id,
         path,
-        docName: name,
-        docExt: suffix,
+        docName: resolved.path,
         bytes: new TextEncoder().encode(read.content),
       }
     : undefined;

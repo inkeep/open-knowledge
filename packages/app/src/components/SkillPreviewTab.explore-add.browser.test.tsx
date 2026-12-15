@@ -161,7 +161,7 @@ describe('adding an Explore skill', () => {
 
     await userEvent.click(within(brain).getByRole('button', { name: 'Open' }));
     expect(openTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ docName: `.agents/skills/${NAME}/SKILL`, view: 'studio' }),
+      expect.objectContaining({ docName: `.agents/skills/${NAME}/SKILL.md`, view: 'studio' }),
       expect.anything(),
     );
   });

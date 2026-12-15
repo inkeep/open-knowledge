@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type DocId,
   type DocMutationAttribution,
@@ -76,7 +78,7 @@ interface Lineage {
   readonly epoch: string;
 }
 
-async function created(name: string): Promise<Lineage> {
+async function created(name: DocumentPath): Promise<Lineage> {
   const result = await storage.docRegistry.create(name);
   if (!result.ok) throw new Error(`create ${name} failed: ${result.reason}`);
   const lineage = storage.docRegistry.lookupForLoad(name);
@@ -149,7 +151,7 @@ function sealedThrough(lineage: Lineage, seq: number): Promise<void> {
 
 describe('every insert path keeps the pending record equal to its rows', () => {
   test('appender batches add their bytes and widen the pending time range', async () => {
-    const notes = await created('notes');
+    const notes = await created(storedDocumentPath('notes.md'));
     await appender.appendBatch([row(notes, 300, T0 + 20), row(notes, 200, T0 + 5)]);
     await appender.appendBatch([row(notes, 50, T0 + 90)]);
 
@@ -158,8 +160,8 @@ describe('every insert path keeps the pending record equal to its rows', () => {
   });
 
   test('atomic multi-document appends record each document separately', async () => {
-    const notes = await created('notes');
-    const guide = await created('guide');
+    const notes = await created(storedDocumentPath('notes.md'));
+    const guide = await created(storedDocumentPath('guide.md'));
     await appender.appendAtomic([
       row(guide, 40, T0 + 1),
       row(notes, 70, T0 + 2),
@@ -176,9 +178,13 @@ describe('every insert path keeps the pending record equal to its rows', () => {
     seed.getText('source').insert(0, '# Seeded\n');
     const update = Y.encodeStateAsUpdate(seed);
     seed.destroy();
-    const result = await storage.docRegistry.createSeeded('seeded', '.md', ATTRIBUTION, update);
+    const result = await storage.docRegistry.createSeeded(
+      storedDocumentPath('seeded.md'),
+      ATTRIBUTION,
+      update,
+    );
     if (!result.ok) throw new Error(`createSeeded failed: ${result.reason}`);
-    const seeded = await lineageOf('seeded');
+    const seeded = await lineageOf(storedDocumentPath('seeded.md'));
 
     expect(await pendingOf(seeded)).toEqual({
       bytes: update.byteLength,
@@ -189,15 +195,15 @@ describe('every insert path keeps the pending record equal to its rows', () => {
   });
 });
 
-async function lineageOf(name: string): Promise<Lineage> {
+async function lineageOf(name: DocumentPath): Promise<Lineage> {
   const lineage = storage.docRegistry.lookupForLoad(name);
   if (!lineage) throw new Error(`no lineage for ${name}`);
   return { doc: lineage.id, epoch: lineage.epoch };
 }
 
 test('an import holds its rows out of the pending record until it seals, and the seal makes its live documents pending', async () => {
-  const imported = await created('imported');
-  const removed = await created('removed');
+  const imported = await created(storedDocumentPath('imported.md'));
+  const removed = await created(storedDocumentPath('removed.md'));
   await db.transaction((tx) => {
     for (const [lineage, seq, totalBytes, at] of [
       [imported, 1, 900_000, T0 - 3 * DAY],
@@ -245,7 +251,7 @@ test('an import holds its rows out of the pending record until it seals, and the
 });
 
 test('rows appended while a seal is in flight stay pending after its commit recomputes the record', async () => {
-  const notes = await created('notes');
+  const notes = await created(storedDocumentPath('notes.md'));
   await logged(notes, [
     [100, T0],
     [100, T0 + 1],
@@ -302,15 +308,15 @@ describe('a live, unblocked document is due by size, idleness or age, and not ot
     },
     { trigger: 'age', rows: [[1, T0]], now: T0 + DAY - 1, due: false },
   ] as const)('$trigger trigger case $#: due $due', async ({ rows, now, due }) => {
-    const notes = await created('notes');
+    const notes = await created(storedDocumentPath('notes.md'));
     await logged(notes, rows);
 
     expect(await dueAt(now)).toEqual(due ? [notes] : []);
   });
 
   test('a document with nothing pending is never due', async () => {
-    const empty = await created('empty');
-    const sealed = await created('sealed');
+    const empty = await created(storedDocumentPath('empty.md'));
+    const sealed = await created(storedDocumentPath('sealed.md'));
     await logged(sealed, [[2 * MIB, T0]]);
     await sealedThrough(sealed, 1);
 
@@ -319,9 +325,9 @@ describe('a live, unblocked document is due by size, idleness or age, and not ot
   });
 
   test('due documents come oldest pending first, up to the limit', async () => {
-    const newer = await created('newer');
-    const older = await created('older');
-    const quiet = await created('quiet');
+    const newer = await created(storedDocumentPath('newer.md'));
+    const older = await created(storedDocumentPath('older.md'));
+    const quiet = await created(storedDocumentPath('quiet.md'));
     await logged(newer, [[MIB, T0 + 10]]);
     await logged(older, [[MIB, T0 + 5]]);
     await logged(quiet, [[10, T0 + 20]]);
@@ -333,7 +339,7 @@ describe('a live, unblocked document is due by size, idleness or age, and not ot
   });
 
   test('an environment can set its own thresholds', async () => {
-    const notes = await created('notes');
+    const notes = await created(storedDocumentPath('notes.md'));
     await logged(notes, [[10, T0]]);
     const tight: SealThresholds = { pendingBytes: 10, idleMs: 1, idleMinBytes: 1, maxWaitMs: 1 };
 
@@ -345,7 +351,7 @@ describe('a live, unblocked document is due by size, idleness or age, and not ot
 
 describe('soft delete suspends the pending record and restore recomputes it', () => {
   test('a deleted document is never due, and restoring it brings back its pending rows', async () => {
-    const notes = await created('notes');
+    const notes = await created(storedDocumentPath('notes.md'));
     await logged(notes, [
       [MIB, T0],
       [MIB, T0 + 1],
@@ -354,7 +360,7 @@ describe('soft delete suspends the pending record and restore recomputes it', ()
 
     const deleted = await storage.docRegistry.delete({
       scope: 'doc',
-      name: 'notes',
+      path: storedDocumentPath('notes.md'),
       attribution: ATTRIBUTION,
     });
     expect(deleted.ok).toBe(true);
@@ -380,15 +386,15 @@ describe('soft delete suspends the pending record and restore recomputes it', ()
   });
 
   test('deleting a folder suspends every document inside it', async () => {
-    await storage.docRegistry.createFolder({ name: 'team', attribution: ATTRIBUTION });
-    const plan = await created('team/plan');
-    const notes = await created('team/notes');
-    const outside = await created('outside');
+    await storage.docRegistry.createFolder({ path: 'team', attribution: ATTRIBUTION });
+    const plan = await created(storedDocumentPath('team/plan.md'));
+    const notes = await created(storedDocumentPath('team/notes.md'));
+    const outside = await created(storedDocumentPath('outside.md'));
     for (const lineage of [plan, notes, outside]) await logged(lineage, [[MIB, T0]]);
 
     const deleted = await storage.docRegistry.delete({
       scope: 'subtree',
-      name: 'team',
+      path: 'team',
       attribution: ATTRIBUTION,
     });
     expect(deleted.ok).toBe(true);
@@ -402,7 +408,7 @@ describe('soft delete suspends the pending record and restore recomputes it', ()
 test.each<LogBlockCause>(['gap', 'verify-failed', 'too-large', 'archive-conflict'])(
   'a document blocked by %s is never due, whatever it has pending',
   async (cause) => {
-    const notes = await created('notes');
+    const notes = await created(storedDocumentPath('notes.md'));
     await logged(notes, [[2 * MIB, T0]]);
     await db.transaction((tx) => blockAs(tx, notes.doc, notes.epoch, cause));
 

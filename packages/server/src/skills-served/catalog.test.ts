@@ -542,10 +542,10 @@ describe('storage skill catalog', () => {
     const catalog = createSkillCatalog(store);
     await catalog.listServedSkills();
 
-    store.editAfterMirror('.claude/skills/pdf/SKILL', (text) =>
+    store.editAfterMirror('.claude/skills/pdf/SKILL.md', (text) =>
       text.insert(text.length, '\nUpdated steps.\n'),
     );
-    const edited = store.headText('.claude/skills/pdf/SKILL');
+    const edited = store.headText('.claude/skills/pdf/SKILL.md');
     const [skill] = await catalog.listServedSkills();
 
     expect(skill?.files[0]).toEqual({
@@ -556,17 +556,17 @@ describe('storage skill catalog', () => {
   });
 
   test('a file whose mirror lags its head lists with its stored head and lists again without a read', async () => {
-    const guide = '.claude/skills/pdf/references/guide';
+    const guide = '.claude/skills/pdf/references/guide.md';
     const store = memoryStore({
       '.claude/skills/pdf/SKILL.md': { content: PDF, mirrored: false },
-      [`${guide}.md`]: '# Guide\n',
+      [guide]: '# Guide\n',
     });
     const catalog = createSkillCatalog(store);
     await catalog.listServedSkills();
     store.editAfterMirror(guide, (text) => text.insert(text.length, 'More.\n'));
 
     const [skill] = await catalog.listServedSkills();
-    expect(skill?.files.find((file) => file.path === `${guide}.md`)?.digest).toBe(
+    expect(skill?.files.find((file) => file.path === guide)?.digest).toBe(
       sha256(store.headText(guide)),
     );
     const listed = { ...store.counts };
@@ -575,28 +575,28 @@ describe('storage skill catalog', () => {
   });
 
   test('each skill read right after a commit returns the stored head while the mirror lags it', async () => {
-    const guide = '.claude/skills/pdf/references/guide';
+    const guide = '.claude/skills/pdf/references/guide.md';
     const store = memoryStore({
       '.claude/skills/pdf/SKILL.md': PDF,
-      [`${guide}.md`]: '# Guide\n',
+      [guide]: '# Guide\n',
     });
     store.editAfterMirror(guide, (text) => text.insert(text.length, 'More.\n'));
     const edited = store.headText(guide);
 
     expect((await createSkillCatalog(store).readServedSkill('.claude/skills/pdf'))?.files).toEqual([
       { path: '.claude/skills/pdf/SKILL.md', text: PDF },
-      { path: `${guide}.md`, text: edited },
+      { path: guide, text: edited },
     ]);
-    expect((await createSkillCatalog(store).readServedSkillFile(`${guide}.md`))?.text).toBe(edited);
-    const bytes = await createSkillCatalog(store).readServedSkillBytes(`${guide}.md`);
+    expect((await createSkillCatalog(store).readServedSkillFile(guide))?.text).toBe(edited);
+    const bytes = await createSkillCatalog(store).readServedSkillBytes(guide);
     expect(bytes && new TextDecoder().decode(bytes)).toBe(edited);
   });
 
   test('a skill read whose stored heads cannot be stated reads the stored head and logs the failed stat', async () => {
-    const guide = '.claude/skills/pdf/references/guide';
+    const guide = '.claude/skills/pdf/references/guide.md';
     const store = memoryStore({
       '.claude/skills/pdf/SKILL.md': PDF,
-      [`${guide}.md`]: '# Guide\n',
+      [guide]: '# Guide\n',
     });
     store.editAfterMirror(guide, (text) => text.insert(text.length, 'More.\n'));
     const edited = store.headText(guide);
@@ -623,10 +623,10 @@ describe('storage skill catalog', () => {
 
     expect((await unstated().readServedSkill('.claude/skills/pdf'))?.files).toEqual([
       { path: '.claude/skills/pdf/SKILL.md', text: PDF },
-      { path: `${guide}.md`, text: edited },
+      { path: guide, text: edited },
     ]);
-    expect((await unstated().readServedSkillFile(`${guide}.md`))?.text).toBe(edited);
-    const bytes = await unstated().readServedSkillBytes(`${guide}.md`);
+    expect((await unstated().readServedSkillFile(guide))?.text).toBe(edited);
+    const bytes = await unstated().readServedSkillBytes(guide);
     expect(bytes && new TextDecoder().decode(bytes)).toBe(edited);
     expect(warned).toContainEqual(expect.objectContaining({ outcome: 'stored-head-stat-failed' }));
   });
@@ -643,7 +643,7 @@ describe('storage skill catalog', () => {
     expect(listing.revision).toEqual(expect.any(String));
     expect(await restarted.revision()).toBe(listing.revision);
 
-    store.editAfterMirror('.claude/skills/pdf/SKILL', (text) =>
+    store.editAfterMirror('.claude/skills/pdf/SKILL.md', (text) =>
       text.insert(text.length, '\nUpdated steps.\n'),
     );
     const edited = await restarted.revision();
@@ -664,10 +664,10 @@ describe('storage skill catalog', () => {
   });
 
   test('a listing that read a file past the stored head it stated carries no revision', async () => {
-    const guide = '.claude/skills/pdf/references/guide';
+    const guide = '.claude/skills/pdf/references/guide.md';
     const store = memoryStore({
       '.claude/skills/pdf/SKILL.md': { content: PDF, mirrored: false },
-      [`${guide}.md`]: '# Guide\n',
+      [guide]: '# Guide\n',
     });
     store.editAfterMirror(guide, (text) => text.insert(text.length, 'More.\n'));
     let commitsDuringStat = 1;
@@ -741,10 +741,10 @@ describe('storage skill catalog', () => {
   });
 
   test('a content listing keeps the row of a skill whose file disappears mid-read without its content or a revision', async () => {
-    const guide = '.claude/skills/pdf/references/guide';
+    const guide = '.claude/skills/pdf/references/guide.md';
     const store = memoryStore({
       '.claude/skills/pdf/SKILL.md': { content: PDF, mirrored: false },
-      [`${guide}.md`]: { content: '# Guide\n', mirrored: false },
+      [guide]: { content: '# Guide\n', mirrored: false },
       '.claude/skills/csv/SKILL.md': PDF.replace('pdf', 'csv'),
     });
     let guideReads = 0;
@@ -781,10 +781,10 @@ describe('storage skill catalog', () => {
   });
 
   test('a repeated skill or skill file read reads no document, and an edit reads its new bytes at once', async () => {
-    const skillMd = '.claude/skills/pdf/SKILL';
+    const skillMd = '.claude/skills/pdf/SKILL.md';
     const script = '.claude/skills/pdf/scripts/x.py';
     const store = memoryStore({
-      [`${skillMd}.md`]: { content: PDF, mirrored: false },
+      [skillMd]: { content: PDF, mirrored: false },
       [script]: { content: 'print(1)\n', mirrored: false },
       '.claude/skills/pdf/references/guide.md': '# Guide\n',
     });
@@ -796,17 +796,15 @@ describe('storage skill catalog', () => {
 
     expect(await catalog.readServedSkill('.claude/skills/pdf')).toEqual(bundle);
     expect(await catalog.readServedSkillFile(script)).toEqual(file);
-    expect(await catalog.readServedSkillFile(`${skillMd}.md`)).toMatchObject({ text: PDF });
+    expect(await catalog.readServedSkillFile(skillMd)).toMatchObject({ text: PDF });
     expect(store.counts).toEqual(reads);
 
     store.editAfterMirror(skillMd, (text) => text.insert(text.length, '\nUpdated steps.\n'));
     const edited = store.headText(skillMd);
     const after = await catalog.readServedSkill('.claude/skills/pdf');
-    expect(after?.files.find((entry) => entry.path === `${skillMd}.md`)?.text).toBe(edited);
-    expect(after?.skill.files.find((entry) => entry.path === `${skillMd}.md`)?.digest).toBe(
-      sha256(edited),
-    );
-    expect((await catalog.readServedSkillFile(`${skillMd}.md`))?.text).toBe(edited);
+    expect(after?.files.find((entry) => entry.path === skillMd)?.text).toBe(edited);
+    expect(after?.skill.files.find((entry) => entry.path === skillMd)?.digest).toBe(sha256(edited));
+    expect((await catalog.readServedSkillFile(skillMd))?.text).toBe(edited);
     expect((await catalog.readServedSkillFile(script))?.text).toBe('print(1)\n');
     expect(store.counts.headReads - reads.headReads).toBe(1);
   });

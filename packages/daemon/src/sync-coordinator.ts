@@ -92,7 +92,6 @@ import {
 import {
   type AssetHttp,
   createAssetHttp,
-  listedDocumentName,
   parseAssetListingRow,
   parseListedUpload,
 } from './asset-http.ts';
@@ -451,7 +450,6 @@ import {
   RenameSync,
   renameChangesKind,
   type ServerRename,
-  serverDocName,
 } from './rename-sync.ts';
 import { retainLocalText } from './retain-local-text.ts';
 import type {
@@ -568,7 +566,7 @@ class LocalAccountAdmissionRefused extends OriginalAdmissionRefused {
   }
 }
 
-const LOCAL_SAVE_ORIGINS = ['local-create', 'local-edit'] as const;
+const LOCAL_SAVE_ORIGINS = ['local-create', 'local-edit', LOCAL_RENAME_ORIGIN] as const;
 type LocalSaveOrigin = (typeof LOCAL_SAVE_ORIGINS)[number];
 
 function isLocalSaveOrigin(origin: string): origin is LocalSaveOrigin {
@@ -688,7 +686,7 @@ interface EvictedLineageRefusal {
 
 export interface ServerDeltaBoundEntry {
   readonly docId: string;
-  readonly serverDocName: string;
+  readonly cloudPath: string;
   readonly relPath: string;
   readonly baseHash: string;
   readonly remoteRevision?: string | null;
@@ -697,7 +695,6 @@ export interface ServerDeltaBoundEntry {
 type BoundCloudDocument = Omit<ServerDeltaBoundEntry, 'baseHash'>;
 
 interface ServerDocRow {
-  readonly docName: string;
   readonly relPath: string;
   readonly docId: string | null;
 }
@@ -708,7 +705,7 @@ export interface ServerListing {
   readonly assets: readonly AssetRecord[];
   readonly symlinks: readonly { readonly path: string; readonly target: string }[];
   readonly uploads: readonly ListedUpload[];
-  readonly skippedDocNames: readonly string[];
+  readonly skippedPaths: readonly string[];
   readonly outsideLaneDocuments: readonly ServerDocRow[];
   readonly inboundFloor: readonly string[];
   readonly unsupportedNames: readonly string[];
@@ -782,7 +779,7 @@ function parseServerListingWithCompleteness(
   const assets: AssetRecord[] = [];
   const symlinks: { path: string; target: string }[] = [];
   const uploads: ListedUpload[] = [];
-  const skippedDocNames: string[] = [];
+  const skippedPaths: string[] = [];
   const outsideLaneDocuments: ServerDocRow[] = [];
   const inboundFloor: string[] = [];
   const unsupportedNames: string[] = [];
@@ -829,33 +826,31 @@ function parseServerListingWithCompleteness(
       documentRowsComplete = false;
       continue;
     }
-    const docName = listedDocumentName(row.path, row.documentType);
-    if (docName === null || typeof row.path !== 'string') {
+    if (typeof row.path !== 'string' || row.path === '') {
       documentRowsComplete = false;
       continue;
     }
-    if (docName.length === 0) documentRowsComplete = false;
-    const revision = documentRevision(row);
-    if (revision !== undefined) revisions.set(docName, revision);
     const relPath = row.path;
+    const revision = documentRevision(row);
+    if (revision !== undefined) revisions.set(relPath, revision);
     if (isOnInboundFloorPath(relPath, null)) {
       inboundFloor.push(relPath);
-      skippedDocNames.push(docName);
+      skippedPaths.push(relPath);
       continue;
     }
     if (refusesHostName(relPath, hostNames)) {
       unsupportedNames.push(relPath);
-      skippedDocNames.push(docName);
+      skippedPaths.push(relPath);
       continue;
     }
     const docId = typeof row.id === 'string' && row.id !== '' ? row.id : null;
     if (router.route(relPath).lane !== 'document') {
-      skippedDocNames.push(docName);
-      outsideLaneDocuments.push({ docName, relPath, docId });
+      skippedPaths.push(relPath);
+      outsideLaneDocuments.push({ relPath, docId });
       continue;
     }
-    documents.push({ docName, relPath, docId });
-    if (row.executable === true) executables.add(docName);
+    documents.push({ relPath, docId });
+    if (row.executable === true) executables.add(relPath);
   }
   return {
     listing: {
@@ -864,7 +859,7 @@ function parseServerListingWithCompleteness(
       assets,
       symlinks,
       uploads,
-      skippedDocNames,
+      skippedPaths,
       outsideLaneDocuments,
       inboundFloor,
       unsupportedNames,
@@ -1076,11 +1071,10 @@ function cloudFolderRecords(config: SyncCoordinatorConfig): CloudFolderRecords {
         snapshot: {
           version: pass.etag as ListingVersion,
           textDocuments,
-          pages: listing.documents.map(({ docName, relPath, docId }) => ({
+          pages: listing.documents.map(({ relPath, docId }) => ({
             relPath,
-            docName,
             docId,
-            executable: listing.executables.has(docName),
+            executable: listing.executables.has(relPath),
           })),
           attachments,
           links: listing.symlinks.map(({ path, target }) => ({ relPath: path, target })),
@@ -1324,18 +1318,18 @@ export function inventoryStartIndex(relPaths: readonly string[], cursor: string 
   );
 }
 
-export function healVisitOrder<T extends { readonly serverDocName: string }>(
+export function healVisitOrder<T extends { readonly cloudPath: string }>(
   sorted: readonly T[],
   cursor: string | null,
   signalled: ReadonlySet<string>,
 ): { readonly order: readonly T[]; readonly signalledCount: number } {
   const start = inventoryStartIndex(
-    sorted.map((entry) => entry.serverDocName),
+    sorted.map((entry) => entry.cloudPath),
     cursor,
   );
-  const first = sorted.filter((entry) => signalled.has(entry.serverDocName));
+  const first = sorted.filter((entry) => signalled.has(entry.cloudPath));
   const rest = [...sorted.slice(start), ...sorted.slice(0, start)].filter(
-    (entry) => !signalled.has(entry.serverDocName),
+    (entry) => !signalled.has(entry.cloudPath),
   );
   return { order: [...first, ...rest], signalledCount: first.length };
 }
@@ -1483,7 +1477,7 @@ export interface SyncCoordinatorConfig {
   readonly changeDriven?: boolean;
   readonly initialScanChunk?: number;
   readonly logger?: DaemonLogger;
-  readonly docFilter?: (serverDocName: string) => boolean;
+  readonly docFilter?: (cloudPath: string) => boolean;
   readonly transport?: DaemonTransport;
   readonly onEvent?: DaemonEventListener;
   readonly onAdmissionRetentionPending?: () => void;
@@ -1598,7 +1592,7 @@ export class SyncCoordinator {
     CoordinatorLifecycleEventKind,
     CoordinatorLifecycleRefusal
   >;
-  readonly #docFilter: (serverDocName: string) => boolean;
+  readonly #docFilter: (cloudPath: string) => boolean;
   #scope: RefreshableFolderScope;
   #scopeUnavailable = false;
   readonly #folderDiagnostics: FolderFailureReporter;
@@ -1738,7 +1732,6 @@ export class SyncCoordinator {
   #initialMaterialization = true;
   #bindingClock = 0;
   #lastReadOrder = 0;
-  #serverDocPath = new Map<string, string>();
   #serverDocPaths: ReadonlySet<string> = new Set();
   #serverDocRevision = new Map<string, string>();
   #serverDocIdentity = new Map<string, string>();
@@ -2035,7 +2028,7 @@ export class SyncCoordinator {
         },
       },
       renameCheckpoint: async (stage, create) => {
-        const docId = create.docId ?? serverDocName(create.relPath);
+        const docId = create.docId ?? create.relPath;
         const operation = this.#originalOperations.get(docId)?.receipt;
         if (operation === undefined) throw new Error('Collision rename has no admitted operation');
         await this.#config.operationCheckpoint?.(
@@ -2614,10 +2607,10 @@ export class SyncCoordinator {
 
   async #admittedMove(
     from: BoundCloudDocument,
-    toServerDocName: string,
+    toCloudPath: string,
   ): Promise<AdmittedDocumentPath | null> {
     if ((await this.#admitDocument(from.relPath)).kind !== 'admitted') return null;
-    const destination = await this.#admitDocument(this.#relPathFor(toServerDocName));
+    const destination = await this.#admitDocument(toCloudPath);
     return destination.kind === 'admitted' ? destination.path : null;
   }
 
@@ -2967,7 +2960,7 @@ export class SyncCoordinator {
         const walk = await this.#walk();
         const recheckAt = (this.#config.refusalClock ?? Date.now)();
         for (const relPath of walk.links) {
-          if (serverDocName(relPath) !== entry.docName) continue;
+          if (relPath !== entry.docName) continue;
           const fold = pathFold(relPath);
           const refusal = this.#refusedLinks.get(fold);
           if (refusal?.reason === 'lost-access') {
@@ -3274,7 +3267,7 @@ export class SyncCoordinator {
     const fold = pathFold(docName);
     const named = this.#custody
       .allMappings(this.#workspaceId)
-      .filter((mapping) => pathFold(serverDocName(mapping.relPath)) === fold);
+      .filter((mapping) => pathFold(mapping.relPath) === fold);
     const mapping = named.length === 1 ? named[0] : undefined;
     if (mapping === undefined) return null;
     const key: DocKey = { workspaceId: this.#workspaceId, docId: mapping.docId };
@@ -4428,7 +4421,7 @@ export class SyncCoordinator {
         await this.#settlePendingPublication(key);
       } catch (err) {
         await this.#recordOriginalFailure(
-          { docId: key.docId, docName: serverDocName(record.relPath), relPath: record.relPath },
+          { docId: key.docId, docName: record.relPath, relPath: record.relPath },
           err,
           'recover-bind',
         );
@@ -4529,7 +4522,7 @@ export class SyncCoordinator {
         this.#failOp(
           {
             docId: mapping.docId,
-            docName: serverDocName(mapping.relPath),
+            docName: mapping.relPath,
             relPath: mapping.relPath,
           },
           error,
@@ -4625,7 +4618,7 @@ export class SyncCoordinator {
       }
       const rawTarget: OpTarget = {
         docId,
-        docName: serverDocName(mapping.relPath),
+        docName: mapping.relPath,
         relPath: mapping.relPath,
       };
       this.#markedThisTurn.clear();
@@ -4798,7 +4791,7 @@ export class SyncCoordinator {
     for (const [index, mapping] of mappings.entries()) {
       if (this.#deferWhileHeld('recovery')) return false;
       this.#emit({ kind: 'recovering', done: offset + index, total });
-      const docName = serverDocName(mapping.relPath);
+      const docName = mapping.relPath;
       const target: OpTarget = { docId: mapping.docId, docName, relPath: mapping.relPath };
       const key: DocKey = { workspaceId: this.#workspaceId, docId: mapping.docId };
       this.#markedThisTurn.clear();
@@ -5241,7 +5234,7 @@ export class SyncCoordinator {
       return false;
     if (this.#custody.readConflicts(key).length > 0 || this.#conflictOpen(key.docId)) return false;
     if (this.#outstandingPush.has(key.docId)) return false;
-    const docName = serverDocName(relPath);
+    const docName = relPath;
     return !this.#custody.assets
       .pendingLinkFixes(this.#workspaceId)
       .some((link) => link.docName === docName);
@@ -5619,7 +5612,7 @@ export class SyncCoordinator {
                 if (admitted === 'echo' || (await this.#unlinkEcho(event))) verdict = 'echo';
               }
             } catch (error) {
-              this.#failOp(this.#localTargetFor(serverDocName(event.relPath)), error, 'batch-op');
+              this.#failOp(this.#localTargetFor(event.relPath), error, 'batch-op');
             } finally {
               if (verdict === 'echo') echoes++;
               this.#log.debug(
@@ -5694,7 +5687,7 @@ export class SyncCoordinator {
         continue;
       }
       const key: DocKey = { workspaceId: this.#workspaceId, docId: mapping.docId };
-      const docName = serverDocName(mapping.relPath);
+      const docName = mapping.relPath;
       const base = this.#custody.readBase(key);
       if (
         base === null ||
@@ -5900,7 +5893,7 @@ export class SyncCoordinator {
       recovered.push(path);
       const docId =
         this.#custody.findMappingByPath(this.#workspaceId, path)?.docId ??
-        this.#documentKeyFor(serverDocName(path));
+        this.#documentKeyFor(path);
       if (admitted) this.#stuck.rearm(docId, 'access-restored');
     }
     if (recovered.length === 0 && (this.#pendingPolicyPaths.size > 0 || !this.#pendingPolicyRescan))
@@ -5923,8 +5916,8 @@ export class SyncCoordinator {
     const documents = new Map<PathFold, string>();
     const occupants = new Map<PathFold, string>();
     for (const row of listing.documents) {
-      documents.set(pathFold(row.docName), row.docName);
-      occupants.set(pathFold(row.relPath), documentItemId(row.docName));
+      documents.set(pathFold(row.relPath), row.relPath);
+      occupants.set(pathFold(row.relPath), documentItemId(row.relPath));
     }
     const assets = new Map<string, AssetRecord>();
     for (const record of listing.assets) {
@@ -6251,7 +6244,7 @@ export class SyncCoordinator {
     if (mapping === null || this.#stopRequested()) return;
     const target: OpTarget = {
       docId: mapping.docId,
-      docName: serverDocName(mapping.relPath),
+      docName: mapping.relPath,
       relPath: mapping.relPath,
     };
     try {
@@ -6287,8 +6280,8 @@ export class SyncCoordinator {
         this.#markedThisTurn.clear();
         this.#failOp(
           {
-            docId: mapping?.docId ?? this.#documentKeyFor(serverDocName(entry.relPath)),
-            docName: serverDocName(entry.relPath),
+            docId: mapping?.docId ?? this.#documentKeyFor(entry.relPath),
+            docName: entry.relPath,
             relPath: entry.relPath,
           },
           error,
@@ -6331,8 +6324,8 @@ export class SyncCoordinator {
           this.#markedThisTurn.clear();
           this.#failOp(
             {
-              docId: mapping?.docId ?? this.#documentKeyFor(serverDocName(relPath)),
-              docName: serverDocName(relPath),
+              docId: mapping?.docId ?? this.#documentKeyFor(relPath),
+              docName: relPath,
               relPath,
             },
             new ReadEscapeError(relPath, target.refusal),
@@ -6504,13 +6497,13 @@ export class SyncCoordinator {
     const { local } = read;
     await this.#rearmStoppedOnChange({
       docId: mapping.docId,
-      docName: serverDocName(mapping.relPath),
+      docName: mapping.relPath,
       relPath: mapping.relPath,
     });
     const base = this.#custody.readBase(key);
     const dispatchesLive =
       local !== null &&
-      !this.#conflictOpen(mapping.docId, serverDocName(mapping.relPath)) &&
+      !this.#conflictOpen(mapping.docId, mapping.relPath) &&
       !(base !== null && equalPublicationBytes(base.baseBytes, local.bytes));
     const captured = event.observation;
     const unaccounted =
@@ -6601,11 +6594,7 @@ export class SyncCoordinator {
         if (admitted === 'echo') echoes++;
         else if (admitted !== null) nonEcho.push(admitted);
       } catch (error) {
-        await this.#recordOriginalFailure(
-          this.#localTargetFor(serverDocName(event.relPath)),
-          error,
-          'batch-op',
-        );
+        await this.#recordOriginalFailure(this.#localTargetFor(event.relPath), error, 'batch-op');
       }
     }
     countEchoHits(echoes);
@@ -6672,7 +6661,7 @@ export class SyncCoordinator {
             this.#clearIfSettled(target.docId, 'local');
           } catch (err) {
             if (
-              (op.kind === 'edit' || op.kind === 'create') &&
+              (op.kind === 'edit' || op.kind === 'create' || op.kind === 'rename') &&
               err instanceof LocalAccountAdmissionRefused
             )
               await this.#rememberAccountWait(op, diskPath, err.accountId);
@@ -6988,7 +6977,7 @@ export class SyncCoordinator {
       return;
     }
     if (this.#custody.readConflicts(key).length > 0) return;
-    await this.#admitLocalSave({ docId, docName: serverDocName(relPath), relPath }, 'local-edit');
+    await this.#admitLocalSave({ docId, docName: relPath, relPath }, 'local-edit');
     let binding = await this.#ensureBinding(docId, relPath);
     if (binding === null) {
       const recovered = await this.#reconcileMissingCloudDocument(key, relPath);
@@ -7038,7 +7027,7 @@ export class SyncCoordinator {
     key: DocKey,
     relPath: string,
   ): Promise<CloudDocumentDiscovery> {
-    const docName = serverDocName(relPath);
+    const docName = relPath;
     try {
       this.#cloudDiscovery ??= this.#readListing().then((raw) => {
         const parsed = parseServerListingWithCompleteness(
@@ -7052,37 +7041,37 @@ export class SyncCoordinator {
       const discovery = await this.#cloudDiscovery;
       const { listing, identities } = discovery;
       const spelling = this.#spellAsCloud(docName);
-      const present = listing.documents.find((document) => document.docName === spelling);
+      const present = listing.documents.find((document) => document.relPath === spelling);
       if (present !== undefined)
         return {
           kind: pathFold(present.relPath) === pathFold(relPath) ? 'present' : 'renamed',
           document: present,
         };
-      if (listing.skippedDocNames.some((name) => pathFold(name) === pathFold(docName)))
+      if (listing.skippedPaths.some((path) => pathFold(path) === pathFold(docName)))
         return { kind: 'inconclusive', error: new CollaborationUnavailableError(docName) };
       const boundNames = new Set(
         this.#custody
           .allMappings(this.#workspaceId)
           .map((mapping) =>
-            pathFold(this.#bindings.get(mapping.docId)?.docName ?? serverDocName(mapping.relPath)),
+            pathFold(this.#bindings.get(mapping.docId)?.docName ?? mapping.relPath),
           ),
       );
       const candidates = listing.documents.filter(
         (document) =>
-          !boundNames.has(pathFold(document.docName)) && this.#docFilter(document.docName),
+          !boundNames.has(pathFold(document.relPath)) && this.#docFilter(document.relPath),
       );
       const discovered = await mapWithConcurrency(
         candidates,
         RECONCILE_FETCH_CONCURRENCY,
         async (document) => {
           try {
-            let identity = identities.get(document.docName);
+            let identity = identities.get(document.relPath);
             if (identity === undefined) {
               identity =
                 document.docId === null
                   ? this.#remoteCloudIdentity(document.relPath)
                   : Promise.resolve(document.docId);
-              identities.set(document.docName, identity);
+              identities.set(document.relPath, identity);
             }
             return { document, identity: await identity };
           } catch (error) {
@@ -7130,8 +7119,8 @@ export class SyncCoordinator {
     if (this.#holdClosed()) throw new OriginalAdmissionGated();
     switch (discovery.kind) {
       case 'present': {
-        const { docName } = discovery.document;
-        this.#noteCloudPath(docName, discovery.document.relPath);
+        const docName = discovery.document.relPath;
+        this.#noteCloudPath(docName);
         const conn = await this.#bindReplica(key, docName, relPath);
         if (conn === null) {
           if (
@@ -7146,19 +7135,19 @@ export class SyncCoordinator {
       }
       case 'renamed': {
         const mapping = this.#custody.readMapping(key);
-        if (mapping === null) throw new CollaborationUnavailableError(serverDocName(relPath));
-        this.#noteCloudPath(discovery.document.docName, discovery.document.relPath);
+        if (mapping === null) throw new CollaborationUnavailableError(relPath);
+        this.#noteCloudPath(discovery.document.relPath);
         await this.#applyServerRename(
           {
             docId: key.docId,
-            serverDocName: serverDocName(relPath),
+            cloudPath: relPath,
             relPath,
             remoteRevision: mapping.remoteRevision,
           },
-          discovery.document.docName,
+          discovery.document.relPath,
         );
         if (this.#custody.readMapping(key)?.relPath !== discovery.document.relPath)
-          throw new CollaborationUnavailableError(discovery.document.docName);
+          throw new CollaborationUnavailableError(discovery.document.relPath);
         return { kind: 'renamed' };
       }
       case 'missing':
@@ -7173,7 +7162,7 @@ export class SyncCoordinator {
   }
 
   async #createTarget(relPath: string, content: string): Promise<OpTarget> {
-    const docName = serverDocName(relPath);
+    const docName = relPath;
     const local = await this.#readAdmittedLocal(relPath);
     if (local === null || local.text !== content)
       throw new OriginalAdmissionRefused('Local creation changed before admission');
@@ -7234,7 +7223,7 @@ export class SyncCoordinator {
       if (textSibling === 'released') await this.#mint(relPath, content);
       return;
     }
-    const docName = serverDocName(relPath);
+    const docName = relPath;
     const key: DocKey = { workspaceId: this.#workspaceId, docId };
     await this.#admitLocalSave({ docId, docName, relPath }, 'local-create');
     const resolution = await this.#collision.resolve(
@@ -7274,14 +7263,11 @@ export class SyncCoordinator {
     if (local === null) return 'pending';
     if ((await this.#cloudTextOf(sibling.docId, textPath)) !== local.text) return 'pending';
     if (release)
-      this.#advanceBaseline(
-        { docId: sibling.docId, docName: serverDocName(textPath), relPath: textPath },
-        () => {
-          this.#dropBinding(sibling.docId);
-          this.#custody.purgeDoc(key);
-          this.#stuck.clear(sibling.docId, 'local');
-        },
-      );
+      this.#advanceBaseline({ docId: sibling.docId, docName: textPath, relPath: textPath }, () => {
+        this.#dropBinding(sibling.docId);
+        this.#custody.purgeDoc(key);
+        this.#stuck.clear(sibling.docId, 'local');
+      });
     return 'released';
   }
 
@@ -7311,7 +7297,7 @@ export class SyncCoordinator {
         this.#failOp(
           {
             docId: mapping.docId,
-            docName: serverDocName(mapping.relPath),
+            docName: mapping.relPath,
             relPath: mapping.relPath,
           },
           error,
@@ -7349,7 +7335,7 @@ export class SyncCoordinator {
     const local = await readStableFileDigest(join(this.#boundFolder, mapping.relPath));
     this.#dropBinding(mapping.docId);
     this.#advanceBaseline(
-      { docId: mapping.docId, docName: serverDocName(mapping.relPath), relPath: mapping.relPath },
+      { docId: mapping.docId, docName: mapping.relPath, relPath: mapping.relPath },
       () => {
         this.#custody.purgeDoc(key);
         this.#stuck.clear(mapping.docId, 'local');
@@ -7367,9 +7353,9 @@ export class SyncCoordinator {
     const source = await this.#admitDocument(mapping.relPath, routing);
     const destination = await this.#admitDocument(pagePath);
     if (source.kind !== 'admitted' || destination.kind !== 'admitted') return;
-    await this.#moveToCloudPath(key, source.path, serverDocName(mapping.relPath), {
+    await this.#moveToCloudPath(key, source.path, mapping.relPath, {
       relPath: destination.path,
-      docName: serverDocName(pagePath),
+      docName: pagePath,
       base: this.#readBaseText(key),
       routing,
     });
@@ -7379,8 +7365,8 @@ export class SyncCoordinator {
     for (const mapping of this.#custody.allMappings(this.#workspaceId)) {
       if (this.#inputsClosed()) return;
       const textPath = textSiblingOfPage(mapping.relPath);
-      const docName = serverDocName(mapping.relPath);
-      if (textPath === undefined || this.#serverDocPath.get(docName) !== textPath) continue;
+      const docName = mapping.relPath;
+      if (textPath === undefined || !this.#serverDocPaths.has(textPath)) continue;
       const key: DocKey = { workspaceId: this.#workspaceId, docId: mapping.docId };
       try {
         if (this.#custody.readPublication(key) !== null) continue;
@@ -7389,7 +7375,7 @@ export class SyncCoordinator {
         if (source.kind !== 'admitted' || destination.kind !== 'admitted') continue;
         await this.#moveToCloudPath(key, source.path, docName, {
           relPath: destination.path,
-          docName,
+          docName: textPath,
           base: this.#readBaseText(key),
         });
       } catch (error) {
@@ -7405,7 +7391,7 @@ export class SyncCoordinator {
   async #cloudTextOf(docId: string, relPath: string): Promise<string | null> {
     const binding = this.#bindings.get(docId);
     if (binding !== undefined) return binding.conn.readSource();
-    return (await this.#reader.fetchServerDoc(serverDocName(relPath), relPath))?.content ?? null;
+    return (await this.#reader.fetchServerDoc(relPath, relPath))?.content ?? null;
   }
 
   async #handleRename(
@@ -7419,10 +7405,7 @@ export class SyncCoordinator {
     const key: DocKey = { workspaceId: this.#workspaceId, docId };
     if (this.#custody.readPublication(key) !== null && !(await this.#settlePendingPublication(key)))
       return;
-    await this.#admitOriginal(
-      { docId, docName: serverDocName(fromPath), relPath: fromPath },
-      LOCAL_RENAME_ORIGIN,
-    );
+    await this.#admitOriginal({ docId, docName: fromPath, relPath: fromPath }, LOCAL_RENAME_ORIGIN);
     if (replacedAcrossKinds(fromPath, toPath))
       return this.#replaceAcrossKinds(docId, fromPath, toPath, content, inode);
     await this.#renameSync.propagateDiskRename(
@@ -7432,19 +7415,19 @@ export class SyncCoordinator {
     this.#cancelPublicationAbsence(key);
     this.#stuck.relocate(docId, toPath);
     this.#emit({ kind: 'renamed', from: fromPath, to: toPath, direction: 'local' });
-    const newDocName = serverDocName(toPath);
-    this.#reannounceOutstanding(docId, { docName: newDocName, relPath: toPath });
+    this.#reannounceOutstanding(docId, { docName: toPath, relPath: toPath });
     this.#dropBinding(docId);
-    if (newDocName === serverDocName(fromPath)) this.#noteCloudPath(newDocName, toPath);
-    const conn = await this.#bind(newDocName, toPath);
-    this.#register(docId, newDocName, toPath, conn);
+    if (textSiblings(fromPath, toPath)) this.#noteCloudPath(toPath, fromPath);
+    const conn = await this.#bind(toPath, toPath);
+    this.#register(docId, toPath, toPath, conn);
 
     if (conn.readSource() !== content) await this.#handleEdit(docId, toPath, content, null);
   }
 
-  #noteCloudPath(docName: string, relPath: string): void {
-    this.#serverDocPath = new Map(this.#serverDocPath).set(docName, relPath);
-    this.#serverDocPaths = new Set(this.#serverDocPath.values());
+  #noteCloudPath(relPath: string, replaces?: string): void {
+    const paths = new Set(this.#serverDocPaths).add(relPath);
+    if (replaces !== undefined) paths.delete(replaces);
+    this.#serverDocPaths = paths;
   }
 
   async #replaceAcrossKinds(
@@ -7455,11 +7438,7 @@ export class SyncCoordinator {
     inode: FileId | null,
   ): Promise<void> {
     const key: DocKey = { workspaceId: this.#workspaceId, docId };
-    if (
-      this.#conflictOpen(docId, serverDocName(fromPath)) ||
-      this.#custody.readConflicts(key).length > 0
-    )
-      return;
+    if (this.#conflictOpen(docId, fromPath) || this.#custody.readConflicts(key).length > 0) return;
     await this.#handleCreate(
       toPath,
       content,
@@ -7470,7 +7449,7 @@ export class SyncCoordinator {
     try {
       await this.#handleDelete(docId, fromPath);
     } catch (err) {
-      this.#failOp({ docId, docName: serverDocName(fromPath), relPath: fromPath }, err, 'batch-op');
+      this.#failOp({ docId, docName: fromPath, relPath: fromPath }, err, 'batch-op');
       return;
     }
     this.#clearIfSettled(docId, 'local');
@@ -7482,7 +7461,7 @@ export class SyncCoordinator {
       mapping === null ||
       mapping.docId === otherThan ||
       mapping.contentHash !== contentHash(content) ||
-      this.#conflictOpen(mapping.docId, serverDocName(relPath)) ||
+      this.#conflictOpen(mapping.docId, relPath) ||
       this.#custody.readConflicts({ workspaceId: this.#workspaceId, docId: mapping.docId }).length >
         0
     )
@@ -7495,15 +7474,8 @@ export class SyncCoordinator {
 
   async #handleDelete(docId: string, fromPath: AdmittedDocumentPath): Promise<void> {
     const key: DocKey = { workspaceId: this.#workspaceId, docId };
-    if (
-      this.#conflictOpen(docId, serverDocName(fromPath)) ||
-      this.#custody.readPublication(key) !== null
-    )
-      return;
-    await this.#admitOriginal(
-      { docId, docName: serverDocName(fromPath), relPath: fromPath },
-      LOCAL_DELETE_ORIGIN,
-    );
+    if (this.#conflictOpen(docId, fromPath) || this.#custody.readPublication(key) !== null) return;
+    await this.#admitOriginal({ docId, docName: fromPath, relPath: fromPath }, LOCAL_DELETE_ORIGIN);
     this.#custody.readPublicationAbsence(key);
     const outstanding = this.#outstandingPush.get(docId);
     const retainedText =
@@ -7588,7 +7560,7 @@ export class SyncCoordinator {
         fenceDropped('before');
       }
       if (dropped !== null) this.#emitPushDropped(dropped);
-      const docName = serverDocName(fromPath);
+      const docName = fromPath;
       try {
         const conn = await this.#bind(docName, fromPath);
         this.#register(docId, docName, fromPath, conn);
@@ -7872,7 +7844,7 @@ export class SyncCoordinator {
       ...listing.documents.map((document) => document.relPath),
     ];
     this.#cloudNames = cloudNameFolds(cloudPaths);
-    const serverNames = new Set(listing.documents.map(({ docName }) => docName));
+    const serverNames = new Set(listing.documents.map(({ relPath }) => relPath));
     const listedSkillFiles = listing.documents
       .map((document) => document.relPath)
       .filter((relPath) => relPath.endsWith('/SKILL.md'));
@@ -7880,7 +7852,7 @@ export class SyncCoordinator {
       this.#listedSkillFiles = listedSkillFiles;
       this.#scope.refreshInPlaceSkillDirs();
     }
-    const skippedFolds = new Set(listing.skippedDocNames.map(pathFold));
+    const skippedFolds = new Set(listing.skippedPaths.map(pathFold));
     const indexTotal = [...serverNames].filter((name) => this.#docFilter(name)).length;
     const wasInitial = this.#initialMaterialization;
     try {
@@ -8517,13 +8489,10 @@ export class SyncCoordinator {
       [...listing.folders, ...listing.documents.map((document) => document.relPath)],
       [...listing.documents, ...listing.outsideLaneDocuments].map(({ relPath }) => relPath),
     );
-    this.#serverDocPath = new Map(
-      listing.documents.map(({ docName, relPath }) => [docName, relPath]),
-    );
     this.#serverDocIdentity = new Map(
-      listing.documents.flatMap(({ docName, docId }) => (docId === null ? [] : [[docName, docId]])),
+      listing.documents.flatMap(({ relPath, docId }) => (docId === null ? [] : [[relPath, docId]])),
     );
-    this.#serverDocPaths = new Set(this.#serverDocPath.values());
+    this.#serverDocPaths = new Set(listing.documents.map(({ relPath }) => relPath));
     this.#learnCloudNames(listing);
     for (const [docName, revision] of listing.revisions) {
       const previous = this.#serverDocRevision.get(docName);
@@ -8532,11 +8501,11 @@ export class SyncCoordinator {
     this.#serverDocRevision = new Map(listing.revisions);
     this.#serverExecutables = listing.executables;
     this.#listedCloud = true;
-    if (listing.assets.length > 0 || listing.skippedDocNames.length > 0) {
+    if (listing.assets.length > 0 || listing.skippedPaths.length > 0) {
       this.#log.debug(
         {
           assetRecords: listing.assets.length,
-          skippedDocuments: listing.skippedDocNames.length,
+          skippedDocuments: listing.skippedPaths.length,
         },
         'the cloud listing carried rows outside the document lane',
       );
@@ -8699,8 +8668,7 @@ export class SyncCoordinator {
     const boundFolds = new Set<PathFold>();
     const excludedCandidates: BoundCloudDocument[] = [];
     for (const mapping of this.#custody.allMappings(this.#workspaceId)) {
-      const localName =
-        this.#bindings.get(mapping.docId)?.docName ?? serverDocName(mapping.relPath);
+      const localName = this.#bindings.get(mapping.docId)?.docName ?? mapping.relPath;
       const fold = pathFold(localName);
       const name = serverNames.has(localName) ? localName : (serverByFold.get(fold) ?? localName);
       const operation = this.#originalOperations.get(mapping.docId);
@@ -8733,7 +8701,7 @@ export class SyncCoordinator {
         this.#failOp(
           {
             docId: mapping.docId,
-            docName: serverDocName(mapping.relPath),
+            docName: mapping.relPath,
             relPath: mapping.relPath,
           },
           error,
@@ -8744,7 +8712,7 @@ export class SyncCoordinator {
       boundFolds.add(fold);
       const entry: BoundCloudDocument = {
         docId: mapping.docId,
-        serverDocName: name,
+        cloudPath: name,
         relPath: mapping.relPath,
         remoteRevision: mapping.remoteRevision,
       };
@@ -8770,7 +8738,7 @@ export class SyncCoordinator {
         if (cloud !== null)
           await this.#downloadExcluded(
             { workspaceId: this.#workspaceId, docId: entry.docId },
-            entry.serverDocName,
+            entry.cloudPath,
             entry.relPath,
             cloud,
           );
@@ -8818,8 +8786,7 @@ export class SyncCoordinator {
     }
 
     const vanished = bound.filter(
-      (entry) =>
-        !serverNames.has(entry.serverDocName) && !skippedFolds.has(pathFold(entry.serverDocName)),
+      (entry) => !serverNames.has(entry.cloudPath) && !skippedFolds.has(pathFold(entry.cloudPath)),
     );
     const appearedNames = [...serverByFold]
       .filter(([fold, name]) => !boundFolds.has(fold) && this.#docFilter(name))
@@ -8851,7 +8818,7 @@ export class SyncCoordinator {
             const appeared = this.#localTargetFor(name, claimedKeys);
             appearedTargets.set(name, appeared);
             claimedKeys.add(appeared.docId);
-            const relPath = this.#relPathFor(name);
+            const relPath = name;
             if (
               vanished.length === 0 &&
               this.#unreadDocumentAdmission(relPath, routing.unread) === 'excluded'
@@ -8907,8 +8874,7 @@ export class SyncCoordinator {
           async ({ name, appeared }) => {
             try {
               const identity =
-                this.#serverDocIdentity.get(name) ??
-                (await this.#remoteCloudIdentity(this.#relPathFor(name)));
+                this.#serverDocIdentity.get(name) ?? (await this.#remoteCloudIdentity(name));
               if (identity === null) return new DocNotFoundError(name, this.#serverUrl);
               const matches = identities.get(identity);
               const from = matches?.length === 1 ? matches[0] : undefined;
@@ -8946,7 +8912,7 @@ export class SyncCoordinator {
                 {
                   docId: appeared.docId,
                   docName: name,
-                  relPath: this.#relPathFor(name),
+                  relPath: name,
                 },
                 move,
               );
@@ -8984,10 +8950,10 @@ export class SyncCoordinator {
         const delta = {
           creates: [...appearedDocs.keys()]
             .filter((name) => !aliases.has(name))
-            .map((serverDocName) => ({ serverDocName })),
+            .map((cloudPath) => ({ cloudPath })),
           renames: [...aliases]
             .filter(([name]) => appearedDocs.has(name))
-            .map(([toServerDocName, from]) => ({ from, toServerDocName })),
+            .map(([toCloudPath, from]) => ({ from, toCloudPath })),
           deletes: unread.size > 0 ? [] : vanished.filter((entry) => !associated.has(entry.docId)),
         };
         span.setAttributes({
@@ -8996,10 +8962,7 @@ export class SyncCoordinator {
           'reconcile.deletes': delta.deletes.length,
         });
 
-        const createNames = [
-          ...delta.creates.map((create) => create.serverDocName),
-          ...unread.keys(),
-        ];
+        const createNames = [...delta.creates.map((create) => create.cloudPath), ...unread.keys()];
         const incomingRef = (docName: string): IncomingRef => {
           const alias = aliases.get(docName);
           return alias === undefined ? { docName } : { docId: alias.docId };
@@ -9016,7 +8979,7 @@ export class SyncCoordinator {
             .map((name) => ({
               kind: 'arrive' as const,
               docName: name,
-              at: this.#relPathFor(name),
+              at: name,
             })),
           ...vanished
             .filter((entry) => !associated.has(entry.docId))
@@ -9047,7 +9010,7 @@ export class SyncCoordinator {
         const createFromCloud = async (
           docName: string,
         ): Promise<FileMappedElsewhere | undefined> => {
-          const relPath = this.#relPathFor(docName);
+          const relPath = docName;
           const alias = aliases.get(docName);
           const appeared = appearedTargets.get(docName);
           let target: OpTarget;
@@ -9103,19 +9066,19 @@ export class SyncCoordinator {
         for (const rename of delta.renames) {
           this.#markedThisTurn.clear();
           try {
-            if ((await this.#admittedMove(rename.from, rename.toServerDocName)) === null) {
+            if ((await this.#admittedMove(rename.from, rename.toCloudPath)) === null) {
               dropDoc(rename.from.docId);
               continue;
             }
-            if (await this.#applyServerRename(rename.from, rename.toServerDocName)) {
+            if (await this.#applyServerRename(rename.from, rename.toCloudPath)) {
               this.#clearIfSettled(rename.from.docId, 'server');
               if (
                 this.#custody.readMapping({
                   workspaceId: this.#workspaceId,
-                  docId: rename.toServerDocName,
+                  docId: rename.toCloudPath,
                 }) === null
               )
-                this.#clearIfSettled(rename.toServerDocName, 'server');
+                this.#clearIfSettled(rename.toCloudPath, 'server');
             }
           } catch (err) {
             await this.#recordOriginalFailure(
@@ -9124,8 +9087,8 @@ export class SyncCoordinator {
               'reconcile-doc',
               {
                 failedCloudMove:
-                  err instanceof DocNotFoundError && err.docName === rename.toServerDocName
-                    ? admittedMoves.get(rename.toServerDocName)
+                  err instanceof DocNotFoundError && err.docName === rename.toCloudPath
+                    ? admittedMoves.get(rename.toCloudPath)
                     : undefined,
               },
             );
@@ -9133,7 +9096,7 @@ export class SyncCoordinator {
           settleDoc(rename.from.docId);
         }
         for (const del of delta.deletes) {
-          if (this.#conflictOpen(del.docId, del.serverDocName)) {
+          if (this.#conflictOpen(del.docId, del.cloudPath)) {
             dropDoc(del.docId);
             continue;
           }
@@ -9156,7 +9119,7 @@ export class SyncCoordinator {
           const stillHeld = await createFromCloud(docName);
           if (stillHeld !== undefined)
             this.#log.debug(
-              { docName, relPath: this.#relPathFor(docName), holder: stillHeld.holder.relPath },
+              { docName, relPath: docName, holder: stillHeld.holder.relPath },
               'cloud page waits until the page holding its file is deleted or renamed',
             );
           else settleCreate(docName);
@@ -9217,20 +9180,20 @@ export class SyncCoordinator {
     this.#requestReconcile();
   }
 
-  async #applyServerRename(from: BoundCloudDocument, toServerDocName: string): Promise<boolean> {
+  async #applyServerRename(from: BoundCloudDocument, toCloudPath: string): Promise<boolean> {
     if (this.#deferWhileHeld('incoming-rename', { docId: from.docId })) return false;
     const source = await this.#admitTarget(from);
-    const destination = await this.#admitDocument(this.#relPathFor(toServerDocName));
+    const destination = await this.#admitDocument(toCloudPath);
     if (source === null || destination.kind !== 'admitted') return false;
     await this.#admitOriginal(boundTarget(from), 'cloud-rename');
     const key = { workspaceId: this.#workspaceId, docId: from.docId };
     const operation = this.#originalOperations.get(from.docId);
-    const moved = await this.#moveToCloudPath(key, source.relPath, from.serverDocName, {
+    const moved = await this.#moveToCloudPath(key, source.relPath, from.cloudPath, {
       relPath: destination.path,
-      docName: toServerDocName,
+      docName: toCloudPath,
       base: this.#readBaseText(key),
       ...(operation !== undefined && {
-        recoveryCloudRevision: this.#serverDocRevision.get(toServerDocName),
+        recoveryCloudRevision: this.#serverDocRevision.get(toCloudPath),
       }),
     });
     if (!moved) return false;
@@ -9337,12 +9300,12 @@ export class SyncCoordinator {
   async #mint(
     relPath: AdmittedDocumentPath,
     content: string,
-    docId: string = this.#documentKeyFor(serverDocName(relPath)),
+    docId: string = this.#documentKeyFor(relPath),
     onCreated?: () => void,
   ): Promise<MintOutcome> {
     assertCloudDocumentSize(content);
     assertPageGrowth('', content);
-    const docName = serverDocName(relPath);
+    const docName = relPath;
     return withSpan(
       'daemon.mint',
       { attributes: { 'doc.name': docName } },
@@ -9362,7 +9325,7 @@ export class SyncCoordinator {
         let created = await this.#createOriginalPage(relPath, operation);
         if (operation !== null)
           await this.#config.operationCheckpoint?.('after-creation', operation);
-        let boundName = docName;
+        let boundName: string = docName;
         if (typeof created === 'object' && created.kind === 'case-clash') {
           if (operation !== null)
             this.#custody.recordOriginalCreationResult(operation.operationId, {
@@ -9397,25 +9360,17 @@ export class SyncCoordinator {
               kind: 'not-created',
             });
           let cloudName = await this.#cloudSpellingOf(docName);
-          if (
-            (await this.#admitDocument(`${cloudName}${relPath.slice(docName.length)}`)).kind !==
-            'admitted'
-          )
+          if ((await this.#admitDocument(cloudName)).kind !== 'admitted')
             throw new DocumentAdmissionRefused();
           let cloud = await this.#reader.fetchServerDoc(cloudName, relPath);
           if (cloud === null && cloudName === docName && (await this.#refreshCloudNames())) {
             cloudName = this.#spellAsCloud(docName);
-            if (
-              (await this.#admitDocument(`${cloudName}${relPath.slice(docName.length)}`)).kind !==
-              'admitted'
-            )
+            if ((await this.#admitDocument(cloudName)).kind !== 'admitted')
               throw new DocumentAdmissionRefused();
             cloud = await this.#reader.fetchServerDoc(cloudName, relPath);
           }
           if (cloud === null && cloudName !== docName) {
-            const destination = await this.#admitDocument(
-              `${cloudName}${relPath.slice(docName.length)}`,
-            );
+            const destination = await this.#admitDocument(cloudName);
             if (destination.kind !== 'admitted') throw new DocumentAdmissionRefused();
             if (operation !== null)
               this.#custody.prepareOriginalCreation(
@@ -9430,10 +9385,7 @@ export class SyncCoordinator {
               });
             if (created === 'exists' && (await this.#refreshCloudNames())) {
               cloudName = this.#spellAsCloud(docName);
-              if (
-                (await this.#admitDocument(`${cloudName}${relPath.slice(docName.length)}`)).kind !==
-                'admitted'
-              )
+              if ((await this.#admitDocument(cloudName)).kind !== 'admitted')
                 throw new DocumentAdmissionRefused();
               cloud = await this.#reader.fetchServerDoc(cloudName, relPath);
             }
@@ -9445,6 +9397,10 @@ export class SyncCoordinator {
               cloud,
               content,
             );
+          if (created === 'exists' && this.#cloudHoldsOtherExtension(relPath)) {
+            await this.#collision.keepAside(relPath);
+            return 'conflict';
+          }
           boundName = cloudName;
         }
         if (createdPage(created)) {
@@ -9548,7 +9504,7 @@ export class SyncCoordinator {
   ): Promise<CreatedPageSettlement> {
     const admitted = await this.#admitDocument(relPath);
     if (admitted.kind !== 'admitted') throw new DocumentAdmissionRefused();
-    const docName = serverDocName(admitted.path);
+    const docName = admitted.path;
     if ((await this.#remoteCloudIdentity(admitted.path)) !== cloudIdentity)
       return 'identity-unconfirmed';
     const key = { workspaceId: this.#workspaceId, docId: this.#documentKeyFor(docName) };
@@ -9586,7 +9542,7 @@ export class SyncCoordinator {
     const local = await this.#readLocalWithin(admitted.path);
     if (local?.kind !== 'found' || local.text !== localSource)
       throw new Error('the created page no longer has its registered local source');
-    const docName = serverDocName(admitted.path);
+    const docName = admitted.path;
     const conn = await this.#bind(docName, admitted.path);
     const current = conn.readSource();
     if (current !== committedSource && current !== localSource) {
@@ -9725,7 +9681,7 @@ export class SyncCoordinator {
   #refusePage(mapping: DocMappingWithId, refusal: PageRefusal): void {
     const target = {
       docId: mapping.docId,
-      docName: serverDocName(mapping.relPath),
+      docName: mapping.relPath,
       relPath: mapping.relPath,
     };
     void this.#enqueue(async () => {
@@ -9988,7 +9944,7 @@ export class SyncCoordinator {
       replica.seq < publication.seq ||
       mapping === null ||
       this.#custody.readConflicts(key).length > 0 ||
-      this.#conflictOpen(key.docId, serverDocName(mapping.relPath))
+      this.#conflictOpen(key.docId, mapping.relPath)
     )
       return held;
     const local = await this.#readLocal(relPath);
@@ -10022,7 +9978,7 @@ export class SyncCoordinator {
     if (local === null) return held;
     const laterSave = !equalPublicationBytes(local.bytes, held.local);
     if (laterSave && this.#folderSync === null) return held;
-    const docName = serverDocName(mapping.relPath);
+    const docName = mapping.relPath;
     this.#custody.captureFile(key, held.relPath, local.bytes, 'publication-save');
     await this.#finishPublicationOriginal(key, publication.id);
     await this.#admitPublicationDescendant(
@@ -10119,10 +10075,7 @@ export class SyncCoordinator {
     const admission = await this.#admitDocument(held.relPath);
     if (admission.kind !== 'admitted') return held;
     const local = await this.#readLocal(admission.path);
-    if (
-      local === null ||
-      (await this.#readCloudDoc(serverDocName(mapping.relPath), mapping.relPath)) !== null
-    )
+    if (local === null || (await this.#readCloudDoc(mapping.relPath, mapping.relPath)) !== null)
       return held;
     return { ...held, base: held.local, local: local.bytes, incoming: new Uint8Array() };
   }
@@ -10261,7 +10214,7 @@ export class SyncCoordinator {
       this.#reconcileOwed = true;
       return;
     }
-    const entries = bound.toSorted((a, b) => a.serverDocName.localeCompare(b.serverDocName));
+    const entries = bound.toSorted((a, b) => a.cloudPath.localeCompare(b.cloudPath));
     const { order, signalledCount } = healVisitOrder(
       entries,
       this.#healCursor,
@@ -10277,7 +10230,7 @@ export class SyncCoordinator {
     ) {
       if (this.#inputsClosed()) return;
       const entry = order[step];
-      if (step >= signalledCount) this.#healCursor = entry.serverDocName;
+      if (step >= signalledCount) this.#healCursor = entry.cloudPath;
       if (this.#capacityRetryDue(entry.docId, this.#clock.now())) continue;
       try {
         const admission = await this.#admitDocument(entry.relPath, routing);
@@ -10294,9 +10247,9 @@ export class SyncCoordinator {
         this.#failOp(boundTarget(entry), error, 'reconcile-doc');
         continue;
       }
-      if (this.#conflictOpen(entry.docId, entry.serverDocName)) continue;
+      if (this.#conflictOpen(entry.docId, entry.cloudPath)) continue;
       const alreadyBound = this.#bindings.has(entry.docId);
-      const serverKnowsDoc = serverNames.has(entry.serverDocName);
+      const serverKnowsDoc = serverNames.has(entry.cloudPath);
       let diskRelPath: string | null = null;
       if (!alreadyBound && serverKnowsDoc) {
         const spelling = await resolveDiskSpelling(this.#boundFolder, entry.relPath);
@@ -10317,7 +10270,7 @@ export class SyncCoordinator {
         localFileExists: diskRelPath !== null,
       });
       if (!qualifies || diskRelPath === null) continue;
-      const revision = this.#serverDocRevision.get(entry.serverDocName);
+      const revision = this.#serverDocRevision.get(entry.cloudPath);
       if (revision !== undefined && entry.remoteRevision === revision) continue;
       let local: FoundLocation | null;
       try {
@@ -10335,7 +10288,7 @@ export class SyncCoordinator {
     }
     if (step < signalledCount) {
       for (const entry of order.slice(step, signalledCount))
-        this.#signalledDocs.add(entry.serverDocName);
+        this.#signalledDocs.add(entry.cloudPath);
       this.#requestReconcile();
     }
 
@@ -10358,12 +10311,12 @@ export class SyncCoordinator {
         await this.#recordOriginalFailure(boundTarget(entry), error, 'reconcile-doc');
         if (!(error instanceof OriginalAdmissionRefused && error.deferred))
           this.#log.warn(
-            { docName: entry.serverDocName, err: error },
+            { docName: entry.cloudPath, err: error },
             'stranded doc revision probe failed; retrying next reconcile',
           );
         continue;
       }
-      const revision = this.#serverDocRevision.get(entry.serverDocName);
+      const revision = this.#serverDocRevision.get(entry.cloudPath);
       let registered = false;
       const key: DocKey = { workspaceId: this.#workspaceId, docId: entry.docId };
       try {
@@ -10379,13 +10332,13 @@ export class SyncCoordinator {
           }
           continue;
         }
-        const conn = await this.#bindReplica(key, entry.serverDocName, entry.relPath);
+        const conn = await this.#bindReplica(key, entry.cloudPath, entry.relPath);
         registered = true;
         let converged: boolean;
         if (conn === null) {
           converged = await this.#rebindReplacedDoc(boundTarget(entry), true, null);
         } else {
-          const binding = this.#register(entry.docId, entry.serverDocName, entry.relPath, conn);
+          const binding = this.#register(entry.docId, entry.cloudPath, entry.relPath, conn);
           this.#adoptRecoveredPush(binding);
           converged = await this.#reconcileDoc(key, binding, true);
         }
@@ -10428,7 +10381,7 @@ export class SyncCoordinator {
         }
         this.#log.warn(
           {
-            docName: entry.serverDocName,
+            docName: entry.cloudPath,
             err: asError(err),
           },
           'stranded doc re-bind failed; retrying next reconcile',
@@ -10868,7 +10821,7 @@ export class SyncCoordinator {
       existing.lastActiveAt = Date.now();
       return existing;
     }
-    const docName = serverDocName(relPath);
+    const docName = relPath;
     try {
       this.#injectFailure('ensure-binding-missing-doc', { docName, relPath });
       const conn = await this.#bind(docName, relPath);
@@ -11581,7 +11534,7 @@ export class SyncCoordinator {
     const mapping = this.#custody.findMappingByPath(this.#workspaceId, relPath);
     const key = {
       workspaceId: this.#workspaceId,
-      docId: mapping?.docId ?? this.#documentKeyFor(serverDocName(relPath)),
+      docId: mapping?.docId ?? this.#documentKeyFor(relPath),
     };
     const base = this.#custody.readBase(key);
     const pageMapping = this.#mappingAt(relPath);
@@ -11816,7 +11769,7 @@ export class SyncCoordinator {
     if (owed.length === 0) return;
     try {
       for (const { relPath } of owed)
-        this.#injectFailure('inventory', { docName: serverDocName(relPath), relPath });
+        this.#injectFailure('inventory', { docName: relPath, relPath });
       this.#custody.recordMappingBirths(this.#workspaceId, owed);
     } catch (err) {
       this.#log.warn(
@@ -11850,26 +11803,6 @@ export class SyncCoordinator {
       return false;
     }
     return (this.#config.refusalClock ?? Date.now)() < refusal.recheckAt;
-  }
-
-  #relPathFor(serverDocName: string): string {
-    return this.#serverDocPath.get(serverDocName) ?? `${serverDocName}.md`;
-  }
-
-  #serverPathOf(docName: string, relPath: string): string {
-    const listed = this.#serverDocPath.get(docName);
-    return listed === undefined ||
-      this.#serverDocPaths.has(relPath) ||
-      fileRouteOfName(listed) !== fileRouteOfName(relPath)
-      ? relPath
-      : listed;
-  }
-
-  #readAtServerPath(client: CollisionServerClient): CollisionServerClient {
-    return {
-      fetchServerDoc: (docName, relPath) =>
-        client.fetchServerDoc(docName, this.#serverPathOf(docName, relPath)),
-    };
   }
 
   #listingTarget(): { readonly base: string; readonly fetchImpl: FetchLike } {
@@ -11932,8 +11865,19 @@ export class SyncCoordinator {
     };
   }
 
+  #serverPathOf(docName: string, relPath: string): string {
+    return this.#serverDocPaths.has(docName) ? docName : relPath;
+  }
+
+  #readAtServerPath(client: CollisionServerClient): CollisionServerClient {
+    return {
+      fetchServerDoc: (docName, relPath) =>
+        client.fetchServerDoc(docName, this.#serverPathOf(docName, relPath)),
+    };
+  }
+
   async #cloudSpellingOf(docName: string): Promise<string> {
-    if (this.#serverDocPath.has(docName)) return docName;
+    if (this.#serverDocPaths.has(docName)) return docName;
     const known = this.#spellAsCloud(docName);
     if (known !== docName || !(await this.#refreshCloudNames())) return known;
     return this.#spellAsCloud(docName);
@@ -11951,6 +11895,14 @@ export class SyncCoordinator {
     return this.#cloudDocByFold.get(pathFold(path)) ?? path;
   }
 
+  #cloudHoldsOtherExtension(relPath: string): boolean {
+    const stem = markdownStemFold(relPath);
+    return (
+      stem !== undefined &&
+      [...this.#serverDocPaths].some((path) => path !== relPath && markdownStemFold(path) === stem)
+    );
+  }
+
   #learnCloudNames(listing: ServerListing): void {
     const folders = new Map<PathFold, string>();
     const docs = new Map<PathFold, string>();
@@ -11962,10 +11914,10 @@ export class SyncCoordinator {
       folders.set(pathFold(path), path);
     };
     for (const folder of listing.folders) addFolder(folder);
-    for (const { docName } of listing.documents) {
-      docs.set(pathFold(docName), docName);
-      const slash = docName.lastIndexOf('/');
-      if (slash > 0) addFolder(docName.slice(0, slash));
+    for (const { relPath } of listing.documents) {
+      docs.set(pathFold(relPath), relPath);
+      const slash = relPath.lastIndexOf('/');
+      if (slash > 0) addFolder(relPath.slice(0, slash));
     }
     this.#cloudFolderByFold = folders;
     this.#cloudDocByFold = docs;
@@ -11976,11 +11928,10 @@ export class SyncCoordinator {
       try {
         const listing = await this.#fetchServerListing();
         this.#learnCloudNames(listing);
-        this.#serverDocPath = new Map([
-          ...this.#serverDocPath,
-          ...listing.documents.map(({ docName, relPath }) => [docName, relPath] as const),
+        this.#serverDocPaths = new Set([
+          ...this.#serverDocPaths,
+          ...listing.documents.map(({ relPath }) => relPath),
         ]);
-        this.#serverDocPaths = new Set(this.#serverDocPath.values());
         return true;
       } catch (err) {
         this.#log.debug(
@@ -12001,14 +11952,16 @@ export class SyncCoordinator {
   }
 
   async #rememberAccountWait(
-    op: Extract<DetectedOp, { kind: 'create' | 'edit' }>,
+    op: Extract<DetectedOp, { kind: 'create' | 'edit' | 'rename' }>,
     diskPath: string,
     accountId: string | null,
   ): Promise<void> {
-    const path = pathFold(op.kind === 'edit' ? op.relPath : diskPath);
+    const path = pathFold(
+      op.kind === 'edit' ? op.relPath : op.kind === 'rename' ? op.fromPath : diskPath,
+    );
     const wait: AccountWait = {
       accountId,
-      docId: op.kind === 'edit' ? op.docId : null,
+      docId: op.kind === 'create' ? null : op.docId,
       diskPath,
       unresolvedInode: null,
     };
@@ -12090,7 +12043,7 @@ export class SyncCoordinator {
       ),
     );
     if (local === null || local === undefined || cloud === null || cloud === undefined) return null;
-    return local.dev === cloud.dev && local.ino === cloud.ino ? serverDocName(clashesWith) : null;
+    return local.dev === cloud.dev && local.ino === cloud.ino ? clashesWith : null;
   }
 
   async #localExecutable(relPath: string): Promise<boolean | undefined> {
@@ -12111,7 +12064,7 @@ export class SyncCoordinator {
     for (const mapping of this.#custody.allMappings(this.#workspaceId)) {
       if (this.#stopRequested()) return;
       const key: DocKey = { workspaceId: this.#workspaceId, docId: mapping.docId };
-      const docName = serverByFold.get(pathFold(serverDocName(mapping.relPath)));
+      const docName = serverByFold.get(pathFold(mapping.relPath));
       if (docName === undefined || this.#custody.readPublication(key) !== null) continue;
       try {
         const admission = await this.#admitDocument(mapping.relPath);
@@ -12210,7 +12163,7 @@ export class SyncCoordinator {
 
   async #createPage(relPath: AdmittedDocumentPath): Promise<CreatePageOutcome> {
     const outcome = await this.#sendCreatePage(relPath);
-    if (createdPage(outcome)) this.#noteCloudPath(serverDocName(relPath), relPath);
+    if (createdPage(outcome)) this.#noteCloudPath(relPath);
     return outcome;
   }
 
@@ -12592,7 +12545,7 @@ export class SyncCoordinator {
     this.#markConflict(
       key.docId,
       relPath,
-      `'${serverDocName(relPath)}' no longer exists in the cloud`,
+      `'${relPath}' no longer exists in the cloud`,
       'modify-delete',
     );
   }
@@ -12647,22 +12600,22 @@ export class SyncCoordinator {
     const entry = this.#stuck.get(docId);
     if (entry !== null) return { docId, docName: entry.docName, relPath: entry.relPath };
     const mapping = this.#custody.readMapping({ workspaceId: this.#workspaceId, docId });
-    const relPath = mapping?.relPath ?? this.#relPathFor(docId);
-    return { docId, docName: serverDocName(relPath), relPath };
+    const relPath = mapping?.relPath ?? docId;
+    return { docId, docName: relPath, relPath };
   }
 
   #localTargetFor(docName: string, claimedKeys: ReadonlySet<string> = new Set()): OpTarget {
     const entry = this.#stuck.byDocName(docName);
     if (entry !== null) return { docId: entry.docId, docName, relPath: entry.relPath };
     for (const mapping of this.#custody.allMappings(this.#workspaceId)) {
-      if (pathFold(serverDocName(mapping.relPath)) === pathFold(docName)) {
+      if (pathFold(mapping.relPath) === pathFold(docName)) {
         return { docId: mapping.docId, docName, relPath: mapping.relPath };
       }
     }
     return {
       docId: this.#documentKeyFor(docName, claimedKeys),
       docName,
-      relPath: this.#relPathFor(docName),
+      relPath: docName,
     };
   }
 
@@ -12693,7 +12646,7 @@ export class SyncCoordinator {
       this.#custody.readMapping(key)?.relPath,
       this.#custody.readPublication(key)?.relPath,
       this.#custody.readPublicationAbsence(key)?.relPath,
-    ].flatMap((relPath) => (relPath === undefined ? [] : [serverDocName(relPath)]));
+    ].flatMap((relPath) => (relPath === undefined ? [] : [relPath]));
     const heldNames = [
       this.#bindings.get(docId)?.docName,
       this.#stuck.get(docId)?.docName,
@@ -13237,7 +13190,7 @@ export class SyncCoordinator {
           ((waitingFor === undefined &&
             hintsMatch(mapping, hints) &&
             this.#stuck.get(mapping.docId)?.reason !== 'path-refused') ||
-            this.#conflictOpen(mapping.docId, serverDocName(relPath)))
+            this.#conflictOpen(mapping.docId, relPath))
         ) {
           this.#noteLocalMode(mapping, mode);
           this.#noteOwedBirth(owedBirths, mapping, relPath, hints);
@@ -13246,7 +13199,7 @@ export class SyncCoordinator {
         reads++;
         let content: string | null;
         try {
-          this.#injectFailure('inventory', { docName: serverDocName(relPath), relPath });
+          this.#injectFailure('inventory', { docName: relPath, relPath });
           const admission = await this.#admitDocument(relPath);
           if (admission.kind !== 'admitted') continue;
           content = (await this.#readPage(admission.path))?.text ?? null;
@@ -13258,8 +13211,8 @@ export class SyncCoordinator {
           this.#markedThisTurn.clear();
           this.#failOp(
             {
-              docId: mapping?.docId ?? this.#documentKeyFor(serverDocName(relPath)),
-              docName: serverDocName(relPath),
+              docId: mapping?.docId ?? this.#documentKeyFor(relPath),
+              docName: relPath,
               relPath,
             },
             err,
@@ -13295,7 +13248,7 @@ export class SyncCoordinator {
           this.#failOp(
             {
               docId: mapping.docId,
-              docName: serverDocName(mapping.relPath),
+              docName: mapping.relPath,
               relPath: mapping.relPath,
             },
             error,
@@ -13666,7 +13619,7 @@ export class SyncCoordinator {
     }
     for (const relPath of (await this.#walk()).document) {
       if (this.#custody.findMappingByPath(this.#workspaceId, relPath) !== null) continue;
-      const docName = serverDocName(relPath);
+      const docName = relPath;
       if (targets.has(docName)) continue;
       targets.set(docName, { docId: this.#documentKeyFor(docName), docName, relPath });
     }
@@ -14287,7 +14240,7 @@ export class SyncCoordinator {
       (admission.kind === 'admitted' &&
         !(await this.#publicationAdmitted({
           workspaceId: this.#workspaceId,
-          docId: this.#documentKeyFor(serverDocName(copy)),
+          docId: this.#documentKeyFor(copy),
         })))
     )
       return 'path-refused';
@@ -14996,7 +14949,7 @@ export class SyncCoordinator {
     if (mapping === null) return;
     const accepted = this.#custody.readBase(key);
     if (accepted !== null && accepted.seq > record.seq) return;
-    const docName = serverDocName(mapping.relPath);
+    const docName = mapping.relPath;
     if (this.#conflictOpen(key.docId, docName)) return;
     const admission = await this.#admitDocument(record.relPath);
     if (admission.kind !== 'admitted') return;
@@ -15145,27 +15098,36 @@ function caseClashOf(body: unknown): string | null {
   return typeof body.clashesWith === 'string' && body.clashesWith !== '' ? body.clashesWith : null;
 }
 
+function markdownStemFold(path: string): PathFold | undefined {
+  const suffix = /\.mdx?$/i.exec(path)?.[0];
+  return suffix === undefined ? undefined : pathFold(path.slice(0, -suffix.length));
+}
+
+function textSiblings(a: string, b: string): boolean {
+  return textSiblingOfPage(a) === b || textSiblingOfPage(b) === a;
+}
+
 function replacedAcrossKinds(fromPath: string, toPath: string): boolean {
-  return renameChangesKind(fromPath, toPath) && serverDocName(fromPath) !== serverDocName(toPath);
+  return renameChangesKind(fromPath, toPath) && !textSiblings(fromPath, toPath);
 }
 
 function createTarget(relPath: string, documentKeyFor: (docName: string) => string): OpTarget {
-  const docName = serverDocName(relPath);
+  const docName = relPath;
   return { docId: documentKeyFor(docName), docName, relPath };
 }
 
 function opTarget(op: DetectedOp, documentKeyFor: (docName: string) => string): OpTarget {
   switch (op.kind) {
     case 'edit':
-      return { docId: op.docId, docName: serverDocName(op.relPath), relPath: op.relPath };
+      return { docId: op.docId, docName: op.relPath, relPath: op.relPath };
     case 'create':
       return createTarget(op.toPath, documentKeyFor);
     case 'rename':
       return replacedAcrossKinds(op.fromPath, op.toPath)
         ? createTarget(op.toPath, documentKeyFor)
-        : { docId: op.docId, docName: serverDocName(op.toPath), relPath: op.toPath };
+        : { docId: op.docId, docName: op.toPath, relPath: op.toPath };
     case 'delete':
-      return { docId: op.docId, docName: serverDocName(op.fromPath), relPath: op.fromPath };
+      return { docId: op.docId, docName: op.fromPath, relPath: op.fromPath };
   }
 }
 
@@ -15234,7 +15196,7 @@ function conflictRevision(entry: StuckEntry, snapshot: ConflictSnapshot): string
 }
 
 function boundTarget(entry: BoundCloudDocument): OpTarget {
-  return { docId: entry.docId, docName: entry.serverDocName, relPath: entry.relPath };
+  return { docId: entry.docId, docName: entry.cloudPath, relPath: entry.relPath };
 }
 
 function commandFailure(err: unknown, site: FailureSite): CloudFolderCommandResult {

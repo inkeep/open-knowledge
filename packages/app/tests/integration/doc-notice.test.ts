@@ -61,7 +61,7 @@ async function serverWithOpenDoc(docName: string, saved: string) {
   });
   cleanups.push(() => s.cleanup());
   localServer.origin = `http://127.0.0.1:${s.port}`;
-  const file = join(s.contentDir, `${docName}.md`);
+  const file = join(s.contentDir, docName);
   await agentWriteMd(s.port, saved, { docName, position: 'replace' });
   await pollUntil(
     () => existsSync(file) && readFileSync(file, 'utf-8') === saved,
@@ -69,7 +69,7 @@ async function serverWithOpenDoc(docName: string, saved: string) {
     25,
     'the seeded document to reach disk',
   );
-  publication.hold(`${docName}.md`);
+  publication.hold(docName);
   const c = await createTestClient(s.port, docName);
   cleanups.push(() => c.cleanup());
   await pollUntil(() => c.ytext.toString() === saved);
@@ -100,17 +100,16 @@ function watchSyncStatus(port: number): { count: () => number } {
 }
 
 async function noticesFor(docName: string) {
-  const path = `${docName}.md`;
   const notices = await fetchDocNotices();
   if (notices === null) throw new Error('the app could not read the notices');
-  return notices.filter((notice) => notice.path === path);
+  return notices.filter((notice) => notice.path === docName);
 }
 
 const SAVED = '# Doc\n\nShared paragraph.\n\nTail.\n';
 
 describe('the notice on a document after an outside edit', () => {
   test('a both-kept merge reaches the app as one notice; a second collision updates it and dismissal clears it', async () => {
-    const docName = `notice-both-${randomUUID()}`;
+    const docName = `notice-both-${randomUUID()}.md`;
     const { s, c, file } = await serverWithOpenDoc(docName, SAVED);
     const syncStatus = watchSyncStatus(s.port);
     edit(c, 'Shared paragraph.', 'Shared paragraph, edited here.');
@@ -151,13 +150,13 @@ describe('the notice on a document after an outside edit', () => {
     expect(updated[0]?.id).toBe(first?.id);
 
     const signalsBeforeDismiss = syncStatus.count();
-    expect(await dismissDocNotice(`${docName}.md`, first?.id ?? '')).toBe(true);
+    expect(await dismissDocNotice(docName, first?.id ?? '')).toBe(true);
     expect(await noticesFor(docName)).toEqual([]);
     await pollUntil(() => syncStatus.count() > signalsBeforeDismiss, 10_000, 25, 'a signal');
   }, 60_000);
 
   test('an outside edit that fails the merge check keeps the version here and reaches the app with no notice', async () => {
-    const docName = `notice-moved-${randomUUID()}`;
+    const docName = `notice-moved-${randomUUID()}.md`;
     const { s, c, file } = await serverWithOpenDoc(docName, '# Doc\n\nA\n\nB\n\nC\n');
     edit(c, 'B\n\nC', 'X\n\nB edited\n\nC');
     await pollUntil(() => liveText(s, docName).includes('B edited'));
@@ -172,7 +171,7 @@ describe('the notice on a document after an outside edit', () => {
   }, 60_000);
 
   test('an outside rewrite that lands while an edit here has not reached disk keeps the edit on both clients and raises no notice', async () => {
-    const docName = `notice-pending-${randomUUID()}`;
+    const docName = `notice-pending-${randomUUID()}.md`;
     const saved =
       'seed paragraph\n\n```html h=300px preview\n<script>\nconst EMBED_DATA = {"m": "M0-embed"};\n</script>\n```M3-chunked-alpha\n\nlorem ipsum\n\n<Steps>\n\n<Step>\n\nM5-jsx step body.\n\n</Step>\n\n</Steps>\n';
     const rewrite = 'M7-alpha hotel\n';
@@ -210,8 +209,8 @@ describe('the notice on a document after an outside edit', () => {
   }, 60_000);
 
   test('an agent write that lands on both kept versions raises the same notice', async () => {
-    const docName = `notice-agent-${randomUUID()}`;
-    publication.holdIntake(`${docName}.md`);
+    const docName = `notice-agent-${randomUUID()}.md`;
+    publication.holdIntake(docName);
     const { s, c, file } = await serverWithOpenDoc(docName, SAVED);
     edit(c, 'Shared paragraph.', 'Shared paragraph, edited here.');
     await pollUntil(() => liveText(s, docName).includes('edited here'));

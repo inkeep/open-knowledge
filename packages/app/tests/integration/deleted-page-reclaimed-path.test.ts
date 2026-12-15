@@ -41,11 +41,11 @@ test('a file re-created outside at the path of a page renamed and deleted before
   const s = await createTestServer({ ...publication.options });
   server = s;
   const prefix = `reclaimed-${randomUUID()}`;
-  const original = `${prefix}-a`;
-  const renamed = `${prefix}-b`;
+  const original = `${prefix}-a.md`;
+  const renamed = `${prefix}-b.md`;
   const text = '# Kept by the page that owns it now\n';
-  const originalFile = join(s.contentDir, `${original}.md`);
-  const renamedFile = join(s.contentDir, `${renamed}.md`);
+  const originalFile = join(s.contentDir, original);
+  const renamedFile = join(s.contentDir, renamed);
   await agentWriteMd(s.port, text, { docName: original, position: 'replace' });
   await pollUntil(
     () => existsSync(originalFile) && readFileSync(originalFile, 'utf-8') === text,
@@ -54,15 +54,15 @@ test('a file re-created outside at the path of a page renamed and deleted before
     'the seeded page to reach disk',
   );
 
-  publication.hold(`${renamed}.md`);
+  publication.hold(renamed);
   expect(
     await post(s, '/api/rename-path', {
       kind: 'file',
-      fromPath: `${original}.md`,
-      toPath: `${renamed}.md`,
+      fromPath: original,
+      toPath: renamed,
     }),
   ).toBe(200);
-  expect(await post(s, '/api/delete-path', { kind: 'file', path: `${renamed}.md` })).toBe(200);
+  expect(await post(s, '/api/delete-path', { kind: 'file', path: renamed })).toBe(200);
   writeFileSync(renamedFile, text);
   await recheckLocalFiles(s);
   await awaitFileWatcherIndexed(s, renamed);

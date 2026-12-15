@@ -224,12 +224,12 @@ describe('editor tab state', () => {
 
   test('reconcileTabWithKnownTargets keeps the SKILL doc that left the page list', () => {
     expect(
-      reconcileEachTab(['.claude/skills/demo/SKILL', 'docs/a', 'deleted'], {
-        pages: new Set(['docs/a']),
+      reconcileEachTab(['.claude/skills/demo/SKILL.md', 'docs/a.md', 'deleted.md'], {
+        pages: new Set(['docs/a.md']),
         folderPaths: new Set(),
         assetPaths: new Set(),
       }),
-    ).toEqual(['.claude/skills/demo/SKILL', 'docs/a']);
+    ).toEqual(['.claude/skills/demo/SKILL.md', 'docs/a.md']);
   });
 
   test('reconcileTabWithKnownTargets still prunes a bundle FILE tab', () => {
@@ -390,14 +390,14 @@ describe('editor tab state', () => {
   test('remapOpenTabs preserves tab order and dedupes renamed destinations', () => {
     expect(
       remapOpenTabs(
-        ['docs/a', 'docs/b', 'other'],
+        ['docs/a.md', 'docs/b.md', 'other.md'],
         [
-          { fromDocName: 'docs/a', toDocName: 'notes/a' },
-          { fromDocName: 'docs/b', toDocName: 'other' },
+          { fromPath: 'docs/a.md', toPath: 'notes/a.md' },
+          { fromPath: 'docs/b.md', toPath: 'other.md' },
         ],
         10,
       ),
-    ).toEqual(['notes/a', 'other']);
+    ).toEqual(['notes/a.md', 'other.md']);
   });
 
   test('remapOpenTabs remaps folder tabs after folder rename', () => {
@@ -407,9 +407,9 @@ describe('editor tab state', () => {
           folderTabId('docs'),
           folderTabId('docs/guides'),
           assetTabId('docs/guides/photo.png'),
-          'docs/guides/a',
+          'docs/guides/a.md',
         ],
-        [{ fromDocName: 'docs/guides/a', toDocName: 'notes/guides/a' }],
+        [{ fromPath: 'docs/guides/a.md', toPath: 'notes/guides/a.md' }],
         10,
         [{ fromPath: 'docs', toPath: 'notes' }],
       ),
@@ -417,7 +417,7 @@ describe('editor tab state', () => {
       folderTabId('notes'),
       folderTabId('notes/guides'),
       assetTabId('notes/guides/photo.png'),
-      'notes/guides/a',
+      'notes/guides/a.md',
     ]);
   });
 
@@ -437,46 +437,46 @@ describe('editor tab state', () => {
   test('remapOpenTabs converts document tabs after document-to-file rename', () => {
     expect(
       remapOpenTabs(
-        ['docs/a', 'docs/b'],
+        ['docs/a.md', 'docs/b.md'],
         [],
         10,
         [],
         [],
         [{ fromPath: 'docs/a.md', toPath: 'docs/a.txt' }],
       ),
-    ).toEqual([assetTabId('docs/a.txt'), 'docs/b']);
+    ).toEqual([assetTabId('docs/a.txt'), 'docs/b.md']);
   });
 
   test('remapOpenTabs converts asset tabs after file-to-document rename', () => {
     expect(
       remapOpenTabs(
-        [assetTabId('docs/a.txt'), 'docs/b'],
+        [assetTabId('docs/a.txt'), 'docs/b.md'],
         [],
         10,
         [],
         [],
         [{ fromPath: 'docs/a.txt', toPath: 'docs/a.md' }],
       ),
-    ).toEqual(['docs/a', 'docs/b']);
+    ).toEqual(['docs/a.md', 'docs/b.md']);
   });
 
   test('remapOpenTabs preserves pinned tabs while capping unpinned tabs', () => {
     expect(
       remapOpenTabs(
-        ['pinned', 'a', 'b'],
-        [{ fromDocName: 'pinned', toDocName: 'renamed' }],
+        ['pinned.md', 'a.md', 'b.md'],
+        [{ fromPath: 'pinned.md', toPath: 'renamed.md' }],
         1,
         [],
-        ['pinned'],
+        ['pinned.md'],
       ),
-    ).toEqual(['renamed', 'b']);
+    ).toEqual(['renamed.md', 'b.md']);
   });
 
   test('remapVisibleTabsForRename — doc rename preserves slot order', () => {
     expect(
       remapVisibleTabsForRename(
         ['foo.md', 'bar.md', 'baz.md'],
-        [{ fromDocName: 'foo.md', toDocName: 'bazz.md' }],
+        [{ fromPath: 'foo.md', toPath: 'bazz.md' }],
       ),
     ).toEqual(['bazz.md', 'bar.md', 'baz.md']);
   });
@@ -484,8 +484,8 @@ describe('editor tab state', () => {
   test('remapVisibleTabsForRename — uncapped (no limit applied to visible tabs)', () => {
     const many = Array.from({ length: 100 }, (_, i) => `doc${i}.md`);
     const result = remapVisibleTabsForRename(many, [
-      { fromDocName: 'doc0.md', toDocName: 'renamed0.md' },
-      { fromDocName: 'doc99.md', toDocName: 'renamed99.md' },
+      { fromPath: 'doc0.md', toPath: 'renamed0.md' },
+      { fromPath: 'doc99.md', toPath: 'renamed99.md' },
     ]);
     expect(result).toHaveLength(100);
     expect(result[0]).toBe('renamed0.md');
@@ -497,7 +497,7 @@ describe('editor tab state', () => {
     expect(
       remapVisibleTabsForRename(
         [folderTabId('docs'), folderTabId('docs/guides'), 'docs/guides/a.md', 'other.md'],
-        [{ fromDocName: 'docs/guides/a.md', toDocName: 'notes/guides/a.md' }],
+        [{ fromPath: 'docs/guides/a.md', toPath: 'notes/guides/a.md' }],
         [{ fromPath: 'docs', toPath: 'notes' }],
       ),
     ).toEqual([folderTabId('notes'), folderTabId('notes/guides'), 'notes/guides/a.md', 'other.md']);
@@ -519,8 +519,8 @@ describe('editor tab state', () => {
       remapVisibleTabsForRename(
         ['a.md', 'b.md', 'c.md'],
         [
-          { fromDocName: 'a.md', toDocName: 'x.md' },
-          { fromDocName: 'c.md', toDocName: 'z.md' },
+          { fromPath: 'a.md', toPath: 'x.md' },
+          { fromPath: 'c.md', toPath: 'z.md' },
         ],
       ),
     ).toEqual(['x.md', 'b.md', 'z.md']);
@@ -534,7 +534,7 @@ describe('editor tab state', () => {
     expect(
       remapVisibleTabsForRename(
         ['foo.md', 'new-tab:1', 'bar.md'],
-        [{ fromDocName: 'foo.md', toDocName: 'bazz.md' }],
+        [{ fromPath: 'foo.md', toPath: 'bazz.md' }],
       ),
     ).toEqual(['bazz.md', 'new-tab:1', 'bar.md']);
   });
@@ -912,31 +912,30 @@ describe('tabParts — non-`.md` call-site shapes (folder + asset)', () => {
     });
   });
 
-  test('document shape: extension-qualified docName does not duplicate the extension', () => {
+  test('page shape: the label is the full file name and the page extension is split off for display', () => {
     expect(tabParts('docs/guide.md', '.md')).toEqual({
-      baseName: 'guide.md',
-      extension: '',
+      baseName: 'guide',
+      extension: '.md',
       label: 'guide.md',
       prefix: 'docs/',
     });
   });
 
-  test('document shape: extension-qualified .mdx docName does not duplicate the extension', () => {
+  test('page shape: an .mdx page keeps .mdx in its label', () => {
     expect(tabParts('docs/guide.mdx', '.mdx')).toEqual({
-      baseName: 'guide.mdx',
-      extension: '',
+      baseName: 'guide',
+      extension: '.mdx',
       label: 'guide.mdx',
       prefix: 'docs/',
     });
   });
 
-  test('an explicit Markdown extension stays authoritative for an extension-shaped docName', () => {
-    const docName = 'notes.ts';
-    expect(isEditableTextDocFile(docName)).toBe(true);
-    expect(tabParts(docName, '.md')).toEqual({
-      baseName: docName,
+  test('page shape: a page whose stem looks like a code file splits only its page extension', () => {
+    expect(isEditableTextDocFile('notes.ts')).toBe(true);
+    expect(tabParts('notes.ts.md', '.md')).toEqual({
+      baseName: 'notes.ts',
       extension: '.md',
-      label: `${docName}.md`,
+      label: 'notes.ts.md',
       prefix: '',
     });
   });

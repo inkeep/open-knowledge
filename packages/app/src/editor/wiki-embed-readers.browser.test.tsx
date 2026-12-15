@@ -35,7 +35,7 @@ vi.mock('@/lib/documents-events', () => ({
   },
 }));
 
-const DOC_NAME = 'notes/readme';
+const DOC_NAME = 'notes/readme.md';
 const MARKDOWN = 'Before the file.\n\n![[spec.pdf]]\n';
 const SPEC_BYTES = 12_345;
 
@@ -66,7 +66,6 @@ const PAGE_ROW = {
   docExt: '.md',
   title: 'readme',
   isSymlink: false,
-  canonicalDocName: null,
   targetPath: null,
 } satisfies DocumentListEntry;
 
@@ -79,7 +78,6 @@ const SPEC_ROW = {
   size: SPEC_BYTES,
   modified: '2026-10-01T00:00:00.000Z',
   isSymlink: false,
-  canonicalDocName: null,
   targetPath: null,
   referencedBy: [],
 } satisfies DocumentListEntry;
@@ -90,17 +88,15 @@ const TEXT_FILE_ROW = {
   docExt: '',
   title: 'report.csv',
   isSymlink: false,
-  canonicalDocName: null,
   targetPath: null,
 } satisfies DocumentListEntry;
 
 const PAGE_NAMED_LIKE_A_FILE_ROW = {
   kind: 'document',
-  docName: 'archive/notes.zip',
+  docName: 'archive/notes.zip.md',
   docExt: '.md',
   title: 'A page named notes.zip',
   isSymlink: false,
-  canonicalDocName: null,
   targetPath: null,
 } satisfies DocumentListEntry;
 

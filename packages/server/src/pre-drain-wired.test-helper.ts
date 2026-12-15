@@ -14,9 +14,6 @@ import {
   type CreateRigOpts,
   createBridgeRaceRig,
 } from './bridge-race-rig.test-helper.ts';
-import { createDocExtensions } from './doc-extensions.ts';
-
-const docExtensions = createDocExtensions();
 
 const WIRED_BASE =
   '## Guide\n\n<Tabs>\n\n<Tab>\n\nStep one bod\n\n</Tab>\n\n</Tabs>\n\nTail paragraph.\n';
@@ -103,7 +100,6 @@ export async function createWiredPreDrainRig(
       rig.advancePastFreshness();
       document.transact(() => {
         applyAgentMarkdownWrite(
-          docExtensions,
           document,
           markdown,
           position,
@@ -116,10 +112,9 @@ export async function createWiredPreDrainRig(
     },
     agentWriteWithPreDrain: (markdown, position) => {
       rig.advancePastFreshness();
-      agentWritePreDrain(docExtensions, document, markdown, position);
+      agentWritePreDrain(document, markdown, position);
       document.transact(() => {
         applyAgentMarkdownWrite(
-          docExtensions,
           document,
           markdown,
           position,
@@ -132,7 +127,6 @@ export async function createWiredPreDrainRig(
     },
     agentUndo: (scope = 'last', count) =>
       applyAgentUndo(
-        docExtensions,
         session as never,
         scope === 'session' ? 'all' : scope === 'last' ? 1 : (count ?? 0),
       ).undone,

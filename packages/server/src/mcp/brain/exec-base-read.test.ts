@@ -10,13 +10,13 @@ const EARLIER = { 'plan.md': 'e1:0' };
 
 function planStore(refusal: HistoryReadRefusal) {
   return memoryStore({ 'plan.md': 'one\ntwo\n' }, [], {
-    refusedEarlierReads: { plan: refusal },
+    refusedEarlierReads: { 'plan.md': refusal },
   });
 }
 
 test('reading a quarantined page whose last indexed text is behind is refused as permanent, not as a read to retry', async () => {
   const store = memoryStore({ 'plan.md': { content: 'one\ntwo\n', mirrored: false } }, [], {
-    quarantinedHeads: ['plan'],
+    quarantinedHeads: ['plan.md'],
   });
 
   const result = await registeredExec(store).handler({ command: 'cat plan.md' });
@@ -146,7 +146,7 @@ describe('exec page size refusals preserve the applicable limit and remedy', () 
     const metadata = new Y.Doc();
     try {
       metadata.getMap('metadata').set('payload', 'x'.repeat(MAX_DOCUMENT_STATE_BYTES));
-      store.commit('page', Y.encodeStateAsUpdate(metadata));
+      store.commit('page.md', Y.encodeStateAsUpdate(metadata));
     } finally {
       metadata.destroy();
     }

@@ -12,6 +12,7 @@ import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DESKTOP_PRODUCTS, shellSingleQuote } from '@inkeep/openknowledge-core';
 import { exportReleaseVersion } from '@inkeep/openknowledge-core/brain-discovery';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { aroundAll, describe, expect, type TestContext, test, vi } from 'vitest';
 import { z } from 'zod';
 import { spawnUnderOwnerLifeline } from '../../../../test-support/owner-lifeline.ts';
@@ -166,7 +167,8 @@ describe.skipIf(process.platform === 'win32')(
             canonicalFilePath: path,
             contentDir: dirname(path),
             singleDocRelPath: basename(path),
-            docName: 'intro',
+            docName: 'intro.md',
+            path: storedDocumentPath('intro.md'),
           }),
           judgeBrainFile: () => Promise.reject(new Error('the file is in no brain')),
           detectDesktopApp: () => ({

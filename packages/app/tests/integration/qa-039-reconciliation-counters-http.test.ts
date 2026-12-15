@@ -1,4 +1,3 @@
-
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, test } from 'vitest';
 import { agentWriteMd, createTestServer, type TestServer } from './test-harness';
@@ -18,7 +17,7 @@ const REQUIRED_COUNTERS = [
 describe('GET /v1/local/metrics/reconciliation exposes the regression counters', () => {
   test('the mechanism counters survive serialization and read zero on a healthy editing session', async () => {
     server = await createTestServer();
-    const docName = `qa039-${randomUUID().slice(0, 8)}`;
+    const docName = `qa039-${randomUUID().slice(0, 8)}.md`;
 
     await agentWriteMd(server.port, '# Healthy\n\nordinary body\n', {
       docName,

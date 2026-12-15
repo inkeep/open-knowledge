@@ -1,6 +1,5 @@
 import * as Y from 'yjs';
 import { deriveFragmentFromYtext } from './bridge-intake.ts';
-import type { DocumentKindFacts } from './cc1-broadcast.ts';
 import { holdsPendingFragmentContent } from './pending-fragment-content.ts';
 import { isObserverBridgedDoc } from './server-observer-extension.ts';
 import {
@@ -26,18 +25,16 @@ export function applyCommittedPublication(
   document: Y.Doc,
   docName: string,
   update: Uint8Array,
-  docExtensions: DocumentKindFacts,
   embeds: CommittedPublicationEmbeds | undefined,
   flash?: StagedWriteFlash,
 ): Uint8Array | null {
-  return applyPublication(document, docName, update, docExtensions, embeds, flash);
+  return applyPublication(document, docName, update, embeds, flash);
 }
 
 function applyPublication(
   document: Y.Doc,
   docName: string,
   update: Uint8Array,
-  docExtensions: DocumentKindFacts,
   embeds: CommittedPublicationEmbeds | undefined,
   flash: StagedWriteFlash | undefined,
   writer?: StagedWriterPublication,
@@ -57,7 +54,7 @@ function applyPublication(
       const sourceBefore = flash && document.getText('source').toString();
       Y.applyUpdate(document, update);
       flashed = flashAgentWrite(document, sourceBefore, flash);
-      if (!isObserverBridgedDoc(docExtensions, docName)) return;
+      if (!isObserverBridgedDoc(docName)) return;
       const before = Y.snapshot(document);
       deriveFragmentFromYtext(document, embeds && { ...embeds, sourcePath: docName });
       derived = !Y.equalSnapshots(before, Y.snapshot(document));
@@ -76,7 +73,6 @@ export type StagedWritePublish = (
 ) => Uint8Array | null;
 
 export function pairedStagedWritePublisher(
-  docExtensions: DocumentKindFacts,
   embeds: CommittedPublicationEmbeds | undefined,
 ): (
   document: Y.Doc,
@@ -84,7 +80,7 @@ export function pairedStagedWritePublisher(
   writer?: StagedWriterPublication,
 ) => StagedWritePublish | undefined {
   return (document, docName, writer) => {
-    if (!isObserverBridgedDoc(docExtensions, docName)) return undefined;
+    if (!isObserverBridgedDoc(docName)) return undefined;
     const witness = getConvergedFragmentWitness(document);
     if (
       witness === undefined ||
@@ -93,7 +89,6 @@ export function pairedStagedWritePublisher(
         : !isFragmentSettledForPublication(document))
     )
       return undefined;
-    return (update, flash) =>
-      applyPublication(document, docName, update, docExtensions, embeds, flash, writer);
+    return (update, flash) => applyPublication(document, docName, update, embeds, flash, writer);
   };
 }

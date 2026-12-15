@@ -86,7 +86,7 @@ async function writeAs(writer: { agentId: string; agentName?: string }, docName:
 
 describe('an agent edit reaches the system document as presence', () => {
   test('a named agent appears on the document it wrote, settled to idle', async () => {
-    const docName = `agent-write-presence/named-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `agent-write-presence/named-${crypto.randomUUID().slice(0, 8)}.md`;
     const since = Date.now();
     await writeAs({ agentId: 'presence-writer', agentName: 'Claude T1' }, docName);
     const entry = await presenceSettlesOn(docName, since);
@@ -94,7 +94,7 @@ describe('an agent edit reaches the system document as presence', () => {
   });
 
   test('a writer named only by its connection id appears on the document it wrote, settled to idle', async () => {
-    const docName = `agent-write-presence/unnamed-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `agent-write-presence/unnamed-${crypto.randomUUID().slice(0, 8)}.md`;
     const since = Date.now();
     await writeAs({ agentId: 'unnamed-presence-writer' }, docName);
     const entry = await presenceSettlesOn(docName, since);
@@ -102,11 +102,11 @@ describe('an agent edit reaches the system document as presence', () => {
   });
 
   test('a named agent that only creates a page appears on that page, settled to idle', async () => {
-    const docName = `agent-write-presence/created-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `agent-write-presence/created-${crypto.randomUUID().slice(0, 8)}.md`;
     const since = Date.now();
     const response = await createPageRequest(
       server,
-      { path: `${docName}.md`, content: '# Created\n' },
+      { path: docName, content: '# Created\n' },
       {
         headers: {
           [SESSION_ID_HEADER]: 'creating-presence-writer',
@@ -124,11 +124,11 @@ describe('an agent edit reaches the system document as presence', () => {
   });
 
   test("a Desktop chat that creates a page keeps naming its chat on that page's avatar", async () => {
-    const docName = `agent-write-presence/chat-created-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `agent-write-presence/chat-created-${crypto.randomUUID().slice(0, 8)}.md`;
     const since = Date.now();
     const response = await createPageRequest(
       server,
-      { path: `${docName}.md`, content: '# Created\n' },
+      { path: docName, content: '# Created\n' },
       {
         headers: {
           [SESSION_ID_HEADER]: 'chat-thread-presence',

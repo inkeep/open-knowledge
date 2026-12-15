@@ -1,5 +1,7 @@
+import { wikiLinkStem } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import {
   type BrainSearchCorpus,
+  type BrainSearchDocument,
   type BrainSearchKind,
   createBrainSearchCorpus,
   createBrainSearchDocument,
@@ -14,7 +16,6 @@ import type { ResolvedPos } from '@tiptap/pm/model';
 import { PluginKey } from '@tiptap/pm/state';
 import { ReactRenderer } from '@tiptap/react';
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion';
-import { treeFilePathToDocName } from '@/components/file-tree-adapter';
 import { BrainApiUnavailableError } from '@/lib/brain-api-support';
 import { hasLinkGraph } from '@/lib/brain-capabilities';
 import { brainSetupUnavailableCopy } from '@/lib/cloud-connection-copy';
@@ -35,8 +36,6 @@ import { buildUnresolvedWikiLinkAttrs } from './wiki-link-helpers';
 export const wikiLinkSuggestionKey = new PluginKey('wikiLinkSuggestion');
 
 export interface PageItem {
-  docExt?: string;
-  path?: string;
   kind?: 'page' | 'asset' | 'folder';
   docName: string;
   title: string;
@@ -130,23 +129,38 @@ export function filterPages(
     scopes: ['page', 'folder', 'file'],
     limit: MAX_BRAIN_SEARCH_LIMIT,
   })
-    .map((result) => ({
-      result,
-      adjusted: result.score + autocompleteBoost(result.document.path, context),
-    }))
+    .flatMap((result) => {
+      const page = searchCorpus.byId.get(result.document.id);
+      return page === undefined
+        ? []
+        : [{ page, result, adjusted: result.score + autocompleteBoost(page.docName, context) }];
+    })
     .sort(
       (a, b) =>
         b.adjusted - a.adjusted || a.result.document.path.localeCompare(b.result.document.path),
     )
     .slice(0, limit)
-    .map((entry) => searchCorpus.byId.get(entry.result.document.id))
-    .filter((page) => !!page);
+    .map((entry) => entry.page);
 }
 
 function pageSearchKind(item: PageItem): BrainSearchKind {
   if (item.kind === 'folder') return 'folder';
   if (item.kind === 'asset') return 'file';
   return 'page';
+}
+
+function pageSearchId(item: PageItem): string {
+  return `${pageSearchKind(item)}:${item.docName}`;
+}
+
+function pageSearchDocument(item: PageItem): BrainSearchDocument {
+  const kind = pageSearchKind(item);
+  const document = createBrainSearchDocument({
+    kind,
+    path: kind === 'page' ? wikiLinkStem(item.docName) : item.docName,
+    title: item.title,
+  });
+  return { ...document, id: pageSearchId(item) };
 }
 
 function getCachedPageSearchCorpus(pages: readonly PageItem[]): SuggestionSearchCorpus<PageItem> {
@@ -161,16 +175,8 @@ function getCachedPageSearchCorpus(pages: readonly PageItem[]): SuggestionSearch
   }
   const built: SuggestionSearchCorpus<PageItem> = {
     fingerprint,
-    byId: new Map(pages.map((page) => [`${pageSearchKind(page)}:${page.docName}`, page])),
-    corpus: createBrainSearchCorpus(
-      pages.map((page) =>
-        createBrainSearchDocument({
-          kind: pageSearchKind(page),
-          path: page.docName,
-          title: page.title,
-        }),
-      ),
-    ),
+    byId: new Map(pages.map((page) => [pageSearchId(page), page])),
+    corpus: createBrainSearchCorpus(pages.map(pageSearchDocument)),
   };
   cachedPageSearchCorpora.set(fingerprint, built);
   while (cachedPageSearchCorpora.size > PAGE_SEARCH_CORPUS_CACHE_SLOTS) {
@@ -315,14 +321,7 @@ export function pageItemsOf(
   for (const entry of entries) {
     if (entry.kind === 'document') {
       if (entry.isSymlink === true || typeof entry.docName !== 'string') continue;
-      const docExt = entry.docExt ?? '.md';
-      pages.push({
-        kind: 'page',
-        docName: entry.docName,
-        title: entry.title ?? entry.docName,
-        docExt,
-        path: entry.docName.endsWith(docExt) ? entry.docName : `${entry.docName}${docExt}`,
-      });
+      pages.push({ kind: 'page', docName: entry.docName, title: entry.title ?? entry.docName });
       continue;
     }
     if (typeof entry.path !== 'string' || entry.path.length === 0) continue;
@@ -340,9 +339,7 @@ export function pageItemsOf(
 async function fetchForwardLinkTargets(docName: string): Promise<string[]> {
   try {
     const { items } = await listForwardLinks(docName);
-    return items.flatMap((link) =>
-      link.kind === 'document' ? [treeFilePathToDocName(link.path)] : [],
-    );
+    return items.flatMap((link) => (link.kind === 'document' ? [link.path] : []));
   } catch (err) {
     console.warn('[wiki-link-suggestion] Failed to fetch forward links:', err);
     return [];
@@ -352,7 +349,7 @@ async function fetchForwardLinkTargets(docName: string): Promise<string[]> {
 async function fetchBacklinkSources(docName: string): Promise<string[]> {
   try {
     const { items } = await listBacklinks(docName);
-    return items.map((link) => treeFilePathToDocName(link.path));
+    return items.map((link) => link.path);
   } catch (err) {
     console.warn('[wiki-link-suggestion] Failed to fetch backlinks:', err);
     return [];
@@ -456,7 +453,7 @@ export function configureWikiLinkSuggestion(editor: Editor) {
         let attrs: { target: string; alias: string | null; anchor: string | null } | null = null;
 
         if (item.kind === 'page') {
-          attrs = { target: item.docName, alias: null, anchor: null };
+          attrs = { target: wikiLinkStem(item.docName), alias: null, anchor: null };
         } else if (item.kind === 'asset') {
           attrs = { target: item.target, alias: item.title, anchor: null };
         } else if (item.kind === 'anchor') {

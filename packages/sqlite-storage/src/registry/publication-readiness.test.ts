@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TEXT_ASSET_CLASS } from '@inkeep/openknowledge-core/asset-type';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   ExecCatalogPlan,
   ExecCatalogRequest,
@@ -140,150 +141,168 @@ function writePlan(plan: ExecCatalogPlan, database: BrainDb): Promise<void> {
 test('a document is unready while its create is in flight and serves once the replica applies it', async () => {
   const registry = await openRegistry();
   const held = seam.holdTransactionAt(1);
-  const creating = registry.create('notes', '.md', attribution);
+  const creating = registry.create(storedDocumentPath('notes.md'), attribution);
   await held.reached;
-  expect(registry.published('notes')).toBe(false);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(false);
   held.release();
   expect(await creating).toMatchObject({ ok: true });
-  expect(registry.published('notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
 });
 
 test('both names of a rename are unready while it is in flight and serve once the replica applies it', async () => {
   const registry = await openRegistry();
-  await registry.create('notes', '.md', attribution);
+  await registry.create(storedDocumentPath('notes.md'), attribution);
   const held = seam.holdTransactionAt(1);
-  const renaming = registry.rename({ scope: 'doc', from: 'notes', to: 'journal', attribution });
+  const renaming = registry.rename({
+    scope: 'doc',
+    from: storedDocumentPath('notes.md'),
+    to: storedDocumentPath('journal.md'),
+    attribution,
+  });
   await held.reached;
-  expect(registry.published('notes')).toBe(false);
-  expect(registry.published('journal')).toBe(false);
-  expect(registry.published('other')).toBe(true);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(false);
+  expect(registry.published(storedDocumentPath('journal.md'))).toBe(false);
+  expect(registry.published(storedDocumentPath('other.md'))).toBe(true);
   held.release();
   expect(await renaming).toMatchObject({ ok: true });
-  expect(registry.published('notes')).toBe(true);
-  expect(registry.published('journal')).toBe(true);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
+  expect(registry.published(storedDocumentPath('journal.md'))).toBe(true);
 });
 
 test('a delete is unready while it is in flight and serves once the replica applies it', async () => {
   const registry = await openRegistry();
-  await registry.create('notes', '.md', attribution);
+  await registry.create(storedDocumentPath('notes.md'), attribution);
   const held = seam.holdTransactionAt(1);
-  const deleting = registry.delete({ scope: 'doc', name: 'notes', attribution });
+  const deleting = registry.delete({
+    scope: 'doc',
+    path: storedDocumentPath('notes.md'),
+    attribution,
+  });
   await held.reached;
-  expect(registry.published('notes')).toBe(false);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(false);
   held.release();
   expect(await deleting).toMatchObject({ ok: true });
-  expect(registry.published('notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
 });
 
 test('a subtree delete holds every name under the folder and no name that merely shares its spelling prefix', async () => {
   const registry = await openRegistry();
-  await registry.create('trip/notes', '.md', attribution);
-  await registry.create('trips/notes', '.md', attribution);
+  await registry.create(storedDocumentPath('trip/notes.md'), attribution);
+  await registry.create(storedDocumentPath('trips/notes.md'), attribution);
   const held = seam.holdTransactionAt(1);
-  const deleting = registry.delete({ scope: 'subtree', name: 'trip', attribution });
+  const deleting = registry.delete({ scope: 'subtree', path: 'trip', attribution });
   await held.reached;
-  expect(registry.published('trip/notes')).toBe(false);
-  expect(registry.published('trips/notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('trip/notes.md'))).toBe(false);
+  expect(registry.published(storedDocumentPath('trips/notes.md'))).toBe(true);
   held.release();
   expect(await deleting).toMatchObject({ ok: true });
-  expect(registry.published('trip/notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('trip/notes.md'))).toBe(true);
 });
 
 test('a subtree rename holds every name under both folders and no name that merely shares either spelling prefix', async () => {
   const registry = await openRegistry();
-  await registry.create('trip/notes', '.md', attribution);
-  await registry.create('trips/notes', '.md', attribution);
-  await registry.create('voyages/notes', '.md', attribution);
+  await registry.create(storedDocumentPath('trip/notes.md'), attribution);
+  await registry.create(storedDocumentPath('trips/notes.md'), attribution);
+  await registry.create(storedDocumentPath('voyages/notes.md'), attribution);
   const held = seam.holdTransactionAt(1);
   const renaming = registry.rename({ scope: 'subtree', from: 'trip', to: 'voyage', attribution });
   await held.reached;
-  expect(registry.published('trip/notes')).toBe(false);
-  expect(registry.published('voyage/notes')).toBe(false);
-  expect(registry.published('trips/notes')).toBe(true);
-  expect(registry.published('voyages/notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('trip/notes.md'))).toBe(false);
+  expect(registry.published(storedDocumentPath('voyage/notes.md'))).toBe(false);
+  expect(registry.published(storedDocumentPath('trips/notes.md'))).toBe(true);
+  expect(registry.published(storedDocumentPath('voyages/notes.md'))).toBe(true);
   held.release();
   expect(await renaming).toMatchObject({ ok: true });
-  expect(registry.published('trip/notes')).toBe(true);
-  expect(registry.published('voyage/notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('trip/notes.md'))).toBe(true);
+  expect(registry.published(storedDocumentPath('voyage/notes.md'))).toBe(true);
 });
 
 test('a restored page and a restored subtree stay unready until the replica reload finishes', async () => {
   const registry = await openRegistry();
-  await registry.create('trip/notes', '.md', attribution);
-  await registry.create('kept', '.md', attribution);
-  const page = await registry.delete({ scope: 'doc', name: 'kept', attribution });
-  const folder = await registry.delete({ scope: 'subtree', name: 'trip', attribution });
+  await registry.create(storedDocumentPath('trip/notes.md'), attribution);
+  await registry.create(storedDocumentPath('kept.md'), attribution);
+  const page = await registry.delete({
+    scope: 'doc',
+    path: storedDocumentPath('kept.md'),
+    attribution,
+  });
+  const folder = await registry.delete({ scope: 'subtree', path: 'trip', attribution });
   if (!page.ok || page.tombstone === undefined || !folder.ok || folder.tombstone === undefined)
     throw new Error('seeding a tombstone failed');
 
   const heldPage = seam.holdTransactionAt(2);
   const restoringPage = registry.restoreDeleted({ tombstone: page.tombstone, attribution });
   await heldPage.reached;
-  expect(registry.published('kept')).toBe(false);
+  expect(registry.published(storedDocumentPath('kept.md'))).toBe(false);
   heldPage.release();
   expect(await restoringPage).toMatchObject({ ok: true });
-  expect(registry.published('kept')).toBe(true);
+  expect(registry.published(storedDocumentPath('kept.md'))).toBe(true);
 
   const heldFolder = seam.holdTransactionAt(2);
   const restoringFolder = registry.restoreDeleted({ tombstone: folder.tombstone, attribution });
   await heldFolder.reached;
-  expect(registry.published('trip/notes')).toBe(false);
+  expect(registry.published(storedDocumentPath('trip/notes.md'))).toBe(false);
   heldFolder.release();
   expect(await restoringFolder).toMatchObject({ ok: true });
-  expect(registry.published('trip/notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('trip/notes.md'))).toBe(true);
 });
 
 test('a refused rename serves both of its names again', async () => {
   const registry = await openRegistry();
-  await registry.create('notes', '.md', attribution);
-  await registry.create('journal', '.md', attribution);
+  await registry.create(storedDocumentPath('notes.md'), attribution);
+  await registry.create(storedDocumentPath('journal.md'), attribution);
   expect(
-    await registry.rename({ scope: 'doc', from: 'notes', to: 'journal', attribution }),
+    await registry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('notes.md'),
+      to: storedDocumentPath('journal.md'),
+      attribution,
+    }),
   ).toEqual({ ok: false, reason: 'duplicate' });
-  expect(registry.published('notes')).toBe(true);
-  expect(registry.published('journal')).toBe(true);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
+  expect(registry.published(storedDocumentPath('journal.md'))).toBe(true);
 });
 
 test('an exec plan that is refused at planning time serves its names again', async () => {
   const registry = await openRegistry();
-  await registry.create('notes', '.md', attribution);
+  await registry.create(storedDocumentPath('notes.md'), attribution);
   let refused: ExecCatalogPlan | undefined;
   await registry.runExecCommit(
     async (plan) => {
       refused = plan;
     },
-    execRequest({ createdDocs: [{ name: 'notes', suffix: '.md' }] }),
+    execRequest({ createdDocs: [storedDocumentPath('notes.md')] }),
   );
   expect(refused).toMatchObject({ ok: false, reason: 'duplicate' });
-  expect(registry.published('notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
 });
 
 test('an exec that holds its plan keeps every name it touches unready until its replica applies the plan', async () => {
   const registry = await openRegistry();
-  await registry.create('gone/page', '.md', attribution);
-  await registry.create('left/page', '.md', attribution);
+  await registry.create(storedDocumentPath('gone/page.md'), attribution);
+  await registry.create(storedDocumentPath('left/page.md'), attribution);
   const request = execRequest({
     createdFolders: ['brand'],
     deletedFolders: ['gone'],
     renamedFolders: [{ from: 'left', to: 'right' }],
-    createdDocs: [{ name: 'made/new', suffix: '.md' }],
+    createdDocs: [storedDocumentPath('made/new.md')],
   });
   await registry.runExecCommit(async (plan) => {
     if (!plan.ok) throw new Error('the exec catalog plan was refused');
-    expect(registry.published('gone/page')).toBe(false);
-    expect(registry.published('left/page')).toBe(false);
-    expect(registry.published('right/page')).toBe(false);
-    expect(registry.published('brand/page')).toBe(false);
-    expect(registry.published('made/new')).toBe(false);
-    expect(registry.published('untouched')).toBe(true);
+    expect(registry.published(storedDocumentPath('gone/page.md'))).toBe(false);
+    expect(registry.published(storedDocumentPath('left/page.md'))).toBe(false);
+    expect(registry.published(storedDocumentPath('right/page.md'))).toBe(false);
+    expect(registry.published(storedDocumentPath('brand/page.md'))).toBe(false);
+    expect(registry.published(storedDocumentPath('made/new.md'))).toBe(false);
+    expect(registry.published(storedDocumentPath('untouched.md'))).toBe(true);
     await writePlan(plan, seam.db);
-    expect(registry.published('made/new')).toBe(false);
+    expect(registry.published(storedDocumentPath('made/new.md'))).toBe(false);
     plan.settle();
-    expect(registry.published('made/new')).toBe(true);
-    expect(registry.published('gone/page')).toBe(true);
+    expect(registry.published(storedDocumentPath('made/new.md'))).toBe(true);
+    expect(registry.published(storedDocumentPath('gone/page.md'))).toBe(true);
   }, request);
-  expect(registry.published('made/new')).toBe(true);
-  expect(registry.published('right/page')).toBe(true);
+  expect(registry.published(storedDocumentPath('made/new.md'))).toBe(true);
+  expect(registry.published(storedDocumentPath('right/page.md'))).toBe(true);
 });
 
 test('an exec whose canonical write committed but whose replica never applied it rebuilds and then serves the name', async () => {
@@ -293,14 +312,14 @@ test('an exec whose canonical write committed but whose replica never applied it
     registry.runExecCommit(
       async (plan) => {
         await writePlan(plan, seam.db);
-        expect(registry.published('fresh')).toBe(false);
+        expect(registry.published(storedDocumentPath('fresh.md'))).toBe(false);
         throw failure;
       },
-      execRequest({ createdDocs: [{ name: 'fresh', suffix: '.md' }] }),
+      execRequest({ createdDocs: [storedDocumentPath('fresh.md')] }),
     ),
   ).rejects.toBe(failure);
-  expect(registry.published('fresh')).toBe(true);
-  expect(registry.idForName('fresh')).toEqual(expect.any(String));
+  expect(registry.published(storedDocumentPath('fresh.md'))).toBe(true);
+  expect(registry.idForPath(storedDocumentPath('fresh.md'))).toEqual(expect.any(String));
 });
 
 test('an exec that committed and then failed to rebuild keeps its names unready until a later rebuild succeeds', async () => {
@@ -313,7 +332,7 @@ test('an exec that committed and then failed to rebuild keeps its names unready 
         await writePlan(plan, seam.db);
         throw failure;
       },
-      execRequest({ createdDocs: [{ name: 'fresh', suffix: '.md' }] }),
+      execRequest({ createdDocs: [storedDocumentPath('fresh.md')] }),
     )
     .then(
       () => undefined,
@@ -322,12 +341,12 @@ test('an exec that committed and then failed to rebuild keeps its names unready 
   expect(thrown).toBeInstanceOf(AggregateError);
   expect((thrown as AggregateError).errors[0]).toBe(failure);
   expect((thrown as AggregateError).errors[1]).toBeInstanceOf(Error);
-  expect(registry.published('fresh')).toBe(false);
+  expect(registry.published(storedDocumentPath('fresh.md'))).toBe(false);
 
   seam.resumeReplicaReads();
   await registry.enumerate();
-  expect(registry.published('fresh')).toBe(true);
-  expect(registry.idForName('fresh')).toEqual(expect.any(String));
+  expect(registry.published(storedDocumentPath('fresh.md'))).toBe(true);
+  expect(registry.idForPath(storedDocumentPath('fresh.md'))).toEqual(expect.any(String));
 });
 
 test('another operation that fails leaves a name this operation left unready still unready', async () => {
@@ -339,30 +358,36 @@ test('another operation that fails leaves a name this operation left unready sti
         await writePlan(plan, seam.db);
         throw new Error('the exec stopped after its canonical write');
       },
-      execRequest({ createdDocs: [{ name: 'fresh', suffix: '.md' }] }),
+      execRequest({ createdDocs: [storedDocumentPath('fresh.md')] }),
     ),
   ).rejects.toBeInstanceOf(AggregateError);
-  expect(registry.published('fresh')).toBe(false);
+  expect(registry.published(storedDocumentPath('fresh.md'))).toBe(false);
 
   let refused: ExecCatalogPlan | undefined;
   await registry.runExecCommit(
     async (plan) => {
       refused = plan;
     },
-    execRequest({ renamedDocs: [{ from: 'missing', to: 'nowhere' }] }),
+    execRequest({
+      renamedDocs: [
+        { from: storedDocumentPath('missing.md'), to: storedDocumentPath('nowhere.md') },
+      ],
+    }),
   );
   expect(refused).toMatchObject({ ok: false });
-  expect(registry.published('fresh')).toBe(false);
+  expect(registry.published(storedDocumentPath('fresh.md'))).toBe(false);
 
   seam.resumeReplicaReads();
   await registry.enumerate();
-  expect(registry.published('fresh')).toBe(true);
+  expect(registry.published(storedDocumentPath('fresh.md'))).toBe(true);
 });
 
 test('an exec whose catalog transaction rejected after its sql ran invalidates the name, repairs the unchanged replica and then serves it again', async () => {
   const registry = await openRegistry();
   const changes: boolean[] = [];
-  const stop = registry.onChange(() => changes.push(registry.published('fresh')));
+  const stop = registry.onChange(() =>
+    changes.push(registry.published(storedDocumentPath('fresh.md'))),
+  );
   const failure = new Error('the catalog transaction rejected');
   await expect(
     registry.runExecCommit(
@@ -373,13 +398,13 @@ test('an exec whose catalog transaction rejected after its sql ran invalidates t
           throw failure;
         });
       },
-      execRequest({ createdDocs: [{ name: 'fresh', suffix: '.md' }] }),
+      execRequest({ createdDocs: [storedDocumentPath('fresh.md')] }),
     ),
   ).rejects.toBe(failure);
   stop();
 
-  expect(registry.published('fresh')).toBe(true);
-  expect(registry.idForName('fresh')).toBeUndefined();
+  expect(registry.published(storedDocumentPath('fresh.md'))).toBe(true);
+  expect(registry.idForPath(storedDocumentPath('fresh.md'))).toBeUndefined();
   expect(changes).toEqual([false, false, true]);
 });
 
@@ -391,10 +416,10 @@ test('an exec whose canonical commit succeeded without settling its replica repo
     .runExecCommit(
       async (plan) => {
         await writePlan(plan, seam.db);
-        readinessAtSuccess = registry.published('fresh');
+        readinessAtSuccess = registry.published(storedDocumentPath('fresh.md'));
         return 'committed';
       },
-      execRequest({ createdDocs: [{ name: 'fresh', suffix: '.md' }] }),
+      execRequest({ createdDocs: [storedDocumentPath('fresh.md')] }),
     )
     .then(
       () => undefined,
@@ -406,37 +431,45 @@ test('an exec whose canonical commit succeeded without settling its replica repo
   expect((thrown as AggregateError).errors).toHaveLength(1);
   expect((thrown as AggregateError).errors[0]).toBeInstanceOf(Error);
   expect((thrown as AggregateError).message).toContain('The catalog commit succeeded');
-  expect(registry.published('fresh')).toBe(false);
-  expect(registry.idForName('fresh')).toBeUndefined();
+  expect(registry.published(storedDocumentPath('fresh.md'))).toBe(false);
+  expect(registry.idForPath(storedDocumentPath('fresh.md'))).toBeUndefined();
 
   seam.resumeReplicaReads();
   await registry.enumerate();
-  expect(registry.published('fresh')).toBe(true);
-  expect(registry.idForName('fresh')).toEqual(expect.any(String));
+  expect(registry.published(storedDocumentPath('fresh.md'))).toBe(true);
+  expect(registry.idForPath(storedDocumentPath('fresh.md'))).toEqual(expect.any(String));
 });
 
 test('an applied create notifies listeners after its publication token is gone', async () => {
   const registry = await openRegistry();
   const changes: boolean[] = [];
-  const stop = registry.onChange(() => changes.push(registry.published('notes')));
-  const created = await registry.create('notes', '.md', attribution);
+  const stop = registry.onChange(() =>
+    changes.push(registry.published(storedDocumentPath('notes.md'))),
+  );
+  const created = await registry.create(storedDocumentPath('notes.md'), attribution);
   stop();
 
   expect(created).toMatchObject({ ok: true });
   expect(changes.length).toBeGreaterThan(0);
   expect(changes[0]).toBe(false);
   expect(changes.at(-1)).toBe(true);
-  expect(registry.published('notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
 });
 
 test('a restore notifies listeners only after its publication token is gone', async () => {
   const registry = await openRegistry();
-  await registry.create('notes', '.md', attribution);
-  const deleted = await registry.delete({ scope: 'doc', name: 'notes', attribution });
+  await registry.create(storedDocumentPath('notes.md'), attribution);
+  const deleted = await registry.delete({
+    scope: 'doc',
+    path: storedDocumentPath('notes.md'),
+    attribution,
+  });
   if (!deleted.ok || deleted.tombstone === undefined) throw new Error('seeding a tombstone failed');
 
   const changes: boolean[] = [];
-  const stop = registry.onChange(() => changes.push(registry.published('notes')));
+  const stop = registry.onChange(() =>
+    changes.push(registry.published(storedDocumentPath('notes.md'))),
+  );
   const restored = await registry.restoreDeleted({
     tombstone: deleted.tombstone,
     attribution,
@@ -447,22 +480,27 @@ test('a restore notifies listeners only after its publication token is gone', as
   expect(changes.length).toBeGreaterThan(1);
   expect(changes[0]).toBe(false);
   expect(changes.at(-1)).toBe(true);
-  expect(registry.published('notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
 });
 
 test('without the option every name serves and the catalog operations behave as before', async () => {
   const registry = await openRegistry(false);
-  expect(registry.published('notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
   const held = seam.holdTransactionAt(1);
-  const creating = registry.create('notes', '.md', attribution);
+  const creating = registry.create(storedDocumentPath('notes.md'), attribution);
   await held.reached;
-  expect(registry.published('notes')).toBe(true);
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
   held.release();
   expect(await creating).toMatchObject({ ok: true });
   await expect(
-    registry.rename({ scope: 'doc', from: 'notes', to: 'journal', attribution }),
+    registry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('notes.md'),
+      to: storedDocumentPath('journal.md'),
+      attribution,
+    }),
   ).resolves.toMatchObject({ ok: true });
-  expect(registry.list()).toEqual(['journal']);
+  expect(registry.list()).toEqual(['journal.md']);
 });
 
 test('a direct create whose catalog transaction committed and then threw keeps the name unready until the repair restores it', async () => {
@@ -470,10 +508,10 @@ test('a direct create whose catalog transaction committed and then threw keeps t
   const failure = new Error('post-commit bookkeeping failed');
   seam.failNextTransactionAfterCommit(failure);
 
-  await expect(registry.create('notes', '.md', attribution)).rejects.toBe(failure);
+  await expect(registry.create(storedDocumentPath('notes.md'), attribution)).rejects.toBe(failure);
 
-  expect(registry.published('notes')).toBe(true);
-  expect(registry.idForName('notes')).toEqual(expect.any(String));
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toEqual(expect.any(String));
 });
 
 test('a direct create whose catalog transaction committed and then threw stays unavailable until the existing owner repairs it', async () => {
@@ -482,15 +520,15 @@ test('a direct create whose catalog transaction committed and then threw stays u
   const failure = new Error('post-commit bookkeeping failed');
   seam.failNextTransactionAfterCommit(failure);
 
-  await expect(registry.create('notes', '.md', attribution)).rejects.toBe(failure);
+  await expect(registry.create(storedDocumentPath('notes.md'), attribution)).rejects.toBe(failure);
 
-  expect(registry.published('notes')).toBe(false);
-  expect(registry.idForName('notes')).toBeUndefined();
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(false);
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toBeUndefined();
 
   seam.resumeReplicaReads();
   await registry.enumerate();
-  expect(registry.published('notes')).toBe(true);
-  expect(registry.idForName('notes')).toEqual(expect.any(String));
+  expect(registry.published(storedDocumentPath('notes.md'))).toBe(true);
+  expect(registry.idForPath(storedDocumentPath('notes.md'))).toEqual(expect.any(String));
 });
 
 test('without the option, a create that committed and then threw while the replica could not be read is listed by the next advisory read', async () => {
@@ -500,10 +538,10 @@ test('without the option, a create that committed and then threw while the repli
   const failure = new Error('post-commit bookkeeping failed');
   seam.failNextTransactionAfterCommit(failure);
 
-  await expect(registry.create('notes', '.md', attribution)).rejects.toBe(failure);
+  await expect(registry.create(storedDocumentPath('notes.md'), attribution)).rejects.toBe(failure);
   seam.resumeReplicaReads();
 
-  expect(await registry.admittedNames()).toEqual(['notes']);
+  expect(await registry.admittedNames()).toEqual(['notes.md']);
 });
 
 test('without the option, a create whose replica apply threw is listed by the next advisory read', async () => {
@@ -517,9 +555,9 @@ test('without the option, a create whose replica apply threw is listed by the ne
     addDoc.mockRestore();
   });
 
-  await expect(registry.create('notes', '.md', attribution)).rejects.toBe(failure);
+  await expect(registry.create(storedDocumentPath('notes.md'), attribution)).rejects.toBe(failure);
 
-  expect(await registry.admittedNames()).toEqual(['notes']);
+  expect(await registry.admittedNames()).toEqual(['notes.md']);
 });
 
 async function storeTextFile(registry: SqliteDocRegistry, filename: string, text: string) {
@@ -596,11 +634,11 @@ test('without the option, an exec whose canonical write committed but which thre
         await writePlan(plan, seam.db);
         throw failure;
       },
-      execRequest({ createdDocs: [{ name: 'fresh', suffix: '.md' }] }),
+      execRequest({ createdDocs: [storedDocumentPath('fresh.md')] }),
     ),
   ).rejects.toBe(failure);
 
-  expect(await registry.admittedNames()).toEqual(['fresh']);
+  expect(await registry.admittedNames()).toEqual(['fresh.md']);
 });
 
 test('the advisory read returns the same frozen list until the catalog changes, and a new one after a create, a rename and a delete', async () => {
@@ -609,17 +647,22 @@ test('the advisory read returns the same frozen list until the catalog changes, 
   expect(Object.isFrozen(empty)).toBe(true);
   expect(await registry.admittedNames()).toBe(empty);
 
-  await registry.create('notes', '.md', attribution);
+  await registry.create(storedDocumentPath('notes.md'), attribution);
   const created = await registry.admittedNames();
-  expect(created).toEqual(['notes']);
+  expect(created).toEqual(['notes.md']);
   expect(await registry.admittedNames()).toBe(created);
 
-  await registry.rename({ scope: 'doc', from: 'notes', to: 'journal', attribution });
+  await registry.rename({
+    scope: 'doc',
+    from: storedDocumentPath('notes.md'),
+    to: storedDocumentPath('journal.md'),
+    attribution,
+  });
   const renamed = await registry.admittedNames();
-  expect(renamed).toEqual(['journal']);
+  expect(renamed).toEqual(['journal.md']);
   expect(renamed).not.toBe(created);
 
-  await registry.delete({ scope: 'doc', name: 'journal', attribution });
+  await registry.delete({ scope: 'doc', path: storedDocumentPath('journal.md'), attribution });
   const deleted = await registry.admittedNames();
   expect(deleted).toEqual([]);
   expect(deleted).not.toBe(renamed);

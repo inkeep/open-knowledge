@@ -27,7 +27,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountPage(markdown: string, docName = 'notes/today'): Editor {
+function mountPage(markdown: string, docName = 'notes/today.md'): Editor {
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -116,7 +116,6 @@ test('a sidebar page dropped between two paragraphs is inserted there as its own
     sidebarDragData({
       v: 2,
       kind: 'doc',
-      docName: 'guides/setup',
       path: storedDocumentPath('guides/setup.md'),
       size: null,
     }),
@@ -148,7 +147,7 @@ test('a sidebar image dropped between two paragraphs is inserted as an image blo
 });
 
 test('a sidebar document with no embed shape becomes a link relative to the page with the caret after it', () => {
-  const editor = mountPage('Bravo\n\nCharlie', 'notes/today');
+  const editor = mountPage('Bravo\n\nCharlie', 'notes/today.md');
   const gap = gapAfterFirstBlock(editor);
 
   dispatchDrag(
@@ -158,7 +157,6 @@ test('a sidebar document with no embed shape becomes a link relative to the page
     sidebarDragData({
       v: 2,
       kind: 'doc',
-      docName: 'diagrams/flow.mmd',
       path: storedDocumentPath('diagrams/flow.mmd'),
       size: null,
     }),
@@ -170,7 +168,7 @@ test('a sidebar document with no embed shape becomes a link relative to the page
 });
 
 test('a sidebar document whose path has spaces saves as one link to that file', () => {
-  const editor = mountPage('Bravo\n\nCharlie', 'notes/today');
+  const editor = mountPage('Bravo\n\nCharlie', 'notes/today.md');
 
   dispatchDrag(
     editor,
@@ -179,7 +177,6 @@ test('a sidebar document whose path has spaces saves as one link to that file', 
     sidebarDragData({
       v: 2,
       kind: 'doc',
-      docName: 'Team Notes/Data Flow.mmd',
       path: storedDocumentPath('Team Notes/Data Flow.mmd'),
       size: null,
     }),
@@ -194,7 +191,7 @@ test('a sidebar document whose path has spaces saves as one link to that file', 
     }),
   ]);
   const href = saved?.[0]?.marks?.[0]?.attrs?.href;
-  expect(resolveAssetBrainPath(String(href), 'notes/today', { literal: false })).toBe(
+  expect(resolveAssetBrainPath(String(href), 'notes/today.md', { literal: false })).toBe(
     'Team Notes/Data Flow.mmd',
   );
 });
@@ -202,7 +199,7 @@ test('a sidebar document whose path has spaces saves as one link to that file', 
 test.each(['deploy.sh', 'build.py', 'main.rs'])(
   'a sidebar file named like a web address, %s, stays a link to that file',
   (name) => {
-    const editor = mountPage('Bravo\n\nCharlie', 'notes/today');
+    const editor = mountPage('Bravo\n\nCharlie', 'notes/today.md');
 
     dispatchDrag(
       editor,
@@ -211,7 +208,6 @@ test.each(['deploy.sh', 'build.py', 'main.rs'])(
       sidebarDragData({
         v: 2,
         kind: 'doc',
-        docName: `notes/${name}`,
         path: storedDocumentPath(`notes/${name}`),
         size: null,
       }),
@@ -231,7 +227,6 @@ test('a sidebar file whose name has a blank line is claimed and inserts nothing'
     sidebarDragData({
       v: 2,
       kind: 'doc',
-      docName: 'notes/a\n\n<https:evil.example>\n\nb.mmd',
       path: storedDocumentPath('notes/a\n\n<https:evil.example>\n\nb.mmd'),
       size: null,
     }),
@@ -244,7 +239,6 @@ test('a sidebar file whose name has a blank line is claimed and inserts nothing'
 const pageLink: SidebarDragPayload = {
   v: 2,
   kind: 'doc',
-  docName: 'guides/setup',
   path: storedDocumentPath('guides/setup.md'),
   size: null,
 };
@@ -304,7 +298,6 @@ test('a drop is its own undo step between the typing before and after it', () =>
     sidebarDragData({
       v: 2,
       kind: 'doc',
-      docName: 'guides/setup',
       path: storedDocumentPath('guides/setup.md'),
       size: null,
     }),
@@ -323,7 +316,6 @@ test("a sidebar drop of a payload this window's sidebar did not write is claimed
   const written = sidebarDragData({
     v: 2,
     kind: 'doc',
-    docName: 'guides/setup',
     path: storedDocumentPath('guides/setup.md'),
     size: null,
   });
@@ -331,7 +323,6 @@ test("a sidebar drop of a payload this window's sidebar did not write is claimed
     [OK_SIDEBAR_DRAG_MIME]: JSON.stringify({
       v: 2,
       kind: 'doc',
-      docName: 'guides/other',
       path: 'guides/other.md',
       size: null,
     }),
@@ -352,7 +343,6 @@ test('a sidebar drag over the page is accepted as a copy, kept from the page, an
   const transfer = sidebarDragData({
     v: 2,
     kind: 'doc',
-    docName: 'guides/setup',
     path: storedDocumentPath('guides/setup.md'),
     size: null,
   });

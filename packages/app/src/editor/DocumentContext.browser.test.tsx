@@ -3,6 +3,7 @@ import {
   LINEAGE_DOC_ID_KEY,
 } from '@inkeep/openknowledge-core/constants/doc-lifecycle';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { RenamedDocMapping } from '@inkeep/openknowledge-core/schemas/api';
 import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useLayoutEffect, useState } from 'react';
@@ -54,7 +55,7 @@ vi.mock('@/lib/storage-scope', async (importOriginal) => ({
   brainStorageScope: () => shownBrain.scope,
 }));
 
-const TAB_SESSION_NAME = 'ok@local/11111111-2222-4333-8444-555555555555:editor-tabs-v2';
+const TAB_SESSION_NAME = 'ok@local/11111111-2222-4333-8444-555555555555:editor-tabs-v3';
 
 vi.doMock('@/lib/use-collab-url', () => ({
   useCollabUrl: () => ({
@@ -92,10 +93,10 @@ function listDocuments(documents: Readonly<Record<string, string>>): void {
   onTestFinished(__resetPageListCacheForTests);
 }
 
-const PINNED_TAB_ID = docTabId('Pinned');
-const OTHER_TAB_ID = docTabId('Other');
-const THIRD_TAB_ID = docTabId('Third');
-const PREVIEW_TAB_ID = docTabId('Preview');
+const PINNED_TAB_ID = docTabId('Pinned.md');
+const OTHER_TAB_ID = docTabId('Other.md');
+const THIRD_TAB_ID = docTabId('Third.md');
+const PREVIEW_TAB_ID = docTabId('Preview.md');
 const LICENSE_TAB_ID = assetTabId('LICENSE');
 const SKILL_TAB_ID = skillFileTabId({ scope: 'project', name: 'example', path: 'SKILL.md' });
 const originalFetch = globalThis.fetch;
@@ -354,14 +355,14 @@ function CloseActiveHarness() {
       <button type="button" onClick={() => ctx.focusPane('pane-right')}>
         Focus right
       </button>
-      <button type="button" onClick={() => ctx.openDocument('Other')}>
+      <button type="button" onClick={() => ctx.openDocument('Other.md')}>
         Open other
       </button>
       <button
         type="button"
         onClick={() =>
           ctx.openTarget(
-            { kind: 'doc', target: 'Other', docName: 'Other' },
+            { kind: 'doc', target: 'Other.md', docName: 'Other.md' },
             { disposition: 'permanent', consumeActiveNewTab: true },
           )
         }
@@ -468,7 +469,7 @@ function OpenPreviewDuringRestoreHarness() {
         type="button"
         onClick={() =>
           ctx.openTarget(
-            { kind: 'doc', target: 'Preview', docName: 'Preview' },
+            { kind: 'doc', target: 'Preview.md', docName: 'Preview.md' },
             { disposition: 'preview', consumeActiveNewTab: true },
           )
         }
@@ -515,7 +516,7 @@ function PaneWorkspaceHarness() {
         type="button"
         onClick={() =>
           ctx.openTarget(
-            { kind: 'doc', target: 'Third', docName: 'Third' },
+            { kind: 'doc', target: 'Third.md', docName: 'Third.md' },
             { disposition: 'permanent', consumeActiveNewTab: true },
           )
         }
@@ -840,7 +841,7 @@ describe('DocumentContext tab close force contract', () => {
     mockCollabUrl = 'ws://localhost:1/collab';
     globalThis.fetch = vi.fn(() => Promise.reject(new Error('unexpected fetch'))) as never;
     seedThreeTabSession();
-    listDocuments({ [OTHER_TAB_ID]: `${OTHER_TAB_ID}.md` });
+    listDocuments({ [OTHER_TAB_ID]: OTHER_TAB_ID });
     render(<CloseActiveHarness />, { wrapper: ProviderHarness });
 
     const user = userEvent.setup();
@@ -1290,7 +1291,7 @@ describe('DocumentContext reorderTabs — order + drag-mutable pin', () => {
   });
 });
 
-const COLD_START_DOC = docTabId('event_watcher');
+const COLD_START_DOC = docTabId('event_watcher.md');
 const SAME_STEM_MD_TAB = docTabId('foo.md');
 const SAME_STEM_MDX_TAB = docTabId('foo.mdx');
 
@@ -1382,7 +1383,7 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
       window.location.hash = '#/event_watcher.md';
       const items = (docId: string) =>
         listedTabItems([
-          { kind: 'document', docName: 'event_watcher', docId, path: 'event_watcher.md' },
+          { kind: 'document', docName: 'event_watcher.md', docId, path: 'event_watcher.md' },
         ]);
       const old = items('old');
       const key = old.byAddress.get(COLD_START_DOC);
@@ -1399,28 +1400,28 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
       const replacement = listedTabItems([
         {
           kind: 'document',
-          docName: 'event_watcher',
+          docName: 'event_watcher.md',
           docId: 'replacement',
           path: 'event_watcher.md',
         },
         ...(moved
-          ? [{ kind: 'document', docName: 'archive', docId: 'old', path: 'archive.md' }]
+          ? [{ kind: 'document', docName: 'archive.md', docId: 'old', path: 'archive.md' }]
           : []),
       ]);
       act(() =>
         result.current.syncOpenTabsWithKnownTargets({
-          pages: new Set(moved ? ['event_watcher', 'archive'] : ['event_watcher']),
+          pages: new Set(moved ? ['event_watcher.md', 'archive.md'] : ['event_watcher.md']),
           folderPaths: new Set(),
           assetPaths: new Set(),
           index: documentIndexOf(
-            new Map([['event_watcher', storedDocumentPath('event_watcher.md')]]),
+            new Map([['event_watcher.md', storedDocumentPath('event_watcher.md')]]),
             true,
             replacement,
           ),
         }),
       );
       expect(result.current.activeTabId).toBe(COLD_START_DOC);
-      if (moved) expect(result.current.openTabs).toContain('archive');
+      if (moved) expect(result.current.openTabs).toContain('archive.md');
       expect(
         JSON.parse(window.localStorage.getItem(TAB_SESSION_NAME) ?? '{}').panes[0].activeTabId,
       ).toBe(replacement.byAddress.get(COLD_START_DOC));
@@ -1434,8 +1435,8 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
     const renderTabs = () => renderHook(useDocumentContext, { wrapper: ProviderHarness });
     const first = renderTabs();
     await waitFor(() => expect(first.result.current.tabSessionLoaded).toBe(true));
-    act(() => first.result.current.openDocument('draft'));
-    act(() => first.result.current.pinTab('draft'));
+    act(() => first.result.current.openDocument('draft.md'));
+    act(() => first.result.current.pinTab('draft.md'));
     const targets = (docName: string, docId?: string) => ({
       pages: new Set([docName]),
       folderPaths: new Set<string>(),
@@ -1443,13 +1444,13 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
       index: documentIndexOf(
         new Map(),
         true,
-        listedTabItems([{ kind: 'document', docName, docId, path: `${docName}.md` }]),
+        listedTabItems([{ kind: 'document', docName, docId, path: docName }]),
       ),
     });
     const saved = () => JSON.parse(window.localStorage.getItem(TAB_SESSION_NAME) ?? '{}').panes[0];
-    act(() => first.result.current.syncOpenTabsWithKnownTargets(targets('draft')));
-    expect(saved().openTabs).toEqual(['draft']);
-    act(() => first.result.current.syncOpenTabsWithKnownTargets(targets('draft', 'd1')));
+    act(() => first.result.current.syncOpenTabsWithKnownTargets(targets('draft.md')));
+    expect(saved().openTabs).toEqual(['draft.md']);
+    act(() => first.result.current.syncOpenTabsWithKnownTargets(targets('draft.md', 'd1')));
     const key = saved().openTabs[0];
     expect(key).toContain('d1');
     expect(saved().pinnedTabIds).toEqual([key]);
@@ -1457,28 +1458,28 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
     window.location.hash = '';
     const { result } = renderTabs();
     await waitFor(() => expect(result.current.tabSessionLoaded).toBe(true));
-    act(() => result.current.syncOpenTabsWithKnownTargets(targets('moved/draft', 'd1')));
-    expect(result.current.openTabs).toEqual(['moved/draft']);
-    expect(result.current.pinnedTabIds).toEqual(['moved/draft']);
+    act(() => result.current.syncOpenTabsWithKnownTargets(targets('moved/draft.md', 'd1')));
+    expect(result.current.openTabs).toEqual(['moved/draft.md']);
+    expect(result.current.pinnedTabIds).toEqual(['moved/draft.md']);
     expect(saved().activeTabId).toBe(key);
-    act(() => result.current.syncOpenTabsWithKnownTargets(targets('moved/draft', 'd2')));
+    act(() => result.current.syncOpenTabsWithKnownTargets(targets('moved/draft.md', 'd2')));
     expect(result.current.openTabs).toEqual([]);
   });
 
   test('a reopened Brain skill stays selected when its replacement listing arrives', async () => {
     mockCollabUrl = 'ws://localhost:1/collab';
     globalThis.fetch = vi.fn<typeof fetch>(() => Promise.reject(new Error('unexpected fetch')));
-    const skill = '.agents/skills/triage/SKILL';
+    const skill = '.agents/skills/triage/SKILL.md';
     const { result } = renderHook(useDocumentContext, { wrapper: ProviderHarness });
     await waitFor(() => expect(result.current.tabSessionLoaded).toBe(true));
     const listSkill = (docId: string) => {
       const items = listedTabItems([
-        { kind: 'document', docName: 'note', path: 'note.md', docId: 'note' },
-        { kind: 'document', docName: skill, path: `${skill}.md`, docId },
+        { kind: 'document', docName: 'note.md', path: 'note.md', docId: 'note' },
+        { kind: 'document', docName: skill, path: skill, docId },
       ]);
       act(() =>
         result.current.syncOpenTabsWithKnownTargets({
-          pages: new Set(['note', skill]),
+          pages: new Set(['note.md', skill]),
           assetPaths: new Set(),
           folderPaths: new Set(),
           index: documentIndexOf(new Map(), true, items),
@@ -1491,7 +1492,7 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
       );
 
     listSkill('original');
-    act(() => result.current.openDocument('note'));
+    act(() => result.current.openDocument('note.md'));
     openSkill();
     expect(result.current.activeDocName).toBe(skill);
     const { activeProvider, providerPool } = result.current;
@@ -1502,29 +1503,29 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
       activeProvider.permissionDeniedHandler('doc-deleted');
       await clearing.mock.results[0]?.value;
     });
-    expect(result.current.openTabs).toEqual(['note']);
+    expect(result.current.openTabs).toEqual(['note.md']);
 
     openSkill();
     expect(result.current.activeDocName).toBe(skill);
     listSkill('returned');
     expect(result.current.activeDocName).toBe(skill);
     expect(result.current.documentViewOf(skill)).toBe('studio');
-    expect(result.current.openTabs).toEqual(['note', skill]);
+    expect(result.current.openTabs).toEqual(['note.md', skill]);
 
     listSkill('another');
-    expect(result.current.openTabs).toEqual(['note']);
+    expect(result.current.openTabs).toEqual(['note.md']);
   });
 
   test('a resync that reuses the old listing before the replacement arrives keeps the reopened skill selected', async () => {
     mockCollabUrl = 'ws://localhost:1/collab';
     globalThis.fetch = vi.fn<typeof fetch>(() => Promise.reject(new Error('unexpected fetch')));
-    const skill = '.agents/skills/triage/SKILL';
+    const skill = '.agents/skills/triage/SKILL.md';
     const { result } = renderHook(useDocumentContext, { wrapper: ProviderHarness });
     await waitFor(() => expect(result.current.tabSessionLoaded).toBe(true));
     const listing = (docId: string) =>
       listedTabItems([
-        { kind: 'document', docName: 'note', path: 'note.md', docId: 'note' },
-        { kind: 'document', docName: skill, path: `${skill}.md`, docId },
+        { kind: 'document', docName: 'note.md', path: 'note.md', docId: 'note' },
+        { kind: 'document', docName: skill, path: skill, docId },
       ]);
     const sync = (items: ReturnType<typeof listedTabItems>, pages: string[]) =>
       act(() =>
@@ -1541,8 +1542,8 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
       );
 
     const original = listing('original');
-    sync(original, ['note', skill]);
-    act(() => result.current.openDocument('note'));
+    sync(original, ['note.md', skill]);
+    act(() => result.current.openDocument('note.md'));
     openSkill();
     const { activeProvider, providerPool } = result.current;
     if (!activeProvider || !providerPool) throw new Error('Expected the original skill editor');
@@ -1552,30 +1553,30 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
       activeProvider.permissionDeniedHandler('doc-deleted');
       await clearing.mock.results[0]?.value;
     });
-    expect(result.current.openTabs).toEqual(['note']);
+    expect(result.current.openTabs).toEqual(['note.md']);
 
     openSkill();
-    sync(original, ['note', skill, 'draft']);
+    sync(original, ['note.md', skill, 'draft.md']);
     expect(result.current.activeDocName).toBe(skill);
-    sync(listing('returned'), ['note', skill, 'draft']);
+    sync(listing('returned'), ['note.md', skill, 'draft.md']);
     expect(result.current.activeDocName).toBe(skill);
-    expect(result.current.openTabs).toEqual(['note', skill]);
+    expect(result.current.openTabs).toEqual(['note.md', skill]);
   });
 
   test('a stale listing read before the removal keeps the reopened skill selected', async () => {
     mockCollabUrl = 'ws://localhost:1/collab';
     globalThis.fetch = vi.fn<typeof fetch>(() => Promise.reject(new Error('unexpected fetch')));
-    const skill = '.agents/skills/triage/SKILL';
+    const skill = '.agents/skills/triage/SKILL.md';
     const { result } = renderHook(useDocumentContext, { wrapper: ProviderHarness });
     await waitFor(() => expect(result.current.tabSessionLoaded).toBe(true));
     const listSkill = (docId: string) => {
       const items = listedTabItems([
-        { kind: 'document', docName: 'note', path: 'note.md', docId: 'note' },
-        { kind: 'document', docName: skill, path: `${skill}.md`, docId },
+        { kind: 'document', docName: 'note.md', path: 'note.md', docId: 'note' },
+        { kind: 'document', docName: skill, path: skill, docId },
       ]);
       act(() =>
         result.current.syncOpenTabsWithKnownTargets({
-          pages: new Set(['note', skill]),
+          pages: new Set(['note.md', skill]),
           assetPaths: new Set(),
           folderPaths: new Set(),
           index: documentIndexOf(new Map(), true, items),
@@ -1588,7 +1589,7 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
       );
 
     listSkill('original');
-    act(() => result.current.openDocument('note'));
+    act(() => result.current.openDocument('note.md'));
     openSkill();
     const { activeProvider, providerPool } = result.current;
     if (!activeProvider || !providerPool) throw new Error('Expected the original skill editor');
@@ -1598,7 +1599,7 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
       activeProvider.permissionDeniedHandler('doc-deleted');
       await clearing.mock.results[0]?.value;
     });
-    expect(result.current.openTabs).toEqual(['note']);
+    expect(result.current.openTabs).toEqual(['note.md']);
 
     openSkill();
     expect(result.current.activeDocName).toBe(skill);
@@ -1606,25 +1607,25 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
     expect(result.current.activeDocName).toBe(skill);
     listSkill('returned');
     expect(result.current.activeDocName).toBe(skill);
-    expect(result.current.openTabs).toEqual(['note', skill]);
+    expect(result.current.openTabs).toEqual(['note.md', skill]);
   });
 
   test('a skill retargeted to Global and back under the relocation hold stays selected when its returned listing arrives', async () => {
     mockCollabUrl = 'ws://localhost:1/collab';
     globalThis.fetch = vi.fn<typeof fetch>(() => Promise.reject(new Error('unexpected fetch')));
     const name = 'triage';
-    const skill = `.agents/skills/${name}/SKILL`;
+    const skill = `.agents/skills/${name}/SKILL.md`;
     const globalSkillTab = skillFileTabId({ scope: 'global', name, path: 'SKILL.md' });
     const { result } = renderHook(useDocumentContext, { wrapper: ProviderHarness });
     await waitFor(() => expect(result.current.tabSessionLoaded).toBe(true));
     const listSkill = (docId: string) => {
       const items = listedTabItems([
-        { kind: 'document', docName: 'note', path: 'note.md', docId: 'note' },
-        { kind: 'document', docName: skill, path: `${skill}.md`, docId },
+        { kind: 'document', docName: 'note.md', path: 'note.md', docId: 'note' },
+        { kind: 'document', docName: skill, path: skill, docId },
       ]);
       act(() =>
         result.current.syncOpenTabsWithKnownTargets({
-          pages: new Set(['note', skill]),
+          pages: new Set(['note.md', skill]),
           assetPaths: new Set(),
           folderPaths: new Set(),
           index: documentIndexOf(new Map(), true, items),
@@ -1637,7 +1638,7 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
       );
 
     listSkill('original');
-    act(() => result.current.openDocument('note'));
+    act(() => result.current.openDocument('note.md'));
     act(() =>
       result.current.openTarget(docNavigationTarget(skill, 'studio'), { disposition: 'preview' }),
     );
@@ -1653,18 +1654,18 @@ describe('DocumentContext syncOpenTabsWithKnownTargets — cold-start hash prese
         activeProvider.permissionDeniedHandler('doc-deleted');
         await clearing.mock.results[0]?.value;
       });
-      expect(result.current.openTabs).toEqual(['note', skill]);
+      expect(result.current.openTabs).toEqual(['note.md', skill]);
       followMove(skill, globalSkillTab);
     } finally {
       endSkillRelocation('project', name);
     }
-    expect(result.current.openTabs).toEqual(['note', globalSkillTab]);
+    expect(result.current.openTabs).toEqual(['note.md', globalSkillTab]);
 
     followMove(globalSkillTab, skill);
     expect(result.current.activeDocName).toBe(skill);
     listSkill('returned');
     expect(result.current.activeDocName).toBe(skill);
-    expect(result.current.openTabs).toEqual(['note', skill]);
+    expect(result.current.openTabs).toEqual(['note.md', skill]);
   });
 
   test('a page renamed and undone before a listing shows the rename follows a later move after it is closed and reopened', async () => {
@@ -2479,7 +2480,7 @@ describe('DocumentContext tab restore', () => {
     onTestFinished(() => window.history.replaceState(null, '', original));
     const { pathname } = window.location;
     window.history.pushState({}, '', `${pathname}?settings=preferences`);
-    listDocuments({ [OTHER_TAB_ID]: `${OTHER_TAB_ID}.md` });
+    listDocuments({ [OTHER_TAB_ID]: OTHER_TAB_ID });
     render(<PaneWorkspaceHarness />, { wrapper: ProviderHarness });
     act(() => {
       stub.resolveSession();
@@ -2610,7 +2611,7 @@ describe('DocumentContext tab restore', () => {
       ),
     );
     window.okDesktop = stub.bridge;
-    window.location.hash = '#/Other';
+    window.location.hash = '#/Other.md';
 
     render(<OpenPreviewDuringRestoreHarness />, { wrapper: ProviderHarness });
 
@@ -2640,7 +2641,7 @@ describe('DocumentContext tab restore', () => {
       ),
     );
     window.okDesktop = stub.bridge;
-    window.location.hash = '#/Other';
+    window.location.hash = '#/Other.md';
 
     render(<CloseActiveHarness />, { wrapper: ProviderHarness });
 
@@ -2671,7 +2672,7 @@ describe('DocumentContext pane workspace', () => {
 
   test('restores pane membership and projects the focused pane through compatibility globals', async () => {
     seedPaneWorkspaceSession();
-    listDocuments({ [OTHER_TAB_ID]: `${OTHER_TAB_ID}.md` });
+    listDocuments({ [OTHER_TAB_ID]: OTHER_TAB_ID });
     render(<PaneWorkspaceHarness />, { wrapper: ProviderHarness });
 
     expect(screen.getByTestId('pane-count').textContent).toBe('2');
@@ -2783,9 +2784,9 @@ describe('DocumentContext pane workspace', () => {
   });
 });
 
-const RENAME_FOO = docTabId('foo');
-const RENAME_BAR = docTabId('bar');
-const RENAME_BAZZ = docTabId('bazz');
+const RENAME_FOO = docTabId('foo.md');
+const RENAME_BAR = docTabId('bar.md');
+const RENAME_BAZZ = docTabId('bazz.md');
 
 function seedRenameSession() {
   window.localStorage.setItem(
@@ -2801,7 +2802,7 @@ function seedRenameSession() {
   );
 }
 
-function RenameHarness({ fromDocName, toDocName }: { fromDocName: string; toDocName: string }) {
+function RenameHarness({ fromPath, toPath }: RenamedDocMapping) {
   const ctx = useDocumentContext();
   return (
     <>
@@ -2810,7 +2811,7 @@ function RenameHarness({ fromDocName, toDocName }: { fromDocName: string; toDocN
       <span data-testid="active-tab">{ctx.activeTabId ?? ''}</span>
       <button
         type="button"
-        onClick={() => void ctx.reconcileLocalRename({ renamed: [{ fromDocName, toDocName }] })}
+        onClick={() => void ctx.reconcileLocalRename({ renamed: [{ fromPath, toPath }] })}
       >
         Rename
       </button>
@@ -2844,7 +2845,7 @@ describe('DocumentContext local rename reconciliation — preserves tab position
 
   test('renaming an open tab keeps its index in both openTabs and visibleTabIds', async () => {
     seedRenameSession();
-    render(<RenameHarness fromDocName="foo" toDocName="bazz" />, {
+    render(<RenameHarness fromPath="foo.md" toPath="bazz.md" />, {
       wrapper: ProviderHarness,
     });
 
@@ -2860,7 +2861,7 @@ describe('DocumentContext local rename reconciliation — preserves tab position
 
   test('renaming the active tab commits the remapped tab id to activeTabId', async () => {
     seedRenameSession();
-    render(<RenameHarness fromDocName="foo" toDocName="bazz" />, {
+    render(<RenameHarness fromPath="foo.md" toPath="bazz.md" />, {
       wrapper: ProviderHarness,
     });
 
@@ -2874,7 +2875,7 @@ describe('DocumentContext local rename reconciliation — preserves tab position
 
   test('renaming a non-active tab leaves activeTabId untouched', async () => {
     seedRenameSession();
-    render(<RenameHarness fromDocName="bar.md" toDocName="bazz.md" />, {
+    render(<RenameHarness fromPath="bar.md" toPath="bazz.md" />, {
       wrapper: ProviderHarness,
     });
 
@@ -2884,6 +2885,7 @@ describe('DocumentContext local rename reconciliation — preserves tab position
     await user.click(screen.getByRole('button', { name: 'Rename' }));
 
     expect(screen.getByTestId('active-tab').textContent).toBe(RENAME_FOO);
+    expect(screen.getByTestId('open-tabs').textContent).toBe(`${RENAME_FOO}|${RENAME_BAZZ}`);
   });
 
   test('auth rename navigates when the current target matches even if another pool doc is active', async () => {

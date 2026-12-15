@@ -7,6 +7,7 @@ import {
   type BrainOpenCheckFailure,
   CC1_MAX_OPEN_CHECK_FAILURES,
   createWikiEmbedResolver,
+  type DocumentPath,
   isBrainOpenRefusedError,
   type LocalImportProgress,
 } from '@inkeep/openknowledge-core';
@@ -49,7 +50,6 @@ import {
   StoredPayloadIntegrityError,
 } from '@inkeep/openknowledge-sqlite-storage/persistence/payloads';
 import { replayDocStateInTransaction } from '@inkeep/openknowledge-sqlite-storage/persistence/replay';
-import { toDocName } from '@inkeep/openknowledge-sqlite-storage/registry/catalog/names';
 import { PORTABLE_NAME_VERSION } from '@inkeep/openknowledge-sqlite-storage/registry/catalog/portable-name';
 import {
   insertFolderRows,
@@ -62,7 +62,7 @@ import { HeadMirrorProjection } from '@inkeep/openknowledge-sqlite-storage/searc
 import * as Y from 'yjs';
 import { type AssetLaneFilter, scanStorableDiskAssets } from './asset-lane.ts';
 import { readBrainDirectoryIdentity } from './brain-directory-identity.ts';
-import { importedSuffixForFile, inImportScope } from './document-class.ts';
+import { documentPathOfFile, inImportScope } from './document-class.ts';
 import { brainFolderIdentity, type FolderIdentity } from './folder-identity.ts';
 import {
   assertRootIdentity,
@@ -430,7 +430,7 @@ export class LocalBrainImport {
   #verifiedRound: string | undefined;
   #verifiedFiles = new Map<string, { readonly docId: string; readonly file: ImportedFile }>();
   #activatedSeqs = new Map<string, number>();
-  #importedPages = new Map<string, ImportedPageIdentity>();
+  #importedPages = new Map<DocumentPath, ImportedPageIdentity>();
 
   private constructor(
     options: LocalImportOptions,
@@ -668,16 +668,16 @@ export class LocalBrainImport {
       })) {
         if (file.shadowed || !inImportScope(file, owned.has(file.relPath))) continue;
         walked.add(file.relPath);
-        const docName = toDocName(file.relPath);
+        const path = documentPathOfFile(file.relPath);
         const content = decodeUtf8(file.bytes);
         const icon = extractPageIcon(content);
-        this.#importedPages.set(docName, {
-          title: extractPageTitle(content, docName),
+        this.#importedPages.set(path, {
+          title: extractPageTitle(content, path),
           size: file.bytes.byteLength,
           ...(icon === undefined ? {} : { icon }),
         });
         if (captured.has(`${file.contentHash}${file.relPath}`)) continue;
-        const embeds = embedsFor?.(docName);
+        const embeds = embedsFor?.(path);
         window.push({
           file,
           embeds,
@@ -830,7 +830,7 @@ export class LocalBrainImport {
     return files;
   }
 
-  takeImportedPages(): ReadonlyMap<string, ImportedPageIdentity> {
+  takeImportedPages(): ReadonlyMap<DocumentPath, ImportedPageIdentity> {
     const pages = this.#importedPages;
     this.#importedPages = new Map();
     return pages;
@@ -936,7 +936,7 @@ export class LocalBrainImport {
 
   #adoptRespelledFolders(tx: ProjectTransaction, relPath: string): void {
     const { bindingId, projectId: brainId } = this.#options;
-    const parts = toDocName(relPath).split('/');
+    const parts = relPath.split('/');
     parts.pop();
     let parent: string | null = null;
     const traversed: string[] = [];
@@ -1001,9 +1001,9 @@ export class LocalBrainImport {
       'initial-import',
     );
     if (!existing) {
-      const parts = toDocName(file.relPath).split('/');
-      const name = parts.pop();
-      if (!name) throw new Error('Missing imported document name');
+      const parts = file.relPath.split('/');
+      const leaf = parts.pop();
+      if (!leaf) throw new Error('Missing imported document name');
       let parent: string | null = null;
       for (const part of parts) {
         const found: { folder_id: string; name: string } | undefined = tx.query<{
@@ -1023,14 +1023,12 @@ export class LocalBrainImport {
         parent = id;
       }
       const timestamp = Date.now();
-      const suffix = importedSuffixForFile(file.relPath);
       sqlCreateDoc({ brainId, now: () => timestamp }, tx, {
         id: docId,
         currentEpoch: epoch,
         parentFolderId: parent,
-        leaf: name,
-        suffix,
-        name: toDocName(file.relPath),
+        leaf,
+        path: documentPathOfFile(file.relPath),
         createdAt: timestamp,
       });
     }

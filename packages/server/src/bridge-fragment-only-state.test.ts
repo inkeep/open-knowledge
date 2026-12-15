@@ -9,7 +9,6 @@ import { AGENT_WRITE_ORIGIN, applyAgentMarkdownWrite } from './agent-sessions.ts
 import { withPreservedFragmentOnlyState } from './bridge-fragment-only-state.ts';
 import { fragmentHasCommentThreadMark } from './comments/mark-bridge.ts';
 import { applyDiskContentToDoc, FILE_WATCHER_ORIGIN } from './disk-content-intake.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import {
   findXmlTextContaining,
   plainText,
@@ -17,8 +16,6 @@ import {
 } from './fragment-text.test-helper.ts';
 import { mdManager, schema } from './md-manager.ts';
 import { setupServerObservers } from './server-observers.ts';
-
-const docExtensions = createDocExtensions();
 
 const BOB = 'Bob:';
 const CANONICAL_CALLOUT =
@@ -672,13 +669,7 @@ const WRITES_OF_AN_AUTHORED_CALLOUT: ReadonlyArray<{
     written: AGENT_REWRITTEN_CALLOUT,
     write: ({ server }) =>
       server.transact(
-        () =>
-          applyAgentMarkdownWrite(
-            docExtensions,
-            asDocument(server),
-            AGENT_REWRITTEN_CALLOUT,
-            'replace',
-          ),
+        () => applyAgentMarkdownWrite(asDocument(server), AGENT_REWRITTEN_CALLOUT, 'replace'),
         AGENT_WRITE_ORIGIN,
       ),
   },

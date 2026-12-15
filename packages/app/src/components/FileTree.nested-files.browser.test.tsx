@@ -6,6 +6,7 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
+import { isPagePath } from '@/lib/listed-entry';
 import { filesSettingsFixture } from '@/settings/root/files-settings-fixture.test-helper';
 import { deviceBrainSettingsKey } from '@/settings/root/settings-root';
 import { renderWithPersonalSettings } from '@/test-utils/personal-settings.test-helper';
@@ -16,12 +17,12 @@ import type { ResolvedNavigationTarget } from './navigation-targets';
 
 const MODIFIED = '2026-11-04T00:00:00.000Z';
 
-function page(docName: string): FileEntry {
-  return { kind: 'document', docName, docExt: '.md', size: 1, modified: MODIFIED };
+function page(path: string): FileEntry {
+  return { kind: 'document', docName: path, docExt: '.md', size: 1, modified: MODIFIED };
 }
 
-function textDocument(docName: string): FileEntry {
-  return { kind: 'document', docName, docExt: '', size: 1, modified: MODIFIED };
+function textDocument(path: string): FileEntry {
+  return { kind: 'document', docName: path, docExt: '', size: 1, modified: MODIFIED };
 }
 
 function image(path: string): FileEntry {
@@ -31,13 +32,13 @@ function image(path: string): FileEntry {
 
 const BRAIN: FileEntry[] = [
   { kind: 'folder', path: 'roadmap', size: 0, modified: MODIFIED },
-  page('roadmap/q1'),
-  page('roadmap'),
-  page('architecture'),
+  page('roadmap/q1.md'),
+  page('roadmap.md'),
+  page('architecture.md'),
   image('architecture.png'),
-  page('architecture-notes'),
-  page('budget'),
-  { kind: 'document', docName: 'budget.csv', docExt: '.csv', size: 1, modified: MODIFIED },
+  page('architecture-notes.md'),
+  page('budget.md'),
+  textDocument('budget.csv'),
   image('logo.png'),
 ];
 
@@ -112,9 +113,9 @@ async function requestFields(request: Request): Promise<ReadonlyMap<string, stri
   return new Map(Object.entries(body).map(([key, value]) => [key, String(value)]));
 }
 
-function withoutDocument(docName: string): void {
+function withoutDocument(path: string): void {
   scenario.project = scenario.project.filter(
-    (entry) => entry.kind !== 'document' || entry.docName !== docName,
+    (entry) => entry.kind !== 'document' || entry.docName !== path,
   );
 }
 
@@ -129,15 +130,17 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   }
   if (pathname === '/api/rename-path' && request.method === 'POST') {
     const fields = await requestFields(request);
-    const fromDocName = (fields.get('fromPath') ?? '').replace(/\.md$/, '');
+    const fromPath = fields.get('fromPath') ?? '';
     const toPath = fields.get('toPath') ?? '';
-    const toDocName = toPath.replace(/\.md$/, '');
-    withoutDocument(fromDocName);
+    withoutDocument(fromPath);
     scenario.project = [
       ...scenario.project,
-      toDocName === toPath ? textDocument(toDocName) : page(toDocName),
+      isPagePath(toPath) ? page(toPath) : textDocument(toPath),
     ];
-    return Response.json({ renamed: [{ fromDocName, toDocName }], renamedAssets: [] });
+    return Response.json({
+      renamed: [{ fromPath, toPath }],
+      renamedAssets: [],
+    });
   }
   const listing = parseNamespaceRequest(request.url, init);
   if (listing === undefined) return Response.json({});
@@ -294,7 +297,7 @@ describe('Folders first, nested files', () => {
 
     await userEvent.click(row('budget.md'));
 
-    await waitFor(() => expect(scenario.opened).toContain('budget'));
+    await waitFor(() => expect(scenario.opened).toContain('budget.md'));
     expect(visibleOrder()).not.toContain('budget.csv');
   });
 
@@ -394,8 +397,8 @@ describe('Folders first, nested files', () => {
 
   const architecturePage = {
     kind: 'doc',
-    target: 'architecture',
-    docName: 'architecture',
+    target: 'architecture.md',
+    docName: 'architecture.md',
   } satisfies ResolvedNavigationTarget;
 
   test('deleting a collapsed page leaves the file it held as its own row', async () => {
@@ -461,8 +464,8 @@ describe('Renaming a page to a text name', () => {
     act(() =>
       emitFileTreeMenuActionRename({
         kind: 'doc',
-        target: 'architecture-notes',
-        docName: 'architecture-notes',
+        target: 'architecture-notes.md',
+        docName: 'architecture-notes.md',
       }),
     );
     const input = await waitFor(() => {

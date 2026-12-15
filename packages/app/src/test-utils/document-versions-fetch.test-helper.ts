@@ -1,28 +1,28 @@
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
-import { filePathToDocName } from '@/lib/doc-hash';
+import { isPagePath, pageExtensionOf } from '@/lib/listed-entry';
 import { brainApiQuery, brainApiRoute } from '@/test-utils/brain-api-fetch.test-helper';
 
 const documentIds = new Map<string, string>();
-const documentNames = new Map<string, string>();
+const documentPaths = new Map<string, string>();
 
-export function documentIdOf(docName: string): string {
-  const held = documentIds.get(docName);
+export function documentIdOf(path: string): string {
+  const held = documentIds.get(path);
   if (held !== undefined) return held;
   const minted = generateResourceId('document');
-  documentIds.set(docName, minted);
-  documentNames.set(minted, docName);
+  documentIds.set(path, minted);
+  documentPaths.set(minted, path);
   return minted;
 }
 
 export function documentMetadata(path: string) {
-  const docName = filePathToDocName(path);
+  const leaf = path.slice(path.lastIndexOf('/') + 1);
   return {
     kind: 'document',
-    id: documentIdOf(docName),
+    id: documentIdOf(path),
     brainId: 'brn_01jcx3r7m8e9fq2v5w6yz0brn1',
     path,
-    title: docName.slice(docName.lastIndexOf('/') + 1),
-    documentType: docName === path ? 'text' : 'markdown',
+    title: leaf.slice(0, leaf.length - pageExtensionOf(leaf).length),
+    documentType: isPagePath(path) ? 'markdown' : 'text',
     size: 0,
     version: 'e1.1',
     executable: false,
@@ -48,15 +48,15 @@ const HEADINGS_ROUTE = /^documents\/([^/]+)\/headings$/;
 export function headingsDocName(input: RequestInfo | URL): string | null {
   const match = HEADINGS_ROUTE.exec(brainApiRoute(input) ?? '');
   if (match === null) return null;
-  return documentNames.get(decodeURIComponent(match[1] ?? '')) ?? null;
+  return documentPaths.get(decodeURIComponent(match[1] ?? '')) ?? null;
 }
 
 export function documentHeadingsAnswer(
-  docName: string,
+  path: string,
   items: readonly unknown[],
   nextCursor: string | null = null,
 ): Response {
-  return Response.json({ document: documentMetadata(`${docName}.md`), items, nextCursor });
+  return Response.json({ document: documentMetadata(path), items, nextCursor });
 }
 
 export type DocumentVersionsRequest =
@@ -70,12 +70,12 @@ export function documentVersionsRequest(input: RequestInfo | URL): DocumentVersi
   const match = VERSIONS_ROUTE.exec(brainApiRoute(input) ?? '');
   if (match === null) return null;
   const [, documentId = '', version, restore] = match;
-  const docName = documentNames.get(decodeURIComponent(documentId));
-  if (docName === undefined) return null;
-  if (version === undefined) return { kind: 'list', docName, query: brainApiQuery(input) };
+  const path = documentPaths.get(decodeURIComponent(documentId));
+  if (path === undefined) return null;
+  if (version === undefined) return { kind: 'list', docName: path, query: brainApiQuery(input) };
   return {
     kind: restore === undefined ? 'get' : 'restore',
-    docName,
+    docName: path,
     version: decodeURIComponent(version),
   };
 }

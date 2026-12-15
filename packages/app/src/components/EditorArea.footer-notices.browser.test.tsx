@@ -5,8 +5,8 @@ import { page, userEvent } from 'vitest/browser';
 import { hashFromDocPath, hashFromStudioDocName } from '@/lib/doc-hash';
 import { openPaneWindow } from './pane-window.test-helper';
 
-function pageHash(docName: string, anchor?: string | null): string {
-  return hashFromDocPath(storedDocumentPath(`${docName}.md`), anchor);
+function pageHash(path: string, anchor?: string | null): string {
+  return hashFromDocPath(storedDocumentPath(path), anchor);
 }
 
 function renderedTextWidth(element: Element) {
@@ -18,11 +18,11 @@ function renderedTextWidth(element: Element) {
 test('a modified skill keeps its source by Ask AI and folds its pane actions at 383px', async ({
   onTestFinished,
 }) => {
-  const skillDoc = '.agents/skills/review/SKILL';
+  const skillDoc = '.agents/skills/review/SKILL.md';
   const sourceName = 'example-organization/long-name-for-an-imported-skill-collection';
   const skill: PublicApiOutputs['brains']['skills']['list']['items'][number] = {
     name: 'review',
-    path: `${skillDoc}.md`,
+    path: skillDoc,
     description: null,
     hosts: ['agents'],
     symlinkedHosts: [],
@@ -47,7 +47,7 @@ test('a modified skill keeps its source by Ask AI and folds its pane actions at 
   let reverts = 0;
   await openPaneWindow({
     viewport: { width: 1900, height: 900 },
-    documents: ['first', skillDoc],
+    documents: ['first.md', skillDoc],
     answerRequest: (url) => {
       if (/^\/v1\/brains\/[^/]+\/skills$/.test(url.pathname)) {
         return Response.json({ items: [skill], nextCursor: null, etag: null, hostAliases: {} });

@@ -72,9 +72,9 @@ async function startFileServer(): Promise<TestServer> {
 }
 
 async function seedThroughBrain(server: InspectableServer, docName: string): Promise<void> {
-  await post(server.port, '/api/create-page', { path: `${docName}.md` });
+  await post(server.port, '/api/create-page', { path: docName });
   await agentWriteMd(server.port, REPLACED, { docName, position: 'replace' });
-  const filePath = join(server.contentDir, `${docName}.md`);
+  const filePath = join(server.contentDir, docName);
   await pollUntil(
     () =>
       existsSync(filePath) && readFileSync(filePath, 'utf-8').includes('REPLACED-DOCUMENT-ONLY'),
@@ -85,7 +85,7 @@ async function seedThroughBrain(server: InspectableServer, docName: string): Pro
 }
 
 async function seedOnDisk(server: TestServer, docName: string): Promise<void> {
-  writeFileSync(join(server.contentDir, `${docName}.md`), REPLACED, 'utf-8');
+  writeFileSync(join(server.contentDir, docName), REPLACED, 'utf-8');
   await pollUntil(() => isDocumentListed(server.port, docName), 20_000, 50, 'the seeded document');
 }
 
@@ -236,11 +236,11 @@ async function expectSameDocumentEditLands(opts: {
 describe('a tab still holding a replaced document reconnects at the reused path (local brain)', () => {
   test('the file is deleted and recreated while the tab is offline with an unsynced edit', async () => {
     const server = await startLocalBrainServer();
-    const docName = `path-reuse-disk-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `path-reuse-disk-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     await seedThroughBrain(server, docName);
     const registry = server.localBrain?.storage.docRegistry;
-    const replacedEpoch = registry?.currentEpochForName?.(docName);
+    const replacedEpoch = registry?.currentEpochForPath?.(docName);
     expect(typeof replacedEpoch).toBe('string');
 
     const tab = await openTabThenGoOffline(server.port, docName);
@@ -251,7 +251,7 @@ describe('a tab still holding a replaced document reconnects at the reused path 
     await pollUntil(async () => !(await isDocumentListed(server.port, docName)), 20_000, 50);
     writeFileSync(filePath, SUCCESSOR, 'utf-8');
     await pollUntil(() => isDocumentListed(server.port, docName), 20_000, 50);
-    const successorEpoch = registry?.currentEpochForName?.(docName);
+    const successorEpoch = registry?.currentEpochForPath?.(docName);
     expect(successorEpoch).not.toBe(replacedEpoch);
 
     const serverText = () =>
@@ -264,18 +264,18 @@ describe('a tab still holding a replaced document reconnects at the reused path 
       tab,
     });
     expect(epoch).toBe(successorEpoch);
-    expect(registry?.currentEpochForName?.(docName)).toBe(successorEpoch);
+    expect(registry?.currentEpochForPath?.(docName)).toBe(successorEpoch);
     expect(count(serverText(), STALE_TAB_EDIT)).toBe(0);
   }, 90_000);
 
   test('the document is deleted and created again through the API while the tab is offline', async () => {
     const server = await startLocalBrainServer();
-    const docName = `path-reuse-api-${crypto.randomUUID()}`;
+    const docName = `path-reuse-api-${crypto.randomUUID()}.md`;
     await seedThroughBrain(server, docName);
     const tab = await openTabThenGoOffline(server.port, docName);
 
-    await post(server.port, '/api/delete-path', { kind: 'file', path: `${docName}.md` });
-    await post(server.port, '/api/create-page', { path: `${docName}.md` });
+    await post(server.port, '/api/delete-path', { kind: 'file', path: docName });
+    await post(server.port, '/api/create-page', { path: docName });
     await agentWriteMd(server.port, SUCCESSOR, { docName, position: 'replace' });
 
     const serverText = () =>
@@ -283,16 +283,16 @@ describe('a tab still holding a replaced document reconnects at the reused path 
     const { epoch } = await expectOnlyTheNewDocument({
       port: server.port,
       docName,
-      filePath: join(server.contentDir, `${docName}.md`),
+      filePath: join(server.contentDir, docName),
       serverText,
       tab,
     });
-    expect(epoch).toBe(server.localBrain?.storage.docRegistry.currentEpochForName?.(docName));
+    expect(epoch).toBe(server.localBrain?.storage.docRegistry.currentEpochForPath?.(docName));
   }, 90_000);
 
   test('a tab of the same document reconnects with its offline edit and is not refused', async () => {
     const server = await startLocalBrainServer();
-    const docName = `path-reuse-same-${crypto.randomUUID()}`;
+    const docName = `path-reuse-same-${crypto.randomUUID()}.md`;
     await seedThroughBrain(server, docName);
     const tab = await openTabThenGoOffline(server.port, docName);
     typeOffline(tab.provider, SAME_DOC_EDIT);
@@ -310,8 +310,8 @@ describe('a tab still holding a replaced document reconnects at the reused path 
 describe('a tab still holding a replaced document reconnects at the reused path (file-backed server)', () => {
   test('the file is deleted and recreated while the tab is offline', async () => {
     const server = await startFileServer();
-    const docName = `path-reuse-file-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `path-reuse-file-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     await seedOnDisk(server, docName);
     const tab = await openTabThenGoOffline(server.port, docName);
 
@@ -333,7 +333,7 @@ describe('a tab still holding a replaced document reconnects at the reused path 
 
   test('a tab of the same document reconnects with its offline edit and is not refused', async () => {
     const server = await startFileServer();
-    const docName = `path-reuse-file-same-${crypto.randomUUID()}`;
+    const docName = `path-reuse-file-same-${crypto.randomUUID()}.md`;
     await seedOnDisk(server, docName);
     const tab = await openTabThenGoOffline(server.port, docName);
     typeOffline(tab.provider, SAME_DOC_EDIT);

@@ -23,6 +23,7 @@ import {
 } from '@/lib/documents-events';
 import { parseBrainSkillContentDocName, skillLiveDocName } from '@/lib/managed-artifact-doc-name';
 import { skillCopyHost, skillEntryFor } from '@/lib/skill-scope';
+import { SKILL_MD_PATH } from '@/lib/skill-sort';
 import { moveSkill } from '@/lib/skills-api';
 import { toast } from '@/lib/toast';
 
@@ -47,7 +48,7 @@ export function ManagedArtifactProperties({
         provider={provider}
         scope="project"
         name={brainSkillName}
-        path={`${docName}.md`}
+        path={docName}
       />
     );
   }
@@ -72,8 +73,7 @@ export function useManagedArtifactRetarget(): (
     const dest = docNavigationTarget(toDocName, view);
     if (activeDocName === fromDocName || opts?.sourceWasActive === true) {
       openTarget(dest, { tabBehavior: 'replace-active', disposition: 'preview' });
-      const hash = hashFromDocNavigationTarget(dest);
-      if (hash !== null) replaceHashWithoutNavigation(hash, 'preview');
+      replaceHashWithoutNavigation(hashFromDocNavigationTarget(dest), 'preview');
     } else if (openTabs.some((id) => docNameForTabId(id) === fromDocName)) {
       openTarget(dest);
       closeDocument(fromDocName);
@@ -116,8 +116,7 @@ export function useRenameSkill(): (
       (activeDocName === skillLiveDocName(skill.scope, skill.name) ||
         (skill.scope === 'project' &&
           parseBrainSkillContentDocName(activeDocName) === skill.name &&
-          (skill.host === undefined ||
-            locateServedSkillPath(`${activeDocName}.md`)?.host === skill.host)));
+          (skill.host === undefined || locateServedSkillPath(activeDocName)?.host === skill.host)));
     beginSkillRelocation(skill.scope, skill.name);
     beginSkillWrite(skill.scope, next);
     let result: Awaited<ReturnType<typeof moveSkill>>;
@@ -158,11 +157,11 @@ export function useRenameSkill(): (
     }
     const toDoc =
       skill.scope === 'project' && result.to !== undefined
-        ? `${result.to.replace(/\/+$/, '')}/SKILL`
+        ? `${result.to.replace(/\/+$/, '')}/${SKILL_MD_PATH}`
         : skillLiveDocName(skill.scope, next);
     const fromDoc =
       skill.scope === 'project' && result.to !== undefined
-        ? `${result.to.split('/').slice(0, -1).join('/')}/${skill.name}/SKILL`
+        ? `${result.to.split('/').slice(0, -1).join('/')}/${skill.name}/${SKILL_MD_PATH}`
         : skillLiveDocName(skill.scope, skill.name);
     try {
       retarget(fromDoc, toDoc, { sourceWasActive });

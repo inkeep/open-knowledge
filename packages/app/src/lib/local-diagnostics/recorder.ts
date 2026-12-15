@@ -5,6 +5,7 @@ import { RESERVED_WORKSPACE_ALIASES } from '@inkeep/openknowledge-core/public-ap
 import type { SettingReading } from '@inkeep/openknowledge-core/settings';
 import { getBrainScopeGeneration, registerBrainScopeReset } from '../brain-scope';
 import { storedDatabaseName } from '../browser-storage/indexed-db';
+import { pageExtensionOf } from '../listed-entry';
 import { brainStorageScope, pageAccountForStorage } from '../storage-scope';
 import { cloudRoute } from './cloud-route';
 import {
@@ -130,16 +131,21 @@ function withDecoded(forms: readonly string[]): string[] {
   return [...new Set(forms.flatMap((form) => [form, decodePercentRuns(form)]))];
 }
 
+function shownPath(path: string): string {
+  return path.slice(0, path.length - pageExtensionOf(path).length);
+}
+
 function nameForms(docName: string): string[] {
   if (docName === SYSTEM_DOC_NAME) return [];
-  const base = docName.split('/').at(-1) ?? docName;
-  return withDecoded([docName, `${docName}.md`, base]).filter(
+  const shown = shownPath(docName);
+  const base = shown.split('/').at(-1) ?? shown;
+  return withDecoded([docName, shown, base]).filter(
     (form) => form.length >= SHORTEST_REDACTED_NAME,
   );
 }
 
 function claimForms(docName: string, id: DiagnosticDocumentId, only?: readonly string[]): void {
-  const ownNames = withDecoded([docName, `${docName}.md`]);
+  const ownNames = withDecoded([docName, shownPath(docName)]);
   for (const form of nameForms(docName)) {
     if (only !== undefined && !only.includes(form)) continue;
     if (ownNames.includes(form) || !withheldForms.has(form)) withheldForms.set(form, id);

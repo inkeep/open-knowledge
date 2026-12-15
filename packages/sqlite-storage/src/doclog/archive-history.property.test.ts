@@ -1,4 +1,6 @@
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { OBJECT_MAX_UNCOMPRESSED_BYTES } from '../archive/object-codec.ts';
@@ -94,7 +96,7 @@ async function localContent(fixture: SealFixture, doc: SealDoc) {
 async function cleanUpDeleted(
   fixture: SealFixture,
   doc: SealDoc,
-  name: string,
+  name: DocumentPath,
   clock: { value: number },
 ): Promise<number> {
   const pass = () =>
@@ -109,7 +111,7 @@ async function cleanUpDeleted(
   expect((await pass()).run).toEqual({ outcome: 'idle' });
   const deleted = await fixture.registry.delete({
     scope: 'doc',
-    name,
+    path: name,
     attribution: { actor: 'tester', session: 'history', summary: undefined },
   });
   expect(deleted.ok).toBe(true);
@@ -127,9 +129,9 @@ async function cleanUpDeleted(
 async function runHistory(seed: number, withHugeRow: boolean): Promise<void> {
   const clock = { value: 1 };
   const fixture = await openSealFixture({ now: () => clock.value, deletedDocCleanup: true });
-  const doc = await createSealDoc(fixture, `history-${seed}`);
+  const doc = await createSealDoc(fixture, storedDocumentPath(`history-${seed}.md`));
   opened.push({ fixture, doc });
-  const live = await createSealDoc(fixture, `live-${seed}`);
+  const live = await createSealDoc(fixture, storedDocumentPath(`live-${seed}.md`));
   opened.push({ fixture, doc: live });
   for (const text of ['one', 'two', 'three']) {
     await appendEdit(fixture, live, (source) => source.getText('source').insert(0, text));
@@ -197,7 +199,9 @@ async function runHistory(seed: number, withHugeRow: boolean): Promise<void> {
     });
   }
   clock.value = edits + 1;
-  expect(await cleanUpDeleted(fixture, doc, `history-${seed}`, clock)).toBe(1);
+  expect(await cleanUpDeleted(fixture, doc, storedDocumentPath(`history-${seed}.md`), clock)).toBe(
+    1,
+  );
   expect(await localContent(fixture, doc)).toEqual({ rows: 0, keyframes: 0 });
   expect(
     await fixture.db.transaction(

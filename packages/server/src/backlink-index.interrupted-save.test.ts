@@ -57,7 +57,7 @@ describe('BacklinkIndex cache save interrupted mid-write', () => {
       expect(readFileSync(cachePath, 'utf-8')).toBe(good);
       const second = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await second.loadFromDisk()).toBe(true);
-      expect(second.getBacklinks('beta').map((link) => link.source)).toEqual(['alpha']);
+      expect(second.getBacklinks('beta.md').map((link) => link.source)).toEqual(['alpha.md']);
     } finally {
       rmSync(brainDir, { recursive: true, force: true });
     }

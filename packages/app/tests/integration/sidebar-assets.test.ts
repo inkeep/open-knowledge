@@ -45,7 +45,7 @@ beforeAll(async () => {
   writeFileSync(join(contentDir, 'docs', 'media', 'unreferenced.png'), PNG);
 
   server = await createTestServer({ contentDir, keepContentDir: false });
-  await awaitFileWatcherIndexed(server, 'docs/guide');
+  await awaitFileWatcherIndexed(server, 'docs/guide.md');
 }, HARNESS_BOOT_TIMEOUT_MS);
 
 afterAll(async () => {
@@ -85,7 +85,7 @@ describe('brain tree listing asset rows', () => {
       referencedBy: [],
     });
 
-    const doc = body.items.find((entry) => entry.docName === 'docs/guide');
+    const doc = body.items.find((entry) => entry.docName === 'docs/guide.md');
     expect(doc?.kind).toBe('document');
 
     const asset = body.items.find((entry) => entry.path === 'docs/media/diagram.png');

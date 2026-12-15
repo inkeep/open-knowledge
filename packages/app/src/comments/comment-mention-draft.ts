@@ -59,7 +59,6 @@ export function draftFromCommentMessage(
         target: part.target,
         alias: part.alias,
         anchor: part.anchor,
-        extension: part.extension,
         start: body.length,
         end: body.length + label.length,
       });

@@ -17,7 +17,7 @@ import {
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 
-const DOC_NAME = 'notes/outline-dispatch';
+const DOC_PATH = 'notes/outline-dispatch.md';
 const HEADINGS = [
   { level: 1, text: 'Alpha', slug: 'alpha' },
   { level: 3, text: 'Beta', slug: 'beta' },
@@ -35,11 +35,11 @@ vi.doMock('@lingui/react/macro', () => ({
   useLingui: () => ({ t: renderLinguiTemplate }),
 }));
 vi.doMock('@/components/PageListContext', () => ({
-  usePageList: () => pageListDouble({ pages: new Set<string>([DOC_NAME]) }),
+  usePageList: () => pageListDouble({ pages: new Set<string>([DOC_PATH]) }),
 }));
 vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_NAME }),
-  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_NAME }),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
+  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
 }));
 vi.doMock('@/hooks/useActiveHeading', () => ({
   useActiveHeading: () => activeSlug,
@@ -58,7 +58,7 @@ describe('outline dispatch breadcrumb', () => {
     window.history.replaceState(null, '', '/#/notes/outline-dispatch');
     activeSlug = null;
     setBrowserBrainId('project-1');
-    publishListedDocuments({ 'notes/outline-dispatch': 'notes/outline-dispatch.md' });
+    publishListedDocuments([DOC_PATH]);
     originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const lookedUp = documentMetadataAnswer(input);
@@ -106,7 +106,7 @@ describe('outline dispatch breadcrumb', () => {
 
   async function renderPanel(isSourceMode = false): Promise<void> {
     await act(async () => {
-      render(<OutlinePanel docName={DOC_NAME} isSourceMode={isSourceMode} />);
+      render(<OutlinePanel docName={DOC_PATH} isSourceMode={isSourceMode} />);
     });
     await screen.findByRole('button', { name: 'Gamma' });
   }
@@ -116,7 +116,7 @@ describe('outline dispatch breadcrumb', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Gamma' }));
     expect(breadcrumbs(OUTLINE_NAV_DISPATCH_BREADCRUMB)).toEqual([
       expect.objectContaining({
-        docName: DOC_NAME,
+        docName: DOC_PATH,
         index: 2,
         mode: 'wysiwyg',
         outlineCount: 3,
@@ -169,7 +169,7 @@ describe('outline dispatch breadcrumb', () => {
       window.removeEventListener(OUTLINE_NAV_EVENT, listener);
     }
     expect(seen).toEqual([
-      { docName: DOC_NAME, index: 1, slug: 'beta', occurrence: 0, mode: 'wysiwyg' },
+      { docName: DOC_PATH, index: 1, slug: 'beta', occurrence: 0, mode: 'wysiwyg' },
     ]);
   });
 

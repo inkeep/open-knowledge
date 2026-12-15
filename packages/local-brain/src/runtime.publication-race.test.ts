@@ -2,6 +2,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { publicationArtifactPrefix } from '../../daemon/src/publication-artifact.test-helper.ts';
@@ -132,13 +133,13 @@ async function writeThroughApp(active: LocalBrainRuntime, content: string): Prom
   >[0];
   await active.storage.collaborationPersistence.extension.onLoadDocument?.({
     document,
-    documentName: 'note',
+    documentName: storedDocumentPath('note.md'),
   } as unknown as LoadPayload);
   try {
     await active.storage.collaborationPersistence.captureAgentWrite?.({
       document,
       origin: { source: 'agent', agentId: 'publication-race' },
-      documentName: 'note',
+      documentName: storedDocumentPath('note.md'),
       attribution: { actor: 'agent-publication-race', session: 'race', summary: undefined },
       mutate: (doc) => {
         const text = doc.getText('source');
@@ -164,7 +165,7 @@ async function comesBackWithTheWrite(
 ): Promise<void> {
   if (!runtime) throw new Error('runtime did not open');
   userDeletion.path = path;
-  const id = runtime.storage.docRegistry.idForName('note');
+  const id = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
   expect(id).toBeDefined();
   userDeletion.armed = { file: 'note.md', when };
   await writeThroughApp(runtime, 'written by the app');
@@ -178,7 +179,7 @@ async function comesBackWithTheWrite(
     projection: { conflicts: [] },
   });
   expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe('written by the app');
-  expect(runtime.storage.docRegistry.idForName('note')).toBe(id);
+  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBe(id);
   expect(await runtime.files.reconcile()).toMatchObject({
     conflicts: [],
     namespaceChanges: [],
@@ -203,7 +204,7 @@ async function staysDeleted(when: 'landed' | 'swapped', path: PublicationPath): 
     projection: { conflicts: [] },
   });
   expect(existsSync(join(folder, 'note.md'))).toBe(false);
-  expect(runtime.storage.docRegistry.idForName('note')).toBeUndefined();
+  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBeUndefined();
   expect(await conflictReasons(runtime)).toEqual([]);
   expect(errors).toEqual([]);
 }

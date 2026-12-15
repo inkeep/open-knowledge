@@ -1,4 +1,5 @@
 import { sharedExtensions } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { MarkdownManager } from '@inkeep/openknowledge-core/markdown';
 import { createPublicApiClient, documentCapabilities } from '@inkeep/openknowledge-core/public-api';
 import type { AssetItem } from '@inkeep/openknowledge-core/schemas/api';
@@ -11,6 +12,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { type FileAccess, FileAccessContext } from '@/cloud-web/file-access';
+import type { FileLink } from '@/cloud-web/use-file-link-access';
 import { PageListProvider } from '@/components/PageListContext';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
@@ -27,6 +29,9 @@ const DECODABLE_PNG =
 
 const server = vi.hoisted(() => ({
   sharedFiles: new Set<string>(),
+  pageLinks: new Map<string, FileLink[] | undefined>(),
+  staleListing: false,
+  listed: vi.fn(),
   embedAnswers: new Map<string, (AssetItem | 'unavailable')[]>(),
   requests: [] as string[],
   lookups: [] as string[],
@@ -73,6 +78,45 @@ vi.mock('@/cloud-web/shell-data', async () => {
           ? Response.json(answer)
           : new Response(refusal.body, { status: refusal.status, headers: refusal.headers });
       }
+      if (url.pathname === '/v1/brains/11111111-2222-4333-8444-555555555555/links/forward') {
+        const path = url.searchParams.get('path') ?? '';
+        server.listed(path);
+        if (server.gateway)
+          return new Response('<html><body>Not Found</body></html>', {
+            status: 404,
+            headers: { 'content-type': 'text/html' },
+          });
+        if (server.unavailable)
+          return Response.json(
+            { defined: true, code: 'SERVICE_UNAVAILABLE', message: 'Service unavailable' },
+            { status: 503 },
+          );
+        if (path !== 'f-shared.md')
+          return Response.json(
+            { defined: true, code: 'NOT_FOUND', message: 'Brain not found' },
+            { status: 404 },
+          );
+        return Response.json({
+          items: [...server.pageLinks.keys()]
+            .filter((linked) => server.staleListing || server.sharedFiles.has(linked))
+            .toSorted()
+            .map((linked) => {
+              const { id, title } = documentItem(linked);
+              return {
+                kind: 'document',
+                target: linked,
+                id,
+                path: linked,
+                title,
+                anchor: null,
+                ...(url.searchParams.get('includeSourceLinks') === 'true'
+                  ? { sourceLinks: server.pageLinks.get(linked) }
+                  : {}),
+              };
+            }),
+          nextCursor: null,
+        });
+      }
       if (url.pathname === '/v1/brains/11111111-2222-4333-8444-555555555555/documents/lookup') {
         const path = url.searchParams.get('path') ?? '';
         server.lookup(path);
@@ -107,6 +151,7 @@ vi.mock('@/cloud-web/shell-data', async () => {
           lookup: (...args: Parameters<typeof client.brains.documents.lookup>) =>
             client.brains.documents.lookup(...args).finally(() => server.settled(args[0].path)),
         },
+        links: { forward: { list: client.brains.links.forward.list } },
         assets: {
           lookup: (...args: Parameters<typeof client.brains.assets.lookup>) => {
             server.assetsLookup(args[0]);
@@ -141,7 +186,8 @@ const readers: readonly { reader: string; access: FileAccess }[] = [
       workspaceId: 'review-crew',
       brainId: '11111111-2222-4333-8444-555555555555',
       documentId: '22222222-2222-4333-8444-555555555555',
-      docName: 'f-shared',
+      path: storedDocumentPath('f-shared.md'),
+      docName: 'f-shared.md',
       docExt: '.md',
       principalId: 'member-mira',
       capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false })
@@ -155,7 +201,8 @@ const readers: readonly { reader: string; access: FileAccess }[] = [
       workspaceId: 'review-crew',
       brainId: '11111111-2222-4333-8444-555555555555',
       documentId: '22222222-2222-4333-8444-555555555555',
-      docName: 'f-shared',
+      path: storedDocumentPath('f-shared.md'),
+      docName: 'f-shared.md',
       docExt: '.md',
       principalId: 'guest-gus',
       capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false })
@@ -179,6 +226,9 @@ afterEach(() => {
   editor = null;
   queryClient.clear();
   server.sharedFiles.clear();
+  server.pageLinks.clear();
+  server.staleListing = false;
+  server.listed.mockReset();
   server.embedAnswers.clear();
   server.requests = [];
   server.lookups = [];
@@ -272,7 +322,7 @@ function mountLink(access: FileAccess | null, href = 'f2-linked.md') {
       <InternalLinkPropPanel
         editor={created}
         nodeId={nodeId}
-        sourceDocName="f-shared"
+        sourceDocName="f-shared.md"
         onClose={() => {}}
         onNavigate={() => false}
       />
@@ -301,6 +351,16 @@ function mountWikiLink(access: FileAccess | null, target: string) {
   );
 }
 
+function sharedPageLinksTo(
+  path: string,
+  { shared, wiki, href }: { shared: boolean; wiki?: string; href?: string },
+) {
+  server.pageLinks.set(path, [
+    wiki === undefined ? { form: 'markdown', text: href ?? path } : { form: 'wiki', text: wiki },
+  ]);
+  if (shared) server.sharedFiles.add(path);
+}
+
 function expectNoWriteActions() {
   expect(screen.queryByRole('button', { name: /Create page/ })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
@@ -317,43 +377,56 @@ describe.each(readers)('a $reader reading a shared file', ({ access }) => {
     );
   });
 
-  test('a link to a page they cannot open says so and offers no write actions', async () => {
+  test('a link to a page they cannot open says so, offers no write actions and never asks for the page', async () => {
+    sharedPageLinksTo('f2-linked.md', { shared: false });
     mountLink(access);
     expect(await screen.findByText("You don't have access to this page.")).toBeTruthy();
-    expect(server.lookup.mock.calls.flat().toSorted()).toEqual([
-      'f2-linked',
-      'f2-linked.md',
-      'f2-linked.mdx',
-    ]);
+    expect(server.listed.mock.calls).toEqual([['f-shared.md']]);
+    expect(server.lookup).not.toHaveBeenCalled();
     expectNoWriteActions();
     expect(screen.queryByText('Page not found')).toBeNull();
     expect(screen.queryByRole('link', { name: 'f2-linked' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
   });
 
-  test('a link to another page shared with them opens it', async () => {
-    server.sharedFiles.add('f2-linked.md');
+  test('a link to another page shared with them opens it after one lookup of its exact path', async () => {
+    sharedPageLinksTo('f2-linked.md', { shared: true });
     mountLink(access);
     const link = await screen.findByRole('link', { name: 'f2-linked' });
     expect(link.getAttribute('href')).toBe('#/f2-linked.md');
+    expect(server.lookup.mock.calls).toEqual([['f2-linked.md']]);
     expect(screen.queryByText("You don't have access to this page.")).toBeNull();
     expectNoWriteActions();
   });
 
   test('a link whose check fails for a moment says so and opens after Try again', async () => {
-    server.sharedFiles.add('f2-linked.md');
+    sharedPageLinksTo('f2-linked.md', { shared: true });
     server.unavailable = true;
     mountLink(access);
     expect(await screen.findByText("Couldn't check this link.")).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'f2-linked' })).toBeNull();
+    expect(server.lookup).not.toHaveBeenCalled();
     server.unavailable = false;
     (await screen.findByRole('button', { name: 'Try again' })).click();
     const link = await screen.findByRole('link', { name: 'f2-linked' });
     expect(link.getAttribute('href')).toBe('#/f2-linked.md');
   });
 
+  test('a link whose page lookup fails for a moment says so and opens after Try again', async () => {
+    sharedPageLinksTo('f2-linked.md', { shared: true });
+    server.unavailablePaths.add('f2-linked.md');
+    mountLink(access);
+    expect(await screen.findByText("Couldn't check this link.")).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'f2-linked' })).toBeNull();
+    server.unavailablePaths.clear();
+    (await screen.findByRole('button', { name: 'Try again' })).click();
+    const link = await screen.findByRole('link', { name: 'f2-linked' });
+    expect(link.getAttribute('href')).toBe('#/f2-linked.md');
+    expect(server.listed).toHaveBeenCalledTimes(1);
+  });
+
   test('a wiki link whose check fails for a moment says so and opens after Try again', async () => {
-    server.sharedFiles.add('f4-second.mdx');
+    sharedPageLinksTo('f4-second.mdx', { wiki: 'f4-second', shared: true });
     server.unavailable = true;
     mountWikiLink(access, 'f4-second');
     expect(await screen.findByText("Couldn't check this link.")).toBeTruthy();
@@ -365,7 +438,7 @@ describe.each(readers)('a $reader reading a shared file', ({ access }) => {
   });
 
   test('a link whose check is answered by a page that is not the server says the check failed', async () => {
-    server.sharedFiles.add('f2-linked.md');
+    sharedPageLinksTo('f2-linked.md', { shared: true });
     server.gateway = true;
     mountLink(access);
     expect(await screen.findByText("Couldn't check this link.")).toBeTruthy();
@@ -383,111 +456,146 @@ describe.each(readers)('a $reader reading a shared file', ({ access }) => {
       await screen.findByRole('dialog', { name: 'Unrecognized link: ../budget.md' }),
     ).toBeTruthy();
     expect(screen.queryByRole('link', { name: '../budget.md' })).toBeNull();
+    expect(server.listed).not.toHaveBeenCalled();
     expect(server.lookup).not.toHaveBeenCalled();
   });
 
-  test('a wiki link to another page shared with them opens it', async () => {
-    server.sharedFiles.add('f4-second.mdx');
-    mountWikiLink(access, 'f4-second');
-    const link = await screen.findByRole('link', { name: 'f4-second' });
-    expect(link.getAttribute('href')).toBe('#/f4-second.mdx');
-    expect(server.lookup.mock.calls.flat().toSorted()).toEqual([
-      'f4-second',
-      'f4-second.md',
-      'f4-second.mdx',
-    ]);
+  test('a wiki link to an md page shared with them opens it after one lookup of its exact path', async () => {
+    sharedPageLinksTo('f3-first.md', { wiki: 'f3-first', shared: true });
+    mountWikiLink(access, 'f3-first');
+    const link = await screen.findByRole('link', { name: 'f3-first' });
+    expect(link.getAttribute('href')).toBe('#/f3-first.md');
+    expect(server.listed.mock.calls).toEqual([['f-shared.md']]);
+    expect(server.lookup.mock.calls).toEqual([['f3-first.md']]);
     expect(screen.queryByText("You don't have access to this page.")).toBeNull();
     expectNoWriteActions();
   });
 
-  test('a wiki link to a page they cannot open says so and offers no write actions', async () => {
-    mountWikiLink(access, 'f3-unrelated');
-    expect(await screen.findByText("You don't have access to this page.")).toBeTruthy();
-    expect(server.lookup.mock.calls.flat().toSorted()).toEqual([
-      'f3-unrelated',
-      'f3-unrelated.md',
-      'f3-unrelated.mdx',
-    ]);
+  test('a wiki link to an mdx page shared with them opens it after one lookup of its exact path', async () => {
+    sharedPageLinksTo('f4-second.mdx', { wiki: 'f4-second', shared: true });
+    mountWikiLink(access, 'f4-second');
+    const link = await screen.findByRole('link', { name: 'f4-second' });
+    expect(link.getAttribute('href')).toBe('#/f4-second.mdx');
+    expect(server.lookup.mock.calls).toEqual([['f4-second.mdx']]);
+    expect(screen.queryByText("You don't have access to this page.")).toBeNull();
     expectNoWriteActions();
   });
 
-  test('a wiki link to a name held by both an md and an mdx page opens the md page', async () => {
-    server.sharedFiles.add('f5-both.md');
-    server.sharedFiles.add('f5-both.mdx');
-    mountWikiLink(access, 'f5-both');
-    const link = await screen.findByRole('link', { name: 'f5-both' });
-    expect(link.getAttribute('href')).toBe('#/f5-both.md');
-    expect(server.lookup).toHaveBeenCalledTimes(3);
+  test('a wiki link to a private page never opens a different shared link with the same basename', async () => {
+    sharedPageLinksTo('a/plan.md', { wiki: 'plan', shared: false });
+    sharedPageLinksTo('b/plan.md', { wiki: 'b/plan', shared: true });
+    mountWikiLink(access, 'plan');
+    expect(await screen.findByText("You don't have access to this page.")).toBeTruthy();
+    expect(server.lookup).not.toHaveBeenCalled();
   });
 
-  test('a wiki link opens its md page even when the mdx page answers first', async () => {
-    server.sharedFiles.add('f5-both.md');
-    server.sharedFiles.add('f5-both.mdx');
-    const { promise: mdAnswer, resolve: answerMd } = Promise.withResolvers<void>();
-    server.heldPaths.set('f5-both.md', mdAnswer);
-    mountWikiLink(access, 'f5-both');
-    await vi.waitFor(() => expect(server.settled).toHaveBeenCalledWith('f5-both.mdx'));
-    expect(screen.queryByRole('link', { name: 'f5-both' })).toBeNull();
-    answerMd();
-    const link = await screen.findByRole('link', { name: 'f5-both' });
-    expect(link.getAttribute('href')).toBe('#/f5-both.md');
+  test('a shared destination without a matching reference is not enough to open a link', async () => {
+    server.pageLinks.set('f2-linked.md', undefined);
+    server.sharedFiles.add('f2-linked.md');
+    mountLink(access);
+    expect(await screen.findByText("You don't have access to this page.")).toBeTruthy();
+    expect(server.lookup).not.toHaveBeenCalled();
   });
 
-  test('a wiki link whose md check fails for a moment says so even when its mdx page answers', async () => {
-    server.sharedFiles.add('f6-split.mdx');
-    server.unavailablePaths.add('f6-split.md');
-    mountWikiLink(access, 'f6-split');
-    expect(await screen.findByText("Couldn't check this link.")).toBeTruthy();
-    expect(server.lookup.mock.calls.flat()).toContain('f6-split.mdx');
-    expect(screen.queryByRole('link', { name: 'f6-split' })).toBeNull();
+  test('a wiki link that names a page in another folder by its title opens the page the server resolved', async () => {
+    sharedPageLinksTo('guides/f10-setup.md', { wiki: 'f10-setup', shared: true });
+    mountWikiLink(access, 'f10-setup');
+    const link = await screen.findByRole('link', { name: 'f10-setup' });
+    expect(link.getAttribute('href')).toBe('#/guides/f10-setup.md');
+    expect(server.lookup.mock.calls).toEqual([['guides/f10-setup.md']]);
+  });
+
+  test('a wiki link opens the page the server resolved, not a same-named page it did not', async () => {
+    sharedPageLinksTo('f5-both.mdx', { wiki: 'f5-both', shared: true });
+    server.sharedFiles.add('f5-both.md');
+    mountWikiLink(access, 'f5-both');
+    const link = await screen.findByRole('link', { name: 'f5-both' });
+    expect(link.getAttribute('href')).toBe('#/f5-both.mdx');
+    expect(server.lookup.mock.calls).toEqual([['f5-both.mdx']]);
+  });
+
+  test('a wiki link to a page they cannot open and one to no page at all get the same refusal without asking for any page', async () => {
+    sharedPageLinksTo('f3-unrelated.md', { wiki: 'f3-unrelated', shared: false });
+    mountWikiLink(access, 'f3-unrelated');
+    expect(await screen.findByText("You don't have access to this page.")).toBeTruthy();
+    expectNoWriteActions();
+    const hidden = screen.getByRole('dialog').textContent?.replaceAll('f3-unrelated', 'LINK');
+    cleanup();
+    mountWikiLink(access, 'f3-nowhere');
+    expect(await screen.findByText("You don't have access to this page.")).toBeTruthy();
+    expectNoWriteActions();
+    expect(screen.getByRole('dialog').textContent?.replaceAll('f3-nowhere', 'LINK')).toBe(hidden);
+    expect(server.lookup).not.toHaveBeenCalled();
+  });
+
+  test('a page the list of links still names but they can no longer open is refused by its lookup', async () => {
+    sharedPageLinksTo('f6-stale.md', { wiki: 'f6-stale', shared: false });
+    server.staleListing = true;
+    mountWikiLink(access, 'f6-stale');
+    expect(await screen.findByText("You don't have access to this page.")).toBeTruthy();
+    expect(server.lookup.mock.calls).toEqual([['f6-stale.md']]);
+    expect(screen.queryByRole('link', { name: 'f6-stale' })).toBeNull();
   });
 
   test('a link the editor wrote with .md to an mdx page opens the mdx page', async () => {
-    server.sharedFiles.add('f7-guide.mdx');
+    sharedPageLinksTo('f7-guide.mdx', { href: './f7-guide.md', shared: true });
     mountLink(access, './f7-guide.md');
     const link = await screen.findByRole('link', { name: 'f7-guide' });
     expect(link.getAttribute('href')).toBe('#/f7-guide.mdx');
+    expect(server.lookup.mock.calls).toEqual([['f7-guide.mdx']]);
     expect(screen.queryByText("You don't have access to this page.")).toBeNull();
   });
 
   test('a wiki link to a text document opens it at its full file name', async () => {
-    server.sharedFiles.add('Makefile');
+    sharedPageLinksTo('Makefile', { wiki: 'Makefile', shared: true });
     mountWikiLink(access, 'Makefile');
     const link = await screen.findByRole('link', { name: 'Makefile' });
     expect(link.getAttribute('href')).toBe('#/Makefile');
   });
 
-  test('a wiki link to a page whose name ends in .md opens that page before the page of its stem', async () => {
-    server.sharedFiles.add('f8-beta.md.md');
-    server.sharedFiles.add('f8-beta.md');
-    mountWikiLink(access, 'f8-beta.md');
-    const link = await screen.findByRole('link', { name: 'f8-beta.md' });
-    expect(link.getAttribute('href')).toBe('#/f8-beta.md.md');
+  test('a wiki link whose text is the full path opens the page at that path and asks for no other', async () => {
+    sharedPageLinksTo('notes/f8-beta.md', { wiki: 'notes/f8-beta.md', shared: true });
+    server.sharedFiles.add('notes/f8-beta.md.md');
+    server.sharedFiles.add('notes/f8-beta.mdx');
+    mountWikiLink(access, 'notes/f8-beta.md');
+    const link = await screen.findByRole('link', { name: 'notes/f8-beta.md' });
+    expect(link.getAttribute('href')).toBe('#/notes/f8-beta.md');
+    expect(server.lookup.mock.calls).toEqual([['notes/f8-beta.md']]);
   });
 
-  test('a wiki link naming the shared file plus an extension opens the page of that full name', async () => {
-    server.sharedFiles.add('f-shared.md.md');
-    mountWikiLink(access, 'f-shared.md');
-    const link = await screen.findByRole('link', { name: 'f-shared.md' });
-    expect(link.getAttribute('href')).toBe('#/f-shared.md.md');
+  test('a wiki link ending in .md.md is not the page one .md shorter', async () => {
+    sharedPageLinksTo('f8-beta.md', { wiki: 'f8-beta.md', shared: true });
+    mountWikiLink(access, 'f8-beta.md.md');
+    expect(await screen.findByText("You don't have access to this page.")).toBeTruthy();
+    expect(server.lookup).not.toHaveBeenCalled();
   });
 
-  test('a wiki link ending in .md opens the mdx page of its stem when no page has the full name', async () => {
-    server.sharedFiles.add('f9-gamma.mdx');
+  test('a wiki link ending in .md opens the mdx page the server resolved it to', async () => {
+    sharedPageLinksTo('f9-gamma.mdx', { wiki: 'f9-gamma.md', shared: true });
     mountWikiLink(access, 'f9-gamma.md');
     const link = await screen.findByRole('link', { name: 'f9-gamma.md' });
     expect(link.getAttribute('href')).toBe('#/f9-gamma.mdx');
+    expect(server.lookup.mock.calls).toEqual([['f9-gamma.mdx']]);
   });
 
-  test('a wiki link to the shared file itself resolves without asking the server', async () => {
-    mountWikiLink(access, 'f-shared');
-    expect(await screen.findByRole('dialog', { name: 'Wiki link: f-shared' })).toBeTruthy();
+  test('a wiki link naming the shared file by its full path resolves without asking the server', async () => {
+    mountWikiLink(access, 'f-shared.md');
+    expect(await screen.findByRole('dialog', { name: 'Wiki link: f-shared.md' })).toBeTruthy();
     expect(screen.queryByText("You don't have access to this page.")).toBeNull();
+    expect(server.listed).not.toHaveBeenCalled();
+    expect(server.lookup).not.toHaveBeenCalled();
+  });
+
+  test('a wiki link naming the shared file without its extension opens the shared file without a lookup', async () => {
+    sharedPageLinksTo('f-shared.md', { wiki: 'f-shared', shared: true });
+    mountWikiLink(access, 'f-shared');
+    const link = await screen.findByRole('link', { name: 'f-shared' });
+    expect(link.getAttribute('href')).toBe('#/f-shared.md');
     expect(server.lookup).not.toHaveBeenCalled();
   });
 
   test('a revoked link stays refused when a later check fails for a moment', async () => {
-    server.sharedFiles.add('f2-linked.md');
+    sharedPageLinksTo('f2-linked.md', { shared: true });
     mountLink(access);
     expect(await screen.findByRole('link', { name: 'f2-linked' })).toBeTruthy();
     server.sharedFiles.delete('f2-linked.md');
@@ -507,7 +615,7 @@ describe.each(readers)('a $reader reading a shared file', ({ access }) => {
   });
 
   test('a link whose share is revoked says so on the next check', async () => {
-    server.sharedFiles.add('f2-linked.md');
+    sharedPageLinksTo('f2-linked.md', { shared: true });
     mountLink(access);
     expect(await screen.findByRole('link', { name: 'f2-linked' })).toBeTruthy();
     server.sharedFiles.delete('f2-linked.md');

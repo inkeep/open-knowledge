@@ -43,8 +43,8 @@ describe('T2: Multi-client fast restart', () => {
     let server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = 'multi-doc';
-    writeFileSync(join(server.contentDir, `${docName}.md`), MULTI_FIXTURE, 'utf-8');
+    const docName = 'multi-doc.md';
+    writeFileSync(join(server.contentDir, docName), MULTI_FIXTURE, 'utf-8');
 
     const ctx = await createMultiClientContext({
       server,
@@ -58,7 +58,7 @@ describe('T2: Multi-client fast restart', () => {
 
     await wait(300);
 
-    const baseline = readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8');
+    const baseline = readFileSync(join(server.contentDir, docName), 'utf-8');
     const baselineSectionA = (baseline.match(/## Section A/g) ?? []).length;
     const baselineSectionB = (baseline.match(/## Section B/g) ?? []).length;
     const baselineSibling = (baseline.match(/\[\[sibling-page\]\]/g) ?? []).length;
@@ -100,7 +100,7 @@ describe('T2: Multi-client fast restart', () => {
     });
 
     const afterRestart = await pollDiskContentStable(
-      join(server.contentDir, `${docName}.md`),
+      join(server.contentDir, docName),
       (c) => c.includes('Section A') && c.includes('Section B'),
       { timeoutMs: 8000, settleMs: 400 },
     );

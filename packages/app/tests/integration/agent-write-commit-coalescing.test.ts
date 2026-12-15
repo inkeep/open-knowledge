@@ -18,13 +18,13 @@ describe('agent writes on the store-backed host', () => {
     server = await createTestServer();
 
     await agentWriteMd(server.port, '# Doc A\n', {
-      docName: 'coalesce-a',
+      docName: 'coalesce-a.md',
       position: 'replace',
       agentId: 'coalesce-writer',
       agentName: 'Coalesce Writer',
     });
     await agentWriteMd(server.port, '# Doc B\n', {
-      docName: 'coalesce-b',
+      docName: 'coalesce-b.md',
       position: 'replace',
       agentId: 'coalesce-writer',
       agentName: 'Coalesce Writer',

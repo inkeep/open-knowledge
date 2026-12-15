@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
 import { inertExecCommit } from '../../bash/commit-staged.test-helper.ts';
 import { memoryStore } from '../../bash/crdt-fs.test-helper.ts';
@@ -127,7 +128,7 @@ test('exec mv whose link rewrite stopped partway counts the pages it did rewrite
   const exec = registeredExec(memoryStore(PAGES), inertExecCommit(), undefined, {
     tallyRenameReferences: async () => undefined,
     rewriteRenameReferences: async () => ({
-      rewritten: [{ docName: 'index', rewrites: 1 }],
+      rewritten: [{ docName: storedDocumentPath('index.md'), rewrites: 1 }],
       skipped: [],
       notRewritten: { reason: 'storage_full', message: 'no room' },
     }),
@@ -161,9 +162,9 @@ test('exec mv that skipped linking pages names each one with its reason', async 
       rewriteRenameReferences: async () => ({
         rewritten: [],
         skipped: [
-          { docName: 'index', reason: 'unreadable' },
-          { docName: 'notes/busy', reason: 'changing' },
-          { docName: 'notes/broken', reason: 'rewrite_failed' },
+          { docName: storedDocumentPath('index.md'), reason: 'unreadable' },
+          { docName: storedDocumentPath('notes/busy.md'), reason: 'changing' },
+          { docName: storedDocumentPath('notes/broken.md'), reason: 'rewrite_failed' },
         ],
       }),
     },

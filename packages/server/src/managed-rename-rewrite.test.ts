@@ -2,7 +2,7 @@ import {
   MarkdownManager,
   parseWikiLink,
   resolveAssetBrainPath,
-  resolveInternalHref,
+  resolveInternalHrefPath,
   sharedExtensions,
 } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
@@ -92,9 +92,9 @@ describe('rewriteMarkdownLinksForDocumentRename', () => {
     expect(
       rewriteMarkdownLinksForDocumentRename(
         'See [Install Guide](./old.md#install "Docs") and [Other](./other.md).\n',
-        'notes',
-        'old',
-        'new',
+        'notes.md',
+        'old.md',
+        'new.md',
       ),
     ).toEqual({
       markdown: 'See [Install Guide](./new.md#install "Docs") and [Other](./other.md).\n',
@@ -106,9 +106,9 @@ describe('rewriteMarkdownLinksForDocumentRename', () => {
     expect(
       rewriteMarkdownLinksForDocumentRename(
         `${String.raw`See [a\]\]b](a%5D%5Db.md).`}\n`,
-        'notes',
-        'a]]b',
-        'renamed',
+        'notes.md',
+        'a]]b.md',
+        'renamed.md',
       ),
     ).toEqual({
       markdown: `${String.raw`See [a\]\]b](renamed.md).`}\n`,
@@ -120,9 +120,9 @@ describe('rewriteMarkdownLinksForDocumentRename', () => {
     expect(
       rewriteMarkdownLinksForDocumentRename(
         'See [Overview](../old.md#section).\n',
-        'folder/page',
-        'old',
-        'guides/new',
+        'folder/page.md',
+        'old.md',
+        'guides/new.md',
       ),
     ).toEqual({
       markdown: 'See [Overview](../guides/new.md#section).\n',
@@ -141,7 +141,9 @@ describe('rewriteMarkdownLinksForDocumentRename', () => {
       'Inline `[Skip](../old.md)` stays literal.',
     ].join('\n');
 
-    expect(rewriteMarkdownLinksForDocumentRename(markdown, 'folder/page', 'old', 'new')).toEqual({
+    expect(
+      rewriteMarkdownLinksForDocumentRename(markdown, 'folder/page.md', 'old.md', 'new.md'),
+    ).toEqual({
       markdown: [
         'See [External](https://example.com), [Anchor](#section), ![Image](./old.md), [Ref][old], [Other](./other.md), and [Match](../new.md).',
         '',
@@ -159,9 +161,9 @@ describe('rewriteMarkdownLinksForDocumentRename', () => {
     expect(
       rewriteMarkdownLinksForDocumentRename(
         'See [API](./old.md?tab=api#section).\n',
-        'notes',
-        'old',
-        'new',
+        'notes.md',
+        'old.md',
+        'new.md',
       ),
     ).toEqual({
       markdown: 'See [API](./new.md?tab=api#section).\n',
@@ -171,7 +173,12 @@ describe('rewriteMarkdownLinksForDocumentRename', () => {
 
   test('preserves angle brackets around hrefs', () => {
     expect(
-      rewriteMarkdownLinksForDocumentRename('See [Spaced](<./old.md>).\n', 'notes', 'old', 'new'),
+      rewriteMarkdownLinksForDocumentRename(
+        'See [Spaced](<./old.md>).\n',
+        'notes.md',
+        'old.md',
+        'new.md',
+      ),
     ).toEqual({
       markdown: 'See [Spaced](<./new.md>).\n',
       rewrites: 1,
@@ -182,9 +189,9 @@ describe('rewriteMarkdownLinksForDocumentRename', () => {
     expect(
       rewriteMarkdownLinksForDocumentRename(
         'See [Component](./old.mdx#section).\n',
-        'notes',
-        'old',
-        'new',
+        'notes.md',
+        'old.mdx',
+        'new.mdx',
       ),
     ).toEqual({
       markdown: 'See [Component](./new.mdx#section).\n',
@@ -196,9 +203,9 @@ describe('rewriteMarkdownLinksForDocumentRename', () => {
     expect(
       rewriteMarkdownLinksForDocumentRename(
         'See [Overview](../old.mdx#section).\n',
-        'folder/page',
-        'old',
-        'guides/new',
+        'folder/page.md',
+        'old.mdx',
+        'guides/new.mdx',
       ),
     ).toEqual({
       markdown: 'See [Overview](../guides/new.mdx#section).\n',
@@ -210,9 +217,9 @@ describe('rewriteMarkdownLinksForDocumentRename', () => {
     expect(
       rewriteMarkdownLinksForDocumentRename(
         'See [Root](/docs/old.md?tab=api#section).\n',
-        'notes/source',
-        'docs/old',
-        'docs/new',
+        'notes/source.md',
+        'docs/old.md',
+        'docs/new.md',
       ),
     ).toEqual({
       markdown: 'See [Root](/docs/new.md?tab=api#section).\n',
@@ -224,9 +231,9 @@ describe('rewriteMarkdownLinksForDocumentRename', () => {
     expect(
       rewriteMarkdownLinksForDocumentRename(
         'See [Root](/docs/old.md).\n',
-        'notes/source',
-        'docs/old',
-        'archive/reference',
+        'notes/source.md',
+        'docs/old.md',
+        'archive/reference.md',
       ),
     ).toEqual({
       markdown: 'See [Root](/archive/reference.md).\n',
@@ -357,9 +364,9 @@ describe('rewriteMarkdownLinksForDocumentRename — image refs (FR-7)', () => {
   test('image refs in a doc whose target rename is unrelated stay untouched', () => {
     const result = rewriteMarkdownLinksForDocumentRename(
       'Image: ![alt](photo.png) and link [other](./other.md)\n',
-      'docs/meeting',
-      'docs/other',
-      'docs/other-renamed',
+      'docs/meeting.md',
+      'docs/other.md',
+      'docs/other-renamed.md',
     );
     expect(result.markdown).toContain('![alt](photo.png)');
     expect(result.markdown).toContain('[other](./other-renamed.md)');
@@ -1310,15 +1317,17 @@ describe('rewritten hrefs round-trip back through the canonical resolvers', () =
     test(`document rename to ${JSON.stringify(name)} emits a resolvable href`, () => {
       const { markdown, rewrites } = rewriteMarkdownLinksForDocumentRename(
         '[Link](./Old%20Name.md)\n',
-        'blogs/drafts/index',
-        'blogs/drafts/Old Name',
-        `blogs/drafts/${name}`,
+        'blogs/drafts/index.md',
+        'blogs/drafts/Old Name.md',
+        `blogs/drafts/${name}.md`,
       );
 
       expect(rewrites).toBe(1);
       const href = markdown.match(/\]\((.*)\)/)?.[1] ?? '';
       expect(href).not.toMatch(/[ ()#?]/);
-      expect(resolveInternalHref(href, 'blogs/drafts/index')?.docName).toBe(`blogs/drafts/${name}`);
+      expect(resolveInternalHrefPath(href, 'blogs/drafts/index.md')?.docName).toBe(
+        `blogs/drafts/${name}.md`,
+      );
     });
 
     test(`asset rename to ${JSON.stringify(name)} emits a resolvable href`, () => {
@@ -1342,14 +1351,14 @@ describe('rewritten hrefs round-trip back through the canonical resolvers', () =
   test('a source move re-encodes outbound links to space-bearing targets', () => {
     const { markdown, rewrites } = rewriteOutboundMarkdownLinksForSourceMove(
       '[Agent Memory](./Agent%20Memory.md)\n',
-      'blogs/drafts/index',
-      'blogs/index',
+      'blogs/drafts/index.md',
+      'blogs/index.md',
     );
 
     expect(rewrites).toBe(1);
     expect(markdown).toBe('[Agent Memory](./drafts/Agent%20Memory.md)\n');
-    expect(resolveInternalHref('./drafts/Agent%20Memory.md', 'blogs/index')?.docName).toBe(
-      'blogs/drafts/Agent Memory',
+    expect(resolveInternalHrefPath('./drafts/Agent%20Memory.md', 'blogs/index.md')?.docName).toBe(
+      'blogs/drafts/Agent Memory.md',
     );
   });
 
@@ -1910,14 +1919,17 @@ describe('rename rewrites across canonically equivalent spellings', () => {
   const NFD = 'people/Rene\u0301';
 
   test('a markdown link spelled in NFC follows the NFD document it resolves to', () => {
-    const context = createWikiRenameContext(['notes', NFD], new Map([[NFD, 'archive/Rene\u0301']]));
+    const context = createWikiRenameContext(
+      ['notes.md', `${NFD}.md`],
+      new Map([[`${NFD}.md`, 'archive/Rene\u0301.md']]),
+    );
     const canonical = canonicalDocNameBeforeRename(context);
     expect(
       rewriteMarkdownLinksForDocumentRename(
         `See [R](./${NFC}.md#bio) and [[${NFC}]].\n`,
-        'notes',
-        NFD,
-        'archive/Rene\u0301',
+        'notes.md',
+        `${NFD}.md`,
+        'archive/Rene\u0301.md',
         canonical,
       ),
     ).toEqual({
@@ -1928,7 +1940,12 @@ describe('rename rewrites across canonically equivalent spellings', () => {
 
   test('without a before-rename lookup the comparison stays exact', () => {
     expect(
-      rewriteMarkdownLinksForDocumentRename(`See [R](./${NFC}.md).\n`, 'notes', NFD, 'moved'),
+      rewriteMarkdownLinksForDocumentRename(
+        `See [R](./${NFC}.md).\n`,
+        'notes.md',
+        `${NFD}.md`,
+        'moved.md',
+      ),
     ).toEqual({ markdown: `See [R](./${NFC}.md).\n`, rewrites: 0 });
   });
 

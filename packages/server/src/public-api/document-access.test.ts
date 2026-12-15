@@ -1,3 +1,4 @@
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   BrainActionDeniedError,
   classifyPublicApiError,
@@ -7,7 +8,6 @@ import { ORPCError, os } from '@orpc/server';
 import { expect, it, vi } from 'vitest';
 import type { DocumentRequestAccess } from '../brain-action-authority.ts';
 import { asCli } from '../connection-type.test-helper.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { apiCallFailed } from '../mcp/brain/federated/relay.ts';
 import { parseDocId } from '../storage/doc-id.ts';
 import { createDocumentAccessPublicApi } from './document-access.ts';
@@ -22,7 +22,7 @@ function fixture(
   semantics?: BrainCallSemanticsOptions['semantics'],
   resourceAccess?: DocumentRequestAccess,
 ) {
-  let name = 'guide';
+  let path = storedDocumentPath('guide.md');
   let exists = true;
   const owner = {
     userId: 'owner',
@@ -72,7 +72,6 @@ function fixture(
     generalAccess: input.generalAccess,
   }));
   const serve = createDocumentAccessPublicApi({
-    docExtensions: createDocExtensions(),
     projectId,
     semantics,
     authorize: async () => ({
@@ -82,10 +81,10 @@ function fixture(
       ...(resourceAccess === undefined ? {} : { resourceAccess }),
     }),
     registry: {
-      idForName: (path) => (path === name ? parseDocId(documentId) : undefined),
-      pathForId: (id) => (id === documentId ? `${name}.md` : undefined),
+      idForPath: (candidate) => (candidate === path ? parseDocId(documentId) : undefined),
+      pathForId: (id) => (id === documentId ? path : undefined),
     },
-    documents: { exists: (path) => exists && path === name },
+    documents: { exists: (candidate) => exists && candidate === path },
   });
   const api = createPublicApiClient({
     connection: { connectionType: 'cli' },
@@ -101,8 +100,8 @@ function fixture(
     change,
     removeAccess,
     setGeneralAccess,
-    rename(next: string) {
-      name = next;
+    rename(next: DocumentPath) {
+      path = next;
     },
     remove() {
       exists = false;
@@ -263,7 +262,7 @@ it('serves typed list and both grant mutation shapes through the same document I
 
 it('keeps stable-ID sharing after rename and refuses deleted or foreign files before the CP service', async () => {
   const f = fixture();
-  f.rename('moved/renamed');
+  f.rename(storedDocumentPath('moved/renamed.md'));
   await expect(
     f.api.brains.documents.access.list({ brainId: projectId, documentId }),
   ).resolves.toMatchObject({ documentId });

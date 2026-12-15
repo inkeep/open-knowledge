@@ -8,14 +8,11 @@ import { expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { deriveFragmentFromYtext } from './bridge-intake.ts';
 import { createCollaborationSizeGuard } from './collaboration-size-guard.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { acquireDocumentMutation } from './document-mutation.ts';
 import { mdManager, schema } from './md-manager.ts';
 import { getMetrics } from './metrics.ts';
 import { setupServerObservers } from './server-observers.ts';
 import * as telemetryApi from './telemetry-api.ts';
-
-const docExtensions = createDocExtensions();
 
 function frame(document: Document, payload: Uint8Array): beforeSyncPayload {
   return {
@@ -28,7 +25,7 @@ function frame(document: Document, payload: Uint8Array): beforeSyncPayload {
 }
 
 test('a pending frame is checked against the preceding applied update, not its earlier preview', async () => {
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   const document = new Document('growth');
   const peers = [new Y.Doc(), new Y.Doc()];
   try {
@@ -81,9 +78,7 @@ test('a temporarily read-only connection cannot bypass validation before admissi
     peer.getText('source').insert(0, 'x'.repeat(524_289));
     const message = frame(document, Y.encodeStateAsUpdate(peer));
     message.connection.readOnly = true;
-    await expect(
-      createCollaborationSizeGuard(docExtensions).beforeSync?.(message),
-    ).rejects.toMatchObject({
+    await expect(createCollaborationSizeGuard().beforeSync?.(message)).rejects.toMatchObject({
       reason: 'document-open-too-large',
     });
     expect(document.getText('source').length).toBe(0);
@@ -107,7 +102,7 @@ test('a small rich-text edit that would take a CRLF page past the page-open limi
     if (!(text instanceof Y.XmlText)) throw new Error('Expected paragraph text');
     text.insert(0, 'abc');
     await expect(
-      createCollaborationSizeGuard(docExtensions).beforeSync?.(
+      createCollaborationSizeGuard().beforeSync?.(
         frame(document, Y.encodeStateAsUpdate(peer, before)),
       ),
     ).rejects.toMatchObject({
@@ -174,7 +169,7 @@ function settledGrowth(source: string, edit: (document: Y.Doc) => Uint8Array): n
 
 async function admits(source: string, edit: (document: Y.Doc) => Uint8Array): Promise<boolean> {
   const document = new Document('growth');
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   try {
     document.getText('source').insert(0, source);
     deriveFragmentFromYtext(document);
@@ -202,7 +197,7 @@ function pagePasteFrame(document: Document, pageBytes: number): beforeSyncPayloa
 
 test('a large rich-text paste that fits near the page-open limit is admitted and stays within it', async () => {
   const document = new Document('growth');
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   const message = pagePasteFrame(document, 510_000);
   const detach = setupServerObservers({
     doc: document,
@@ -233,9 +228,9 @@ test('a large rich-text paste that would cross the page-open limit is refused', 
   const document = new Document('growth');
   try {
     const message = pagePasteFrame(document, 522_000);
-    await expect(
-      createCollaborationSizeGuard(docExtensions).beforeSync?.(message),
-    ).rejects.toMatchObject({ reason: 'document-open-too-large' });
+    await expect(createCollaborationSizeGuard().beforeSync?.(message)).rejects.toMatchObject({
+      reason: 'document-open-too-large',
+    });
     expect(document.getXmlFragment('default').length).toBe(1);
   } finally {
     document.destroy();
@@ -266,7 +261,7 @@ test.each([
 
 test('a small frame that releases held-back structs is sized with them', async () => {
   const document = new Document('growth');
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   const peer = new Y.Doc();
   try {
     document.getText('source').insert(0, 'y'.repeat(PAGE_OPEN_LIMIT - 20_000));
@@ -305,7 +300,7 @@ test.each([
   '%s sent after a local write makes held-back structs releasable is sized with them',
   async (_frame, nextFrame) => {
     const document = new Document('growth');
-    const guard = createCollaborationSizeGuard(docExtensions);
+    const guard = createCollaborationSizeGuard();
     const future = new Y.Doc();
     const peer = new Y.Doc();
     try {
@@ -347,7 +342,7 @@ test.each([
   ['an update the page already holds', (document: Y.Doc) => peerFrame(document, () => undefined)],
 ])('%s that releases held-back editor content is sized with it', async (_frame, nextFrame) => {
   const document = new Document('growth');
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   const future = new Y.Doc();
   const peer = new Y.Doc();
   try {
@@ -390,7 +385,7 @@ test('a shorter replacement on an oversized page is admitted', async () => {
 test('a deletion on an oversized page is admitted', async () => {
   const document = new Document('growth');
   const peer = new Y.Doc();
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   let message: beforeSyncPayload | undefined;
   try {
     document.getText('source').insert(0, 'x'.repeat(524_300));
@@ -412,7 +407,7 @@ test('a deletion on an oversized page is admitted', async () => {
 test('source growth exactly at the page-open byte limit is accepted', async () => {
   const document = new Document('growth');
   const peer = new Y.Doc();
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   let message: beforeSyncPayload | undefined;
   try {
     peer.getText('source').insert(0, 'x'.repeat(524_288));
@@ -440,7 +435,7 @@ test('an equal-size replacement on an oversized page is refused', async () => {
       peer.getText('source').insert(0, 'y');
     });
     await expect(
-      createCollaborationSizeGuard(docExtensions).beforeSync?.(
+      createCollaborationSizeGuard().beforeSync?.(
         frame(document, Y.encodeStateAsUpdate(peer, before)),
       ),
     ).rejects.toMatchObject({ reason: 'document-open-too-large' });
@@ -453,7 +448,7 @@ test('an equal-size replacement on an oversized page is refused', async () => {
 test('a rich-text size check leaves live observer metrics unchanged and creates no spans', async () => {
   const document = new Document('growth');
   const peer = new Y.Doc();
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   const spans = vi.spyOn(telemetryApi, 'withSpanSync');
   let message: beforeSyncPayload | undefined;
   try {
@@ -502,7 +497,7 @@ test('a rich-text size check leaves live observer metrics unchanged and creates 
 });
 
 test('a page waiting for an agent mutation does not block another page', async () => {
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   const busy = new Document('busy');
   const free = new Document('free');
   const peer = new Y.Doc();
@@ -538,7 +533,7 @@ test('a page waiting for an agent mutation does not block another page', async (
 });
 
 test('an integrated frame does not wait for another page admission', async () => {
-  const guard = createCollaborationSizeGuard(docExtensions);
+  const guard = createCollaborationSizeGuard();
   const busy = new Document('busy');
   const redundant = new Document('redundant');
   const peer = new Y.Doc();
@@ -567,7 +562,6 @@ test('an integrated frame does not wait for another page admission', async () =>
 
 test('a producer-refused frame does not wait for another page admission', async () => {
   const guard = createCollaborationSizeGuard(
-    docExtensions,
     undefined,
     async ({ documentName }) => documentName !== 'refused',
   );

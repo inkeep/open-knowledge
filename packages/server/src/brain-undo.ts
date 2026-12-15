@@ -1,5 +1,6 @@
 import type { Document } from '@hocuspocus/server';
 import type { AgentWriteOutcomeFields } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { agentPageSession } from './agent-activity.ts';
 import { toBroadcasterKey } from './agent-id.ts';
 import {
@@ -16,12 +17,11 @@ import {
   type BrainActionAuthority,
 } from './brain-action-authority.ts';
 import { admissionRefusalOf } from './brain-admission.ts';
-import { admittedName, storedDocName } from './brain-document-name.ts';
+import { admittedPath, storedPath } from './brain-document-name.ts';
 import { settleHostWrite } from './brain-editing.ts';
 import { BrainOperationError, operationProblem } from './brain-operation-error.ts';
 import { isAgentWriteProblem, logAgentWriteRefusal, undoAppendFailure } from './brain-responses.ts';
 import { documentClosingRefusal } from './brain-work-budget.ts';
-import type { DocExtensions } from './doc-extensions.ts';
 import type { AdmissionOwner } from './document-admission.ts';
 import type { DocId } from './storage/doc-id.ts';
 import type {
@@ -58,12 +58,11 @@ function beforeStarting(error: unknown): never {
 
 export async function undoBrainDocument(
   deps: {
-    docExtensions: DocExtensions;
     sessionManager: AgentSessionManager;
     persistence: Pick<CollaborationPersistence, 'captureUndoWrite' | 'pageGrowthLimit'>;
-    docRegistry?: Pick<DocRegistry, 'resolveDocSpelling' | 'idForName'>;
+    docRegistry?: Pick<DocRegistry, 'resolveDocSpelling' | 'idForPath'>;
     resolveEmbed?: ((basename: string, sourcePath: string) => string | null) | undefined;
-    admitDocument?: (name: string, document: Document) => Promise<AdmissionOwner>;
+    admitDocument?: (name: DocumentPath, document: Document) => Promise<AdmissionOwner>;
     agentWriteDisk?: AgentWriteDisk;
   },
   request: BrainUndoRequest,
@@ -73,10 +72,8 @@ export async function undoBrainDocument(
 ): Promise<BrainUndoAnswer> {
   const authority = await actionAccess?.require().catch(beforeStarting);
   const { sessionManager, persistence } = deps;
-  const name =
-    request.documentId === undefined
-      ? storedDocName(deps.docRegistry, admittedName(deps.docExtensions, request.docName))
-      : request.docName;
+  const admitted = admittedPath(request.docName);
+  const name = request.documentId === undefined ? storedPath(deps.docRegistry, admitted) : admitted;
   const requested = toBroadcasterKey(request.sessionId);
   const connectionId = agentPageSession(sessionManager, requested, name)?.agentId ?? requested;
   return sessionManager.withSessions(async (getSession) => {
@@ -103,12 +100,11 @@ export async function undoBrainDocument(
           if (
             request.documentId !== undefined &&
             deps.docRegistry !== undefined &&
-            deps.docRegistry.idForName(name) !== request.documentId
+            deps.docRegistry.idForPath(name) !== request.documentId
           )
             throw documentClosingRefusal();
           started = true;
           result = applyAgentUndo(
-            deps.docExtensions,
             session,
             request.steps,
             deps.resolveEmbed && { resolveEmbed: deps.resolveEmbed, sourcePath: name },
@@ -143,7 +139,7 @@ export async function undoBrainDocument(
 
 async function undoOutcome(
   disk: AgentWriteDisk | undefined,
-  name: string,
+  name: DocumentPath,
   undone: boolean,
 ): Promise<(AgentWriteOutcomeFields & { readonly detail?: string | null }) | undefined> {
   if (disk === undefined) return undefined;
@@ -154,7 +150,7 @@ async function undoOutcome(
 async function captureBrainUndo(
   persistence: Pick<CollaborationPersistence, 'captureUndoWrite'>,
   document: Parameters<NonNullable<CollaborationPersistence['captureUndoWrite']>>[0]['document'],
-  documentName: string,
+  documentName: DocumentPath,
   attribution: AgentWriteAttribution,
   transact: () => boolean,
   authority: BrainActionAuthority | undefined,

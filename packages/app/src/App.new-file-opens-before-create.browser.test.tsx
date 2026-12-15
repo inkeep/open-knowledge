@@ -32,7 +32,7 @@ import { documentItem } from '@/test-utils/file-items.test-helper';
 import { recordLiveRegions } from '@/test-utils/live-region-frames.test-helper';
 import { renderWithI18n } from '../tests/foundation/render-with-i18n.test-helper';
 
-const OPEN_PAGE = 'notes/page-a';
+const OPEN_PAGE = 'notes/page-a.md';
 const CREATE_FAILED = /^Couldn.t create untitled$/;
 const STILL_REFUSED = "Still couldn't create untitled";
 const PAGE_MAY_EXIST = 'Your page may already be created. Check Files before trying again.';
@@ -267,8 +267,8 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   return new Response(null, { status: 204 });
 }
 
-function createdAs(docName: string): Response {
-  return Response.json({ document: documentItem(`${docName}.md`) }, { status: 201 });
+function createdAs(path: string): Response {
+  return Response.json({ document: documentItem(path) }, { status: 201 });
 }
 
 function nameTaken(): Response {
@@ -332,7 +332,7 @@ beforeEach(async () => {
     'fetch',
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => answer(input, init)),
   );
-  window.history.replaceState(null, '', `${window.location.pathname}#/${OPEN_PAGE}.md`);
+  window.history.replaceState(null, '', `${window.location.pathname}#/${OPEN_PAGE}`);
   setBrainRuntime(true);
   publishListing(listing);
 });
@@ -373,7 +373,7 @@ describe('the New file shortcut', () => {
     expect(focusedEditor()?.textContent).toBe('Written while the create is out');
     expect(screen.queryByRole('dialog', { name: 'New file' })).toBeNull();
 
-    (await heldCreate(0)).answer(createdAs('notes/untitled'));
+    (await heldCreate(0)).answer(createdAs('notes/untitled.md'));
     await waitFor(() => expect(window.location.hash).toBe('#/notes/untitled.md'));
     expect(visibleEditorTexts()).toContain('Written while the create is out');
   });
@@ -417,7 +417,7 @@ describe('the New file shortcut', () => {
     expect(tryAgain.textContent).toBe('Trying again');
     const retried = await heldCreate(1);
     expect(retried.path).toBe('notes/untitled.md');
-    retried.answer(createdAs('notes/untitled'));
+    retried.answer(createdAs('notes/untitled.md'));
     await waitFor(() =>
       expect(screen.queryAllByRole('heading', { name: CREATE_FAILED })).toEqual([]),
     );
@@ -491,7 +491,7 @@ describe('the New file shortcut', () => {
       expect(within(popover).queryByRole('heading', { name: STILL_REFUSED })).toBeNull(),
     );
     expect(writes('Page created')).toHaveLength(0);
-    renamed.answer(createdAs('notes/untitled-2'));
+    renamed.answer(createdAs('notes/untitled-2.md'));
     await waitFor(() => expect(writes('Page created')).toHaveLength(1));
     expect(dot).toHaveAccessibleName(lead);
     expect(within(popover).queryByRole('heading', { name: STILL_REFUSED })).toBeNull();
@@ -564,8 +564,8 @@ describe('the New file shortcut', () => {
     await pressNewFileShortcut();
     await waitFor(() => expect(window.location.hash).toBe('#/notes/untitled-2.md'));
 
-    (await heldCreate(1)).answer(createdAs('notes/untitled-2'));
-    await waitFor(() => expect(listing.pages.has('notes/untitled-2')).toBe(true));
+    (await heldCreate(1)).answer(createdAs('notes/untitled-2.md'));
+    await waitFor(() => expect(listing.pages.has('notes/untitled-2.md')).toBe(true));
 
     expect(tabNamed('untitled')).not.toBeNull();
     await userEvent.click(tabNamed('untitled') as HTMLElement);
@@ -583,9 +583,9 @@ describe('the New file shortcut', () => {
       screen.getByRole('button', { name: /^Close (notes\/)?untitled(\.md)?$/ }),
     );
     await waitFor(() => expect(tabNamed('untitled')).toBeNull());
-    (await heldCreate(0)).answer(createdAs('notes/untitled'));
+    (await heldCreate(0)).answer(createdAs('notes/untitled.md'));
 
-    await waitFor(() => expect(listing.pages.has('notes/untitled')).toBe(true));
+    await waitFor(() => expect(listing.pages.has('notes/untitled.md')).toBe(true));
     expect(screen.queryAllByRole('heading', { name: CREATE_FAILED })).toEqual([]);
     window.location.hash = '#/notes/untitled.md';
     await waitFor(() => expect(visibleEditorTexts()).toContain('Closed before it was created'));
@@ -632,9 +632,9 @@ describe('the New file shortcut', () => {
       ]),
     );
 
-    act(() => showListing(listingOf([OPEN_PAGE, 'notes/untitled'])));
-    (await heldCreate(1)).answer(createdAs('notes/untitled-2'));
-    await waitFor(() => expect(listing.pages.has('notes/untitled-2')).toBe(true));
+    act(() => showListing(listingOf([OPEN_PAGE, 'notes/untitled.md'])));
+    (await heldCreate(1)).answer(createdAs('notes/untitled-2.md'));
+    await waitFor(() => expect(listing.pages.has('notes/untitled-2.md')).toBe(true));
     expect(window.location.hash).toBe('#/notes/untitled-2.md');
     expect(tabNamed('untitled-2')).not.toBeNull();
     expect(visibleEditorTexts()).toContain('Typed while the list loads');
@@ -687,7 +687,7 @@ describe('the New file shortcut', () => {
     expect(window.location.hash).toBe('#/notes/page-a.md');
     await waitFor(() => expect(tabNamed('untitled-2')).not.toBeNull());
 
-    act(() => showListing(listingOf([OPEN_PAGE, 'notes/untitled'])));
+    act(() => showListing(listingOf([OPEN_PAGE, 'notes/untitled.md'])));
 
     await waitFor(() =>
       expect(
@@ -744,7 +744,7 @@ describe('the New file shortcut', () => {
       tries += 1;
       return tries === 1
         ? publicApiError(503, 'SERVICE_UNAVAILABLE', 'Busy', {})
-        : createdAs('notes/untitled');
+        : createdAs('notes/untitled.md');
     };
     await renderApp();
 
@@ -780,7 +780,7 @@ describe('the New file shortcut', () => {
     await waitFor(() => expect(creates).toHaveLength(1));
 
     expect(window.location.hash).toBe('#/notes/page-a.md');
-    (await heldCreate(0)).answer(createdAs('notes/untitled'));
+    (await heldCreate(0)).answer(createdAs('notes/untitled.md'));
     await waitFor(() => expect(window.location.hash).toBe('#/notes/untitled.md'));
   });
 

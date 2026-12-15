@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { FolderSyncOperation } from '@inkeep/openknowledge-core/public-api';
-import { splitDocFilename } from '../doc-extensions.ts';
 import { foldCatalogName } from '../storage/asset-naming-policy.ts';
 import type { DocId } from '../storage/doc-id.ts';
-import type { DocName } from '../storage/providers.ts';
 import { runCatalogOperation } from './asset-operations.ts';
 import { emptyCatalog, itemPostState, observedOrThrow } from './document-operations.ts';
 import {
@@ -26,9 +25,8 @@ function modeOperation(
   return runCatalogOperation(
     job,
     () => {
-      const name =
-        job.host.registry.nameForId(docId) ?? (splitDocFilename(operation.path).name as DocName);
-      return { ...emptyCatalog(job), executableDocs: [{ id: docId, name, ...bit }] };
+      const path = job.host.registry.pathForId(docId) ?? storedDocumentPath(operation.path);
+      return { ...emptyCatalog(job), executableDocs: [{ id: docId, name: path, ...bit }] };
     },
     (transaction) => {
       const after = observedOrThrow(job, transaction, docId);

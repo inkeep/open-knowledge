@@ -1,14 +1,11 @@
-import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   assertNeverLinkTarget,
   classifyMarkdownHref,
   extractAssetExtension,
   resolveAssetBrainPath,
 } from '@inkeep/openknowledge-core/utils/link-targets';
-import {
-  decodeHrefAnchor,
-  decodeHrefPath,
-} from '@inkeep/openknowledge-core/utils/resolve-internal-href';
+import { decodeHrefAnchor } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
 import { resolveLinkTargetIntent } from '@/components/link-target-intent';
 import { hrefOfRoute, routeHref } from '@/lib/app-route';
 import { fileLinkOpenAddress } from '@/lib/asset-download';
@@ -100,14 +97,6 @@ export type MarkdownLinkDestination =
     }
   | { readonly kind: 'unlisted-file'; readonly brainRelPath: string };
 
-function pathAskedFor(href: string, docName: string): DocumentPath | null {
-  const pathPart = href.split(/[?#]/)[0] ?? '';
-  const suffix = /\.mdx?$/i.exec(decodeHrefPath(pathPart))?.[0];
-  return suffix === undefined
-    ? pathOfPageToCreate(docName)
-    : storedDocumentPath(`${docName}${suffix}`);
-}
-
 export function resolveMarkdownLink({
   href,
   sourceForm,
@@ -155,7 +144,7 @@ export function resolveMarkdownLink({
         ? {
             kind: 'unlisted-page',
             docName: targetDocName,
-            path: pathAskedFor(href, targetDocName),
+            path: pathOfPageToCreate(targetDocName),
             anchor,
           }
         : { kind: 'file', file };

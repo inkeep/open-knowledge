@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { prependFrontmatter, stripFrontmatter } from '@inkeep/openknowledge-core/rename-links';
+import { wikiLinkStem } from './doc-extensions.ts';
 import {
   type CanonicalDocName,
   canonicalDocNameBeforeRename,
@@ -136,9 +137,11 @@ export function applyRenameMap(
     if (to === undefined || to === docName) return undefined;
     let placeholder = placeholders.get(docName);
     if (placeholder === undefined) {
-      placeholder = `__OK_RENAME_${randomUUID().replaceAll('-', '')}__`;
+      const token = `__OK_RENAME_${randomUUID().replaceAll('-', '')}__`;
+      placeholder = `${token}${to.slice(wikiLinkStem(to).length)}`;
       placeholders.set(docName, placeholder);
       placeholderToFinal.set(placeholder, to);
+      placeholderToFinal.set(token, to);
     }
     return placeholder;
   };

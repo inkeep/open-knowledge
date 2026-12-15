@@ -156,11 +156,11 @@ async function setupMoveToGlobal(
     onMoveSubmitted,
   }: { sourceListed?: boolean; onMoveSubmitted?: () => void } = {},
 ) {
-  const sourceDoc = `.agents/skills/${name}/SKILL`;
+  const sourceDoc = `.agents/skills/${name}/SKILL.md`;
   const source: SkillsListEntry = {
     scope: 'project',
     name,
-    path: `${sourceDoc}.md`,
+    path: sourceDoc,
     hosts: ['agents'],
     installed: true,
   };
@@ -232,7 +232,7 @@ test('a confirmed move keeps the active skill when its root and companion are op
   const { read, openDoc, finishMove, sourceDoc, destinationTab } =
     await setupMoveToGlobal('active-companion');
   const unrelated = 'notes/another-page';
-  const companion = '.agents/skills/active-companion/references/guide';
+  const companion = '.agents/skills/active-companion/references/guide.md';
   openDoc(unrelated, 'permanent');
   openDoc(sourceDoc, 'permanent');
   openDoc(companion, 'permanent');
@@ -246,7 +246,7 @@ test('a confirmed move keeps the active skill when its root and companion are op
 test('moving a background skill keeps its root tab and leaves the unrelated tab active', async () => {
   const { read, openDoc, finishMove, sourceDoc, destinationTab } =
     await setupMoveToGlobal('background-skill');
-  const companion = '.agents/skills/background-skill/references/guide';
+  const companion = '.agents/skills/background-skill/references/guide.md';
   const unrelated = 'notes/in-focus';
   openDoc(companion, 'permanent');
   openDoc(unrelated, 'permanent');
@@ -361,7 +361,7 @@ async function verifyMoveToBrain(name: string, path: string, holdCatalog: boolea
     expect(read().catalog).toMatchObject({ status: 'ready', data: catalog(source) });
   });
   const sourceFile = skillFileNavigationTarget({ scope: 'global', name, path });
-  const otherDoc = '.agents/skills/other-brain-skill/SKILL';
+  const otherDoc = '.agents/skills/other-brain-skill/SKILL.md';
   act(() => {
     read().documents.closeTabs(read().documents.openTabs, { force: true });
     if (holdCatalog)
@@ -379,7 +379,7 @@ async function verifyMoveToBrain(name: string, path: string, holdCatalog: boolea
     expect(await read().move({ scope: 'global', name }, 'project')).toBe(true);
   });
   expect(moveBody).toEqual({ name, fromScope: 'global', toScope: 'brain' });
-  const destinationTab = docTabId(`${directory}/SKILL`);
+  const destinationTab = docTabId(`${directory}/SKILL.md`);
   if (holdCatalog) {
     expect(
       skillsHook.mock.calls.some(([options], index) => {
@@ -487,18 +487,18 @@ test('a Global copy moved to the brain in one call leaves its same-name sibling 
   );
   const { openTabs, activeTabId } = read().documents;
   expect({ openTabs, activeTabId }).toEqual({
-    openTabs: [docTabId(`${directory}/SKILL`), siblingTab],
+    openTabs: [docTabId(`${directory}/SKILL.md`), siblingTab],
     activeTabId: siblingTab,
   });
 });
 
 test('a brain switch releases an unfinished skill move without following its late response', async () => {
   const name = 'switch-during-move';
-  const sourceDoc = `.agents/skills/${name}/SKILL`;
+  const sourceDoc = `.agents/skills/${name}/SKILL.md`;
   const source: SkillsListEntry = {
     scope: 'project',
     name,
-    path: `${sourceDoc}.md`,
+    path: sourceDoc,
     hosts: ['agents'],
     installed: true,
   };
@@ -551,7 +551,7 @@ test('a brain switch releases an unfinished skill move without following its lat
 
 test('a Brain skill tab waits for Global to answer, then follows its skill to Global instead of closing', async () => {
   const name = 'moved-before-load';
-  const brainDoc = `.agents/skills/${name}/SKILL`;
+  const brainDoc = `.agents/skills/${name}/SKILL.md`;
   const globalAnswer = Promise.withResolvers<void>();
   onTestFinished(() => globalAnswer.resolve());
   let brainReads = 0;

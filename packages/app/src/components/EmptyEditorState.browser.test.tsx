@@ -57,7 +57,6 @@ function documentListResult(docNames: readonly string[], request = 1): DocumentL
       size: 12,
       modified: '2026-01-01T00:00:00.000Z',
       isSymlink: false,
-      canonicalDocName: null,
       targetPath: null,
     })),
     request,

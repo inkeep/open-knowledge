@@ -16,6 +16,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { discoverLocalBrains } from '@inkeep/openknowledge-local-brain';
@@ -113,7 +114,9 @@ test('the folder host serves the brain tools from its own runtime, and writes re
       (value) => value.length > 0,
     );
     expect(onDisk).toBe('# From an agent\n');
-    const editorView = await booted.runtime.application.documentReadService.readDoc('added');
+    const editorView = await booted.runtime.application.documentReadService.readDoc(
+      storedDocumentPath('added.md'),
+    );
     expect(editorView).toMatchObject({ ok: true, content: '# From an agent\n' });
 
     await writeFile(join(folder, 'note.md'), '# Edited on disk\n');
@@ -378,8 +381,9 @@ test('exec on a folder brain lists, reads and deletes images on disk as brain fi
   const mirrored = await eventually(
     () =>
       Promise.all(
-        ['note', 'img/readme', 'docs/a'].map(
-          async (name) => (await persistence.readMirroredHead?.(name))?.ok === true,
+        ['note.md', 'img/readme.md', 'docs/a.md'].map(
+          async (path) =>
+            (await persistence.readMirroredHead?.(storedDocumentPath(path)))?.ok === true,
         ),
       ),
     (heads) => heads.every(Boolean),

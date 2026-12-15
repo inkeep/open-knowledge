@@ -1,13 +1,10 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { BrainApplication } from '../brain-application.ts';
 import { BrainOperationError } from '../brain-operation-error.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { operationError } from '../public-api/operations.ts';
 import { isRestoreSession } from '../restore-session.ts';
 import type { PageWrite } from './context.ts';
 import { restoreBrainVersion } from './versions.ts';
-
-const docExtensions = createDocExtensions();
 
 function page(
   application: Partial<BrainApplication>,
@@ -15,9 +12,8 @@ function page(
 ): PageWrite {
   return {
     application: {
-      docExtensions,
       signal: () => {},
-      docRegistry: { folderGraph: () => [], idForName: () => undefined },
+      docRegistry: { folderGraph: () => [], idForPath: () => undefined },
       ...application,
     } as unknown as BrainApplication,
     attribution,
@@ -41,7 +37,7 @@ describe('restoring a version from a page write', () => {
         onBehalfOf: 'person',
         summary: undefined,
       }),
-      { docName: 'notes/a', version: 'v-1' },
+      { docName: 'notes/a.md', version: 'v-1' },
     );
     expect(restored).toEqual({
       version: 'epoch-1.8',
@@ -59,7 +55,7 @@ describe('restoring a version from a page write', () => {
         { rollbackDocument: async () => ({ ok: false, reason: 'version-not-found' }) as never },
         { actor: 'person', session: 's', summary: undefined },
       ),
-      { docName: 'notes/a', version: 'gone' },
+      { docName: 'notes/a.md', version: 'gone' },
     ).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(BrainOperationError);
     const notFound = vi.fn((options: object) => options);
@@ -77,7 +73,7 @@ describe('restoring a version from a page write', () => {
         },
         { actor: 'person', session: 's', summary: undefined },
       ),
-      { docName: 'notes/a', version: 'v-1' },
+      { docName: 'notes/a.md', version: 'v-1' },
     ).catch((error: unknown) => error);
     const unavailable = vi.fn((options: object) => options);
     expect(

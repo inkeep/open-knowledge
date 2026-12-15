@@ -39,7 +39,7 @@ async function writeAsConnection(
 
 describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   test('agent write populates Y.Map("agent-effects") with correct key/value shape', async () => {
-    const docName = `test-${randomUUID()}`;
+    const docName = `test-${randomUUID()}.md`;
     await testReset(server.port, docName);
     await wait(200);
 
@@ -67,7 +67,7 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   });
 
   test('ring-buffer caps at 50 entries across 60 consecutive writes', async () => {
-    const docName = `test-${randomUUID()}`;
+    const docName = `test-${randomUUID()}.md`;
     await testReset(server.port, docName);
     await wait(200);
 
@@ -94,7 +94,7 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   });
 
   test('parallel appends from one agent each record exactly one entry', async () => {
-    const docName = `test-${randomUUID()}`;
+    const docName = `test-${randomUUID()}.md`;
     await testReset(server.port, docName);
     await wait(200);
 
@@ -128,7 +128,7 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   });
 
   test('two sessions produce distinct entries keyed by session ID', async () => {
-    const docName = `test-${randomUUID()}`;
+    const docName = `test-${randomUUID()}.md`;
     await testReset(server.port, docName);
     await wait(200);
 

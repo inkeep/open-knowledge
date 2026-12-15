@@ -1,25 +1,18 @@
 import { randomUUID } from 'node:crypto';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import type { BrainApplication } from '../brain-application.ts';
 import { TEMPLATE_NAME_DETAIL } from '../brain-document-name.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import type { StoreRenameResult } from '../services/store-file-ops.ts';
 import { HOSTED_READ_ONLY_SKILL_NAMES, INTERNAL_BUNDLE_SKILL_NAMES } from '../skill-bundles.ts';
 import { type DocId, parseDocId } from '../storage/doc-id.ts';
-import type {
-  DocName,
-  DocRenameRequest,
-  DocRenameResult,
-  FolderNode,
-} from '../storage/providers.ts';
+import type { DocRenameRequest, DocRenameResult, FolderNode } from '../storage/providers.ts';
 import type { PageWrite } from './context.ts';
 import { moveBrainPath } from './move.ts';
 
-const docExtensions = createDocExtensions();
-
 const AMBIGUOUS_GRAPH: readonly FolderNode[] = [
-  { path: '', childFolders: ['notes'], docs: ['notes'] },
-  { path: 'notes', childFolders: [], docs: ['notes/inner'] },
+  { path: '', childFolders: ['notes'], docs: [storedDocumentPath('notes.md')] },
+  { path: 'notes', childFolders: [], docs: [storedDocumentPath('notes/inner.md')] },
 ];
 
 function page(
@@ -30,21 +23,17 @@ function page(
   const ids = new Map(
     graph.flatMap((node) => node.docs).map((name) => [name, parseDocId(randomUUID())] as const),
   );
-  const application: Pick<
-    BrainApplication,
-    'renameDocuments' | 'docExtensions' | 'readOnlySkillNames'
-  > & {
+  const application: Pick<BrainApplication, 'renameDocuments' | 'readOnlySkillNames'> & {
     readonly docRegistry: Pick<
       BrainApplication['docRegistry'],
-      'folderGraph' | 'idForName' | 'pathForId'
+      'folderGraph' | 'idForPath' | 'pathForId'
     >;
   } = {
     docRegistry: {
       folderGraph: () => graph,
-      idForName: (name) => ids.get(name),
+      idForPath: (name) => ids.get(name),
       pathForId: () => undefined,
     },
-    docExtensions,
     readOnlySkillNames,
     renameDocuments: async (request) => rename(request, ids),
   };
@@ -60,7 +49,11 @@ function renamed(request: DocRenameRequest, ids: ReadonlyMap<string, DocId>): Do
   return {
     ok: true,
     renamed: [
-      { id: ids.get(request.from) ?? parseDocId(randomUUID()), from: request.from, to: request.to },
+      {
+        id: ids.get(request.from) ?? parseDocId(randomUUID()),
+        from: storedDocumentPath(request.from),
+        to: storedDocumentPath(request.to),
+      },
     ],
   };
 }
@@ -78,10 +71,10 @@ describe('moveBrainPath — bare-path scope against the registry namespace', () 
     expect(requests.map(({ scope, from, to }) => ({ scope, from, to }))).toEqual([
       { scope: 'subtree', from: 'notes', to: 'archive' },
     ]);
-    expect(result.renamed).toEqual([{ fromDocName: 'notes', toDocName: 'archive' }]);
+    expect(result.renamed).toEqual([{ fromPath: 'notes', toPath: 'archive' }]);
   });
 
-  test('the doc extension selects the doc under its extension-less catalog name', async () => {
+  test('a doc path selects the doc even when a folder shares its stem', async () => {
     const requests: DocRenameRequest[] = [];
     await moveBrainPath(
       page(AMBIGUOUS_GRAPH, (request, ids) => {
@@ -91,36 +84,48 @@ describe('moveBrainPath — bare-path scope against the registry namespace', () 
       { fromPath: 'notes.md', toPath: 'plan.md' },
     );
     expect(requests.map(({ scope, from, to }) => ({ scope, from, to }))).toEqual([
-      { scope: 'doc', from: 'notes', to: 'plan' },
+      { scope: 'doc', from: 'notes.md', to: 'plan.md' },
     ]);
   });
 
-  test('a bare doc name with no folder shadowing it moves the doc', async () => {
-    const requests: DocRenameRequest[] = [];
-    await moveBrainPath(
-      page([{ path: '', childFolders: [], docs: ['guide'] }], (request, ids) => {
-        requests.push(request);
-        return renamed(request, ids);
-      }),
-      { fromPath: 'guide', toPath: 'howto' },
-    );
-    expect(requests.map(({ scope }) => scope)).toEqual(['doc']);
-  });
-
-  test('a bare name that names both a doc and a stored file moves the doc', async () => {
+  test('a doc path with no folder beside it moves the doc and keeps its extension', async () => {
     const requests: DocRenameRequest[] = [];
     await moveBrainPath(
       page(
-        [{ path: '', childFolders: [], docs: ['guide'], assets: [{ path: 'guide' }] }],
+        [{ path: '', childFolders: [], docs: [storedDocumentPath('guide.md')] }],
         (request, ids) => {
           requests.push(request);
           return renamed(request, ids);
         },
       ),
-      { fromPath: 'guide', toPath: 'howto' },
+      { fromPath: 'guide.md', toPath: 'howto' },
     );
     expect(requests.map(({ scope, from, to }) => ({ scope, from, to }))).toEqual([
-      { scope: 'doc', from: 'guide', to: 'howto' },
+      { scope: 'doc', from: 'guide.md', to: 'howto.md' },
+    ]);
+  });
+
+  test('a doc path beside a stored file named by its stem moves the doc', async () => {
+    const requests: DocRenameRequest[] = [];
+    await moveBrainPath(
+      page(
+        [
+          {
+            path: '',
+            childFolders: [],
+            docs: [storedDocumentPath('guide.md')],
+            assets: [{ path: 'guide' }],
+          },
+        ],
+        (request, ids) => {
+          requests.push(request);
+          return renamed(request, ids);
+        },
+      ),
+      { fromPath: 'guide.md', toPath: 'howto.md' },
+    );
+    expect(requests.map(({ scope, from, to }) => ({ scope, from, to }))).toEqual([
+      { scope: 'doc', from: 'guide.md', to: 'howto.md' },
     ]);
   });
 
@@ -131,7 +136,7 @@ describe('moveBrainPath — bare-path scope against the registry namespace', () 
         requests.push(request);
         return renamed(request, ids);
       }),
-      { kind: 'file', fromPath: 'notes', toPath: 'archive' },
+      { kind: 'file', fromPath: 'notes.md', toPath: 'archive' },
     );
     expect(requests.map(({ scope }) => scope)).toEqual(['doc']);
   });
@@ -152,7 +157,7 @@ describe('moveBrainPath — bare-path scope against the registry namespace', () 
 describe('moveBrainPath — a text document renamed to a name that is not a document', () => {
   const TEXT_GRAPH: readonly FolderNode[] = [
     { path: '', childFolders: ['notes'], docs: [] },
-    { path: 'notes', childFolders: [], docs: ['notes/app.ts'] },
+    { path: 'notes', childFolders: [], docs: [storedDocumentPath('notes/app.ts')] },
   ];
 
   test.each(['asset', 'file'] as const)(
@@ -229,13 +234,13 @@ describe('moveBrainPath — links the move left alone are reported in fixed sent
           ...renamed(request, ids),
           links: {
             rewritten: [],
-            skipped: [{ docName: 'notes/inner' as DocName, reason: 'unreadable' }],
+            skipped: [{ docName: storedDocumentPath('notes/inner.md'), reason: 'unreadable' }],
             notRewritten,
           },
         })),
-        { kind: 'file', fromPath: 'notes', toPath: 'archive' },
+        { kind: 'file', fromPath: 'notes.md', toPath: 'archive' },
       );
-      expect(result.skippedDocs).toEqual([{ docName: 'notes/inner', reason: 'unreadable' }]);
+      expect(result.skippedDocs).toEqual([{ path: 'notes/inner.md', reason: 'unreadable' }]);
       expect(result.linksNotRewritten).toEqual({ reason: notRewritten.reason, detail });
     },
   );
@@ -247,7 +252,7 @@ describe('moveBrainPath — refusals read as sentences', () => {
   test.each([
     [
       'a taken destination',
-      { kind: 'file', fromPath: 'notes', toPath: 'archive' },
+      { kind: 'file', fromPath: 'notes.md', toPath: 'archive' },
       'duplicate',
       409,
       DOC_ALREADY_EXISTS,
@@ -255,7 +260,7 @@ describe('moveBrainPath — refusals read as sentences', () => {
     ],
     [
       'a reserved name',
-      { kind: 'file', fromPath: 'notes', toPath: 'archive' },
+      { kind: 'file', fromPath: 'notes.md', toPath: 'archive' },
       'reserved-name',
       400,
       'urn:openknowledge:error:reserved-doc-name',
@@ -271,7 +276,7 @@ describe('moveBrainPath — refusals read as sentences', () => {
     ],
     [
       'a missing file',
-      { kind: 'file', fromPath: 'notes', toPath: 'archive' },
+      { kind: 'file', fromPath: 'notes.md', toPath: 'archive' },
       'not-found',
       404,
       DOC_NOT_FOUND,
@@ -295,7 +300,7 @@ describe('moveBrainPath — refusals read as sentences', () => {
     ],
     [
       'a vanished registry document with no kind',
-      { fromPath: 'notes/inner', toPath: 'archive' },
+      { fromPath: 'notes/inner.md', toPath: 'archive' },
       'not-found',
       404,
       DOC_NOT_FOUND,
@@ -356,7 +361,7 @@ test.each(['.claude/skills/openknowledge', '.agents/skills/openknowledge-write-s
             {
               path: '.claude/skills/squatter',
               childFolders: [],
-              docs: ['.claude/skills/squatter/SKILL'],
+              docs: [storedDocumentPath('.claude/skills/squatter/SKILL.md')],
             },
           ],
           (request, ids) => {
@@ -390,7 +395,7 @@ test.each([
             {
               path: 'notes/skills/openknowledge',
               childFolders: [],
-              docs: ['notes/skills/openknowledge/SKILL'],
+              docs: [storedDocumentPath('notes/skills/openknowledge/SKILL.md')],
             },
           ],
           (request, ids) => {
@@ -418,7 +423,7 @@ test('the built-in skill folder can still be moved away', async () => {
         {
           path: '.claude/skills/openknowledge',
           childFolders: [],
-          docs: ['.claude/skills/openknowledge/SKILL'],
+          docs: [storedDocumentPath('.claude/skills/openknowledge/SKILL.md')],
         },
       ],
       (request, ids) => {
@@ -439,7 +444,11 @@ test('a hosted brain lets a folder move onto the write-skill folder it does not 
         { path: '', childFolders: ['.agents'], docs: [] },
         { path: '.agents', childFolders: ['.agents/skills'], docs: [] },
         { path: '.agents/skills', childFolders: ['.agents/skills/draft'], docs: [] },
-        { path: '.agents/skills/draft', childFolders: [], docs: ['.agents/skills/draft/SKILL'] },
+        {
+          path: '.agents/skills/draft',
+          childFolders: [],
+          docs: [storedDocumentPath('.agents/skills/draft/SKILL.md')],
+        },
       ],
       (request, ids) => {
         requests.push(request);

@@ -53,8 +53,8 @@ async function writtenTwice(
 ): Promise<{ s: TestServer; c: TestClient; docName: string; file: string }> {
   const s = await createTestServer({ debounce: 50, maxDebounce: 200 });
   server = s;
-  const docName = `${name}-${crypto.randomUUID()}`;
-  const file = join(s.contentDir, `${docName}.md`);
+  const docName = `${name}-${crypto.randomUUID()}.md`;
+  const file = join(s.contentDir, docName);
   await agentWriteMd(s.port, FIRST, { docName, position: 'replace' });
   await pollUntil(
     () => existsSync(file) && readFileSync(file, 'utf-8') === FIRST,
@@ -74,7 +74,7 @@ async function writtenTwice(
 async function noticesFor(s: TestServer, docName: string) {
   const api = createLocalApiClient({ validation: 'except-outputs', origin: s.baseUrl });
   const { items: notices } = await api.docNotices.list({});
-  return notices.filter((notice) => notice.path === `${docName}.md`);
+  return notices.filter((notice) => notice.path === docName);
 }
 
 describe('an exact older copy of text OpenKnowledge replaced on disk in the last 30 minutes', () => {

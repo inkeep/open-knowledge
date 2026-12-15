@@ -38,13 +38,13 @@ vi.mock('@/editor/DocumentContext', () => ({
 
 const INDEX: ResolvedNavigationTarget = {
   kind: 'doc',
-  target: 'notes/index',
-  docName: 'notes/index',
+  target: 'notes/index.md',
+  docName: 'notes/index.md',
 };
 const ROADMAP: ResolvedNavigationTarget = {
   kind: 'doc',
-  target: 'plans/roadmap',
-  docName: 'plans/roadmap',
+  target: 'plans/roadmap.md',
+  docName: 'plans/roadmap.md',
 };
 
 type PromptBlock = { type: string; text?: string; uri?: string; name?: string };
@@ -61,12 +61,12 @@ beforeEach(async () => {
   i18n.activate('en');
   editor.activeTarget = null;
   setPageListCache({
-    pages: new Set(['notes/index', 'plans/roadmap']),
+    pages: new Set(['notes/index.md', 'plans/roadmap.md']),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     pageExtensions: new Map([
-      ['notes/index', '.md'],
-      ['plans/roadmap', '.md'],
+      ['notes/index.md', '.md'],
+      ['plans/roadmap.md', '.md'],
     ]),
   });
   home = mkdtempSync(join(tmpdir(), 'ok-open-file-'));

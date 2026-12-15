@@ -108,8 +108,8 @@ describe('walkContentDirForShowAll — entry-cap boundary honesty', () => {
     expect(truncated).toBe(false);
     expect(documents.length).toBe(25);
     const docNames = documents.filter((e) => e.kind === 'document').map((e) => e.docName);
-    expect(docNames).toContain('file-000');
-    expect(docNames).toContain('file-024');
+    expect(docNames).toContain('file-000.md');
+    expect(docNames).toContain('file-024.md');
   });
 
   test('cap consumed by a folder entry short-circuits the recursive descent', async () => {
@@ -218,7 +218,7 @@ describe('walkContentDirForShowAll — start directory containment', () => {
       documents,
       maxEntries: 100,
     });
-    expect(documents.map((entry) => entry.docName)).toEqual(['alias/note']);
+    expect(documents.map((entry) => entry.docName)).toEqual(['alias/note.md']);
   });
 
   test('a path that does not exist lists nothing', async () => {

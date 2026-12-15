@@ -199,7 +199,7 @@ async function outsideWriteOutcome(
   checkFailedBefore: number,
 ): Promise<'live' | 'check-failed'> {
   const prefix = prefixOf(op.marker);
-  const path = join(server.contentDir, `${docName}.md`);
+  const path = join(server.contentDir, docName);
   for (let settles = 1; ; settles++) {
     if ((await server.readStoredHead(docName))?.includes(prefix) === true) return 'live';
     if (getMetrics().reconcileCheckFailed > checkFailedBefore) return 'check-failed';
@@ -324,7 +324,7 @@ async function applyOp(
     }
     case 'external-change': {
       const checkFailedBefore = getMetrics().reconcileCheckFailed;
-      writeFileSync(join(server.contentDir, `${docName}.md`), op.newContent, 'utf-8');
+      writeFileSync(join(server.contentDir, docName), op.newContent, 'utf-8');
       await recheckLocalFiles(server);
       return (await outsideWriteOutcome(server, docName, op, checkFailedBefore)) === 'live';
     }
@@ -557,7 +557,7 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
       let clients: Awaited<ReturnType<typeof createTestClients>> = [] as never;
       const rng = createPRNG(seed);
       const { clientCount, opCount } = seedShape(seed);
-      const docName = `fuzz-${seed}`;
+      const docName = `fuzz-${seed}.md`;
 
       try {
         writer = {

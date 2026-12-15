@@ -15,7 +15,7 @@ import {
 } from './test-harness';
 
 async function seedDoc(contentDir: string, docName: string, body: string): Promise<void> {
-  const filePath = join(contentDir, `${docName}.md`);
+  const filePath = join(contentDir, docName);
   mkdirSync(dirname(filePath), { recursive: true });
   await wait(100);
   writeFileSync(filePath, body, 'utf-8');
@@ -64,8 +64,8 @@ afterAll(async () => {
 
 describe('agent-focus wiring — L1 integration', () => {
   test('successive writes advance ts — latest-wins ready', async () => {
-    const docA = `focus-a-${crypto.randomUUID().slice(0, 8)}`;
-    const docB = `focus-b-${crypto.randomUUID().slice(0, 8)}`;
+    const docA = `focus-a-${crypto.randomUUID().slice(0, 8)}.md`;
+    const docB = `focus-b-${crypto.randomUUID().slice(0, 8)}.md`;
     const agentId = `latest-${crypto.randomUUID().slice(0, 8)}`;
 
     await agentWriteMdSession(server, '# a', { docName: docA, agentId, position: 'replace' });
@@ -108,10 +108,10 @@ describe('orphan-hint response shape — L1 integration (US-003)', () => {
     'orphan doc in folder with a hub gets a hint',
     async () => {
       const folder = `orph-${crypto.randomUUID().slice(0, 8)}`;
-      await seedDoc(server.contentDir, `${folder}/README`, '# README\n\nHub of the folder.\n');
-      await awaitFileWatcherIndexed(server, `${folder}/README`);
+      await seedDoc(server.contentDir, `${folder}/README.md`, '# README\n\nHub of the folder.\n');
+      await awaitFileWatcherIndexed(server, `${folder}/README.md`);
 
-      const orphanName = `${folder}/orphan`;
+      const orphanName = `${folder}/orphan.md`;
       const body = await postWrite(orphanName, '# Orphan body without any wiki-links');
       expect(body.appliedAt).toBeDefined();
       expect(body.hints).toHaveLength(1);
@@ -128,10 +128,10 @@ describe('orphan-hint response shape — L1 integration (US-003)', () => {
     'doc with an existing backlink gets no hint',
     async () => {
       const folder = `bl-${crypto.randomUUID().slice(0, 8)}`;
-      const target = `${folder}/linked`;
-      await seedDoc(server.contentDir, `${folder}/README`, `# README\n\nSee [[${target}]].\n`);
+      const target = `${folder}/linked.md`;
+      await seedDoc(server.contentDir, `${folder}/README.md`, `# README\n\nSee [[${target}]].\n`);
       await seedDoc(server.contentDir, target, '# Linked\n\nBody.\n');
-      await awaitBacklinkIndexed(server, `${target}.md`, `${folder}/README.md`);
+      await awaitBacklinkIndexed(server, target, `${folder}/README.md`);
 
       const body = await postWrite(target, '# Linked body v2');
       expect(body.appliedAt).toBeDefined();
@@ -142,7 +142,7 @@ describe('orphan-hint response shape — L1 integration (US-003)', () => {
 
   test('orphan in folder without a hub gets no hint', async () => {
     const folder = `nohub-${crypto.randomUUID().slice(0, 8)}`;
-    const orphanName = `${folder}/solo`;
+    const orphanName = `${folder}/solo.md`;
     const body = await postWrite(orphanName, '# Solo body');
     expect(body.appliedAt).toBeDefined();
     expect(body.hints).toEqual([]);

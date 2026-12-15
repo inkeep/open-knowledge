@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getLogger } from '@inkeep/openknowledge-server';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
@@ -92,8 +93,8 @@ function deleteFolder(host: LocalFolderHost, path: string) {
   return fileActions(host).delete({ kind: 'folder', path, includeDeleted: true });
 }
 
-async function writeAsAgent(host: LocalFolderHost, docName: string, content: string) {
-  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${docName}.md`, {
+async function writeAsAgent(host: LocalFolderHost, path: string, content: string) {
+  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, path, {
     content,
     mode: 'replace',
   });
@@ -102,9 +103,9 @@ async function writeAsAgent(host: LocalFolderHost, docName: string, content: str
   return { outcome, saved, nextStep, detail };
 }
 
-async function documentContent(host: LocalFolderHost, docName: string): Promise<string> {
+async function documentContent(host: LocalFolderHost, path: string): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status).toBe(200);
@@ -177,7 +178,7 @@ test('a page whose file stays busy is held with its error while an editor edit t
   const pageB = join(sandbox.folder, 'b.md');
 
   holdBusy([pageA]);
-  const answer = await writeAsAgent(host, 'a', '# A\n\nAgent edit to A.\n');
+  const answer = await writeAsAgent(host, 'a.md', '# A\n\nAgent edit to A.\n');
   expect
     .soft(answer)
     .toMatchObject({ outcome: 'projection_held', saved: false, nextStep: 're_read' });
@@ -195,10 +196,10 @@ test('a page whose file stays busy is held with its error while an editor edit t
         'If later writes come back with the same error, tell the user which file it is and the error.',
       ),
     );
-  expect(await documentContent(host, 'a')).toBe('# A\n\nAgent edit to A.\n');
+  expect(await documentContent(host, 'a.md')).toBe('# A\n\nAgent edit to A.\n');
   expect(await onDisk(pageA)).toBe('# A\n\nBase A.\n');
 
-  await typeUntilOnDisk(host, 'b', pageB, 'Typed in the editor.');
+  await typeUntilOnDisk(host, 'b.md', pageB, 'Typed in the editor.');
 
   const held = await files.reconcile();
   expect(held.projection.failedPublications).toEqual([
@@ -231,8 +232,8 @@ test('a page whose file is busy for one pass lands on the next pass while the ot
   const pageA = join(sandbox.folder, 'a.md');
   const pageB = join(sandbox.folder, 'b.md');
 
-  await writeAsAgent(host, 'a', '# A\n\nAgent edit to A.\n');
-  await writeAsAgent(host, 'b', '# B\n\nAgent edit to B.\n');
+  await writeAsAgent(host, 'a.md', '# A\n\nAgent edit to A.\n');
+  await writeAsAgent(host, 'b.md', '# B\n\nAgent edit to B.\n');
   expect({ a: await onDisk(pageA), b: await onDisk(pageB) }).toEqual({
     a: '# A\n\nBase A.\n',
     b: '# B\n\nBase B.\n',
@@ -286,7 +287,7 @@ test('pages in a folder whose rename keeps failing wait at the old path and say 
   expect(await onDisk(join(oldFolder, 'child', 'deep.md'))).toBe('# Deep\n');
   expect(existsSync(newFolder)).toBe(false);
 
-  const answer = await writeAsAgent(host, 'moved/page', '# Page\n\nEdited in the app.\n');
+  const answer = await writeAsAgent(host, 'moved/page.md', '# Page\n\nEdited in the app.\n');
   expect(answer).toMatchObject({ outcome: 'projection_held', saved: false, nextStep: 're_read' });
   expect(answer.detail).toEqual(expect.stringMatching(/folder moved.*EBUSY/));
   expect(answer.detail).toEqual(
@@ -295,7 +296,7 @@ test('pages in a folder whose rename keeps failing wait at the old path and say 
   expect(existsSync(newFolder)).toBe(false);
   expect(await onDisk(join(oldFolder, 'page.md'))).toBe('# Page\n\nSaved.\n');
 
-  await typeUntilOnDisk(host, 'other', join(sandbox.folder, 'other.md'), 'Typed in the editor.');
+  await typeUntilOnDisk(host, 'other.md', join(sandbox.folder, 'other.md'), 'Typed in the editor.');
   await expect(files.withFilesSettled(async () => 'ran')).rejects.toThrow(
     'Local files have unresolved changes (files and folders OpenKnowledge could not write, retried on every pass: moved/ (EBUSY: resource busy or locked))',
   );
@@ -324,7 +325,7 @@ test('a folder renamed while a page in it cannot be written waits with its other
   const newFolder = join(sandbox.folder, 'moved');
 
   holdBusy([join(oldFolder, 'a.md')]);
-  const answer = await writeAsAgent(host, 'sub/a', '# A\n\nAgent edit.\n');
+  const answer = await writeAsAgent(host, 'sub/a.md', '# A\n\nAgent edit.\n');
   expect(answer).toMatchObject({ outcome: 'projection_held', saved: false, nextStep: 're_read' });
   expect(answer.detail).toEqual(expect.stringMatching(/sub\/a\.md.*EBUSY/));
   await moveFolder(host, 'sub', 'moved');
@@ -397,13 +398,13 @@ test('pages that moved ahead of a folder whose rename was held land with it once
   expect(existsSync(oldFolder)).toBe(false);
   expect(readdirSync(newFolder).sort()).toEqual(['a.md', 'b.md']);
 
-  await typeUntilOnDisk(host, 'moved/b', join(newFolder, 'b.md'), 'Typed in the editor.');
-  expect(await writeAsAgent(host, 'moved/a', '# A\n\nAgent edit.\n')).toMatchObject({
+  await typeUntilOnDisk(host, 'moved/b.md', join(newFolder, 'b.md'), 'Typed in the editor.');
+  expect(await writeAsAgent(host, 'moved/a.md', '# A\n\nAgent edit.\n')).toMatchObject({
     outcome: 'applied',
     saved: true,
   });
   expect(await onDisk(join(newFolder, 'a.md'))).toBe('# A\n\nAgent edit.\n');
-  expect(await writeAsAgent(host, 'moved/c', '# C\n')).toMatchObject({
+  expect(await writeAsAgent(host, 'moved/c.md', '# C\n')).toMatchObject({
     outcome: 'applied',
     saved: true,
   });
@@ -440,14 +441,14 @@ test('pages that moved ahead of a folder keep saving in place while a file that 
     ]),
   );
 
-  await typeUntilOnDisk(host, 'moved/b', join(newFolder, 'b.md'), 'Typed in the editor.');
-  expect(await writeAsAgent(host, 'moved/a', '# A\n\nAgent edit.\n')).toMatchObject({
+  await typeUntilOnDisk(host, 'moved/b.md', join(newFolder, 'b.md'), 'Typed in the editor.');
+  expect(await writeAsAgent(host, 'moved/a.md', '# A\n\nAgent edit.\n')).toMatchObject({
     outcome: 'applied',
     saved: true,
   });
   expect(await onDisk(join(newFolder, 'a.md'))).toBe('# A\n\nAgent edit.\n');
 
-  const created = await writeAsAgent(host, 'moved/c', '# C\n');
+  const created = await writeAsAgent(host, 'moved/c.md', '# C\n');
   expect(created).toMatchObject({ outcome: 'refused', saved: false, nextStep: 'none' });
   expect(created.detail).toEqual(
     expect.stringContaining(
@@ -523,9 +524,9 @@ test('a folder deleted while another app holds its directory open leaves only th
   expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
   expect(deleted.body).toMatchObject({ deleted: [{ kind: 'document', documentId: page }] });
   await files.reconcile();
-  expect(registry.idForName('gone/page')).toBeUndefined();
+  expect(registry.idForPath(storedDocumentPath('gone/page.md'))).toBeUndefined();
   expect(readdirSync(goneFolder)).toEqual([]);
-  await typeUntilOnDisk(host, 'other', join(sandbox.folder, 'other.md'), 'Typed in the editor.');
+  await typeUntilOnDisk(host, 'other.md', join(sandbox.folder, 'other.md'), 'Typed in the editor.');
 
   releaseBusy();
   await files.reconcile();
@@ -555,7 +556,7 @@ test.each(['EBUSY', 'EPERM'] as const)(
         expect.objectContaining({ relPath: 'a.md', code }),
       ]);
       expect(await onDisk(pageA)).toBe('# A\n\nBase A.\n');
-      expect(await livePageNames(host)).toEqual(['b']);
+      expect(await livePageNames(host)).toEqual(['b.md']);
     }
     await expect(files.withFilesSettled(async () => 'ran')).rejects.toThrow(
       `Local files have unresolved changes (files and folders OpenKnowledge could not write, retried on every pass: a.md (${code}: ${busy.details[code]}))`,
@@ -570,7 +571,7 @@ test.each(['EBUSY', 'EPERM'] as const)(
         (name) => name.startsWith('a.md') || isPublicationArtifactOf(name, 'a.md'),
       ),
     ).toEqual([]);
-    expect(await livePageNames(host)).toEqual(['b']);
+    expect(await livePageNames(host)).toEqual(['b.md']);
     expect(await files.withFilesSettled(async () => 'ran')).toBe('ran');
   },
 );
@@ -588,7 +589,7 @@ test('a page deleted in the app while another program holds its file comes in as
   const files = host.localBrain.files;
   await files.reconcile();
   const pageA = join(sandbox.folder, 'a.md');
-  const deleted = host.localBrain.storage.docRegistry.idForName('a');
+  const deleted = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('a.md'));
   expect(deleted).toBeDefined();
 
   holdBusy([pageA]);
@@ -602,9 +603,11 @@ test('a page deleted in the app while another program holds its file comes in as
   await files.reconcile();
 
   expect(await onDisk(pageA)).toBe('# A\n\nSaved by the other program.\n');
-  expect(await livePageNames(host)).toEqual(['a', 'b']);
-  expect(host.localBrain.storage.docRegistry.idForName('a')).not.toBe(deleted);
-  expect(await documentContent(host, 'a')).toBe('# A\n\nSaved by the other program.\n');
+  expect(await livePageNames(host)).toEqual(['a.md', 'b.md']);
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('a.md'))).not.toBe(
+    deleted,
+  );
+  expect(await documentContent(host, 'a.md')).toBe('# A\n\nSaved by the other program.\n');
   expect(await files.withFilesSettled(async () => 'ran')).toBe('ran');
 });
 
@@ -630,7 +633,11 @@ async function pageRenamedWhileItsOldFileIsHeld(code: typeof busy.code) {
       old: await onDisk(oldFile),
       renamed: await onDisk(newFile),
       pages: await livePageNames(host),
-    }).toEqual({ old: '# A\n\nBase A.\n', renamed: '# A\n\nBase A.\n', pages: ['b', 'renamed'] });
+    }).toEqual({
+      old: '# A\n\nBase A.\n',
+      renamed: '# A\n\nBase A.\n',
+      pages: ['b.md', 'renamed.md'],
+    });
   }
   return { sandbox, host, files, oldFile, newFile };
 }
@@ -653,12 +660,12 @@ test.each(['EBUSY', 'EPERM'] as const)(
       ),
       renamed: await onDisk(newFile),
       pages: await livePageNames(host),
-      page: await documentContent(host, 'renamed'),
+      page: await documentContent(host, 'renamed.md'),
     }).toEqual({
       old: null,
       leftovers: [],
       renamed: '# A\n\nBase A.\n',
-      pages: ['b', 'renamed'],
+      pages: ['b.md', 'renamed.md'],
       page: '# A\n\nBase A.\n',
     });
     expect(await files.withFilesSettled(async () => 'ran')).toBe('ran');
@@ -668,7 +675,7 @@ test.each(['EBUSY', 'EPERM'] as const)(
 test('a page renamed in the app while another program holds its old file leaves a change that program saves there to come in as a new page, and keeps the renamed page', async () => {
   const { sandbox, host, files, oldFile, newFile } =
     await pageRenamedWhileItsOldFileIsHeld('EBUSY');
-  const renamed = host.localBrain.storage.docRegistry.idForName('renamed');
+  const renamed = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'));
 
   writeFileSync(oldFile, '# A\n\nSaved by the other program.\n');
   await files.reconcile();
@@ -681,17 +688,21 @@ test('a page renamed in the app while another program holds its old file leaves 
     ),
     renamed: await onDisk(newFile),
     pages: await livePageNames(host),
-    added: await documentContent(host, 'a'),
-    page: await documentContent(host, 'renamed'),
+    added: await documentContent(host, 'a.md'),
+    page: await documentContent(host, 'renamed.md'),
   }).toEqual({
     old: '# A\n\nSaved by the other program.\n',
     leftovers: [],
     renamed: '# A\n\nBase A.\n',
-    pages: ['a', 'b', 'renamed'],
+    pages: ['a.md', 'b.md', 'renamed.md'],
     added: '# A\n\nSaved by the other program.\n',
     page: '# A\n\nBase A.\n',
   });
-  expect(host.localBrain.storage.docRegistry.idForName('renamed')).toBe(renamed);
-  expect(host.localBrain.storage.docRegistry.idForName('a')).not.toBe(renamed);
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'))).toBe(
+    renamed,
+  );
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('a.md'))).not.toBe(
+    renamed,
+  );
   expect(await files.withFilesSettled(async () => 'ran')).toBe('ran');
 });

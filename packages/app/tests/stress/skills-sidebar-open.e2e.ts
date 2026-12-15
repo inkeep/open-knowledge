@@ -797,7 +797,7 @@ test('an imported skill row opens on the FIRST click, under a slow skills list',
     .poll(async () => decodeURIComponent(await page.evaluate(() => window.location.hash)), {
       timeout: 20_000,
     })
-    .toMatch(new RegExp(`skills/${name}/SKILL$`));
+    .toMatch(new RegExp(`skills/${name}/SKILL\\.md$`));
 });
 
 test('Delete key removes a multi-selection even when one of the docs is open', async ({

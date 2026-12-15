@@ -3782,7 +3782,12 @@ async function withScratchRepo<T>(
       const result = spawnSync('git', args, { env, encoding: 'utf8' });
       return { ok: result.status === 0, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
     };
-    const blob = (content: string) => git(['hash-object', '-w', '--stdin'], content);
+    let blobs = 0;
+    const blob = (content: string) => {
+      const file = join(dir, `blob-${blobs++}`);
+      writeFileSync(file, content);
+      return git(['hash-object', '-w', file]);
+    };
     const tree = (...entries: string[]) => git(['mktree'], `${entries.join('\n')}\n`);
     const openapi = tree(`100644 blob ${blob(releasedApi)}\tpublic-api.v1.json`);
     const snapshot = serializeContract(buildCloudToolContract());

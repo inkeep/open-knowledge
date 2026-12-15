@@ -11,6 +11,7 @@ import {
   isStoredAssetPath,
 } from '@inkeep/openknowledge-core/asset-naming';
 import { SKILL_FILE_ASSET_EXT } from '@inkeep/openknowledge-core/asset-type';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { type LinkStore, resolveLinkPath } from '@inkeep/openknowledge-core/link-resolution';
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { isAbsoluteLinkTarget, isDocumentName } from '@inkeep/openknowledge-core/route-admit';
@@ -45,13 +46,11 @@ import {
   type DocDeleteResult,
   type DocExecutableRequest,
   type DocExecutableResult,
-  type DocFileSuffix,
   type DocFolderCreateRequest,
   type DocFolderCreateResult,
   type DocId,
   type DocMutationAttribution,
   type DocMutationScope,
-  type DocName,
   type DocRegistry,
   type DocRegistryCapabilities,
   type DocRenameMapping,
@@ -159,15 +158,12 @@ import {
   writtenAssetVersionSource,
 } from './catalog/asset-versions.ts';
 import {
+  commentLinkRenames,
   docFileSuffix,
-  docLeafSql,
-  filenameOf,
   isReservedDocName,
   splitDocFileName,
   splitPath,
-  storedSuffixFor,
-  suffixOfDocPath,
-  toDocName,
+  storedDocFileName,
 } from './catalog/names.ts';
 import { planExecCatalog } from './catalog/plan.ts';
 import {
@@ -416,7 +412,7 @@ function sourceUpdateTo(document: Y.Doc, text: string, textOnly: boolean): Uint8
 }
 
 interface PublicationToken {
-  readonly names: ReadonlySet<DocName>;
+  readonly names: ReadonlySet<DocumentPath>;
   readonly prefixes: readonly string[];
   state: 'armed' | 'unrepaired';
 }
@@ -458,7 +454,7 @@ function isAssetSiblingViolation(err: unknown): boolean {
 }
 
 function publicationScopeOf(
-  names: Iterable<string>,
+  names: Iterable<DocumentPath>,
   prefixes: Iterable<string> = [],
 ): PublicationScope {
   return { names: new Set(names), prefixes: [...prefixes] };
@@ -466,9 +462,9 @@ function publicationScopeOf(
 
 function execPublicationScope(request: ExecCatalogRequest): PublicationScope {
   const names = [
-    ...request.createdDocs.map((entry) => entry.name),
+    ...request.createdDocs,
     ...request.deletedDocs,
-    ...request.renamedDocs.flatMap((entry) => [entry.from, toDocName(entry.to)]),
+    ...request.renamedDocs.flatMap((entry) => [entry.from, entry.to]),
   ];
   const prefixes = [
     ...request.createdFolders,
@@ -569,7 +565,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     | {
         readonly gen: number;
         readonly replica: NamespaceReplica;
-        readonly names: readonly DocName[];
+        readonly names: readonly DocumentPath[];
       }
     | undefined;
   private gen = 0;
@@ -640,10 +636,10 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   }
 
   resolvePath(path: string): ResolvePathResult {
-    const name = toDocName(path);
-    if (isSystemDoc(name)) return { ok: false, reason: 'system-doc' };
-    const node = this.replica.resolveDoc(name);
-    if (node) return { ok: true, id: node.id, name };
+    const candidate = path.startsWith('./') ? path.slice(2) : path;
+    if (isSystemDoc(candidate)) return { ok: false, reason: 'system-doc' };
+    const node = this.replica.resolveDoc(candidate);
+    if (node) return { ok: true, id: node.id, path: this.docPath(node) };
     const linked = this.resolveLinkedPath(path);
     return linked === undefined ? { ok: false, reason: 'not-found' } : this.resolvePath(linked);
   }
@@ -653,33 +649,43 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     return resolution.kind === 'resolved' && resolution.viaLink ? resolution.path : undefined;
   }
 
-  pathForId(id: DocId): string | undefined {
+  private docPath(node: ReplicaDocNode): DocumentPath {
+    return storedDocumentPath(this.replica.pathOf(node));
+  }
+
+  pathForId(id: DocId): DocumentPath | undefined {
     const node = this.replica.docById(id);
-    return node ? filenameOf(node, this.replica.pathOf(node)) : undefined;
+    return node ? this.docPath(node) : undefined;
   }
 
   documentFacts(id: DocId): DocumentFacts | undefined {
     const node = this.replica.docById(id);
     if (!node) return undefined;
     return {
-      path: filenameOf(node, this.replica.pathOf(node)),
+      path: this.docPath(node),
       executable: node.executable,
       ...(node.createdAt === undefined ? {} : { createdAt: node.createdAt }),
     };
   }
 
-  nameForId(id: DocId): DocName | undefined {
-    const node = this.replica.docById(id);
-    return node ? this.replica.pathOf(node) : undefined;
+  idForPath(path: DocumentPath): DocId | undefined {
+    return this.replica.resolveDoc(path)?.id;
   }
 
-  idForName(name: DocName): DocId | undefined {
-    return this.replica.resolveDoc(name)?.id;
+  stemHolder(path: string): DocId | undefined {
+    const { parentPath, leaf } = splitPath(path);
+    const parentFolderId =
+      parentPath === '' ? null : this.replica.resolveFolder(parentPath)?.folderId;
+    if (parentFolderId === undefined) return undefined;
+    const stem = splitDocFileName(leaf).leaf;
+    return this.replica
+      .stemOccupants(parentFolderId, leaf)
+      .find((node) => splitDocFileName(node.name).leaf === stem)?.id;
   }
 
-  resolveDocSpelling(name: DocName): DocName | undefined {
-    const node = this.replica.resolveDocSpelling(name);
-    return node ? this.replica.pathOf(node) : undefined;
+  resolveDocSpelling(path: DocumentPath): DocumentPath | undefined {
+    const node = this.replica.resolveDocSpelling(path);
+    return node ? this.docPath(node) : undefined;
   }
 
   clashingSibling(path: string): string | undefined {
@@ -687,18 +693,18 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     return this.clashAt(this.resolveOrPlanAncestors(parentPath), leaf);
   }
 
-  lookupForLoad(name: DocName): { readonly id: DocId; readonly epoch: string } | undefined {
-    const node = this.replica.resolveDoc(name);
+  lookupForLoad(path: DocumentPath): { readonly id: DocId; readonly epoch: string } | undefined {
+    const node = this.replica.resolveDoc(path);
     return node ? { id: node.id, epoch: node.currentEpoch } : undefined;
   }
 
-  async historyHolder(name: DocName): Promise<HistoryDoc | undefined> {
+  async historyHolder(name: DocumentPath): Promise<HistoryDoc | undefined> {
     const held = await this.db.transaction(
       (conn) => sqlNameHolder(conn, this.brainId, name, this.db.now()),
       { mode: 'deferred' },
     );
     if (held === undefined) return undefined;
-    const live = this.nameForId(held.docId);
+    const live = this.pathForId(held.docId);
     if (live !== undefined) {
       const lookup = this.lookupForLoad(live);
       return lookup && { ...lookup, name: live };
@@ -709,7 +715,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   }
 
   async historyHolderById(id: DocId): Promise<HistoryDoc | undefined> {
-    const live = this.nameForId(id);
+    const live = this.pathForId(id);
     if (live !== undefined) {
       const lookup = this.lookupForLoad(live);
       return lookup && { ...lookup, name: live };
@@ -723,16 +729,16 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       : { id: held.docId, epoch: held.epoch, name: held.deletedAs };
   }
 
-  currentEpochForName(name: DocName): string | undefined {
-    return this.replica.resolveDoc(name)?.currentEpoch;
+  currentEpochForPath(path: DocumentPath): string | undefined {
+    return this.replica.resolveDoc(path)?.currentEpoch;
   }
 
-  list(): readonly DocName[] {
-    const names: DocName[] = [];
+  list(): readonly DocumentPath[] {
+    const paths: DocumentPath[] = [];
     for (const { node, path } of this.replica.walk()) {
-      if (node.kind === 'doc') names.push(path);
+      if (node.kind === 'doc') paths.push(storedDocumentPath(path));
     }
-    return names;
+    return paths;
   }
 
   async foldUnheldNames(): Promise<void> {
@@ -759,11 +765,11 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     });
   }
 
-  async enumerate(): Promise<readonly DocName[]> {
+  async enumerate(): Promise<readonly DocumentPath[]> {
     return this.runExclusive(() => this.reloadReplica());
   }
 
-  async admittedNames(): Promise<readonly DocName[]> {
+  async admittedNames(): Promise<readonly DocumentPath[]> {
     return this.runExclusive(async () => {
       if (this.replicaStale) await this.reloadReplica();
       const cached = this.#admitted;
@@ -774,7 +780,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     });
   }
 
-  published(name: DocName): boolean {
+  published(name: DocumentPath): boolean {
     if (!this.readinessEnabled) return true;
     for (const token of this.publicationTokens.values()) {
       if (token.names.has(name)) return false;
@@ -911,7 +917,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     return row.length > 0;
   }
 
-  private async reloadReplica(): Promise<readonly DocName[]> {
+  private async reloadReplica(): Promise<readonly DocumentPath[]> {
     const folderRows = await this.db.drizzle
       .select({
         folderId: folders.folderId,
@@ -979,8 +985,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       docRows.map((row) => ({
         id: parseDocId(row.docId),
         parentFolderId: row.parentFolderId,
-        name: splitDocFileName(row.name).leaf,
-        suffix: docFileSuffix(row.name),
+        name: row.name,
         currentEpoch: row.currentEpoch,
         executable: row.executable,
         createdAt: row.createdAt.getTime(),
@@ -1032,10 +1037,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
 
   private listingSignature(): string {
     const graph = this.folderGraph().toSorted((a, b) => a.path.localeCompare(b.path));
-    const suffixes = this.catalogSnapshot()
-      .map((entry) => `${entry.name}${entry.suffix}`)
-      .sort();
-    return JSON.stringify([graph, suffixes]);
+    return JSON.stringify(graph);
   }
 
   getGeneration(): number {
@@ -1132,25 +1134,20 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   }
 
   async create(
-    name: DocName,
-    suffix: DocFileSuffix = '.md',
+    path: DocumentPath,
     attribution?: DocMutationAttribution,
     authority?: BrainActionAuthority,
   ): Promise<MintResult> {
     return this.withMutationSpan(
       'create',
       'doc',
-      () =>
-        this.runExclusive(() =>
-          this.createExclusive(name, suffix, attribution, undefined, authority),
-        ),
+      () => this.runExclusive(() => this.createExclusive(path, attribution, undefined, authority)),
       singleMutationOutcome,
     );
   }
 
   async createSeeded(
-    name: DocName,
-    suffix: DocFileSuffix,
+    path: DocumentPath,
     attribution: DocMutationAttribution,
     update: Uint8Array,
     authority?: BrainActionAuthority,
@@ -1165,36 +1162,35 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     return this.withMutationSpan(
       'create',
       'doc',
-      () =>
-        this.runExclusive(() => this.createExclusive(name, suffix, attribution, update, authority)),
+      () => this.runExclusive(() => this.createExclusive(path, attribution, update, authority)),
       singleMutationOutcome,
     );
   }
 
+  private storedPath(requested: DocumentPath): DocumentPath {
+    return storedDocumentPath(storedDocFileName(requested, this.#locallyProjected));
+  }
+
   private async createExclusive(
-    name: DocName,
-    suffix: DocFileSuffix,
+    requested: DocumentPath,
     attribution: DocMutationAttribution | undefined,
     update?: Uint8Array,
     authority?: BrainActionAuthority,
   ): Promise<MintResult> {
-    suffix = storedSuffixFor(suffix, name, this.#locallyProjected);
-    if (isReservedDocName(name)) return { ok: false, reason: 'reserved-name' };
-    if (isSecretPath(`${name}${suffix}`)) return { ok: false, reason: 'secret-path' };
-    const { parentPath, leaf } = splitPath(name);
+    const path = this.storedPath(requested);
+    if (isReservedDocName(path)) return { ok: false, reason: 'reserved-name' };
+    if (isSecretPath(path)) return { ok: false, reason: 'secret-path' };
+    const { parentPath, leaf } = splitPath(path);
     const ancestors = this.resolveOrPlanAncestors(parentPath);
     const { parentFolderId, missingFolders } = ancestors;
-    const existing = this.replica.resolveDoc(name);
-    if (existing) {
-      return { ok: false, reason: existing.suffix === suffix ? 'duplicate' : 'name-collision' };
-    }
-    const clashesWith =
-      this.clashAt(ancestors, `${leaf}${suffix}`) ?? this.docTwinAt(ancestors, leaf);
+    if (this.replica.resolveDoc(path)) return { ok: false, reason: 'duplicate' };
+    if (this.stemSiblingAt(ancestors, leaf)) return { ok: false, reason: 'name-collision' };
+    const clashesWith = this.clashAt(ancestors, leaf) ?? this.docTwinAt(ancestors, leaf);
     if (clashesWith !== undefined) return { ok: false, reason: 'case-clash', clashesWith };
     if (this.newFolderLandsOnFile(missingFolders)) return { ok: false, reason: 'parent-collision' };
     if (
-      this.fileHolds(parentFolderId, `${leaf}${suffix}`) ||
-      this.replica.folderChild(parentFolderId, `${leaf}${suffix}`) !== undefined
+      this.fileHolds(parentFolderId, leaf) ||
+      this.replica.folderChild(parentFolderId, leaf) !== undefined
     )
       return { ok: false, reason: 'asset-collision' };
 
@@ -1202,7 +1198,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const currentEpoch = randomUUID();
     const createdAt = this.db.now();
     const mutation = await this.catalogMutation({
-      scope: publicationScopeOf([name]),
+      scope: publicationScopeOf([path]),
       body: (conn) => {
         assertBrainMutationAuthority(authority);
         this.db.capacity.assertGrowthAllowed('doc-create');
@@ -1213,8 +1209,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           currentEpoch,
           parentFolderId,
           leaf,
-          suffix,
-          name,
+          path,
           createdAt,
           attribution,
         });
@@ -1241,7 +1236,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           id,
           parentFolderId,
           name: leaf,
-          suffix,
           currentEpoch,
           createdAt,
         });
@@ -1249,7 +1243,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       settled: () => this.bump(),
     });
     if (!mutation.ok) return mutation.refusal;
-    return { ok: true, id, name };
+    return { ok: true, id, path };
   }
 
   async setExecutable(request: DocExecutableRequest): Promise<DocExecutableResult> {
@@ -1268,7 +1262,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (!node) return { ok: false, reason: 'not-found' };
     if (node.executable === request.executable) {
       assertBrainMutationAuthority(request.authority);
-      return { ok: true, name: request.name, changed: false };
+      return { ok: true, name: this.docPath(node), changed: false };
     }
     await this.withCatalogTransaction((conn) => {
       assertBrainMutationAuthority(request.authority);
@@ -1277,7 +1271,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     });
     this.applyCommitted(() => this.replica.setDocExecutable(node.id, request.executable));
     this.bump();
-    return { ok: true, name: request.name, changed: true };
+    return { ok: true, name: this.docPath(node), changed: true };
   }
 
   async swapAssetForDocument(request: AssetDocumentSwapRequest): Promise<AssetDocumentSwapResult> {
@@ -1338,7 +1332,9 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         restoredPath: read.path,
         entry: read.entry,
         restoredDocs:
-          ref.kind === 'doc' ? [{ id: parseDocId(ref.id), name: toDocName(read.path) }] : [],
+          ref.kind === 'doc'
+            ? [{ id: parseDocId(ref.id), path: storedDocumentPath(read.path) }]
+            : [],
       };
     const { state } = read;
     const placement = this.planTrashPlacement(read.ancestors);
@@ -1373,9 +1369,9 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const restored: DocDeleteEntry[] = [];
     for (const id of docIds) {
       const node = this.replica.docById(id);
-      if (node) restored.push({ id, name: this.replica.pathOf(node) });
+      if (node) restored.push({ id, path: this.docPath(node) });
     }
-    return restored.sort((a, b) => a.name.localeCompare(b.name));
+    return restored.sort((a, b) => a.path.localeCompare(b.path));
   }
 
   private refuseSecretPathsUnder(conn: BrainTransaction, folderId: string, path: string): void {
@@ -1514,16 +1510,11 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     return { ok: true, state: 'restored', restoredPath, entry: state.entry, restoredDocs: [] };
   }
 
-  private freePageLeaf(
-    parentFolderId: string | null,
-    filename: string,
-    suffix: DocFileSuffix,
-  ): string | undefined {
+  private freePageLeaf(parentFolderId: string | null, filename: string): string | undefined {
     const occupied = this.replica.occupiedFolds(parentFolderId, foldAssetName);
     for (const candidate of assetCollisionCandidates(filename)) {
       if (!isStorableAssetName(candidate) || occupied.has(foldAssetName(candidate))) continue;
-      const leaf = suffix === '' ? candidate : candidate.slice(0, candidate.length - suffix.length);
-      if (this.replica.docOccupants(parentFolderId, leaf).length === 0) return leaf;
+      if (this.replica.stemOccupants(parentFolderId, candidate).length === 0) return candidate;
     }
     return undefined;
   }
@@ -1535,18 +1526,12 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     request: TrashEntryRestoreRequest,
   ): Promise<TrashEntryRestoreResult> {
     const id = parseDocId(ref.id);
-    const suffix = suffixOfDocPath(state.entry.path);
-    const leaf = this.freePageLeaf(
-      placement.parentFolderId,
-      splitPath(state.entry.path).leaf,
-      suffix,
-    );
+    const leaf = this.freePageLeaf(placement.parentFolderId, splitPath(state.entry.path).leaf);
     if (leaf === undefined) return { ok: false, reason: 'name-taken' };
-    const name = toDocName(joinFolderPath(placement.parentPath, leaf));
-    if (movesIntoSecretPath(state.entry.path, `${name}${suffix}`))
-      return { ok: false, reason: 'secret-path' };
+    const path = storedDocumentPath(joinFolderPath(placement.parentPath, leaf));
+    if (movesIntoSecretPath(state.entry.path, path)) return { ok: false, reason: 'secret-path' };
     const mutation = await this.catalogMutation({
-      scope: publicationScopeOf([name]),
+      scope: publicationScopeOf([path]),
       body: (conn) => {
         assertBrainMutationAuthority(request.authority);
         const deleted = sqlDeletedDoc(this.catalog, conn, id);
@@ -1555,8 +1540,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         sqlReviveDocAt(this.catalog, conn, deleted, {
           parentFolderId: placement.parentFolderId,
           leaf,
-          suffix,
-          name,
+          path,
           attribution: request.attribution,
         });
         return true;
@@ -1574,9 +1558,9 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     return {
       ok: true,
       state: 'restored',
-      restoredPath: `${name}${suffix}`,
+      restoredPath: path,
       entry: state.entry,
-      restoredDocs: [{ id, name }],
+      restoredDocs: [{ id, path }],
     };
   }
 
@@ -1636,18 +1620,16 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const asset = this.liveAssetAt(request.path);
     if (asset === undefined) return { ok: false, reason: 'not-found' };
     if (assetEtagOf(asset) !== request.expectedEtag) return { ok: false, reason: 'changed' };
-    const path = this.replica.pathOf(asset);
-    const name = toDocName(path);
+    const path = storedDocumentPath(this.replica.pathOf(asset));
     const target = {
       parentFolderId: asset.parentFolderId,
-      leaf: splitPath(name).leaf,
-      suffix: suffixOfDocPath(path),
-      name,
+      leaf: asset.name,
+      path,
       attribution: request.attribution,
     };
     if (textFileYieldsToPageSibling(path, (pagePath) => this.livePageAt(pagePath)))
       return { ok: false, reason: 'page-sibling' };
-    if (this.replica.docOccupants(target.parentFolderId, target.leaf).length > 0)
+    if (this.replica.stemOccupants(target.parentFolderId, target.leaf).length > 0)
       return { ok: false, reason: 'occupied' };
     let swapped: Awaited<ReturnType<typeof this.swapInTransaction>>;
     try {
@@ -1666,13 +1648,12 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         id: swapped.id,
         parentFolderId: target.parentFolderId,
         name: target.leaf,
-        suffix: target.suffix,
         currentEpoch: swapped.currentEpoch,
         createdAt: swapped.createdAt,
       });
     });
     this.bump();
-    return { ok: true, id: swapped.id, name, path, state: swapped.state };
+    return { ok: true, id: swapped.id, path, state: swapped.state };
   }
 
   private swapInTransaction(
@@ -1729,7 +1710,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       if (deleted === undefined)
         sqlCreateDoc(this.catalog, conn, { id, currentEpoch, createdAt, ...target });
       else sqlReviveDocAt(this.catalog, conn, deleted, target);
-      const update = sourceUpdateTo(content, request.text, target.suffix === '');
+      const update = sourceUpdateTo(content, request.text, docFileSuffix(target.leaf) === '');
       assertDocWithinLimit(content, this.maxDocBytes);
       if (update !== undefined) {
         const { attribution } = request;
@@ -1758,9 +1739,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   }
 
   private livePageAt(pagePath: string): boolean {
-    const name = toDocName(pagePath);
-    const node = this.replica.resolveDoc(name);
-    return node !== undefined && filenameOf(node, name) === pagePath;
+    return this.replica.resolveDoc(pagePath) !== undefined;
   }
 
   async createFolder(request: DocFolderCreateRequest): Promise<DocFolderCreateResult> {
@@ -1775,11 +1754,11 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   private async createFolderExclusive(
     request: DocFolderCreateRequest,
   ): Promise<DocFolderCreateResult> {
-    if (isReservedDocName(request.name)) return { ok: false, reason: 'reserved-name' };
-    if (pathHasSecretBearingDirSegment(request.name)) return { ok: false, reason: 'secret-path' };
-    if (this.replica.resolveFolder(request.name)) return { ok: false, reason: 'duplicate' };
+    if (isReservedDocName(request.path)) return { ok: false, reason: 'reserved-name' };
+    if (pathHasSecretBearingDirSegment(request.path)) return { ok: false, reason: 'secret-path' };
+    if (this.replica.resolveFolder(request.path)) return { ok: false, reason: 'duplicate' };
 
-    const { missingFolders, clash } = this.resolveOrPlanAncestors(request.name);
+    const { missingFolders, clash } = this.resolveOrPlanAncestors(request.path);
     if (clash !== undefined) return { ok: false, reason: 'case-clash', clashesWith: clash };
     const target = missingFolders.at(-1);
     if (!target) throw new Error('folder create planned no rows for an unresolved path');
@@ -1795,7 +1774,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           folderId: target.folderId,
           op: 'create',
           fromName: null,
-          toName: request.name,
+          toName: request.path,
           attribution: request.attribution,
         });
       });
@@ -1831,36 +1810,33 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       : this.renameSubtreeExclusive(request);
   }
 
-  private async renameDocExclusive(request: DocRenameRequest): Promise<DocRenameResult> {
+  private async renameDocExclusive(
+    request: Extract<DocRenameRequest, { scope: 'doc' }>,
+  ): Promise<DocRenameResult> {
     const source = this.replica.resolveDoc(request.from);
     if (!source || !occupiedBy(source.id, request.expectedId))
       return { ok: false, reason: 'not-found' };
-    const exactOccupant = this.replica.resolveDoc(request.to);
-    if (exactOccupant && exactOccupant !== source) return { ok: false, reason: 'duplicate' };
+    const to = this.storedPath(request.to);
+    const { parentPath, leaf } = splitPath(to);
+    const ancestors = this.resolveOrPlanAncestors(parentPath);
+    const { parentFolderId, missingFolders } = ancestors;
+    const exactOccupant = this.replica.resolveDoc(to);
+    if ((exactOccupant && exactOccupant !== source) || this.stemSiblingAt(ancestors, leaf, source))
+      return { ok: false, reason: 'duplicate' };
 
-    const suffix = storedSuffixFor(
-      request.suffix ?? source.suffix,
-      request.to,
-      this.#locallyProjected,
-    );
-    if (movesIntoSecretPath(filenameOf(source, request.from), `${request.to}${suffix}`))
-      return { ok: false, reason: 'secret-path' };
-    if (foldCatalogName(request.from) === foldCatalogName(request.to) && suffix === source.suffix) {
+    if (movesIntoSecretPath(request.from, to)) return { ok: false, reason: 'secret-path' };
+    if (foldCatalogName(request.from) === foldCatalogName(to)) {
       assertBrainMutationAuthority(request.authority);
       return { ok: true, renamed: [] };
     }
 
-    const { parentPath, leaf } = splitPath(request.to);
-    const ancestors = this.resolveOrPlanAncestors(parentPath);
-    const { parentFolderId, missingFolders } = ancestors;
     const clashesWith =
-      this.clashAt(ancestors, `${leaf}${suffix}`, source.id) ??
-      this.docTwinAt(ancestors, leaf, source);
+      this.clashAt(ancestors, leaf, source.id) ?? this.docTwinAt(ancestors, leaf, source);
     if (clashesWith !== undefined) return { ok: false, reason: 'case-clash', clashesWith };
-    if (this.landsOnFile(parentFolderId, missingFolders, `${leaf}${suffix}`))
+    if (this.landsOnFile(parentFolderId, missingFolders, leaf))
       return { ok: false, reason: 'asset-collision' };
     const mutation = await this.catalogMutation({
-      scope: publicationScopeOf([request.from, request.to]),
+      scope: publicationScopeOf([request.from, to]),
       body: (conn) => {
         assertBrainMutationAuthority(request.authority);
         this.db.capacity.assertGrowthAllowed('doc-rename');
@@ -1868,37 +1844,31 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         const renamedEpoch = sqlRenameDoc(this.catalog, conn, source.id, {
           parentFolderId,
           leaf,
-          suffix,
           from: request.from,
-          to: request.to,
+          to,
           attribution: request.attribution,
         });
-        sqlRewriteCommentFileLinks(
-          this.catalog,
-          conn,
-          new Map([
-            [request.from, request.to],
-            [filenameOf(source, request.from), filenameOf({ suffix }, request.to)],
-          ]),
-        );
+        sqlRewriteCommentFileLinks(this.catalog, conn, commentLinkRenames([[request.from, to]]));
         return renamedEpoch;
       },
       refusal: (err) =>
         isDocSiblingViolation(err) ? ({ ok: false, reason: 'duplicate' } as const) : undefined,
       apply: () => {
         for (const folder of missingFolders) this.replica.addFolder(folder);
-        this.replica.moveNode(source.id, { parentFolderId, name: leaf, suffix });
+        this.replica.moveNode(source.id, { parentFolderId, name: leaf });
       },
       settled: () => this.bump(),
     });
     if (!mutation.ok) return mutation.refusal;
     return {
       ok: true,
-      renamed: [{ id: source.id, from: request.from, to: request.to, epoch: mutation.value }],
+      renamed: [{ id: source.id, from: request.from, to, epoch: mutation.value }],
     };
   }
 
-  private async renameSubtreeExclusive(request: DocRenameRequest): Promise<DocRenameResult> {
+  private async renameSubtreeExclusive(
+    request: Extract<DocRenameRequest, { scope: 'subtree' }>,
+  ): Promise<DocRenameResult> {
     const source = this.replica.resolveFolder(request.from);
     if (!source || !occupiedBy(source.folderId, request.expectedId))
       return { ok: false, reason: 'not-found' };
@@ -1957,8 +1927,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
               WHERE f.brain_id = $2 AND f.deleted_at IS NULL
            )
            SELECT d.doc_id, d.current_epoch,
-                  CASE WHEN s.rel_path = '' THEN ${docLeafSql('d')}
-                       ELSE s.rel_path || '/' || ${docLeafSql('d')} END AS rel_path
+                  CASE WHEN s.rel_path = '' THEN d.name
+                       ELSE s.rel_path || '/' || d.name END AS rel_path
              FROM docs d
              JOIN subtree s ON d.parent_folder_id = s.folder_id
             WHERE d.brain_id = $2 AND d.deleted_at IS NULL`,
@@ -1969,15 +1939,16 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           conn,
           childRows.map((row) => row.doc_id),
         );
-        const renames = new Map<string, string>();
-        for (const row of childRows) {
-          const from = `${request.from}/${row.rel_path}`;
-          const to = `${request.to}/${row.rel_path}`;
-          renames.set(from, to);
-          const doc = this.replica.resolveDoc(from);
-          if (doc) renames.set(filenameOf(doc, from), filenameOf(doc, to));
-        }
-        sqlRewriteCommentFileLinks(this.catalog, conn, renames);
+        sqlRewriteCommentFileLinks(
+          this.catalog,
+          conn,
+          commentLinkRenames(
+            childRows.map((row) => [
+              `${request.from}/${row.rel_path}`,
+              `${request.to}/${row.rel_path}`,
+            ]),
+          ),
+        );
         insertCatalogEvent(this.catalog, conn, {
           docId: null,
           folderId: source.folderId,
@@ -2007,8 +1978,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (!mutation.ok) return mutation.refusal;
     const renamed: DocRenameMapping[] = childRows.map((row) => ({
       id: parseDocId(row.doc_id),
-      from: `${request.from}/${row.rel_path}`,
-      to: `${request.to}/${row.rel_path}`,
+      from: storedDocumentPath(`${request.from}/${row.rel_path}`),
+      to: storedDocumentPath(`${request.to}/${row.rel_path}`),
       epoch: row.current_epoch,
     }));
     return { ok: true, renamed };
@@ -2030,20 +2001,22 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       : this.deleteSubtreeExclusive(request);
   }
 
-  private async deleteDocExclusive(request: DocDeleteRequest): Promise<DocDeleteResult> {
-    const source = this.replica.resolveDoc(request.name);
+  private async deleteDocExclusive(
+    request: Extract<DocDeleteRequest, { scope: 'doc' }>,
+  ): Promise<DocDeleteResult> {
+    const source = this.replica.resolveDoc(request.path);
     if (!source || !occupiedBy(source.id, request.expectedId))
       return { ok: false, reason: 'not-found' };
 
     const mutation = await this.catalogMutation({
-      scope: publicationScopeOf([request.name]),
+      scope: publicationScopeOf([request.path]),
       body: (conn) => {
         assertBrainMutationAuthority(request.authority);
         const deletedEpoch = sqlDeleteDoc(
           this.catalog,
           conn,
           source.id,
-          request.name,
+          request.path,
           request.attribution,
           this.trashLifetimeFor(request),
         );
@@ -2059,21 +2032,23 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const { epoch, deletedAt } = mutation.value;
     return {
       ok: true,
-      deleted: [{ id: source.id, name: request.name, epoch }],
+      deleted: [{ id: source.id, path: request.path, epoch }],
       tombstone: { scope: 'doc', id: source.id, deletedAt },
       ...this.trashEntryIdFor(request, { kind: 'doc', id: source.id, deletedAt }),
     };
   }
 
-  private async deleteSubtreeExclusive(request: DocDeleteRequest): Promise<DocDeleteResult> {
-    const source = this.replica.resolveFolder(request.name);
+  private async deleteSubtreeExclusive(
+    request: Extract<DocDeleteRequest, { scope: 'subtree' }>,
+  ): Promise<DocDeleteResult> {
+    const source = this.replica.resolveFolder(request.path);
     if (!source || !occupiedBy(source.folderId, request.expectedId))
       return { ok: false, reason: 'not-found' };
 
     let deleted: DocDeleteEntry[] = [];
     let discards: UploadMove[] = [];
     const mutation = await this.catalogMutation({
-      scope: publicationScopeOf([], [request.name]),
+      scope: publicationScopeOf([], [request.path]),
       body: (conn) => {
         assertBrainMutationAuthority(request.authority);
         discards = this.discardUploadsUnder(conn, source.folderId);
@@ -2081,7 +2056,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           this.catalog,
           conn,
           source.folderId,
-          request.name,
+          request.path,
           request.attribution,
           this.trashLifetimeFor(request),
         );
@@ -2124,7 +2099,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         path = this.tombstonedPath(conn, tombstone);
         if (path === '') return undefined;
         return tombstone.scope === 'doc'
-          ? publicationScopeOf([path])
+          ? publicationScopeOf([storedDocumentPath(path)])
           : publicationScopeOf([], [path]);
       },
       body: (conn) =>
@@ -2150,11 +2125,11 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const restored: DocDeleteEntry[] = [];
     for (const id of outcome.docIds) {
       const node = this.replica.docById(id);
-      if (node) restored.push({ id, name: this.replica.pathOf(node) });
+      if (node) restored.push({ id, path: this.docPath(node) });
     }
     return {
       ok: true,
-      restored: restored.sort((a, b) => a.name.localeCompare(b.name)),
+      restored: restored.sort((a, b) => a.path.localeCompare(b.path)),
       state: outcome.state,
     };
   }
@@ -2164,14 +2139,9 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       (conn) => {
         const target = this.tombstonedPath(conn, tombstone);
         if (tombstone.scope === 'doc') {
-          if (target === '') return { docs: [] };
-          const fileName = conn.query<{ name: string }>(
-            'SELECT name FROM docs WHERE doc_id = $1 AND brain_id = $2',
-            [tombstone.id, this.brainId],
-          ).rows[0]?.name;
-          return {
-            docs: [{ id: tombstone.id, name: target, suffix: docFileSuffix(fileName ?? '') }],
-          };
+          return target === ''
+            ? { docs: [] }
+            : { docs: [{ id: tombstone.id, path: storedDocumentPath(target) }] };
         }
         const args = [tombstone.folderId, this.brainId, tombstone.deletedAt];
         const folders = conn.query<{
@@ -2210,8 +2180,12 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           .rows.flatMap((row) => {
             const folder = folderPaths.get(row.parent_folder_id);
             if (folder === undefined) return [];
-            const { leaf, suffix } = splitDocFileName(row.name);
-            return [{ id: parseDocId(row.doc_id), name: joinFolderPath(folder, leaf), suffix }];
+            return [
+              {
+                id: parseDocId(row.doc_id),
+                path: storedDocumentPath(joinFolderPath(folder, row.name)),
+              },
+            ];
           });
         return target === '' ? { docs } : { docs, folder: target };
       },
@@ -2234,7 +2208,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (row === undefined) return false;
     if (
       tombstone.scope === 'doc' &&
-      this.replica.docOccupants(row.parent_folder_id, splitDocFileName(row.name).leaf).length > 0
+      this.replica.stemOccupants(row.parent_folder_id, row.name).length > 0
     )
       return true;
     return this.replica.clashingSibling(row.parent_folder_id, row.name) !== undefined;
@@ -2253,10 +2227,9 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       [id, this.brainId],
     ).rows[0];
     if (row === undefined) return '';
-    const leaf = tombstone.scope === 'doc' ? splitDocFileName(row.name).leaf : row.name;
     const parent =
       row.parent_folder_id === null ? undefined : this.replica.folderById(row.parent_folder_id);
-    return parent ? joinFolderPath(this.replica.pathOf(parent), leaf) : leaf;
+    return parent ? joinFolderPath(this.replica.pathOf(parent), row.name) : row.name;
   }
 
   async hashLiveness(sha256: string, leaf?: string): Promise<AssetHashLiveness> {
@@ -2908,9 +2881,17 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   ): string | undefined {
     if (ancestors.missingFolders.length > 0) return undefined;
     const twin = this.replica
-      .docOccupants(ancestors.parentFolderId, leaf)
+      .stemOccupants(ancestors.parentFolderId, leaf)
       .find((node) => node !== self);
-    return twin === undefined ? undefined : `${this.replica.pathOf(twin)}${twin.suffix}`;
+    return twin === undefined ? undefined : this.replica.pathOf(twin);
+  }
+
+  private stemSiblingAt(ancestors: PlannedAncestors, leaf: string, self?: ReplicaDocNode): boolean {
+    if (ancestors.missingFolders.length > 0) return false;
+    const stem = splitDocFileName(leaf).leaf;
+    return this.replica
+      .stemOccupants(ancestors.parentFolderId, leaf)
+      .some((node) => node !== self && splitDocFileName(node.name).leaf === stem);
   }
 
   private landsOnFile(
@@ -2938,10 +2919,10 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const [first] = missingFolders;
     if (first === undefined) return false;
     if (this.fileHolds(first.parentFolderId, first.name)) return true;
-    const { leaf, suffix } = splitDocFileName(first.name);
+    const fold = foldCatalogName(first.name);
     return this.replica
-      .docOccupants(first.parentFolderId, leaf)
-      .some((doc) => doc.suffix === suffix);
+      .stemOccupants(first.parentFolderId, first.name)
+      .some((doc) => foldCatalogName(doc.name) === fold);
   }
 
   private takesDocumentName(source: ReplicaAssetNode, toPath: string, leaf: string): boolean {
@@ -2989,13 +2970,13 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const live = resolution.kind === 'resolved' ? this.realKindAt(resolution.path) : undefined;
     if (resolution.kind !== 'resolved' || live === undefined)
       return { targetKind: 'unknown', broken: true };
-    const pageLink = suffixOfDocPath(node.name) !== '';
+    const pageLink = docFileSuffix(node.name) !== '';
     const broken =
       node.targetKind === 'unknown' ? pageLink !== (live === 'page') : live !== node.targetKind;
     const targetKind =
       live === 'folder'
         ? 'folder'
-        : this.replica.resolveDoc(toDocName(resolution.path)) === undefined
+        : this.replica.resolveDoc(resolution.path) === undefined
           ? 'asset'
           : 'document';
     return { targetKind, broken };
@@ -3012,7 +2993,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       return folder === undefined ? null : { kind: 'folder', id: folder.folderId };
     }
     if (state.targetKind === 'document') {
-      const doc = this.replica.resolveDoc(toDocName(resolution.path));
+      const doc = this.replica.resolveDoc(resolution.path);
       return doc === undefined ? null : { kind: 'document', id: doc.id };
     }
     const asset = this.liveAssetAt(resolution.path);
@@ -3122,7 +3103,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (isReservedDocName(resolution.path)) return { ok: false, reason: 'reserved-path' };
     const targetKind: SymlinkTargetKind =
       resolution.kind === 'dangling' ? 'unknown' : (this.realKindAt(resolution.path) ?? 'unknown');
-    if (targetKind !== 'unknown' && (suffixOfDocPath(leaf) !== '') !== (targetKind === 'page'))
+    if (targetKind !== 'unknown' && (docFileSuffix(leaf) !== '') !== (targetKind === 'page'))
       return { ok: false, reason: 'kind-mismatch' };
     if (targetKind === 'folder' && isAncestorOrSelf(resolution.path, parentPath))
       return { ok: false, reason: 'into-own-ancestor' };
@@ -3313,10 +3294,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
 
   private realKindAt(path: string): Exclude<SymlinkTargetKind, 'unknown'> | undefined {
     if (path === '' || this.replica.resolveFolder(path) !== undefined) return 'folder';
-    const name = toDocName(path);
-    const doc = this.replica.resolveDoc(name);
-    if (doc !== undefined && filenameOf(doc, name) === path)
-      return doc.suffix === '' ? 'file' : 'page';
+    const doc = this.replica.resolveDoc(path);
+    if (doc !== undefined) return docFileSuffix(doc.name) === '' ? 'file' : 'page';
     return this.liveAssetAt(path) === undefined ? undefined : 'file';
   }
 
@@ -4592,8 +4571,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         for (const folder of request.expectedFolders) {
           const prefix = `${folder.path}/`;
           const current = snapshot
-            .filter((entry) => entry.canonicalPath.startsWith(prefix))
-            .map((entry) => entry.canonicalPath.slice(prefix.length))
+            .filter((entry) => entry.path.startsWith(prefix))
+            .map((entry) => entry.path.slice(prefix.length))
             .sort();
           if (
             current.length !== folder.files.length ||
@@ -4669,7 +4648,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         ctx: this.catalog,
         replica: this.replica,
         bump: () => this.bump(),
-        storedSuffix: (suffix, name) => storedSuffixFor(suffix, name, this.#locallyProjected),
+        storedPath: (path) => this.storedPath(path),
         projectsOntoLocalDisk: this.#locallyProjected,
         localDiskNameRules: this.localDiskNameRules,
         recordsAssetVersions: this.recordsAssetVersions,

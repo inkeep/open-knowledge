@@ -7,8 +7,10 @@ import { expect, test } from 'vitest';
 import { HocuspocusAuthRejection } from './auth-token-schema.ts';
 import { SYSTEM_DOC_NAME } from './cc1-broadcast.ts';
 import { runAppVersionFloorGuard, runClientFormatGuard } from './client-format-guard.ts';
+import { parseRoomName } from './room-name.ts';
 
-const DOC = 'projects/launch-tracker';
+const DOC = parseRoomName('projects/launch-tracker.md');
+const SYSTEM = parseRoomName(SYSTEM_DOC_NAME);
 const current = clientVersionTokenFields({ connectionType: 'browser', runtimeVersion: '0.90.0' });
 const outdated = { clientProtocolVersion: PROTOCOL_VERSION };
 
@@ -59,7 +61,7 @@ test('a host serving the previous fragment format admits an editor of that forma
 
 test('admits an outdated editor to the system document', () => {
   expect(
-    refusal(() => runClientFormatGuard(SYSTEM_DOC_NAME, outdated, FRAGMENT_FORMAT_VERSION)),
+    refusal(() => runClientFormatGuard(SYSTEM, outdated, FRAGMENT_FORMAT_VERSION)),
   ).toBeUndefined();
 });
 
@@ -82,7 +84,5 @@ test('admits an app at or above the minimum, an unversioned or development clien
 });
 
 test('admits an outdated app to the system document', () => {
-  expect(
-    refusal(() => runAppVersionFloorGuard(SYSTEM_DOC_NAME, '0.84.1', '0.85.0')),
-  ).toBeUndefined();
+  expect(refusal(() => runAppVersionFloorGuard(SYSTEM, '0.84.1', '0.85.0'))).toBeUndefined();
 });

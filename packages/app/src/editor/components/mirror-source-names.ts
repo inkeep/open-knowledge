@@ -2,6 +2,7 @@ import { graphemePrefix } from '@inkeep/openknowledge-core/utils/grapheme-clip';
 import { useOptionalPageList } from '@/components/PageListContext';
 import { getSharedMarkdownManager } from '../utils/md-singleton.ts';
 import { useLiveDoc } from './live-doc-pool.ts';
+import { mirrorSourcePath } from './mirror-source-pages.ts';
 import {
   type MdastNodeLike,
   type MdxJsxFlowElementLike,
@@ -77,19 +78,19 @@ function mirrorSourcesIn(docName: string, markdown: string): MirrorSourceNames {
 
 export function useMirrorSourceNames(docName: string): MirrorSourceNames {
   const pageList = useOptionalPageList();
-  const isKnownDoc = docName !== '' && pageList?.pages.has(docName) === true;
-  const { status, statusDocName } = useLiveDoc(isKnownDoc ? docName : null);
-  if (!isKnownDoc) {
+  const sourcePath = mirrorSourcePath(docName, pageList?.pages);
+  const { status, statusDocName } = useLiveDoc(sourcePath ?? null);
+  if (sourcePath === undefined) {
     return docName !== '' && pageList?.loading === true
       ? LOADING_SOURCE_NAMES
       : UNAVAILABLE_SOURCE_NAMES;
   }
-  if (statusDocName !== docName) return LOADING_SOURCE_NAMES;
+  if (statusDocName !== sourcePath) return LOADING_SOURCE_NAMES;
   switch (status.kind) {
     case 'empty':
       return EMPTY_SOURCE_NAMES;
     case 'ready':
-      return mirrorSourcesIn(docName, status.text);
+      return mirrorSourcesIn(sourcePath, status.text);
     case 'loading':
       return LOADING_SOURCE_NAMES;
     case 'unreachable':

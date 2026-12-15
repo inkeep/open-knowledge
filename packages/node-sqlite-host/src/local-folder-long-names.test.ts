@@ -140,7 +140,7 @@ test.each(LONGEST_NAMES)(
     await host.localBrain.files.reconcile();
 
     expect(await onDisk(join(sandbox.folder, file))).toBeNull();
-    expect(await livePageNames(host)).toEqual(['b']);
+    expect(await livePageNames(host)).toEqual(['b.md']);
     await expectNothingHeld(host);
     expect(entriesIn(sandbox.folder)).toEqual(['b.md']);
   },
@@ -172,7 +172,7 @@ test("a page with a short name in folders that take its path past Windows' 260-c
   expect(await deletePage(host, renamed)).toBe(200);
   await host.localBrain.files.reconcile();
   expect(await onDisk(join(sandbox.folder, renamed))).toBeNull();
-  expect(await livePageNames(host)).toEqual(['a']);
+  expect(await livePageNames(host)).toEqual(['a.md']);
   await expectNothingHeld(host);
   expect(entriesIn(join(sandbox.folder, DEEP_FOLDERS))).toEqual([]);
 });
@@ -279,7 +279,7 @@ test.each(LONGEST_NAMES)(
 
     expect(pass.projection.failedPublications).toBeUndefined();
     expect(await onDisk(join(sandbox.folder, file))).toBeNull();
-    expect(await livePageNames(host)).toEqual(['b']);
+    expect(await livePageNames(host)).toEqual(['b.md']);
     await expectNothingHeld(host);
     expect(entriesIn(sandbox.folder)).toEqual(['b.md']);
   },
@@ -407,7 +407,7 @@ test("a long-named page whose rename an older version published but could not fi
   );
   expect(await onDisk(join(sandbox.folder, oldFile))).toBeNull();
   expect(await onDisk(join(sandbox.folder, 'renamed.md'))).toBe(BASE);
-  expect(await livePageNames(host)).toEqual(['b', 'renamed']);
+  expect(await livePageNames(host)).toEqual(['b.md', 'renamed.md']);
   await expectNothingHeld(host);
   expect(
     readdirSync(sandbox.folder).filter(
@@ -462,7 +462,7 @@ test("a long-named page whose save an older version held over another program's 
     expect.stringContaining('no room for the moved-aside name'),
   );
   expect(await onDisk(join(sandbox.folder, file))).toBeNull();
-  expect(await livePageNames(host)).toEqual(['b']);
+  expect(await livePageNames(host)).toEqual(['b.md']);
   await expectNothingHeld(host);
   expect(await recoveryVersions(host)).toContain(EDITED);
   expect(readdirSync(sandbox.folder).filter((name) => isPublicationArtifactOf(name, file))).toEqual(

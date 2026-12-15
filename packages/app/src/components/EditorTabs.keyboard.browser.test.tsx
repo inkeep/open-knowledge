@@ -92,7 +92,7 @@ vi.mock('@/editor/DocumentContext', () => {
   const pane = () => ({
     id: 'pane-a',
     openTabs: rig.tabs,
-    pinnedTabIds: ['docs/team/readme'],
+    pinnedTabIds: ['docs/team/readme.md'],
     previewTabId: null,
     activeTabId: rig.tabs[0] ?? null,
     newTabIds: [],
@@ -174,7 +174,7 @@ function KeyboardDndTabs() {
 }
 
 function renderKeyboardTabs() {
-  rig.tabs = ['docs/team/notes', 'docs/team/readme'];
+  rig.tabs = ['docs/team/notes.md', 'docs/team/readme.md'];
   setBrowserBrainId('11111111-2222-4333-8444-555555555555');
   bindBrowserBrainPrincipal(brainPrincipalFor('editor'));
   renderWithI18n(<KeyboardDndTabs />);
@@ -185,34 +185,34 @@ describe('editor tab keyboard controls', () => {
     renderKeyboardTabs();
     screen.getByRole('button', { name: 'Close docs/team/notes.md' }).focus();
     await userEvent.keyboard('{Space}');
-    expect(rig.closeCalls).toEqual(['docs/team/notes']);
+    expect(rig.closeCalls).toEqual(['docs/team/notes.md']);
   });
 
   test('Enter on a focused Close button still closes its tab', async () => {
     renderKeyboardTabs();
     screen.getByRole('button', { name: 'Close docs/team/notes.md' }).focus();
     await userEvent.keyboard('{Enter}');
-    expect(rig.closeCalls).toEqual(['docs/team/notes']);
+    expect(rig.closeCalls).toEqual(['docs/team/notes.md']);
   });
 
   test('Space on a focused Unpin button unpins its tab', async () => {
     renderKeyboardTabs();
     screen.getByRole('button', { name: 'Unpin docs/team/readme.md' }).focus();
     await userEvent.keyboard('{Space}');
-    expect(rig.unpinCalls).toEqual(['docs/team/readme']);
+    expect(rig.unpinCalls).toEqual(['docs/team/readme.md']);
   });
 
   test('Enter on a focused Unpin button still unpins its tab', async () => {
     renderKeyboardTabs();
     screen.getByRole('button', { name: 'Unpin docs/team/readme.md' }).focus();
     await userEvent.keyboard('{Enter}');
-    expect(rig.unpinCalls).toEqual(['docs/team/readme']);
+    expect(rig.unpinCalls).toEqual(['docs/team/readme.md']);
   });
 
   test('Space on the tab starts reorder and Escape cancels with announcements', async () => {
     renderKeyboardTabs();
     const tab = document.querySelector<HTMLElement>(
-      '[data-editor-tab-sortable][data-editor-tab-id="docs/team/notes"]',
+      '[data-editor-tab-sortable][data-editor-tab-id="docs/team/notes.md"]',
     );
     if (!tab) throw new Error('Expected sortable editor tab');
     tab.focus();

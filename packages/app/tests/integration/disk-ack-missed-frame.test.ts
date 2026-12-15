@@ -42,15 +42,15 @@ describe('T15: Missed disk-ack frame recovery on reconnect', () => {
     let systemSub = attachSystemDocSubscriber(pool, server.port);
     cleanups.push(() => systemSub.dispose());
 
-    pool.open('test-doc');
-    pool.setActive('test-doc');
+    pool.open('test-doc.md');
+    pool.setActive('test-doc.md');
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
 
     const firstProvider = pool.getActive()?.provider;
     if (!firstProvider) throw new Error('pre-disconnect provider missing');
 
     await agentWriteMd(server.port, '\n\nPHASE-1-PRE-DISCONNECT\n', {
-      docName: 'test-doc',
+      docName: 'test-doc.md',
       position: 'append',
       agentId: 't15-agent',
       agentName: 'T15-Agent',
@@ -65,7 +65,7 @@ describe('T15: Missed disk-ack frame recovery on reconnect', () => {
     await systemSub.dispose();
 
     await agentWriteMd(server.port, `${MARKER}\n`, {
-      docName: 'test-doc',
+      docName: 'test-doc.md',
       position: 'append',
       agentId: 't15-agent',
       agentName: 'T15-Agent',

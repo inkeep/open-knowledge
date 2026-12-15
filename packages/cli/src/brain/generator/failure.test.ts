@@ -429,16 +429,16 @@ const REWRITE_LINKS = {
   brainId: 'project-1',
   fromPath: 'img/old.png',
   toPath: 'img/new.png',
-  docNames: ['notes/a', 'notes/b'],
+  documentPaths: ['notes/a', 'notes/b'],
 };
 
 const REMOVE_LINKS = {
   brainId: 'project-1',
   paths: ['img/old.png'],
-  docNames: ['notes/a', 'notes/b'],
+  documentPaths: ['notes/a', 'notes/b'],
 };
 
-const STOPPED_FOR_SPACE = { failedDoc: 'notes/b', capacity: FULL_CAPACITY };
+const STOPPED_FOR_SPACE = { failedDoc: 'notes/b.md', capacity: FULL_CAPACITY };
 
 test.each([
   [
@@ -447,7 +447,7 @@ test.each([
     REWRITE_LINKS,
     507,
     'STORAGE_FULL',
-    { rewrittenDocs: [{ docName: 'notes/a', rewrites: 1 }], ...STOPPED_FOR_SPACE },
+    { rewrittenDocs: [{ path: 'notes/a.md', rewrites: 1 }], ...STOPPED_FOR_SPACE },
   ],
   [
     'an asset link removal that changed pages before the brain ran out of space',
@@ -455,7 +455,7 @@ test.each([
     REMOVE_LINKS,
     507,
     'STORAGE_FULL',
-    { removedDocs: [{ docName: 'notes/a', rewrites: 1 }], ...STOPPED_FOR_SPACE },
+    { removedDocs: [{ path: 'notes/a.md', rewrites: 1 }], ...STOPPED_FOR_SPACE },
   ],
   [
     'an asset link rewrite 507 that carries a capacity state this client does not know, after pages changed,',
@@ -464,7 +464,7 @@ test.each([
     507,
     'STORAGE_FULL',
     {
-      rewrittenDocs: [{ docName: 'notes/a', rewrites: 1 }],
+      rewrittenDocs: [{ path: 'notes/a', rewrites: 1 }],
       ...STOPPED_FOR_SPACE,
       capacity: { ...FULL_CAPACITY, state: 'readOnly' },
     },
@@ -475,7 +475,7 @@ test.each([
     REWRITE_LINKS,
     413,
     'PAYLOAD_TOO_LARGE',
-    { rewrittenDocs: [{ docName: 'notes/a', rewrites: 1 }], failedDoc: 'notes/b' },
+    { rewrittenDocs: [{ path: 'notes/a.md', rewrites: 1 }], failedDoc: 'notes/b.md' },
   ],
 ])(
   '%s formats as exit 1 and never says nothing was saved',

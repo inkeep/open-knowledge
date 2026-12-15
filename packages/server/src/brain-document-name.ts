@@ -4,32 +4,33 @@ import {
   isTextDocumentBareName,
   MANAGED_ARTIFACT_PREFIX_TEMPLATE,
 } from '@inkeep/openknowledge-core';
+import {
+  type DocumentPath,
+  newPagePath,
+  storedDocumentPath,
+} from '@inkeep/openknowledge-core/document-path';
 import { BrainOperationError, operationProblem } from './brain-operation-error.ts';
 import { isReservedForUserTree } from './cc1-broadcast.ts';
-import { type DocExtensions, stripDocExtension } from './doc-extensions.ts';
+import { isSupportedDocFile } from './doc-extensions.ts';
 import { INTERNAL_BUNDLE_SKILL_NAMES, reservedBuiltinSkillTitle } from './skill-bundles.ts';
 import { isAdmissibleDocumentName } from './storage/admit-doc-name.ts';
 import { isStoredAssetPath } from './storage/asset-naming-policy.ts';
-import type { DocFileSuffix, DocRegistry } from './storage/providers.ts';
+import type { DocRegistry } from './storage/providers.ts';
 
 export const TEMPLATE_NAME_DETAIL = 'A __template__/ name is reserved and addresses no document.';
 
-function reservedDocNameRefusal(raw: string, name: string): BrainOperationError {
+function reservedDocNameRefusal(raw: string): BrainOperationError {
   return new BrainOperationError({
     status: 400,
     type: 'urn:openknowledge:error:reserved-doc-name',
     title: `'${raw}' is a reserved document name.`,
-    ...(name.startsWith(MANAGED_ARTIFACT_PREFIX_TEMPLATE)
+    ...(raw.startsWith(MANAGED_ARTIFACT_PREFIX_TEMPLATE)
       ? { options: { detail: TEMPLATE_NAME_DETAIL } }
       : {}),
   });
 }
 
-export function createSuffix(path: string, name: string): DocFileSuffix {
-  if (path.toLowerCase().endsWith('.mdx')) return '.mdx';
-  if (path.toLowerCase().endsWith('.md')) return '.md';
-  return isMarkdownDocFile(name) || isTextDocumentBareName(name) ? '.md' : '';
-}
+const NAMELESS_PAGE = /(?:^|\/)\.mdx?$/i;
 
 const SKILL_MEMBER = /^\.[A-Za-z0-9_-]+\/skills\/([^/]+)\//i;
 const SKILL_FOLDER = /^\.[A-Za-z0-9_-]+\/skills\/([^/]+)$/i;
@@ -62,15 +63,11 @@ export function refuseBuiltinSkillFile(readOnly: ReadonlySet<string>, name: stri
     );
 }
 
-export function admittedName(
-  docExtensions: Pick<DocExtensions, 'canonicalDocName'>,
-  raw: string,
-): string {
+export function admittedPath(raw: string): DocumentPath {
   if (!isAdmissibleDocumentName(raw))
     throw operationProblem(400, 'invalid-request', 'Invalid document name.');
-  const name = docExtensions.canonicalDocName(raw);
-  if (isReservedForUserTree(name)) throw reservedDocNameRefusal(raw, name);
-  return name;
+  if (isReservedForUserTree(raw)) throw reservedDocNameRefusal(raw);
+  return storedDocumentPath(raw);
 }
 
 export function linkedPath(
@@ -98,48 +95,44 @@ export function linkedParentPath(
     : `${linkedPath(registry, path.slice(0, slash))}/${path.slice(slash + 1)}`;
 }
 
-export function storedDocName(
+export function storedPath(
   registry: Pick<DocRegistry, 'resolveDocSpelling' | 'resolveLinkedPath'> | undefined,
-  name: string,
-): string {
-  const real = linkedPath(registry, name);
-  const spelled = registry?.resolveDocSpelling?.(real);
-  if (spelled !== undefined || real === name) return spelled ?? real;
-  return registry?.resolveDocSpelling?.(stripDocExtension(real)) ?? real;
+  path: DocumentPath,
+): DocumentPath {
+  const real = storedDocumentPath(linkedPath(registry, path));
+  return registry?.resolveDocSpelling?.(real) ?? real;
 }
 
-export function admittedCreateName(
+export function admittedCreatePath(
   raw: string,
   readOnlySkills: ReadonlySet<string> = INTERNAL_BUNDLE_SKILL_NAMES,
-): string {
-  if (!isAdmissibleDocumentName(raw))
-    throw operationProblem(400, 'invalid-request', 'Invalid document name.');
-  const name = stripDocExtension(raw);
-  refuseBuiltinSkillFile(readOnlySkills, raw);
-  if (name === '' || name.endsWith('/'))
-    throw operationProblem(400, 'invalid-request', 'Invalid document name.');
-  if (isReservedForUserTree(name)) throw reservedDocNameRefusal(raw, name);
-  return name;
-}
-
-export function admissibleName(
-  docExtensions: Pick<DocExtensions, 'canonicalDocName'>,
-  raw: string,
-): string | null {
-  if (!isAdmissibleDocumentName(raw)) return null;
-  const name = docExtensions.canonicalDocName(raw);
-  return isReservedForUserTree(name) ? null : name;
-}
-
-export function admittedNewDocName(
-  raw: string,
-  readOnlySkills: ReadonlySet<string> = INTERNAL_BUNDLE_SKILL_NAMES,
-): string {
+): DocumentPath {
   if (!isAdmissibleDocumentName(raw))
     throw operationProblem(400, 'invalid-request', 'Invalid document name.');
   refuseBuiltinSkillFile(readOnlySkills, raw);
-  if (isReservedForUserTree(raw)) throw reservedDocNameRefusal(raw, raw);
-  return raw;
+  if (raw.endsWith('/') || NAMELESS_PAGE.test(raw))
+    throw operationProblem(400, 'invalid-request', 'Invalid document name.');
+  if (isReservedForUserTree(raw)) throw reservedDocNameRefusal(raw);
+  if (isSupportedDocFile(raw)) return storedDocumentPath(raw);
+  return isMarkdownDocFile(raw) || isTextDocumentBareName(raw)
+    ? newPagePath(raw)
+    : storedDocumentPath(raw);
+}
+
+export function admittedNewPath(
+  raw: string,
+  readOnlySkills: ReadonlySet<string> = INTERNAL_BUNDLE_SKILL_NAMES,
+): DocumentPath {
+  if (!isAdmissibleDocumentName(raw))
+    throw operationProblem(400, 'invalid-request', 'Invalid document name.');
+  refuseBuiltinSkillFile(readOnlySkills, raw);
+  if (isReservedForUserTree(raw)) throw reservedDocNameRefusal(raw);
+  return storedDocumentPath(raw);
+}
+
+export function admissiblePath(raw: string): DocumentPath | null {
+  if (!isAdmissibleDocumentName(raw) || isReservedForUserTree(raw)) return null;
+  return storedDocumentPath(raw);
 }
 
 export function admittedFolderName(raw: string): string {

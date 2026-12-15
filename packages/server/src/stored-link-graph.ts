@@ -119,7 +119,10 @@ export interface LinkTablesReader {
   backlinksPage(docName: string, page: NamePage): FactedAnswer<PathKeyed<BacklinkEntry>[]>;
   backlinkCounts(docNames: readonly string[]): Record<string, number>;
   unindexedDocuments(limit: number): UnindexedDocuments;
-  forwardLinks(docName: string): LinkedAnswer<ForwardLinkEntry[]>;
+  forwardLinks(
+    docName: string,
+    options?: { readonly references?: boolean },
+  ): LinkedAnswer<ForwardLinkEntry[]>;
   docNeighbors(docNames: readonly string[]): NeighborChunk;
   urlSources(urls: readonly string[]): readonly StoredGraphExternal[];
   graphChunk(afterDocId: number, limit?: number): GraphChunk;
@@ -497,7 +500,8 @@ function storedPort(
     getBacklinkCounts: (docNames) => source.read((reader) => reader.backlinkCounts(docNames)),
     getUnindexedDocuments: () =>
       source.read((reader) => reader.unindexedDocuments(LINK_UNINDEXED_DOCUMENTS_MAX)),
-    getForwardLinkEntries: (docName) => faceted((reader) => reader.forwardLinks(docName)),
+    getForwardLinkEntries: (docName, options) =>
+      faceted((reader) => reader.forwardLinks(docName, options)),
     getLinkGraphNeighborhood: (docName, degrees) => neighborhood(source, scope, docName, degrees),
     getLinkGraph: () => wholeGraph(source, scope),
     getHubs: (limit = 20, after) => faceted((reader) => reader.hubs(limit, after)),

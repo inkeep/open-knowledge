@@ -173,8 +173,8 @@ describe('client-persisted state meets a re-seeded doc lineage (boot-window fres
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
 
-    const docName = `lineage-bootwindow-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `lineage-bootwindow-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
@@ -214,8 +214,8 @@ describe('client-persisted state meets a re-seeded doc lineage (record-absent pr
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
 
-    const docName = `lineage-noenvelope-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `lineage-noenvelope-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
@@ -245,8 +245,8 @@ describe('refusing dead-lineage state is observable (boot-window fresh-pool door
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
 
-    const docName = `lineage-bootwindow-telemetry-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `lineage-bootwindow-telemetry-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
@@ -282,8 +282,8 @@ describe('refusing dead-lineage state is observable (record-absent profile door)
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
 
-    const docName = `lineage-noenvelope-telemetry-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `lineage-noenvelope-telemetry-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 

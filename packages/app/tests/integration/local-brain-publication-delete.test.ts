@@ -99,8 +99,8 @@ async function startWithPublishedDocument(): Promise<{
 }> {
   const server = await createInspectableServer();
   cleanups.push(() => server.shutdown());
-  const docName = `publication-delete-${randomUUID()}`;
-  const filePath = join(server.contentDir, `${docName}.md`);
+  const docName = `publication-delete-${randomUUID()}.md`;
+  const filePath = join(server.contentDir, docName);
   writeFileSync(filePath, SEEN, 'utf-8');
   await pollUntil(() => isListed(server.port, docName), 20_000, 50, 'the document listed');
   await pollUntil(

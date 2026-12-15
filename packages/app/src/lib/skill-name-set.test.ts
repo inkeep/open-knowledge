@@ -39,18 +39,20 @@ describe('skillRefNavHashForHit', () => {
   });
 
   test('a brain skill opens at the address of the view the link was followed from', () => {
-    publishListedDocuments({ '.claude/skills/triage/SKILL': '.claude/skills/triage/SKILL.md' });
+    publishListedDocuments(['.claude/skills/triage/SKILL.md']);
     onTestFinished(() => __resetPageListCacheForTests());
     expect(skillRefNavHashForHit('triage', brainHit, 'studio')).toBe(
-      '#/__skills__/.claude/skills/triage/SKILL',
+      '#/__skills__/.claude/skills/triage/SKILL.md',
     );
     expect(skillRefNavHashForHit('triage', brainHit, 'plain')).toBe(
       '#/.claude/skills/triage/SKILL.md',
     );
   });
 
-  test('a brain skill the listing does not name yet has no plain-view address to guess', () => {
-    expect(skillRefNavHashForHit('triage', brainHit, 'plain')).toBe(null);
+  test('a brain skill the listing does not name yet opens at its own plain-view address', () => {
+    expect(skillRefNavHashForHit('triage', brainHit, 'plain')).toBe(
+      '#/.claude/skills/triage/SKILL.md',
+    );
   });
 
   test('a Global skill keeps its one address from the Studio view', () => {

@@ -3,7 +3,7 @@ import { resolveAssetBrainPath } from '@inkeep/openknowledge-core/utils/link-tar
 import { describe, expect, test } from 'vitest';
 import { sidebarDropSourceText } from './sidebar-drop-source';
 
-const DECK = 'talks/launch';
+const DECK = 'talks/launch.md';
 
 function deckImageFiles(markdown: string): (string | null)[] {
   return slideImageReferences(markdown).map((image) =>
@@ -36,7 +36,9 @@ describe('sidebarDropSourceText into a slide deck', () => {
 
   test('a page or an attachment dropped into a deck keeps its link form', () => {
     expect(
-      sidebarDropSourceText({ kind: 'page', docName: 'guides/setup' }, DECK, { slideDeck: true }),
+      sidebarDropSourceText({ kind: 'page', docName: 'guides/setup.md' }, DECK, {
+        slideDeck: true,
+      }),
     ).toBe('[[guides/setup]]');
     expect(
       sidebarDropSourceText({ kind: 'file', path: 'docs/spec.pdf' }, DECK, { slideDeck: true }),

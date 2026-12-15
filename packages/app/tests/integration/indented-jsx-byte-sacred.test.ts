@@ -1,4 +1,3 @@
-
 import { setTimeout as wait } from 'node:timers/promises';
 import { normalizeBridge } from '@inkeep/openknowledge-core';
 import { updateYFragment } from '@tiptap/y-tiptap';
@@ -128,7 +127,7 @@ afterAll(async () => {
 describe('byte-sacred source-mode typing inside indented JSX', () => {
   for (const { name, seed, anchor } of SHAPES) {
     test(`${name}: a source-mode keystroke stays byte-verbatim (no Observer-A normalization write-back)`, async () => {
-      const docName = `e2-${name.replace(/[^a-z0-9]/gi, '-')}-${crypto.randomUUID()}`;
+      const docName = `e2-${name.replace(/[^a-z0-9]/gi, '-')}-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, seed, { docName, position: 'replace' });
       await wait(300);
       const client = await createTestClient(server.port, docName);
@@ -157,7 +156,7 @@ const WYSIWYG_SHAPES = SHAPES.filter((s) => s.name.startsWith('A') || s.name.sta
 describe('byte-sacred WYSIWYG-commit channel on indented JSX', () => {
   for (const { name, seed } of WYSIWYG_SHAPES) {
     test(`${name}: a WYSIWYG fragment commit does not re-indent / normalize the container in Y.Text`, async () => {
-      const docName = `e2w-${name.replace(/[^a-z0-9]/gi, '-')}-${crypto.randomUUID()}`;
+      const docName = `e2w-${name.replace(/[^a-z0-9]/gi, '-')}-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, seed, { docName, position: 'replace' });
       await wait(300);
       const client = await createTestClient(server.port, docName);

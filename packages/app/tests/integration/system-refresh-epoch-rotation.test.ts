@@ -72,8 +72,8 @@ describe('__system__ refresh across a server epoch rotation', () => {
       let server = await createRestartableServer();
       cleanups.push(() => server.shutdown());
 
-      const docName = 'system-refresh-rotation-doc';
-      writeFileSync(join(server.contentDir, `${docName}.md`), FIXTURE, 'utf-8');
+      const docName = 'system-refresh-rotation-doc.md';
+      writeFileSync(join(server.contentDir, docName), FIXTURE, 'utf-8');
 
       const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
       cleanups.push(() => pool.dispose());

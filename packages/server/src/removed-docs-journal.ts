@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getLocalDir } from './config/paths.ts';
 import { tracedMkdirSync, tracedRenameSync, tracedWriteFileSync } from './fs-traced.ts';
 import { getLogger } from './logger.ts';
@@ -10,8 +11,8 @@ const log = getLogger('removed-docs-journal');
 
 const REMOVED_DOCS_JOURNAL_FILENAME = 'removed-docs.json';
 
-interface RemovedDocsJournalV1 {
-  version: 1;
+interface RemovedDocsJournal {
+  version: 2;
   entries: Array<{ docName: string } & RemovalEntry>;
 }
 
@@ -29,20 +30,20 @@ function isJournalEntry(value: unknown): value is { docName: string } & RemovalE
   return false;
 }
 
-export function loadRemovedDocsJournal(brainDir: string): Array<[string, RemovalEntry]> {
+export function loadRemovedDocsJournal(brainDir: string): Array<[DocumentPath, RemovalEntry]> {
   const path = removedDocsJournalPath(brainDir);
   if (!existsSync(path)) return [];
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as Partial<RemovedDocsJournalV1>;
-    if (parsed.version !== 1 || !Array.isArray(parsed.entries)) {
+    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as Partial<RemovedDocsJournal>;
+    if (parsed.version !== 2 || !Array.isArray(parsed.entries)) {
       log.warn({ path }, '[removed-docs-journal] unrecognized journal shape — ignoring');
       return [];
     }
-    const entries: Array<[string, RemovalEntry]> = [];
+    const entries: Array<[DocumentPath, RemovalEntry]> = [];
     for (const raw of parsed.entries) {
       if (!isJournalEntry(raw)) continue;
       const { docName, ...entry } = raw;
-      entries.push([docName, entry as RemovalEntry]);
+      entries.push([storedDocumentPath(docName), entry as RemovalEntry]);
     }
     return entries;
   } catch (err) {
@@ -53,7 +54,7 @@ export function loadRemovedDocsJournal(brainDir: string): Array<[string, Removal
 
 export function saveRemovedDocsJournal(
   brainDir: string,
-  entries: ReadonlyArray<[string, RemovalEntry]>,
+  entries: ReadonlyArray<[DocumentPath, RemovalEntry]>,
 ): void {
   if (!existsSync(brainDir)) {
     log.warn(
@@ -63,8 +64,8 @@ export function saveRemovedDocsJournal(
     return;
   }
   const path = removedDocsJournalPath(brainDir);
-  const journal: RemovedDocsJournalV1 = {
-    version: 1,
+  const journal: RemovedDocsJournal = {
+    version: 2,
     entries: entries.map(([docName, entry]) => ({ docName, ...entry })),
   };
   tracedMkdirSync(dirname(path), { recursive: true, mode: cloudStateDirectoryMode(dirname(path)) });

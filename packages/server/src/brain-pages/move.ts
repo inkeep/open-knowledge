@@ -1,9 +1,11 @@
+import { extname } from 'node:path';
 import {
   hasTextDocumentExtension,
   type RenamePathSuccess,
   textSiblingOfPage,
 } from '@inkeep/openknowledge-core';
-import { isDocumentName } from '@inkeep/openknowledge-core/route-admit';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { fileRouteOfName, isDocumentName } from '@inkeep/openknowledge-core/route-admit';
 import {
   recordBrainActionAuthority,
   withAssetRenameCompensation,
@@ -16,10 +18,10 @@ import {
   writeAssetReferenceRewrites,
 } from '../brain-asset-reference-rewrite.ts';
 import {
-  admissibleName,
+  admissiblePath,
   admittedAssetPath,
   admittedFolderName,
-  admittedName,
+  admittedPath,
   linkedParentPath,
   linkedSourcePath,
   refuseBuiltinSkillFile,
@@ -30,17 +32,17 @@ import { reserveBrainEditDocument } from '../brain-editing.ts';
 import { BrainOperationError, operationProblem } from '../brain-operation-error.ts';
 import { assetRewriteFailureProblem } from '../brain-responses.ts';
 import { directoryScopeOf, isTextOnlyDoc } from '../cc1-broadcast.ts';
-import { splitDocFilename } from '../doc-extensions.ts';
 import { type AssetRenameHalfAppliedOutcome, incrementAssetRenameHalfApplied } from '../metrics.ts';
 import { classifyOperationError } from '../operation-tracing.ts';
 import { overTextSibling, takenFromTextSibling } from '../page-create-over-text-sibling.ts';
+import type { RenamedAssetMapping } from '../rename-mappings.ts';
 import { getLogger } from '../runtime-logger.ts';
 import { withLinkRenameWindow } from '../services/link-rename-window.ts';
 import {
   type LinkRewriteReport,
   linksNotRewrittenSentence,
 } from '../services/store-rename-references.ts';
-import type { CommittedPageRewrite, DocFileSuffix } from '../storage/providers.ts';
+import type { CommittedPageRewrite } from '../storage/providers.ts';
 import { refuseSymlinkedPaths } from '../symlinked-path-refusal.ts';
 import {
   assetKindNamesDocument,
@@ -71,12 +73,12 @@ export function linkedDocumentIdsOf(moved: RenamePathSuccess): ReadonlyMap<strin
 }
 
 function documentIdsOf(
-  registry: Pick<PageWrite['application']['docRegistry'], 'idForName'>,
-  docNames: readonly string[],
+  registry: Pick<PageWrite['application']['docRegistry'], 'idForPath'>,
+  docNames: readonly DocumentPath[],
 ): ReadonlyMap<string, string> {
   return new Map(
     docNames.flatMap((docName) => {
-      const id = registry.idForName(docName);
+      const id = registry.idForPath(docName);
       return id === undefined ? [] : [[docName, String(id)] as const];
     }),
   );
@@ -91,17 +93,23 @@ function withLinkedDocumentIds(
 }
 
 function textDocumentLeavingDocuments(
-  application: Pick<PageWrite['application'], 'docExtensions' | 'docRegistry'>,
+  application: Pick<PageWrite['application'], 'docRegistry'>,
   input: MovePathInput,
 ): string | undefined {
   if (input.kind === 'folder') return undefined;
   if (isDocumentName(input.toPath)) return undefined;
-  const name = admissibleName(application.docExtensions, input.fromPath);
-  if (name === null || application.docRegistry.idForName(name) === undefined) return undefined;
-  return isTextOnlyDoc(application.docExtensions, name) &&
-    !application.docExtensions.isRegisteredMarkdownDocName(name)
-    ? name
-    : undefined;
+  const path = admissiblePath(input.fromPath);
+  if (path === null || application.docRegistry.idForPath(path) === undefined) return undefined;
+  return isTextOnlyDoc(path) ? path : undefined;
+}
+
+function isPagePath(path: string): boolean {
+  return fileRouteOfName(path) === 'page';
+}
+
+function renamedDocumentPath(from: DocumentPath, toPath: string): DocumentPath {
+  const namesItsKind = isPagePath(toPath) || hasTextDocumentExtension(toPath);
+  return admittedPath(namesItsKind || !isPagePath(from) ? toPath : `${toPath}${extname(from)}`);
 }
 
 function pageRenameRefusal(fromPath: string, toPath: string): BrainOperationError {
@@ -136,59 +144,53 @@ export async function moveBrainPath(
   refuseBuiltinSkillMember(application.readOnlySkillNames, input.fromPath);
   refuseBuiltinSkillTarget(application.readOnlySkillNames, input.toPath);
   refuseBuiltinSkillFile(application.readOnlySkillNames, input.toPath);
-  const source = sourceKindOf(application.docRegistry, application.docExtensions, input);
+  const source = sourceKindOf(application.docRegistry, input);
   if (
     source === 'asset' ||
     (input.kind === 'asset' && !assetKindNamesDocument(application.docRegistry, input.fromPath))
   )
     return moveAsset(write, input, recorded);
-  const scope = source === 'file' ? 'doc' : 'subtree';
-  const admit =
-    scope === 'subtree'
-      ? admittedFolderName
-      : (name: string) => admittedName(application.docExtensions, name);
-  if (scope === 'subtree')
+  const { renameDocuments } = application;
+  const mutation = {
+    attribution: write.attribution,
+    authority: recorded.authority,
+    ...(input.expectedId === undefined ? {} : { expectedId: input.expectedId }),
+  };
+  if (source !== 'file') {
     for (const folder of application.docRegistry.folderGraph())
       if (folder.path.startsWith(`${input.fromPath}/`)) {
         const moved = `${input.toPath}${folder.path.slice(input.fromPath.length)}`;
         refuseBuiltinSkillFile(application.readOnlySkillNames, moved);
         refuseBuiltinSkillTarget(application.readOnlySkillNames, moved);
       }
-  const from = admit(input.fromPath);
+    const from = admittedFolderName(input.fromPath);
+    const to = admittedFolderName(input.toPath);
+    if (!renameDocuments) throw unavailable('Rename');
+    const result = await renameDocuments({ scope: 'subtree', from, to, ...mutation });
+    if (!result.ok) throw docRenameRefusal(result, { toPath: input.toPath, to, source });
+    return renamePathSuccess(application, result);
+  }
+  const from = admittedPath(input.fromPath);
   if (
     input.kind === 'asset' &&
     !isDocumentName(input.toPath) &&
-    application.docRegistry.idForName(from) !== undefined
+    application.docRegistry.idForPath(from) !== undefined
   )
     throw pageRenameRefusal(input.fromPath, input.toPath);
-  const to = admit(input.toPath);
-  const { renameDocuments } = application;
+  const to = renamedDocumentPath(from, input.toPath);
   if (!renameDocuments) throw unavailable('Rename');
-  const destinationExtension = scope === 'doc' ? documentSuffixOf(input.toPath) : undefined;
-  const rename = () =>
-    renameDocuments({
-      scope,
-      from,
-      to,
-      attribution: write.attribution,
-      authority: recorded.authority,
-      ...(destinationExtension === undefined ? {} : { destinationExtension }),
-      ...(input.expectedId === undefined ? {} : { expectedId: input.expectedId }),
-    });
+  const rename = () => renameDocuments({ scope: 'doc', from, to, ...mutation });
   const takeover = textSiblingTakeover(write);
   const takeName = async () => {
-    const id = application.docRegistry.idForName(from);
+    const id = application.docRegistry.idForPath(from);
     if (input.expectedId !== undefined && id !== input.expectedId) return undefined;
-    const fromPath = id === undefined ? undefined : application.docRegistry.pathForId(id);
-    if (fromPath === undefined || destinationExtension === undefined || destinationExtension === '')
-      return undefined;
+    if (id === undefined || !isPagePath(to)) return undefined;
     const taken = takenFromTextSibling(
       await takeover({
         kind: 'rename',
         from,
-        fromPath,
-        path: `${to}${destinationExtension}`,
-        ...(input.expectedId === undefined || id === undefined ? {} : { expectedId: id }),
+        path: to,
+        ...(input.expectedId === undefined ? {} : { expectedId: id }),
       }),
     );
     return (
@@ -201,14 +203,23 @@ export async function moveBrainPath(
     );
   };
   const result =
-    scope === 'doc' && textSiblingOfPage(input.toPath) !== input.fromPath
-      ? await overTextSibling(rename, takeName)
-      : await rename();
+    textSiblingOfPage(to) !== from ? await overTextSibling(rename, takeName) : await rename();
   if (!result.ok) throw docRenameRefusal(result, { toPath: input.toPath, to, source });
+  return renamePathSuccess(application, result);
+}
+
+function renamePathSuccess(
+  application: Pick<PageWrite['application'], 'docRegistry'>,
+  result: {
+    readonly renamed: readonly { readonly from: DocumentPath; readonly to: DocumentPath }[];
+    readonly renamedAssets?: readonly RenamedAssetMapping[];
+    readonly links?: LinkRewriteReport;
+  },
+): RenamePathSuccess {
   const links = wireLinkReport(result.links);
   return withLinkedDocumentIds(
     {
-      renamed: result.renamed.map(({ from, to }) => ({ fromDocName: from, toDocName: to })),
+      renamed: result.renamed.map(({ from, to }) => ({ fromPath: from, toPath: to })),
       renamedAssets: (result.renamedAssets ?? []).map(({ fromPath, toPath }) => ({
         fromPath,
         toPath,
@@ -216,16 +227,10 @@ export async function moveBrainPath(
       ...links,
     },
     documentIdsOf(application.docRegistry, [
-      ...links.rewrittenDocs.map(({ docName }) => docName),
-      ...links.skippedDocs.map(({ docName }) => docName),
+      ...(result.links?.rewritten ?? []).map(({ docName }) => docName),
+      ...(result.links?.skipped ?? []).map(({ docName }) => docName),
     ]),
   );
-}
-
-function documentSuffixOf(toPath: string): DocFileSuffix | undefined {
-  const { suffix } = splitDocFilename(toPath);
-  if (suffix !== '') return suffix;
-  return hasTextDocumentExtension(toPath) ? '' : undefined;
 }
 
 function wireLinkReport(
@@ -233,8 +238,8 @@ function wireLinkReport(
 ): Pick<RenamePathSuccess, 'rewrittenDocs' | 'skippedDocs' | 'linksNotRewritten'> {
   if (links === undefined) return { rewrittenDocs: [], skippedDocs: [], linksNotRewritten: null };
   return {
-    rewrittenDocs: links.rewritten.map(({ docName, rewrites }) => ({ docName, rewrites })),
-    skippedDocs: links.skipped.map(({ docName, reason }) => ({ docName, reason })),
+    rewrittenDocs: links.rewritten.map(({ docName, rewrites }) => ({ path: docName, rewrites })),
+    skippedDocs: links.skipped.map(({ docName, reason }) => ({ path: docName, reason })),
     linksNotRewritten:
       links.notRewritten === undefined
         ? null
@@ -247,17 +252,16 @@ function wireLinkReport(
 
 function sourceKindOf(
   registry: PageWrite['application']['docRegistry'],
-  docExtensions: PageWrite['application']['docExtensions'],
   input: MovePathInput,
 ): 'file' | 'folder' | 'asset' | undefined {
   if (input.kind === 'folder') return 'folder';
   if (input.kind !== undefined) return 'file';
   const graph = registry.folderGraph();
   if (graph.some((folder) => folder.path === input.fromPath)) return 'folder';
-  const name = admissibleName(docExtensions, input.fromPath);
-  if (name !== null && registry.idForName(name) !== undefined) return 'file';
+  const path = admissiblePath(input.fromPath);
+  if (path !== null && registry.idForPath(path) !== undefined) return 'file';
   if (isStoredFilePath(graph, input.fromPath)) return 'asset';
-  admittedName(docExtensions, input.fromPath);
+  admittedPath(input.fromPath);
   return undefined;
 }
 
@@ -336,7 +340,7 @@ async function moveAsset(
               renamed: [],
               renamedAssets,
               rewrittenDocs: written.rewritten.map(({ docName, rewrites }) => ({
-                docName,
+                path: docName,
                 rewrites,
               })),
               skippedDocs: [],

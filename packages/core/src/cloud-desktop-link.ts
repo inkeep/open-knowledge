@@ -1,5 +1,5 @@
 import { acceptedCloudBrainBaseUrls, parseCloudBrainUrl } from './cloud-brain-url.ts';
-import { isReservedCatalogPath, stripMdExt } from './constants/cc1.ts';
+import { isReservedCatalogPath } from './constants/cc1.ts';
 import { CLOUD_DESKTOP } from './constants/product.ts';
 import { isValidDocRouteAnchor, isValidDocRouteName } from './doc-route.ts';
 import { type DocumentPath, DocumentPathSchema } from './document-path.ts';
@@ -48,7 +48,7 @@ function validDestination(destination: {
   const { path, anchor } = destination;
   return (
     isValidDocRouteName(path) &&
-    !isReservedCatalogPath(stripMdExt(path)) &&
+    !isReservedCatalogPath(path) &&
     (anchor === undefined || isValidDocRouteAnchor(anchor))
   );
 }

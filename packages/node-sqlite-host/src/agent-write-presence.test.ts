@@ -59,21 +59,21 @@ afterAll(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-function presenceOn(docName: string): PresenceEntry | undefined {
+function presenceOn(path: string): PresenceEntry | undefined {
   for (const state of system.awareness?.getStates().values() ?? []) {
     const entries = Object.values((state.agentPresence ?? {}) as Record<string, PresenceEntry>);
-    const entry = entries.find((candidate) => candidate.currentDoc === docName);
+    const entry = entries.find((candidate) => candidate.currentDoc === path);
     if (entry) return entry;
   }
   return undefined;
 }
 
 test('a /v1 write by a named agent shows that agent on the page it wrote, settled to idle', async () => {
-  const docName = `presence-${crypto.randomUUID().slice(0, 8)}`;
+  const path = `presence-${crypto.randomUUID().slice(0, 8)}.md`;
   const since = Date.now();
   const response = await writeDocumentAt(
     `${host.url}/v1/brains/${brainId}`,
-    `${docName}.md`,
+    path,
     { content: '# Written\n', mode: 'replace' },
     {
       headers: {
@@ -86,7 +86,7 @@ test('a /v1 write by a named agent shows that agent on the page it wrote, settle
   expect(response.status, await response.clone().text()).toBe(200);
 
   await expect
-    .poll(() => presenceOn(docName), { timeout: 5_000 })
-    .toMatchObject({ displayName: 'Claude T1', currentDoc: docName, mode: 'idle' });
-  expect(presenceOn(docName)?.ts).toBeGreaterThanOrEqual(since);
+    .poll(() => presenceOn(path), { timeout: 5_000 })
+    .toMatchObject({ displayName: 'Claude T1', currentDoc: path, mode: 'idle' });
+  expect(presenceOn(path)?.ts).toBeGreaterThanOrEqual(since);
 });

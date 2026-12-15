@@ -527,7 +527,10 @@ describe('CloudFolderBadge popover', () => {
     [
       folderState({
         phase: 'needs-attention',
-        stuck: [stuckDoc(), stuckDoc({ incidentId: 'incident-2', docName: 'notes/b' })],
+        stuck: [
+          stuckDoc(),
+          stuckDoc({ incidentId: 'incident-2', docName: 'notes/b.md', relPath: 'notes/b.md' }),
+        ],
       }),
       '2 files need you',
     ],
@@ -680,7 +683,10 @@ describe('CloudFolderBadge trigger', () => {
     installDesktop(
       folderState({
         phase: 'needs-attention',
-        stuck: [stuckDoc(), stuckDoc({ incidentId: 'incident-2', docName: 'notes/b' })],
+        stuck: [
+          stuckDoc(),
+          stuckDoc({ incidentId: 'incident-2', docName: 'notes/b.md', relPath: 'notes/b.md' }),
+        ],
       }),
     );
     renderBadge();

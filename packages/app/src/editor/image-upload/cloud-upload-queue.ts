@@ -48,7 +48,6 @@ import { brainCapabilities, getCloudBrain } from '@/lib/brain-capabilities';
 import { registerBrainScopeReset } from '@/lib/brain-scope';
 import { formatLocalizedFileSize } from '@/lib/byte-size';
 import { type UploadDestination, uploadClientTo } from '@/lib/cloud-brain-uploads';
-import { filePathToDocName } from '@/lib/doc-hash';
 import { latestDocumentListRequest } from '@/lib/document-list-requests';
 import { createKeyStillRemembered } from '@/lib/new-page-create';
 import { shownBrainPublicApiEndpoint } from '@/lib/public-api-client';
@@ -420,7 +419,7 @@ function fileLink(path: string, deduped: boolean): CloudUploadLink {
 }
 
 function documentLink(path: string, deduped: boolean): CloudUploadLink {
-  return { path, src: path, deduped, docName: filePathToDocName(path) };
+  return { path, src: path, deduped, docName: path };
 }
 
 function outcomeFromRun(outcome: RunUploadOutcome, probeIntervalMs: number): CloudUploadOutcome {
@@ -744,7 +743,7 @@ export function createCloudUploadQueue(options: CloudUploadQueueOptions): CloudU
         path: imported.path,
         src: imported.path,
         deduped: attempt.status === 200,
-        ...(imported.kind === 'document' ? { docName: filePathToDocName(imported.path) } : {}),
+        ...(imported.kind === 'document' ? { docName: imported.path } : {}),
         ...(storedFileReason === undefined ? {} : { storedFileReason }),
       };
       if (state.get(id)?.phase.kind === 'creating') handOver(runtime, link);

@@ -11,20 +11,20 @@ import type { FileEntry } from './file-tree-utils';
 
 const MODIFIED = '2026-11-23T00:00:00.000Z';
 
-function doc(docName: string): FileEntry {
-  return { kind: 'document', docName, docExt: '.md', size: 1, modified: MODIFIED };
+function doc(path: string): FileEntry {
+  return { kind: 'document', docName: path, docExt: '.md', size: 1, modified: MODIFIED };
 }
 
 const BRAIN: FileEntry[] = [
   { kind: 'folder', path: 'New Folder', size: 0, modified: MODIFIED },
-  doc('New Folder/groceries'),
+  doc('New Folder/groceries.md'),
   { kind: 'folder', path: 'Other Folder', size: 0, modified: MODIFIED },
-  doc('Other Folder/notes'),
-  doc('untitled'),
+  doc('Other Folder/notes.md'),
+  doc('untitled.md'),
 ];
 
 const scenario = vi.hoisted(() => ({
-  activeDoc: 'untitled' as string | null,
+  activeDoc: 'untitled.md' as string | null,
   filesCover: false,
   opened: [] as Array<{ kind: string; target: string }>,
   sidebarSelections: 0,
@@ -92,7 +92,7 @@ beforeAll(async () => {
 afterAll(() => stylesheet.remove());
 
 beforeEach(() => {
-  scenario.activeDoc = 'untitled';
+  scenario.activeDoc = 'untitled.md';
   scenario.filesCover = false;
   scenario.opened = [];
   scenario.sidebarSelections = 0;
@@ -188,7 +188,7 @@ describe('Folder expand caret hitbox vs opening the folder', () => {
   );
 
   test('clicking the folder caret collapses a folder that contains the active document without navigating away', async () => {
-    scenario.activeDoc = 'New Folder/groceries';
+    scenario.activeDoc = 'New Folder/groceries.md';
     await mountTree();
 
     await waitFor(() => expect(row('New Folder/').getAttribute('aria-expanded')).toBe('true'));

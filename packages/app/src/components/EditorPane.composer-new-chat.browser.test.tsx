@@ -97,7 +97,7 @@ async function openBrainWithChatOpen(
   });
   await openBrainWindow({
     viewport: { width: 1600, height: 900 },
-    documents: ['note', 'plans/roadmap'],
+    documents: ['note.md', 'plans/roadmap.md'],
     threadServer: server,
     prepare,
   });
@@ -269,7 +269,7 @@ test.each([
   }
   await openBrainWindow({
     viewport: { width: 1600, height: 900 },
-    documents: ['note'],
+    documents: ['note.md'],
     terminal: terminalPaneAnswers(),
     threadServer: { ...threadServer, WebSocket: HeldCreateSocket },
   });

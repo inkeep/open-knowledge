@@ -30,7 +30,7 @@ afterEach(async () => {
 
 test('the local server refuses an editor that predates nested component sources', async () => {
   server = await createTestServer();
-  const docName = `test-${crypto.randomUUID()}`;
+  const docName = `test-${crypto.randomUUID()}.md`;
   const current = await createTestClient(server.port, docName, {
     token: JSON.stringify(
       clientVersionTokenFields({ connectionType: 'browser', runtimeVersion: '0.90.0' }),
@@ -70,7 +70,7 @@ test('the local server serves the format it was built with, refusing an editor o
   const answered = Promise.withResolvers<string>();
   const outdated = new HocuspocusProvider({
     url: `ws://127.0.0.1:${server.port}/collab`,
-    name: `test-${crypto.randomUUID()}`,
+    name: `test-${crypto.randomUUID()}.md`,
     document: previous,
     token: JSON.stringify({
       ...clientVersionTokenFields({ connectionType: 'browser', runtimeVersion: '0.89.0' }),
@@ -93,7 +93,7 @@ test('the local host announces its fragment format on the document connection', 
   const host = await createTestServer();
   const session = new CollaborationSession(`${host.wsUrl}/collab`, new CollaborationLifecycle());
   const provider = session.createProvider({
-    name: `test-${crypto.randomUUID()}`,
+    name: `test-${crypto.randomUUID()}.md`,
     token: JSON.stringify(
       clientVersionTokenFields({ connectionType: 'browser', runtimeVersion: '0.90.0' }),
     ),

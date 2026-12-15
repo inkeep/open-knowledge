@@ -36,7 +36,7 @@ function editorForDoc(page: Page, docName: string): Locator {
 async function openDocFromSidebar(page: Page, docName: string): Promise<void> {
   await page
     .locator('[data-slot="sidebar-container"]')
-    .getByRole('treeitem', { name: `${docName}.md`, exact: true })
+    .getByRole('treeitem', { name: docName, exact: true })
     .click();
   await waitForActiveProviderSynced(page);
   const tab = page.locator(
@@ -68,7 +68,7 @@ async function dragTabToRightEdge(page: Page, tab: Locator, paneId: string): Pro
 }
 
 async function readDocument(page: Page, pageName: string): Promise<string> {
-  const response = await page.request.get(documentContentUrl(`${pageName}.md`), {
+  const response = await page.request.get(documentContentUrl(pageName), {
     headers: { 'openknowledge-connection-type': 'browser' },
   });
   expect(response.ok()).toBe(true);
@@ -126,7 +126,7 @@ for (const projection of ['wide', 'narrow'] as const) {
       const id = randomUUID().slice(0, 8);
       const labels = ['alpha', 'bravo', 'charlie', 'delta'];
       const docs = labels.map((label) => ({
-        name: `qa002-${label}-${id}`,
+        name: `qa002-${label}-${id}.md`,
         markdown: `# ${label}-${id}\n\n${label} body\n\n${Array.from({ length: 70 }, (_, index) => `${label} paragraph ${index}`).join('\n\n')}`,
       }));
       const pageErrors: string[] = [];
@@ -136,7 +136,7 @@ for (const projection of ['wide', 'narrow'] as const) {
       try {
         await api.seedDocs(docs);
         await page.setViewportSize({ width: 2400, height: 900 });
-        await page.goto(`/#/${docs[0].name}.md`);
+        await page.goto(`/#/${docs[0].name}`);
         await waitForActiveProviderSynced(page);
 
         for (const doc of docs.slice(1)) {
@@ -385,7 +385,7 @@ for (const projection of ['wide', 'narrow'] as const) {
         await expect
           .poll(() => {
             try {
-              return readFileSync(join(workerServer.contentDir, `${docs[1].name}.md`), 'utf8');
+              return readFileSync(join(workerServer.contentDir, docs[1].name), 'utf8');
             } catch (error) {
               if (
                 typeof error === 'object' &&

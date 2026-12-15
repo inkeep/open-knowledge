@@ -105,7 +105,7 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/PageListContext')>();
   return {
     ...actual,
-    usePageList: () => pageListDouble({ pages: new Set(['notes/meeting']) }),
+    usePageList: () => pageListDouble({ pages: new Set(['notes/meeting.md']) }),
   };
 });
 
@@ -165,19 +165,19 @@ describe('EditorTabTargetMenuItems — reveal in a window showing a brain on thi
 
   test('a local window still offers Reveal in Finder', () => {
     installDesktopBridge();
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(screen.queryByRole('menuitem', { name: /Reveal in Finder/ })).not.toBeNull();
   });
 
   test('a local window offers the Open with AI submenu', () => {
     installDesktopBridge();
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(screen.queryByTestId('open-with-ai-submenu')).not.toBeNull();
   });
 
   test('a local window offers Full path and copies the absolute path', () => {
     installDesktopBridge();
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     expect(screen.getByRole('menuitem', { name: 'Relative path' })).toBeTruthy();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Full path' }));
     expect(scheduleClipboardWrite).toHaveBeenCalledWith('/workspace/notes/meeting.md');
@@ -186,7 +186,7 @@ describe('EditorTabTargetMenuItems — reveal in a window showing a brain on thi
   test('a local window greys Full path and copies nothing until the workspace loads', () => {
     installDesktopBridge();
     currentBrain = null;
-    renderMenu(docTarget('notes/meeting'));
+    renderMenu(docTarget('notes/meeting.md'));
     const fullPath = screen.getByRole('menuitem', { name: 'Full path' }) as HTMLButtonElement;
     expect(fullPath.disabled).toBe(true);
     fireEvent.click(fullPath);

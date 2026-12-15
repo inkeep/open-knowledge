@@ -24,7 +24,6 @@ import { type CustodyStore, type DocKey, EMPTY_REPLICA_UPDATE } from '../custody
 import type { FileId } from '../file-id.ts';
 import { fileStatHints } from '../fs-identity.ts';
 import type { DaemonLogger } from '../logger.ts';
-import { serverDocName } from '../rename-sync.ts';
 import type { LocalPhase } from './journal.ts';
 
 const encoder = new TextEncoder();
@@ -279,7 +278,7 @@ export class CustodyLocalPhases implements ApprovedLocalState {
           };
     const pageKey: DocKey = {
       workspaceId,
-      docId: this.#host.documentKey(serverDocName(operation.path)),
+      docId: this.#host.documentKey(operation.path),
     };
     custody.replaceTextDocumentWithAssetAndPage(
       textKey,
@@ -325,7 +324,7 @@ export class CustodyLocalPhases implements ApprovedLocalState {
     if (mappedAt !== null && mapping === null) return this.#retained('document');
     const key: DocKey = {
       workspaceId,
-      docId: mapping?.docId ?? this.#host.documentKey(serverDocName(path)),
+      docId: mapping?.docId ?? this.#host.documentKey(path),
     };
     custody.commit({
       key,

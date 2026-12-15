@@ -8,7 +8,7 @@ import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { messageYjsSyncStep2, messageYjsUpdate } from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { AsyncMutex } from './async-mutex.ts';
-import { type DocumentKindFacts, isReservedForUserTree, isTextOnlyDoc } from './cc1-broadcast.ts';
+import { isReservedForUserTree, isTextOnlyDoc } from './cc1-broadcast.ts';
 import { acquireDocumentMutation } from './document-mutation.ts';
 import { mdManager, schema } from './md-manager.ts';
 import {
@@ -100,7 +100,6 @@ interface AssessedGrowth {
 }
 
 function assertUpdateSize(
-  docExtensions: DocumentKindFacts,
   documentName: string,
   document: Y.Doc,
   update: Uint8Array,
@@ -109,7 +108,7 @@ function assertUpdateSize(
   const releasesHeldBack = releasesPendingStructs(document, decoded);
   if (!releasesHeldBack && !decoded.structs.some((struct) => struct instanceof Y.Item))
     return undefined;
-  const textOnly = isTextOnlyDoc(docExtensions, documentName);
+  const textOnly = isTextOnlyDoc(documentName);
   const current = document.getText('source').toString();
   const before = documentSourceBytes(current);
   const measure = (): SourceGrowth => {
@@ -160,7 +159,6 @@ async function admitGrowth(
 const log = getLogger('collaboration-size-guard');
 
 export function createCollaborationSizeGuard(
-  docExtensions: DocumentKindFacts,
   residentSlots?: () => ResidentSlots,
   admitSync?: (frame: beforeSyncPayload) => Promise<boolean>,
   reclaim?: ReclaimResidentDocuments,
@@ -207,7 +205,7 @@ export function createCollaborationSizeGuard(
       };
       releases.set(connection, release);
       try {
-        const growth = assertUpdateSize(docExtensions, documentName, document, payload, decoded);
+        const growth = assertUpdateSize(documentName, document, payload, decoded);
         await admitGrowth(documentName, growth, residentSlots?.(), reclaim);
       } catch (error) {
         releases.delete(connection);

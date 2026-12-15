@@ -1,16 +1,14 @@
 import { validateMermaidFences } from '#optional-services';
 import type { AdviseDocument } from '../../../bash/exec-report.ts';
-import type { DocumentKindFacts } from '../../../cc1-broadcast.ts';
 import type { DocRegistry } from '../../../storage/providers.ts';
 import { createWriteAdvisor } from '../../../write-advisor.ts';
 import type { WriteAdvisoryTargets } from '../../../write-advisory-links.ts';
 
 export function brainDocumentAdvisor(
-  docExtensions: DocumentKindFacts,
   registry: Pick<DocRegistry, 'admittedNames'>,
   writeAdvisoryTargets: () => WriteAdvisoryTargets,
 ): AdviseDocument {
-  const writeAdvisor = createWriteAdvisor({ docExtensions });
+  const writeAdvisor = createWriteAdvisor();
   return async (docName, source) => {
     const targets = writeAdvisoryTargets();
     const admitted = await registry.admittedNames();

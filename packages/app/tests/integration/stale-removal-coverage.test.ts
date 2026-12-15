@@ -40,7 +40,7 @@ test('a recreation admitted during the final unload hook survives the older remo
 
   const committed = scenario.lineageCommitted(originalLineage);
   const creating = createPageRequest(scenario.server.baseUrl, {
-    path: `${scenario.docName}.md`,
+    path: scenario.docName,
   });
   const replacement = await Promise.race([
     committed,
@@ -64,7 +64,7 @@ test('a recreation admitted during the final unload hook survives the older remo
   const response = await creating;
   expect(response.status).toBe(201);
   expect(await response.json()).toMatchObject({
-    document: { id: replacement?.docId, path: `${scenario.docName}.md` },
+    document: { id: replacement?.docId, path: scenario.docName },
   });
   const fresh = await opening;
   await scenario.finishDeletion();

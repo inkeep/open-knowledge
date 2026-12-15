@@ -59,4 +59,11 @@ export const custodyMigrations: readonly CustodyMigration[] = [
       '\nCREATE TABLE `tombstone` (\n\t`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`workspace_id` text NOT NULL,\n\t`doc_id` text NOT NULL,\n\t`rel_path` text NOT NULL,\n\t`content_hash` text NOT NULL,\n\t`created_seq` integer NOT NULL,\n\t`consumed_at` integer\n);\n',
     ],
   },
+  {
+    tag: '0001_linked_pages_by_document_path',
+    sql: [
+      "UPDATE asset_link SET doc_name = '//unresolved/' || doc_name;",
+      "\nWITH pages AS (\n  SELECT workspace_id, rel_path,\n    CASE\n      WHEN lower(substr(rel_path, -4)) = '.mdx' THEN substr(rel_path, 1, length(rel_path) - 4)\n      WHEN lower(substr(rel_path, -3)) = '.md' THEN substr(rel_path, 1, length(rel_path) - 3)\n    END AS stem\n  FROM doc_mapping\n), spellings AS (\n  SELECT workspace_id, rel_path AS name, rel_path FROM pages\n  UNION ALL\n  SELECT workspace_id, stem, rel_path FROM pages WHERE stem IS NOT NULL\n  UNION ALL\n  SELECT workspace_id, stem || '.md', rel_path FROM pages WHERE stem IS NOT NULL\n), by_name AS (\n  SELECT workspace_id, name, CASE WHEN min(rel_path) = max(rel_path) THEN min(rel_path) END AS path\n  FROM spellings GROUP BY workspace_id, name\n), targets AS (\n  SELECT link.rowid AS link_id, link.workspace_id, link.rel_path_fold, link.doc_name,\n    link.created_at, link.fix_to, link.removing,\n    page.doc_id IS NOT NULL AS by_id,\n    CASE\n      WHEN page.doc_id IS NOT NULL THEN page.rel_path\n      WHEN link.page_id IS NULL THEN by_name.path\n    END AS path\n  FROM asset_link AS link\n  LEFT JOIN doc_mapping AS page\n    ON page.workspace_id = link.workspace_id AND page.doc_id = link.page_id\n  LEFT JOIN by_name\n    ON by_name.workspace_id = link.workspace_id AND by_name.name = substr(link.doc_name, length('//unresolved/') + 1)\n), ranked AS (\n  SELECT link_id, path, row_number() OVER (\n    PARTITION BY workspace_id, rel_path_fold, path\n    ORDER BY by_id DESC, removing DESC, fix_to IS NOT NULL DESC,\n      doc_name = '//unresolved/' || path DESC, created_at DESC, link_id DESC\n  ) AS priority\n  FROM targets WHERE path IS NOT NULL\n)\nUPDATE asset_link AS link SET doc_name = ranked.path\nFROM ranked WHERE ranked.link_id = link.rowid AND ranked.priority = 1;\n",
+    ],
+  },
 ];

@@ -1,5 +1,5 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { HocuspocusAuthRejection } from './auth-token-schema.ts';
-import { isReservedForUserTree } from './cc1-broadcast.ts';
 import {
   incrementAuthDocDeleted,
   incrementAuthRemovalGuardError,
@@ -11,29 +11,21 @@ import { setActiveSpanAttributes } from './telemetry-api.ts';
 
 export interface RemovalRedirectGuardDeps {
   recentlyRemovedDocs: RecentlyRemovedDocs;
-  resolveFilePath: (docName: string) => string | null;
-  fileExists: (filePath: string) => boolean;
-}
-
-function fileExistsForDocName(deps: RemovalRedirectGuardDeps, docName: string): boolean {
-  const filePath = deps.resolveFilePath(docName);
-  return filePath !== null && deps.fileExists(filePath);
+  documentExists: (path: DocumentPath) => boolean;
 }
 
 export async function runRemovalRedirectGuard(
-  documentName: string,
+  documentName: DocumentPath,
   deps: RemovalRedirectGuardDeps,
 ): Promise<void> {
   try {
-    if (isReservedForUserTree(documentName)) return;
-
     const originEntry = deps.recentlyRemovedDocs.get(documentName);
     if (originEntry === undefined) {
       return;
     }
 
     if (originEntry.kind === 'deleted') {
-      if (fileExistsForDocName(deps, documentName)) {
+      if (deps.documentExists(documentName)) {
         deps.recentlyRemovedDocs.delete(documentName);
         return;
       }
@@ -73,7 +65,7 @@ export async function runRemovalRedirectGuard(
       }
 
       if (nextEntry.kind === 'deleted') {
-        if (fileExistsForDocName(deps, target)) {
+        if (deps.documentExists(target)) {
           deps.recentlyRemovedDocs.delete(target);
           incrementAuthRenameRedirect();
           setActiveSpanAttributes({ 'auth.reason': 'rename-redirect' });

@@ -1,12 +1,13 @@
 import type { onLoadDocumentPayload } from '@hocuspocus/server';
 import { linkedPath } from './brain-document-name.ts';
 import { incrementLinkedLoadRefused } from './metrics.ts';
+import { documentPathOfRoom } from './room-name.ts';
 import { getLogger } from './runtime-logger.ts';
 import type { CollaborationPersistence, DocRegistry } from './storage/providers.ts';
 
 export function refusingLinkedLoads(
   persistence: Pick<CollaborationPersistence, 'extension'>,
-  registry: Pick<DocRegistry, 'idForName' | 'resolveLinkedPath'>,
+  registry: Pick<DocRegistry, 'idForPath' | 'resolveLinkedPath'>,
   onRefused?: () => void,
 ): Pick<CollaborationPersistence, 'extension'> {
   const { extension } = persistence;
@@ -16,9 +17,11 @@ export function refusingLinkedLoads(
       ...extension,
       async onLoadDocument(payload: onLoadDocumentPayload) {
         const { documentName } = payload;
+        const path = documentPathOfRoom(documentName);
         if (
-          registry.idForName(documentName) === undefined &&
-          linkedPath(registry, documentName) !== documentName
+          path !== undefined &&
+          registry.idForPath(path) === undefined &&
+          linkedPath(registry, path) !== path
         ) {
           incrementLinkedLoadRefused();
           onRefused?.();

@@ -45,7 +45,6 @@ test.each([
     const epoch = randomUUID();
     const document: LiveDocument = {
       docId,
-      docName: 'notes',
       path: 'notes.md',
       parentFolderId: null,
       epoch,
@@ -140,7 +139,6 @@ test('the cloud preflight counts only comment threads that were not deleted', as
     });
     const document: LiveDocument = {
       docId,
-      docName: 'notes',
       path: 'notes.md',
       parentFolderId: null,
       epoch,
@@ -206,7 +204,6 @@ test('unresolved custody lists each held page once per reason at its own path, a
     });
     const live = (docId: string, path: string): LiveDocument => ({
       docId: parseDocId(docId),
-      docName: path.replace(/\.md$/u, ''),
       path,
       parentFolderId: null,
       epoch: randomUUID(),

@@ -30,9 +30,9 @@ import {
   hashFromAssetPath,
   hashFromDocPath,
   hashFromFolderPath,
-  hashFromListedDoc,
   hashFromListedDocOrNewPage,
   hashFromStudioDocName,
+  hashIfListed,
   isSameHash,
   skillFileFromHash,
 } from '../lib/doc-hash';
@@ -83,7 +83,7 @@ function linkedHash(
   anchor: string | null,
   pageList: PageListCacheSnapshot | null,
 ): string | null {
-  if (pageList === null) return hashFromListedDoc(currentDocumentIndex(), docName, anchor);
+  if (pageList === null) return hashIfListed(currentDocumentIndex(), docName, anchor);
   const address = linkAddress(docName, pageList);
   return address.kind === 'folder'
     ? hashFromFolderPath(address.folderPath, anchor)
@@ -120,7 +120,7 @@ export async function pushLinkedHashOnceListed(
   docName: string,
   linkedHashOf: () => string | null,
 ): Promise<void> {
-  const awaited = writeAddressOnceListed(docName, linkedHashOf, pushRoute);
+  const awaited = writeAddressOnceListed(linkedHashOf, pushRoute);
   if (awaited === null) return;
   await documentPathOf(docName).catch((error: unknown) => {
     if (!stillAwaits(awaited)) return;
@@ -362,9 +362,9 @@ export function navigateToMarkdownTarget(
 }
 
 export function buildCurrentRelativeMarkdownHref(
-  targetDocName: string,
+  targetPath: string,
   anchor: string | null,
   locationHash = currentRoute(),
 ): string {
-  return buildRelativeMarkdownHref(currentLinkSourceDocName(locationHash), targetDocName, anchor);
+  return buildRelativeMarkdownHref(currentLinkSourceDocName(locationHash), targetPath, anchor);
 }

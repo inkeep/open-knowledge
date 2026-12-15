@@ -16,7 +16,6 @@ import type { ItemRef } from './folder-sync/manifest.ts';
 import { httpTimeoutSignal } from './http-timeout.ts';
 import type { NoticeRecorder } from './notices.ts';
 import { PublicationFileError } from './publication.ts';
-import { serverDocName } from './rename-sync.ts';
 import { traceHeaders } from './telemetry.ts';
 import { type DaemonTransport, withRequestAdmission } from './transport.ts';
 import type { Trash } from './trash.ts';
@@ -164,7 +163,7 @@ export class DeleteSync {
     const base = this.#custody.readBase(key);
     if (base === null) return { kind: 'skipped', reason: 'no-custody-base' };
     const baseText = decoder.decode(base.baseBytes);
-    const docName = serverDocName(input.relPath);
+    const docName = input.relPath;
     const conditionalDelete = this.#server.conditionalDelete?.bind(this.#server);
     if (conditionalDelete !== undefined) {
       const outcome = await this.#deleteIfUnchanged(
@@ -230,7 +229,7 @@ export class DeleteSync {
       unchanged(outcome.cloudText)
     );
     if (outcome.kind === 'kept' || outcome.kind === 'stale') {
-      this.#recordLostRace(LOCAL_DELETE_ACTOR, serverDocName(input.relPath), 'a newer server edit');
+      this.#recordLostRace(LOCAL_DELETE_ACTOR, input.relPath, 'a newer server edit');
       return { kind: 'kept', reason: DELETE_LOST_TO_EDIT };
     }
     this.#custody.commitDeletion(
@@ -258,7 +257,7 @@ export class DeleteSync {
       return { kind: 'skipped', reason: 'identity-fence' };
     }
     this.#custody.readPublicationAbsence(key);
-    const docName = serverDocName(input.relPath);
+    const docName = input.relPath;
     if (this.#server.conditionalDelete !== undefined) {
       const theirs = fence === undefined ? null : contentHash(fence.theirs);
       const outcome = await this.#server.conditionalDelete(
@@ -332,7 +331,7 @@ export class DeleteSync {
           workspaceId: this.#workspaceId,
           actor: REMOTE_DELETE_ACTOR,
           reason: WRITE_TARGET_REFUSED,
-          doc: serverDocName(intent.relPath),
+          doc: intent.relPath,
           detail:
             refused === null
               ? `'${intent.relPath}' could not be resolved; left on disk`
@@ -358,11 +357,7 @@ export class DeleteSync {
       return { kind: 'propagated', trashedPath: null };
     }
     if (local.kind === 'larger' || resolveDeleteVsEdit(baseText, local.text).kind === 'keep') {
-      this.#recordLostRace(
-        REMOTE_DELETE_ACTOR,
-        serverDocName(intent.relPath),
-        'a newer local edit',
-      );
+      this.#recordLostRace(REMOTE_DELETE_ACTOR, intent.relPath, 'a newer local edit');
       return { kind: 'kept', reason: DELETE_LOST_TO_EDIT };
     }
 

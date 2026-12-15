@@ -324,7 +324,7 @@ test('a folder export lists what waits and writes each hold and each stranded fi
   const encoder = new TextEncoder();
   const seed = (relPath: string, hold?: 'file-changed' | 'disk-change-not-applied') => ({
     relPath,
-    docName: relPath.replace(/\.md$/, ''),
+    docName: relPath,
     docId: `doc-${relPath}`,
     replicaUpdate: pageUpdate(pageText),
     baseBytes: encoder.encode(pageText),

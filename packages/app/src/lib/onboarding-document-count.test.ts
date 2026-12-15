@@ -10,7 +10,6 @@ const base = {
   size: 0,
   modified: '2026-06-30',
   isSymlink: false,
-  canonicalDocName: null,
   targetPath: null,
 } as const;
 

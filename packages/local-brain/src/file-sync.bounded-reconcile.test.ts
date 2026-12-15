@@ -14,6 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { GIT_INDEX_LOCK } from '@inkeep/openknowledge-core/git-repository';
 import { CustodyStore } from '@inkeep/openknowledge-daemon';
 import { type ResidentRetirementBlock, stageFileContent } from '@inkeep/openknowledge-server';
@@ -231,8 +233,8 @@ async function openRig(
     get storage() {
       return active.storage;
     },
-    async recordProjectionConflict(name: string): Promise<void> {
-      const docId = active.storage.docRegistry.idForName(name);
+    async recordProjectionConflict(name: DocumentPath): Promise<void> {
+      const docId = active.storage.docRegistry.idForPath(name);
       const binding = (
         await active.project.db.query<{ generation: string; binding_epoch: number }>(
           'SELECT generation, binding_epoch FROM local_projection_bindings WHERE binding_id = ?',
@@ -255,7 +257,7 @@ async function openRig(
         ),
       );
     },
-    async writeThroughApp(documentName: string, content: string): Promise<void> {
+    async writeThroughApp(documentName: DocumentPath, content: string): Promise<void> {
       const document = new Y.Doc();
       type LoadPayload = Parameters<
         NonNullable<typeof active.storage.collaborationPersistence.extension.onLoadDocument>
@@ -284,8 +286,9 @@ async function openRig(
       clock.advance(ms);
       vi.advanceTimersByTime(ms);
     },
-    settle: () => active.files.forgetDisplacedVersionsForTest('__no-such-document__'),
-    head: (name: string) => active.storage.collaborationPersistence.readStoredHead(name),
+    settle: () =>
+      active.files.forgetDisplacedVersionsForTest(storedDocumentPath('__no-such-document__.md')),
+    head: (name: DocumentPath) => active.storage.collaborationPersistence.readStoredHead(name),
     passesTake(ms: number): void {
       passMs = ms;
     },
@@ -301,11 +304,15 @@ async function openRig(
     async expectNextPassAfter(delayMs: number, expected: readonly number[]): Promise<void> {
       clock.advance(delayMs - 1);
       vi.advanceTimersByTime(delayMs - 1);
-      await active.files.forgetDisplacedVersionsForTest('__no-such-document__');
+      await active.files.forgetDisplacedVersionsForTest(
+        storedDocumentPath('__no-such-document__.md'),
+      );
       expect(passStarts).toEqual(expected.slice(0, -1));
       clock.advance(1);
       vi.advanceTimersByTime(1);
-      await active.files.forgetDisplacedVersionsForTest('__no-such-document__');
+      await active.files.forgetDisplacedVersionsForTest(
+        storedDocumentPath('__no-such-document__.md'),
+      );
       expect(passStarts).toEqual(expected);
     },
     expectNextPassIn(delayMs: number): Promise<void> {
@@ -321,11 +328,17 @@ test('an outside write whose native event is dropped is applied by the safety pa
 
   rig.advance(4_999);
   await rig.settle();
-  expect(await rig.head('note')).toMatchObject({ ok: true, content: '# Before\n' });
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# Before\n',
+  });
 
   rig.advance(1);
   await rig.settle();
-  expect(await rig.head('note')).toMatchObject({ ok: true, content: '# After a dropped event\n' });
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# After a dropped event\n',
+  });
   expect(rig.passStarts).toEqual([started, started + 5_000]);
   expect(rig.errors).toEqual([]);
 });
@@ -344,12 +357,15 @@ test('after a watcher error the sync subscribes again, applies the write made in
     async () => rig.passes.length > passesBeforeError,
     'the pass that follows the new subscription',
   );
-  expect(await rig.head('note')).toMatchObject({ ok: true, content: '# Written in the gap\n' });
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# Written in the gap\n',
+  });
 
   await writeFile(note, '# Delivered after the new subscription\n');
   await latestNativeSubscriptionOn(rig.folder).deliver([{ path: note, type: 'update' }]);
   await rig.settle();
-  expect(await rig.head('note')).toMatchObject({
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
     ok: true,
     content: '# Delivered after the new subscription\n',
   });
@@ -375,12 +391,15 @@ test('a pass fenced by a held index.lock runs within one poll after the lock goe
   rig.advance(249);
   await rig.settle();
   expect(rig.passes).toHaveLength(fencedPasses);
-  expect(await rig.head('note')).toMatchObject({ ok: true, content: '# Before\n' });
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# Before\n',
+  });
 
   rig.advance(1);
   await rig.settle();
   expect(rig.passes.at(-1)?.fenced).toBeUndefined();
-  expect(await rig.head('note')).toMatchObject({
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
     ok: true,
     content: '# Written during a checkout\n',
   });
@@ -393,7 +412,7 @@ test('an app write projected while an index.lock is held stays off disk until th
   const note = join(rig.folder, 'note.md');
   const lock = join(rig.folder, '.git', GIT_INDEX_LOCK);
   await writeFile(lock, '');
-  await rig.writeThroughApp('note', '# Typed during a checkout\n');
+  await rig.writeThroughApp(storedDocumentPath('note.md'), '# Typed during a checkout\n');
 
   const fenced = await rig.files.project();
 
@@ -439,7 +458,7 @@ test('a pass fenced by an unfinished merge runs within one poll after the merge 
   rig.advance(1);
   await rig.settle();
   expect(rig.passes.at(-1)?.fenced).toBeUndefined();
-  expect(await rig.head('note')).toMatchObject({
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
     ok: true,
     content: '# Resolved during a merge\n',
   });
@@ -473,7 +492,7 @@ test('a pass fenced by a malformed HEAD runs within one poll after a branch swit
   await rig.settle();
   expect(rig.passes).toHaveLength(fencedPasses + 1);
   expect(rig.passes.at(-1)?.fenced).toBeUndefined();
-  expect(await rig.head('note')).toMatchObject({
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
     ok: true,
     content: '# Written while HEAD was malformed\n',
   });
@@ -533,10 +552,13 @@ test('a pass that throws is retried after one second, then after five, ahead of 
   rig.advance(4_999);
   await rig.settle();
   expect(rig.errors).toHaveLength(2);
-  expect(await rig.head('note')).toMatchObject({ ok: true, content: '# Before\n' });
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# Before\n',
+  });
   rig.advance(1);
   await rig.settle();
-  expect(await rig.head('note')).toMatchObject({
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
     ok: true,
     content: '# Applied once the store recovers\n',
   });
@@ -561,11 +583,17 @@ test('a same-size edit inside the racy-mtime window, with no event, is applied b
 
   rig.advance(1_999);
   await rig.settle();
-  expect(await rig.head('note')).toMatchObject({ ok: true, content: '# Racy A\n' });
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# Racy A\n',
+  });
 
   rig.advance(1);
   await rig.settle();
-  expect(await rig.head('note')).toMatchObject({ ok: true, content: '# Racy B\n' });
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# Racy B\n',
+  });
   expect(rig.errors).toEqual([]);
 });
 
@@ -575,7 +603,7 @@ test('a pass that leaves a page it could not write runs again on the failed-pass
   rig.passesTake(2_000);
   onTestFinished(() => busy.paths.clear());
   busy.paths.add(note);
-  await rig.writeThroughApp('note', '# Saved by the app\n');
+  await rig.writeThroughApp(storedDocumentPath('note.md'), '# Saved by the app\n');
   await until(
     async () => rig.passes.some((pass) => pass.projection.failedPublications !== undefined),
     'the pass the app write sets off',
@@ -601,7 +629,7 @@ test('a pass that leaves a page it could not write runs again on the failed-pass
   await rig.expectNextPassIn(30_000);
 
   busy.paths.add(note);
-  await rig.writeThroughApp('note', '# Saved again\n');
+  await rig.writeThroughApp(storedDocumentPath('note.md'), '# Saved again\n');
   await until(
     async () => rig.passes.at(-1)?.projection.failedPublications !== undefined,
     'the pass the second app write sets off',
@@ -624,7 +652,7 @@ test('a pass that leaves a page held until its path changes on disk does not run
   });
   Object.assign(busy, { code: 'EISDIR', message: 'illegal operation on a directory' });
   busy.paths.add(note);
-  await rig.writeThroughApp('note', '# Saved by the app\n');
+  await rig.writeThroughApp(storedDocumentPath('note.md'), '# Saved by the app\n');
   await until(
     async () => rig.passes.some((pass) => pass.projection.failedPublications !== undefined),
     'the pass the app write sets off',
@@ -691,7 +719,7 @@ async function readsInsideRacyWindow(path: string): Promise<void> {
 test('a page the app just wrote, read by a pass inside the racy-mtime window, waits for the safety pass rather than the follow-up', async () => {
   const rig = await openRig();
   const note = join(rig.folder, 'note.md');
-  await rig.writeThroughApp('note', '# Typed in the app\n');
+  await rig.writeThroughApp(storedDocumentPath('note.md'), '# Typed in the app\n');
   await until(
     async () => (await readFile(note, 'utf8')) === '# Typed in the app\n',
     'the app write on disk',
@@ -714,7 +742,10 @@ test('an outside save read by a pass inside the racy-mtime window, with no event
 
   await rig.files.reconcile();
 
-  expect(await rig.head('note')).toMatchObject({ ok: true, content: '# Saved outside\n' });
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# Saved outside\n',
+  });
   await rig.expectNextPassIn(2_000);
   await rig.expectNextPassIn(5_000);
   expect(rig.errors).toEqual([]);
@@ -900,7 +931,10 @@ test('a page held while a second hard link to it sits outside the folder waits l
   await rig.expectNextPassIn(1_000);
   expect(rig.passes.at(-1)?.heldNames).toBeUndefined();
   expect(rig.passes.at(-1)?.held).toBeUndefined();
-  expect(await rig.head('note')).toMatchObject({ ok: true, content: '# Note\n' });
+  expect(await rig.head(storedDocumentPath('note.md'))).toMatchObject({
+    ok: true,
+    content: '# Note\n',
+  });
   await rig.expectNextPassIn(30_000);
   expect(rig.errors).toEqual([]);
 });
@@ -926,7 +960,7 @@ test('a projection conflict met by an outside save is taken in by one full pass 
   rig.passesTake(2_000);
   saveOutsideOnceDuringProjection(note);
   const passesBefore = rig.passes.length;
-  await rig.writeThroughApp('note', '# Edited in the app\n');
+  await rig.writeThroughApp(storedDocumentPath('note.md'), '# Edited in the app\n');
   await until(async () => {
     const text = await readFile(note, 'utf8');
     return (
@@ -943,8 +977,8 @@ test('a projection conflict met by an outside save is taken in by one full pass 
 test('a projection conflict still standing after its re-check waits like a quiet folder', async () => {
   const rig = await openRig({ files: { 'note.md': '# Note\n' } });
   rig.passesTake(2_000);
-  await rig.recordProjectionConflict('note');
-  await rig.writeThroughApp('note', '# Edited in the app\n');
+  await rig.recordProjectionConflict(storedDocumentPath('note.md'));
+  await rig.writeThroughApp(storedDocumentPath('note.md'), '# Edited in the app\n');
   await until(
     async () => rig.passes.at(-1)?.projection.conflicts.length === 1,
     'the pass whose projection finds the conflict',
@@ -965,13 +999,12 @@ test('a file at the path of an unwritten app page waits like a quiet folder whil
   await writeFile(created, '# Created outside\n');
   expect(
     await rig.storage.docRegistry.createSeeded(
-      'new',
-      '.md',
+      storedDocumentPath('new.md'),
       attribution,
       stageFileContent(undefined, '# Typed in the app\n'),
     ),
   ).toMatchObject({ ok: true });
-  const typed = rig.storage.docRegistry.idForName('new');
+  const typed = rig.storage.docRegistry.idForPath(storedDocumentPath('new.md'));
   await nativeSubscriptionOn(rig.folder).deliver([{ path: created, type: 'create' }]);
   await rig.settle();
   expect(rig.passes.at(-1)).toMatchObject({ namespaceChanges: ['new.md'], held: [typed] });
@@ -980,13 +1013,18 @@ test('a file at the path of an unwritten app page waits like a quiet folder whil
   expect(rig.passes.at(-1)).toMatchObject({ namespaceChanges: ['new.md'], held: [typed] });
 
   expect(
-    await rig.storage.docRegistry.rename({ scope: 'doc', from: 'new', to: 'typed', attribution }),
+    await rig.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('new.md'),
+      to: storedDocumentPath('typed.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   await rig.expectNextPassIn(250);
   expect(rig.passes.at(-1)?.namespaceChanges).toEqual([]);
-  expect(rig.storage.docRegistry.idForName('typed')).toBe(typed);
-  expect(rig.storage.docRegistry.idForName('new')).not.toBe(typed);
-  expect(rig.storage.docRegistry.idForName('new')).toBeDefined();
+  expect(rig.storage.docRegistry.idForPath(storedDocumentPath('typed.md'))).toBe(typed);
+  expect(rig.storage.docRegistry.idForPath(storedDocumentPath('new.md'))).not.toBe(typed);
+  expect(rig.storage.docRegistry.idForPath(storedDocumentPath('new.md'))).toBeDefined();
   expect(await readFile(created, 'utf8')).toBe('# Created outside\n');
   expect(rig.errors).toEqual([]);
 });
@@ -998,29 +1036,33 @@ test('a page renamed in the app while a pass is under way still lets the file at
   await writeFile(created, '# Created outside\n');
   expect(
     await rig.storage.docRegistry.createSeeded(
-      'new',
-      '.md',
+      storedDocumentPath('new.md'),
       attribution,
       stageFileContent(undefined, '# Typed in the app\n'),
     ),
   ).toMatchObject({ ok: true });
-  const typed = rig.storage.docRegistry.idForName('new');
+  const typed = rig.storage.docRegistry.idForPath(storedDocumentPath('new.md'));
   await nativeSubscriptionOn(rig.folder).deliver([{ path: created, type: 'create' }]);
   await rig.settle();
   expect(rig.passes.at(-1)).toMatchObject({ namespaceChanges: ['new.md'], held: [typed] });
 
   duringNextPass(rig, async () => {
     expect(
-      await rig.storage.docRegistry.rename({ scope: 'doc', from: 'new', to: 'typed', attribution }),
+      await rig.storage.docRegistry.rename({
+        scope: 'doc',
+        from: storedDocumentPath('new.md'),
+        to: storedDocumentPath('typed.md'),
+        attribution,
+      }),
     ).toMatchObject({ ok: true });
   });
   await rig.expectNextPassIn(30_000);
   expect(rig.passes.at(-1)).toMatchObject({ namespaceChanges: ['new.md'], held: [typed] });
-  expect(rig.storage.docRegistry.idForName('typed')).toBe(typed);
+  expect(rig.storage.docRegistry.idForPath(storedDocumentPath('typed.md'))).toBe(typed);
 
   await rig.expectNextPassIn(250);
   expect(rig.passes.at(-1)?.namespaceChanges).toEqual([]);
-  expect(rig.storage.docRegistry.idForName('new')).not.toBe(typed);
+  expect(rig.storage.docRegistry.idForPath(storedDocumentPath('new.md'))).not.toBe(typed);
   expect(await readFile(created, 'utf8')).toBe('# Created outside\n');
   expect(rig.errors).toEqual([]);
 });

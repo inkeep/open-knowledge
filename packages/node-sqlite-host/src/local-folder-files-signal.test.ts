@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, expect, test } from 'vitest';
@@ -131,7 +132,12 @@ test('a page created on disk while the host runs broadcasts files scoped to its 
   await writeFile(join(folder, 'sub', 'from-disk.md'), '# From disk\n');
 
   await expect
-    .poll(() => host.localBrain.storage.docRegistry.idForName('sub/from-disk') !== undefined, POLL)
+    .poll(
+      () =>
+        host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/from-disk.md')) !==
+        undefined,
+      POLL,
+    )
     .toBe(true);
   await expect.poll(() => received, POLL).toEqual(scopedTo('sub'));
 });
@@ -169,7 +175,12 @@ test('a page deleted on disk while the host runs broadcasts files scoped to its 
   await rm(join(folder, 'doomed.md'));
 
   await expect
-    .poll(() => host.localBrain.storage.docRegistry.idForName('doomed') === undefined, POLL)
+    .poll(
+      () =>
+        host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('doomed.md')) ===
+        undefined,
+      POLL,
+    )
     .toBe(true);
   await expect.poll(() => received, POLL).toEqual(scopedTo(''));
 });
@@ -184,7 +195,11 @@ test('a page renamed on disk while the host runs broadcasts files scoped to its 
   await rename(join(folder, 'before.md'), join(folder, 'after.md'));
 
   await expect
-    .poll(() => host.localBrain.storage.docRegistry.idForName('after') !== undefined, POLL)
+    .poll(
+      () =>
+        host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('after.md')) !== undefined,
+      POLL,
+    )
     .toBe(true);
   await expect.poll(() => received, POLL).toEqual(scopedTo(''));
 });
@@ -200,10 +215,12 @@ test('a page deleted through the API keeps its directory scope while the catalog
   const response = await fetch(`${host.url}/api/delete-path`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'file', path: 'sub/doomed' }),
+    body: JSON.stringify({ kind: 'file', path: 'sub/doomed.md' }),
   });
   expect(response.status).toBe(200);
-  expect(host.localBrain.storage.docRegistry.idForName('sub/doomed')).toBeUndefined();
+  expect(
+    host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/doomed.md')),
+  ).toBeUndefined();
 
   await expect.poll(() => received.length, POLL).toBeGreaterThan(0);
   await new Promise((resolve) => setTimeout(resolve, QUIET_MS));

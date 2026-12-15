@@ -93,7 +93,7 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-05-18T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source',
+    docName: 'notes/source.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -330,7 +330,7 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Response | Promis
     listingOf(listedDocuments).entries.some((entry) =>
       kind === 'folder'
         ? entry.kind === 'folder' && entry.path === path
-        : entry.kind === 'document' && `${entry.docName}${entry.docExt ?? '.md'}` === path,
+        : entry.kind === 'document' && entry.docName === path,
     ),
   );
   if (lookedUp !== undefined) return lookedUp;
@@ -353,8 +353,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source',
-      activeTarget: { kind: 'doc', target: 'notes/source', docName: 'notes/source' },
+      activeDocName: 'notes/source.md',
+      activeTarget: { kind: 'doc', target: 'notes/source.md', docName: 'notes/source.md' },
       closeTabs: () => {},
       closeDocument: () => {},
       isNewTabActive: false,
@@ -371,7 +371,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
         localDocumentIds: async () =>
           new Map(
             ['source', 'closed', 'moved', 'reused'].map((name) => [
-              `notes/${name}`,
+              `notes/${name}.md`,
               fixtureId('document', `notes/${name}.md`),
             ]),
           ),
@@ -390,20 +390,20 @@ vi.doMock('@/lib/documents-fetch', async (importOriginal) => ({
             {
               kind: 'document',
               docId: fixtureId('document', 'notes/source.md'),
-              docName: 'notes/source',
+              docName: 'notes/source.md',
               path: 'notes/source.md',
             },
           ]),
       {
         kind: 'document',
         docId: fixtureId('document', 'replacement.md'),
-        docName: fresh ? 'archive/reused' : 'notes/reused',
+        docName: fresh ? 'archive/reused.md' : 'notes/reused.md',
         path: fresh ? 'archive/reused.md' : 'notes/reused.md',
       },
       {
         kind: 'document',
         docId: fixtureId('document', 'notes/moved.md'),
-        docName: 'elsewhere/moved',
+        docName: 'elsewhere/moved.md',
         path: 'elsewhere/moved.md',
       },
     ]);
@@ -418,11 +418,11 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
       pageListDouble({
         pageMeta: new Map([
           [
-            'notes/reused',
+            'notes/reused.md',
             { size: 1, modified: '', docId: fixtureId('document', 'replacement.md') },
           ],
           [
-            'notes/moved',
+            'notes/moved.md',
             { size: 1, modified: '', docId: fixtureId('document', 'notes/moved.md') },
           ],
         ]),
@@ -557,7 +557,7 @@ const { setBrainRuntime } = await import('@/lib/runtime-profile');
 const { emitFileTreeMenuActionDelete } = await import('@/lib/file-tree-menu-action-events');
 const { subscribeToDocumentsChanged } = await import('@/lib/documents-events');
 const { offlineWithoutServer } = await import('@/lib/server-reachability');
-const { assetTabId, folderTabId } = await import('@/editor/editor-tabs');
+const { assetTabId, docTabId, folderTabId } = await import('@/editor/editor-tabs');
 const { __resetContentTrashForTests, setDeleteUndo } = await import('@/lib/content-trash');
 const { __resetDocIdentityCapabilityStoreForTests, setStoreOwnsDocIdentity } = await import(
   '@/lib/doc-identity-capability-store'
@@ -947,8 +947,8 @@ describe('a file action whose first answer is lost', () => {
     act(() =>
       emitFileTreeMenuActionDelete({
         kind: 'doc',
-        target: 'notes/source',
-        docName: 'notes/source',
+        target: 'notes/source.md',
+        docName: 'notes/source.md',
       } satisfies ResolvedNavigationTarget),
     );
     await waitFor(() => expect(deleteConfirmation?.onDelete).toBeDefined());
@@ -1028,8 +1028,8 @@ describe('a file action Cloud cannot confirm', () => {
         act(() =>
           emitFileTreeMenuActionDelete({
             kind: 'doc',
-            target: 'notes/source',
-            docName: 'notes/source',
+            target: 'notes/source.md',
+            docName: 'notes/source.md',
           } satisfies ResolvedNavigationTarget),
         );
         await waitFor(() => expect(deleteConfirmation?.onDelete).toBeDefined());
@@ -1159,8 +1159,8 @@ describe('a file action whose request gets no answer at all', () => {
         act(() =>
           emitFileTreeMenuActionDelete({
             kind: 'doc',
-            target: 'notes/source',
-            docName: 'notes/source',
+            target: 'notes/source.md',
+            docName: 'notes/source.md',
           } satisfies ResolvedNavigationTarget),
         );
         await waitFor(() => expect(deleteConfirmation?.onDelete).toBeDefined());
@@ -1278,7 +1278,7 @@ describe('a file action whose request gets no answer at all', () => {
       ...DOCUMENTS,
       {
         kind: 'document',
-        docName: 'notes/other',
+        docName: 'notes/other.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -1314,14 +1314,14 @@ describe('a file action whose request gets no answer at all', () => {
       ...DOCUMENTS,
       {
         kind: 'document',
-        docName: 'notes/other',
+        docName: 'notes/other.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
       },
       {
         kind: 'document',
-        docName: 'notes/third',
+        docName: 'notes/third.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -1427,7 +1427,7 @@ describe('a new file Cloud refuses because the workspace is out of storage for d
 });
 
 describe.each(['rename', 'drop'])('completed %s link repair results', (action) => {
-  const skippedPage = 'old-brain-referrer';
+  const skippedPage = 'old-brain-referrer.md';
   const repairHeading = 'Move completed. Some links need repair.';
 
   function startMove() {
@@ -1481,7 +1481,7 @@ describe.each(['rename', 'drop'])('completed %s link repair results', (action) =
       return fileMovedAnswer(request, action === 'rename' ? 'notes/renamed.md' : 'source.md', {
         links: {
           rewritten: [],
-          skipped: [{ document: fixtureFileItem('document', `${skippedPage}.md`), reason }],
+          skipped: [{ document: fixtureFileItem('document', skippedPage), reason }],
           incomplete: null,
         },
       });
@@ -1607,8 +1607,8 @@ describe('deleting on Cloud, which keeps every delete in the trash', () => {
     act(() =>
       emitFileTreeMenuActionDelete({
         kind: 'doc',
-        target: 'notes/source',
-        docName: 'notes/source',
+        target: 'notes/source.md',
+        docName: 'notes/source.md',
       } satisfies ResolvedNavigationTarget),
     );
     await waitFor(() => expect(deleteConfirmation?.onDelete).toBeDefined());
@@ -1661,8 +1661,8 @@ describe('deleting on Cloud, which keeps every delete in the trash', () => {
 
   const SOURCE_PAGE = {
     kind: 'doc',
-    target: 'notes/source',
-    docName: 'notes/source',
+    target: 'notes/source.md',
+    docName: 'notes/source.md',
   } satisfies ResolvedNavigationTarget;
 
   async function settleTimers() {
@@ -1693,7 +1693,7 @@ describe('deleting on Cloud, which keeps every delete in the trash', () => {
   test('naming a new page after a page still moving to the Trash keeps the new row in the tree', async () => {
     menuItem = { kind: 'directory', path: 'notes/' };
     const release = holdTrashOfSource();
-    createPageAnswers = [() => Response.json({ docName: 'notes/source' }, { status: 201 })];
+    createPageAnswers = [() => Response.json({ docName: 'notes/source.md' }, { status: 201 })];
     await renderTree();
     await confirmDeleteOf(SOURCE_PAGE);
     await waitFor(() => expect(requestsTo(`documents/${SOURCE_ID}`)).toHaveLength(1));
@@ -1753,10 +1753,10 @@ describe('deleting on Cloud, which keeps every delete in the trash', () => {
           folderTabId('notes'),
           folderTabId('notes/old'),
           assetTabId('notes/photo.png'),
-          'notes/source',
-          'notes/closed',
+          docTabId('notes/source.md'),
+          docTabId('notes/closed.md'),
         ]),
-        docNamesToClear: ['notes/source', 'notes/closed'],
+        docNamesToClear: ['notes/source.md', 'notes/closed.md'],
       }),
     );
   });
@@ -1979,7 +1979,7 @@ describe('dropping a file on the tree while the Brain is being set up', () => {
     bindPendingBrainPrincipal(creator);
     setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
     recordBrainBeingSetUp(creator.id);
-    expect(await createPageRequest({ path: 'draft.md' })).toEqual({ ok: true, docName: 'draft' });
+    expect(await createPageRequest({ path: 'draft.md' })).toEqual({ ok: true, path: 'draft.md' });
     renderWithPersonalSettings(
       <>
         <FileTree />
@@ -2025,7 +2025,7 @@ describe('naming a new draft while the Brain is being set up', () => {
     });
     setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
     recordBrainBeingSetUp('creator');
-    expect(await createPageRequest({ path: 'draft.md' })).toEqual({ ok: true, docName: 'draft' });
+    expect(await createPageRequest({ path: 'draft.md' })).toEqual({ ok: true, path: 'draft.md' });
     const handle = createRef<FileTreeHandle>();
     renderWithPersonalSettings(
       <>
@@ -2079,7 +2079,7 @@ describe('renaming a draft while the Brain is being set up', () => {
     });
     setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
     recordBrainBeingSetUp('creator');
-    expect(await createPageRequest({ path: 'draft.md' })).toEqual({ ok: true, docName: 'draft' });
+    expect(await createPageRequest({ path: 'draft.md' })).toEqual({ ok: true, path: 'draft.md' });
     renderWithPersonalSettings(
       <>
         <FileTree />

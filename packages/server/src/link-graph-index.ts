@@ -47,6 +47,7 @@ export interface BacklinkEntry {
 interface DocumentForwardLinkEntry {
   kind: 'doc';
   target: string;
+  references?: { form: 'wiki' | 'markdown'; text: string }[];
   resolved: boolean;
   anchor: string | null;
   snippet: string | null;
@@ -107,7 +108,7 @@ interface BranchGraphState {
   inventoryEpoch: number;
 }
 
-export const SNAPSHOT_VERSION = 5;
+export const SNAPSHOT_VERSION = 6;
 const EMPTY_BUNDLE_NEIGHBORS: ReadonlySet<string> = new Set();
 
 export interface SerializedBranchGraphState {
@@ -197,7 +198,7 @@ export function parseSkillBundleDocAnyScope(
   const brain = parseBrainSkillBundleDoc(docName);
   if (brain) {
     const skillDocName =
-      brain.kind === 'skill' ? docName : `${docName.split('/references/')[0]}/SKILL`;
+      brain.kind === 'skill' ? docName : `${docName.split('/references/')[0]}/SKILL.md`;
     return {
       name: brain.name,
       kind: brain.kind,
@@ -729,7 +730,7 @@ export class LinkGraphIndex {
   }
 
   getBacklinks(requested: string, branch = this.activeBranch): BacklinkEntry[] {
-    const target = this.canonicalDocName(requested, branch);
+    const target = this.indexedSpelling(requested, branch);
     const resolved = this.resolvedState(branch);
     const sources = resolved.backward.get(target);
     const structural = this.bundleNeighbors(target, branch);
@@ -745,7 +746,7 @@ export class LinkGraphIndex {
   }
 
   getBacklinkCount(requested: string, branch = this.activeBranch): number {
-    const target = this.canonicalDocName(requested, branch);
+    const target = this.indexedSpelling(requested, branch);
     const authored = this.resolvedBackward(branch).get(target);
     const structural = this.bundleNeighbors(target, branch);
     if (structural.size === 0) return authored?.size ?? 0;
@@ -883,7 +884,7 @@ export class LinkGraphIndex {
       );
   }
 
-  private canonicalDocName(requested: string, branch: string): string {
+  private indexedSpelling(requested: string, branch: string): string {
     return resolveName(this.documentLookup(branch).pages, requested) ?? requested;
   }
 

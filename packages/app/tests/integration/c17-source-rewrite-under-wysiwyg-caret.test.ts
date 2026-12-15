@@ -128,7 +128,7 @@ async function settledAliceLines(
 async function typeWhileSourcePeerRewrites(
   rewrite: 'replace-word' | 'delete-word',
 ): Promise<{ lines: AliceLines; alice: TestClient; source: TestClient }> {
-  const docName = `c17-source-rewrite-${crypto.randomUUID()}`;
+  const docName = `c17-source-rewrite-${crypto.randomUUID()}.md`;
   const alice = await createTestClient(server.port, docName, {
     syncControl: true,
     skipInvariantWatcher: true,

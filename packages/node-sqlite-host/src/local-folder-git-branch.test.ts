@@ -93,7 +93,7 @@ function openPage(host: LocalFolderHost, claim: { expectedBranch?: string }): Pr
   return new Promise((resolve) => {
     const provider = new HocuspocusProvider({
       url: collabUrl(host),
-      name: 'plan',
+      name: 'plan.md',
       document: new Y.Doc(),
       token: JSON.stringify({ ...claim, clientConnectionType: 'browser' }),
       onSynced: () => resolve('admitted'),
@@ -284,8 +284,8 @@ test('an agent write while the folder is on another branch is held in the brain 
 
   const edited = await host.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName: 'plan',
-    body: { docName: 'plan', markdown: 'Written while paused.\n', position: 'append' },
+    docName: 'plan.md',
+    body: { docName: 'plan.md', markdown: 'Written while paused.\n', position: 'append' },
     agent: {
       rawAgentId: undefined,
       suppliedWriterId: undefined,

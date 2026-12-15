@@ -1,9 +1,9 @@
 import type { Hocuspocus } from '@hocuspocus/server';
-import type { DocName } from './storage/providers.ts';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 
-export type ReleaseHeldEdits = (documentName: DocName) => void;
+export type ReleaseHeldEdits = (documentName: DocumentPath) => void;
 
-export type SettleReceivedEdits = (documentName: DocName) => Promise<void>;
+export type SettleReceivedEdits = (documentName: DocumentPath) => Promise<void>;
 
 export function settleReceivedEditsOf(
   hocuspocus: Pick<Hocuspocus, 'documents'>,

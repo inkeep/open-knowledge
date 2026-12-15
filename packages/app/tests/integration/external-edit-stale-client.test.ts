@@ -46,8 +46,8 @@ describe('T9: External disk edit during server restart', () => {
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    pool.open('test-doc');
-    pool.setActive('test-doc');
+    pool.open('test-doc.md');
+    pool.setActive('test-doc.md');
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
     await pollUntil(

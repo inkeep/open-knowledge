@@ -205,10 +205,10 @@ test('two gateway agents retain distinct presence in two brains beyond expiry an
     expect(await call('pipe-b', 'second')).not.toHaveProperty('isError', true);
     expect(await call(longConnection, 'long-id', 'wiki')).not.toHaveProperty('isError', true);
     expect(await call('pipe-a', 'other', 'wiki')).not.toHaveProperty('isError', true);
-    const pipeA = writingKey(presence(), 'first');
-    const pipeB = writingKey(presence(), 'second');
-    const longKey = writingKey(otherPresence(), 'long-id');
-    expect(writingKey(otherPresence(), 'other')).toBe(pipeA);
+    const pipeA = writingKey(presence(), 'first.md');
+    const pipeB = writingKey(presence(), 'second.md');
+    const longKey = writingKey(otherPresence(), 'long-id.md');
+    expect(writingKey(otherPresence(), 'other.md')).toBe(pipeA);
     expect(new Set([pipeA, pipeB, longKey]).size).toBe(3);
     expect(Object.keys(presence()).sort()).toEqual([pipeA, pipeB].sort());
     expect(Object.keys(otherPresence()).sort()).toEqual([longKey, pipeA].sort());
@@ -323,7 +323,7 @@ test('unidentified gateway calls preserve anonymous sessions without process-own
     }
     expect(host.keepalives()).toBe(0);
     expect(Object.keys(host.project.runtime.agentPresence.getPresenceMap())).toEqual([
-      writingKey(host.project.runtime.agentPresence.getPresenceMap(), 'anonymous-2'),
+      writingKey(host.project.runtime.agentPresence.getPresenceMap(), 'anonymous-2.md'),
     ]);
   } finally {
     await brains.close();
@@ -609,7 +609,7 @@ test('a restarted named host retargets idle agents on that brain without disturb
         .toBeGreaterThan(writtenAt + BROADCASTER_EVICTION_MS);
     }
     expect(Object.keys(other.project.runtime.agentPresence.getPresenceMap())).toEqual([
-      writingKey(other.project.runtime.agentPresence.getPresenceMap(), 'unrelated'),
+      writingKey(other.project.runtime.agentPresence.getPresenceMap(), 'unrelated.md'),
     ]);
     expect(other.keepalives()).toBe(1);
     local.release('idle-pipe');

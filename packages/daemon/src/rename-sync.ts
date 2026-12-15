@@ -1,6 +1,10 @@
 import { mkdir, rename as nodeRename, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
+import {
+  type RenamedDocMapping,
+  RenamePathSuccessSchema,
+} from '@inkeep/openknowledge-core/schemas/api';
 import { pathFold } from './asset-model.ts';
 import { ensureDirectoryInRoot } from './binding-safety/root-directory.ts';
 import { crossWith, type EffectGate, type SafetyPermit } from './binding-safety/safety-model.ts';
@@ -19,10 +23,6 @@ import { type DaemonTransport, withRequestAdmission } from './transport.ts';
 const encoder = new TextEncoder();
 
 const DOC_EXTENSION = /\.mdx?$/i;
-
-export function serverDocName(relPath: string): string {
-  return relPath.replace(DOC_EXTENSION, '');
-}
 
 export function renameChangesKind(fromPath: string, toPath: string): boolean {
   return DOC_EXTENSION.test(fromPath) !== DOC_EXTENSION.test(toPath);
@@ -87,22 +87,18 @@ function pathIdentity(mapping: DocMappingWithId): PathIdentity {
 }
 
 export class RenameGuardError extends Error {
-  readonly docName: string;
+  readonly path: string;
 
-  constructor(docName: string, fromPath: string, toPath: string) {
-    super(
-      `Refusing to rename '${fromPath}' to '${toPath}': both resolve to the cloud document ` +
-        `'${docName}', so the rename would have no source to move.`,
-    );
+  constructor(path: string) {
+    super(`Refusing to rename '${path}' onto itself: the rename would have no source to move.`);
     this.name = 'RenameGuardError';
-    this.docName = docName;
+    this.path = path;
   }
 }
 
-export interface RenamedDoc {
-  readonly fromDocName: string;
-  readonly toDocName: string;
-}
+export type RenamedDoc = Readonly<RenamedDocMapping>;
+
+const RenameReceiptSchema = RenamePathSuccessSchema.pick({ renamed: true });
 
 export interface RenamePathResponse {
   readonly renamed: readonly RenamedDoc[];
@@ -110,8 +106,8 @@ export interface RenamePathResponse {
 
 export interface RenameServerClient {
   renamePath(
-    fromDocName: string,
-    toDocName: string,
+    fromPath: string,
+    toPath: string,
     assertAdmitted?: () => void,
   ): Promise<RenamePathResponse>;
   conditionalRename?(
@@ -143,7 +139,7 @@ export function httpRenameClient(
 ): RenameServerClient {
   const base = serverUrl.endsWith('/') ? serverUrl.slice(0, -1) : serverUrl;
   return {
-    async renamePath(fromDocName, toDocName, assertAdmitted): Promise<RenamePathResponse> {
+    async renamePath(fromPath, toPath, assertAdmitted): Promise<RenamePathResponse> {
       const send = transport?.fetch ?? fetch;
       const admittedSend =
         assertAdmitted === undefined ? send : withRequestAdmission(send, assertAdmitted);
@@ -153,17 +149,16 @@ export function httpRenameClient(
           'content-type': 'application/json',
           [CONNECTION_TYPE_HEADER]: 'folder_sync',
         }),
-        body: JSON.stringify({ kind: 'file', fromPath: fromDocName, toPath: toDocName }),
+        body: JSON.stringify({ kind: 'file', fromPath, toPath }),
         signal: httpTimeoutSignal(),
       });
       if (!res.ok) {
         const detail = await res.text().catch(() => '');
         throw new Error(
-          `rename-path ${fromDocName}->${toDocName} failed: ${res.status} ${detail}`.trim(),
+          `rename-path ${fromPath}->${toPath} failed: ${res.status} ${detail}`.trim(),
         );
       }
-      const body = (await res.json()) as { renamed?: unknown };
-      const renamed = Array.isArray(body.renamed) ? (body.renamed as RenamedDoc[]) : [];
+      const { renamed } = RenameReceiptSchema.parse(await res.json());
       return { renamed };
     },
   };
@@ -244,25 +239,19 @@ export class RenameSync {
     if (this.#custody.readPublication(key) !== null)
       throw new Error('Cannot rename a document with unresolved publication custody');
     this.#custody.readPublicationAbsence(key);
-    const fromDocName = serverDocName(rename.fromPath);
-    const toDocName = serverDocName(rename.toPath);
-    if (
-      fromDocName === toDocName &&
-      (this.#server.conditionalRename === undefined ||
-        !renameChangesKind(rename.fromPath, rename.toPath))
-    ) {
+    if (rename.fromPath === rename.toPath) {
       countRenameGuard();
-      throw new RenameGuardError(toDocName, rename.fromPath, rename.toPath);
+      throw new RenameGuardError(rename.toPath);
     }
     let response: RenamePathResponse;
     if (this.#server.conditionalRename !== undefined) {
       const outcome = await this.#server.conditionalRename(rename.fromPath, rename.toPath, permit);
       if (outcome.kind !== 'renamed')
         throw new ConditionalRenameRefusedError(rename.fromPath, rename.toPath, outcome.kind);
-      response = { renamed: [{ fromDocName, toDocName }] };
+      response = { renamed: [{ fromPath: rename.fromPath, toPath: rename.toPath }] };
     } else {
       response = await crossWith(permit, () =>
-        this.#server.renamePath(fromDocName, toDocName, () => {
+        this.#server.renamePath(rename.fromPath, rename.toPath, () => {
           this.#assertAdmitted?.(rename.fromPath);
           this.#assertAdmitted?.(rename.toPath);
         }),

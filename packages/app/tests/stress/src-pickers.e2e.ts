@@ -980,7 +980,7 @@ test('MIRROR-EMPTY: an empty Mirror offers Choose a source, and its list holds p
   await expect(block).toContainText('Ten requests per second.');
   await expect
     .poll(() => readSource(page, workerServer.baseURL, docName))
-    .toContain(`<Mirror src="${source}" name="limits" />`);
+    .toContain(`<Mirror src="${source}.md" name="limits" />`);
 });
 
 test('MIRROR-SPACES: a source whose name differs only by spaces is picked as itself', async ({
@@ -1028,7 +1028,7 @@ test('MIRROR-SPACES: a source whose name differs only by spaces is picked as its
     .toBe(`<Mirror src="${source}" name=" limits " />\n`);
 });
 
-test('MIRROR-TYPED-PATH: a typed /path.md is written as the page name that Mirror reads', async ({
+test('MIRROR-TYPED-PATH: a typed /path.md is written as the page path that Mirror reads', async ({
   page,
   api,
 }) => {
@@ -1048,7 +1048,7 @@ test('MIRROR-TYPED-PATH: a typed /path.md is written as the page name that Mirro
   const src = panel.locator('#prop-src');
   await src.fill(`/${source}.md`);
   await src.press('Tab');
-  await expect(src).toHaveValue(source);
+  await expect(src).toHaveValue(`${source}.md`);
   await expect(componentBlock(page, 'Mirror')).toContainText('Ten requests per second.');
 });
 
@@ -1065,7 +1065,7 @@ test('MIRROR-NO-SOURCE: a page without a Mirror Source offers to open that page'
   ]);
 
   await page.clock.install();
-  const release = await holdLiveDoc(page, plain);
+  const release = await holdLiveDoc(page, `${plain}.md`);
   await openPage(page, docName);
   await pausePageClock(page);
   const panel = await openPanel(page, 'Mirror');
@@ -1326,7 +1326,7 @@ async function mirrorSourcesIndexed(page: Page, files: readonly string[]): Promi
     .toBe('missing: none');
 }
 
-function frameDocName(data: Buffer): string | null {
+function framePath(data: Buffer): string | null {
   if (data.length <= 1) return null;
   const key = decoding.readVarString(decoding.createDecoder(data));
   return key.split('\0')[0] ?? key;
@@ -1338,8 +1338,8 @@ async function holdLiveDoc(page: Page, held: string): Promise<() => void> {
   await page.routeWebSocket(/\/collab(?:\?|$)/, (socket) => {
     const server = socket.connectToServer();
     server.onMessage((message) => {
-      const name = typeof message === 'string' ? null : frameDocName(message);
-      if (holding && name === held) queued.push(() => socket.send(message));
+      const path = typeof message === 'string' ? null : framePath(message);
+      if (holding && path === held) queued.push(() => socket.send(message));
       else socket.send(message);
     });
   });
@@ -1983,7 +1983,7 @@ const PRICING = mirrorSources([
   ['faq', 'Can I switch plans?'],
 ]);
 
-test('MIRROR-SRC-LIST: Src lists the pages that hold a Mirror Source by title and path, and picks the bare page name', async ({
+test('MIRROR-SRC-LIST: Src lists the pages that hold a Mirror Source by title and path, and picks the full page path', async ({
   page,
   api,
   workerServer,
@@ -2006,18 +2006,18 @@ test('MIRROR-SRC-LIST: Src lists the pages that hold a Mirror Source by title an
   const src = page.locator('[data-prop-panel] #prop-src');
   await src.fill(runId);
   await expect(options(page)).toHaveText([
-    new RegExp(`^Pricing ${runId}\\s*pricing-${runId}$`),
-    new RegExp(`^Handbook ${runId}\\s*${handbook}$`),
+    new RegExp(`^Pricing ${runId}\\s*pricing-${runId}\\.md$`),
+    new RegExp(`^Handbook ${runId}\\s*${handbook}\\.md$`),
   ]);
   await src.fill(`team-${runId}/hand`);
   await expect(options(page)).toHaveCount(1);
   await options(page).first().click();
-  await expect(src).toHaveValue(handbook);
+  await expect(src).toHaveValue(`${handbook}.md`);
   await expect
     .poll(() => readSource(page, workerServer.baseURL, docName))
-    .toBe(`<Mirror src="${handbook}" />\n`);
+    .toBe(`<Mirror src="${handbook}.md" />\n`);
   const block = componentBlock(page, 'Mirror');
-  await expect(block).toContainText(`No Mirror Source name selected for ${handbook}`);
+  await expect(block).toContainText(`No Mirror Source name selected for ${handbook}.md`);
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-prop-panel]')).toHaveCount(0);
   await block.getByRole('button', { name: 'Choose a name' }).click();
@@ -2051,8 +2051,10 @@ test('MIRROR-SRC-LIST: Src lists every page with a Mirror Source when more than 
   const src = page.locator('[data-prop-panel] #prop-src');
   await src.fill(`holder-${runId}`);
   await expect(options(page)).toHaveCount(9);
-  await expect(options(page).filter({ hasText: mdx })).toHaveCount(1);
-  await expect(options(page).filter({ hasText: new RegExp(`${twice}$`) })).toHaveCount(1);
+  await expect(options(page).filter({ hasText: `${mdx}.mdx` })).toHaveCount(1);
+  await expect(
+    options(page).filter({ hasText: new RegExp(`holder-${runId}-twice\\.md\\.md$`) }),
+  ).toHaveCount(1);
   await expect(options(page).filter({ hasText: `${twice}x` })).toHaveCount(0);
   await expect(options(page).filter({ hasText: `holder-${runId}-plain` })).toHaveCount(0);
 });
@@ -2076,25 +2078,25 @@ test('MIRROR-SRC-LIST: Enter saves the typed page that holds no Mirror Source, n
   await componentBlock(page, 'Mirror').getByRole('button', { name: 'Choose a source' }).click();
   const src = page.locator('[data-prop-panel] #prop-src');
   await src.fill(`guide-${runId}-`);
-  await expect(options(page)).toHaveText([new RegExp(`${source}$`)]);
+  await expect(options(page)).toHaveText([new RegExp(`${source}\\.md$`)]);
   await src.fill(plain);
   await expect(options(page)).toHaveCount(2);
   await src.press('Enter');
-  await expect(src).toHaveValue(plain);
+  await expect(src).toHaveValue(`${plain}.md`);
   await expect
     .poll(() => readSource(page, workerServer.baseURL, docName))
-    .toBe(`<Mirror src="${plain}" />\n`);
+    .toBe(`<Mirror src="${plain}.md" />\n`);
 
   await src.fill(`/${source}.md`);
   await src.press('Enter');
-  await expect(src).toHaveValue(source);
+  await expect(src).toHaveValue(`${source}.md`);
   await src.fill(`/${plain}.md`);
   await expect(options(page).first()).toBeVisible();
   await src.press('Enter');
-  await expect(src).toHaveValue(plain);
+  await expect(src).toHaveValue(`${plain}.md`);
   await expect
     .poll(() => readSource(page, workerServer.baseURL, docName))
-    .toBe(`<Mirror src="${plain}" />\n`);
+    .toBe(`<Mirror src="${plain}.md" />\n`);
 });
 
 type SourceLookup = 'down' | readonly string[];
@@ -2148,12 +2150,12 @@ test('MIRROR-SRC-LIST: Src lists every page while the lookup of Mirror Source pa
   lookup = 'down';
   await src.fill(`lookup-${runId}`);
   await expect(options(page)).toHaveText(
-    [new RegExp(`${plain}$`), new RegExp(`${source}$`)],
+    [new RegExp(`${plain}\\.md$`), new RegExp(`${source}\\.md$`)],
     LOOKUP_REFRESH_WAIT,
   );
 
   lookup = [`${source}.md`];
-  await expect(options(page)).toHaveText([new RegExp(`${source}$`)], LOOKUP_REFRESH_WAIT);
+  await expect(options(page)).toHaveText([new RegExp(`${source}\\.md$`)], LOOKUP_REFRESH_WAIT);
 });
 
 test('MIRROR-NAMES: Name lists the Mirror Sources of the page and narrows them by name or text', async ({
@@ -2249,7 +2251,7 @@ test('MIRROR-IME: Enter that confirms an IME composition picks no page', async (
   await expect(src).toHaveValue(runId);
   await expect(options(page)).toHaveCount(1);
   await src.press('Enter');
-  await expect(src).toHaveValue(source);
+  await expect(src).toHaveValue(`${source}.md`);
 });
 
 for (const { withSources, markdown, delivered } of [
@@ -2276,7 +2278,7 @@ for (const { withSources, markdown, delivered } of [
       { name: source, markdown },
       { name: docName, markdown: '<Mirror name="plans" />\n' },
     ]);
-    const release = await holdLiveDoc(page, source);
+    const release = await holdLiveDoc(page, `${source}.md`);
     await openPage(page, docName);
     await componentBlock(page, 'Mirror').getByRole('button', { name: 'Choose a source' }).click();
     const panel = page.locator('[data-prop-panel]');
@@ -2293,7 +2295,7 @@ for (const { withSources, markdown, delivered } of [
     await expect(componentBlock(page, 'Mirror')).toContainText(delivered);
     await expect
       .poll(() => readSource(page, workerServer.baseURL, docName))
-      .toContain(`src="${source}"`);
+      .toContain(`src="${source}.md"`);
     await expect(src).toBeFocused();
     expect(await expanded.jsonValue()).not.toContain('true');
     expect(await nameDialogs.jsonValue()).toEqual([]);
@@ -2340,7 +2342,7 @@ test('MIRROR-LOADING: while the source page loads, Name says so and saves no unv
     { name: docName, markdown: `<Mirror src="${source}" name="plans" />\n` },
   ]);
   await page.clock.install();
-  const release = await holdLiveDoc(page, source);
+  const release = await holdLiveDoc(page, `${source}.md`);
   await openPage(page, docName);
   await pausePageClock(page);
   const panel = await openPanel(page, 'Mirror');

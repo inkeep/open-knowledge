@@ -70,7 +70,7 @@ test('a backup of a host-owned document is noticed with the file it was written 
   await vi.waitFor(() => expect(signal).toHaveBeenCalledTimes(1));
   expect(await listed(notices)).toEqual([
     expect.objectContaining({
-      docName: SKILL,
+      path: SKILL,
       file: 'demo/SKILL.md',
       kind: 'moved_to_backup',
       side: 'theirs',
@@ -106,7 +106,7 @@ test('a collision in a host-owned document is noticed with what was kept from ea
   await vi.waitFor(() => expect(signal).toHaveBeenCalledTimes(1));
   expect(await listed(notices)).toEqual([
     expect.objectContaining({
-      docName: SKILL,
+      path: SKILL,
       kind: 'both_kept',
       kept: { duplicated: 1, restoredDeletedHere: 1, restoredDeletedOutside: 0 },
     }),
@@ -137,7 +137,7 @@ test('a backup notice an earlier release stored reads in the current spelling, a
 
   expect(await listed(notices)).toEqual([
     expect.objectContaining({
-      docName: SKILL,
+      path: SKILL,
       kind: 'moved_to_backup',
       side: 'theirs',
       reason: 'conflict_markers',
@@ -195,7 +195,7 @@ test('a both-kept notice an earlier release stored reads in the current spelling
   );
 
   expect(await listed(notices)).toEqual([
-    expect.objectContaining({ docName: SKILL, kind: 'both_kept', kept }),
+    expect.objectContaining({ path: SKILL, kind: 'both_kept', kept }),
   ]);
 });
 
@@ -228,34 +228,34 @@ test('a notice is stored in the spelling an earlier release reads, so a rollback
 
 test('notices list newest createdAt first, then id descending, a page at a time, whatever order they were stored in', async () => {
   const { notices, db, brainId } = await project();
-  const stored = async (docName: string, firstAt: string) => {
+  const stored = async (path: string, firstAt: string) => {
     await db.query(
       'INSERT INTO notice (workspace_id, doc_id, actor, reason, detail, created_seq) VALUES (?, NULL, ?, ?, ?, NULL)',
       [
         documentNoticeWorkspace(brainId),
         DOCUMENT_NOTICE_ACTOR,
         'document-not-utf8',
-        JSON.stringify({ docName, file: `${docName}.md`, firstAt, dismissed: false }),
+        JSON.stringify({ docName: path, file: path, firstAt, dismissed: false }),
       ],
     );
   };
-  await stored('later', '2026-03-01T00:00:00.000Z');
-  await stored('earliest', '2026-01-01T00:00:00.000Z');
-  await stored('tied-low', '2026-02-01T00:00:00.000Z');
-  await stored('tied-high', '2026-02-01T00:00:00.000Z');
+  await stored('later.md', '2026-03-01T00:00:00.000Z');
+  await stored('earliest.md', '2026-01-01T00:00:00.000Z');
+  await stored('tied-low.md', '2026-02-01T00:00:00.000Z');
+  await stored('tied-high.md', '2026-02-01T00:00:00.000Z');
 
   const walked: string[] = [];
   let after: Parameters<StoreDocumentNotices['list']>[0]['after'];
   for (;;) {
     const page = await notices.list({ after, limit: 2, includeTotalCount: true });
     expect(page.totalCount).toBe(4);
-    walked.push(...page.notices.map(({ notice }) => notice.docName));
+    walked.push(...page.notices.map(({ notice }) => notice.path));
     const last = page.notices.at(-1);
     if (page.notices.length < 2 || last === undefined) break;
     after = last.position;
   }
 
-  expect(walked).toEqual(['later', 'tied-high', 'tied-low', 'earliest']);
+  expect(walked).toEqual(['later.md', 'tied-high.md', 'tied-low.md', 'earliest.md']);
 });
 
 test('notices recorded in one millisecond list by their numeric id, across 9 to 10 and 99 to 100', async () => {
@@ -269,7 +269,7 @@ test('notices recorded in one millisecond list by their numeric id, across 9 to 
         DOCUMENT_NOTICE_ACTOR,
         'document-not-utf8',
         JSON.stringify({
-          docName: `doc-${index}`,
+          docName: `doc-${index}.md`,
           file: `doc-${index}.md`,
           firstAt,
           dismissed: false,
@@ -292,28 +292,28 @@ test('notices recorded in one millisecond list by their numeric id, across 9 to 
 
 test('a page refills past a whole batch of dismissed notices, advancing past them to the next shown one', async () => {
   const { notices, db, brainId } = await project();
-  const stored = async (docName: string, firstAt: string, dismissed: boolean) => {
+  const stored = async (path: string, firstAt: string, dismissed: boolean) => {
     await db.query(
       'INSERT INTO notice (workspace_id, doc_id, actor, reason, detail, created_seq) VALUES (?, NULL, ?, ?, ?, NULL)',
       [
         documentNoticeWorkspace(brainId),
         DOCUMENT_NOTICE_ACTOR,
         'document-not-utf8',
-        JSON.stringify({ docName, file: `${docName}.md`, firstAt, dismissed }),
+        JSON.stringify({ docName: path, file: path, firstAt, dismissed }),
       ],
     );
   };
-  await stored('shown-newest', '2026-03-05T00:00:00.000Z', false);
-  await stored('dismissed-a', '2026-03-04T00:00:00.000Z', true);
-  await stored('dismissed-b', '2026-03-03T00:00:00.000Z', true);
-  await stored('dismissed-c', '2026-03-02T00:00:00.000Z', true);
-  await stored('shown-oldest', '2026-03-01T00:00:00.000Z', false);
+  await stored('shown-newest.md', '2026-03-05T00:00:00.000Z', false);
+  await stored('dismissed-a.md', '2026-03-04T00:00:00.000Z', true);
+  await stored('dismissed-b.md', '2026-03-03T00:00:00.000Z', true);
+  await stored('dismissed-c.md', '2026-03-02T00:00:00.000Z', true);
+  await stored('shown-oldest.md', '2026-03-01T00:00:00.000Z', false);
 
   const page = await notices.list({ after: undefined, limit: 2, includeTotalCount: true });
 
-  expect(page.notices.map(({ notice }) => notice.docName)).toEqual([
-    'shown-newest',
-    'shown-oldest',
+  expect(page.notices.map(({ notice }) => notice.path)).toEqual([
+    'shown-newest.md',
+    'shown-oldest.md',
   ]);
   expect(page.totalCount).toBe(2);
 });

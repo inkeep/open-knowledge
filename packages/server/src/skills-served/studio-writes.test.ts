@@ -13,6 +13,7 @@ import {
   stripFrontmatter,
   WebsiteSkillPolicyError,
 } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { Bash, InMemoryFs } from 'just-bash/browser';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
@@ -126,8 +127,11 @@ function duplicateRig(skillMd: string) {
   const bundle: ServedSkillBundle = {
     skill: source,
     files: [
-      { path: '.agents/skills/pdf/SKILL.md', text: skillMd },
-      { path: '.agents/skills/pdf/references/guide.md', text: '# Guide\r\n\r\nKeep  this.\n' },
+      { path: storedDocumentPath('.agents/skills/pdf/SKILL.md'), text: skillMd },
+      {
+        path: storedDocumentPath('.agents/skills/pdf/references/guide.md'),
+        text: '# Guide\r\n\r\nKeep  this.\n',
+      },
     ],
   };
   const ran: string[] = [];
@@ -236,9 +240,12 @@ test('install refuses a failed bundle write without reporting the copy as instal
   const bundle: ServedSkillBundle = {
     skill: source,
     files: [
-      { path: '.agents/skills/pdf/SKILL.md', text: '---\nname: pdf\ndescription: PDF.\n---\n' },
-      { path: '.agents/skills/pdf/references/a.md', text: 'reference\n' },
-      { path: '.agents/skills/pdf/notes.md', text: 'notes\n' },
+      {
+        path: storedDocumentPath('.agents/skills/pdf/SKILL.md'),
+        text: '---\nname: pdf\ndescription: PDF.\n---\n',
+      },
+      { path: storedDocumentPath('.agents/skills/pdf/references/a.md'), text: 'reference\n' },
+      { path: storedDocumentPath('.agents/skills/pdf/notes.md'), text: 'notes\n' },
     ],
   };
   const catalog: SkillCatalog = {
@@ -290,7 +297,10 @@ test('a link install refused for pointing outside the brain names the refusal th
     readServedSkill: async () => ({
       skill: source,
       files: [
-        { path: '.agents/skills/pdf/SKILL.md', text: '---\nname: pdf\ndescription: PDF.\n---\n' },
+        {
+          path: storedDocumentPath('.agents/skills/pdf/SKILL.md'),
+          text: '---\nname: pdf\ndescription: PDF.\n---\n',
+        },
       ],
     }),
     readServedSkillFile: async () => undefined,
@@ -356,7 +366,7 @@ test('host-qualified writes and installs select the named fork', async () => {
         skill,
         files: await Promise.all(
           paths.map(async (filePath) => ({
-            path: filePath,
+            path: storedDocumentPath(filePath),
             text: await fs.readFile(`/${filePath}`),
           })),
         ),
@@ -559,7 +569,13 @@ function reservedNameRig() {
       readServedSkill: async (path) => {
         const skill = skills.find((candidate) => candidate.path === path);
         return (
-          skill && { skill, files: skill.files.map((file) => ({ path: file.path, text: 'x' })) }
+          skill && {
+            skill,
+            files: skill.files.map((file) => ({
+              path: storedDocumentPath(file.path),
+              text: 'x',
+            })),
+          }
         );
       },
       readServedSkillFile: async () => undefined,
@@ -1780,7 +1796,7 @@ test('an import with stored companions names the nonempty pages it staged on the
       fs
         .getAllPaths()
         .filter((path) => path.endsWith('.md'))
-        .map((path) => path.slice(1)),
+        .map((path) => storedDocumentPath(path.slice(1))),
     readStoredHead: unexpected('head'),
     documents: noDocuments,
     exclusive: direct,
@@ -1829,7 +1845,10 @@ test('install copies companion bytes without decoding them as text', async () =>
   const bundle: ServedSkillBundle = {
     skill: source,
     files: [
-      { path: '.agents/skills/pdf/SKILL.md', text: '---\nname: pdf\ndescription: PDF.\n---\n' },
+      {
+        path: storedDocumentPath('.agents/skills/pdf/SKILL.md'),
+        text: '---\nname: pdf\ndescription: PDF.\n---\n',
+      },
     ],
     assets: [{ path: '.agents/skills/pdf/assets/raw.bin', size: 4, digest: 'raw', kind: 'asset' }],
   };
@@ -2076,12 +2095,12 @@ test.each([false, true])(
         revision: async () => undefined,
         readServedSkill: async () => ({
           skill: source,
-          files: [{ path: `${folder}/SKILL.md`, text: oldManifest }],
+          files: [{ path: storedDocumentPath(`${folder}/SKILL.md`), text: oldManifest }],
         }),
         readServedSkillFile: async () => undefined,
       },
       paths: () => [`${folder}/SKILL.md`, `${folder}/assets/raw.bin`],
-      documentPaths: () => [`${folder}/SKILL.md`],
+      documentPaths: () => [storedDocumentPath(`${folder}/SKILL.md`)],
       readStoredHead: unexpected('head'),
       documents: noDocuments,
       exclusive: direct,
@@ -2194,16 +2213,19 @@ async function folderHostImport(
           ? !(moved && options.afterMove === 'unlisted')
           : settled.length >= (options.listedAfter ?? 1);
         return listed
-          ? { skill: source, files: [{ path: `${folder}/SKILL.md`, text: oldManifest }] }
+          ? {
+              skill: source,
+              files: [{ path: storedDocumentPath(`${folder}/SKILL.md`), text: oldManifest }],
+            }
           : undefined;
       },
       readServedSkillFile: async () => undefined,
     },
     paths: () => paths,
-    documentPaths: () => paths.filter((path) => path.endsWith('.md')),
+    documentPaths: () => paths.filter((path) => path.endsWith('.md')).map(storedDocumentPath),
     readStoredHead: async (name) => ({
       ok: true,
-      content: await fs.readFile(`/${name}.md`),
+      content: await fs.readFile(`/${name}`),
       version: { epoch: 'e', seq: 1 },
     }),
     documents: noDocuments,
@@ -2457,7 +2479,7 @@ function folderHostRig(
         filter === undefined || filter.name === skill.name ? [skill] : [],
       readServedSkill: async () => ({
         skill,
-        files: [{ path: '.agents/skills/pdf/SKILL.md', text: skillMd }],
+        files: [{ path: storedDocumentPath('.agents/skills/pdf/SKILL.md'), text: skillMd }],
       }),
       readServedSkillFile: async (path: string) =>
         path === '.agents/skills/pdf/SKILL.md' ? { text: skillMd, skill } : undefined,
@@ -2938,7 +2960,7 @@ async function sourceImportRig(
       readServedSkillFile: async () => undefined,
     },
     paths: () => paths,
-    documentPaths: () => paths,
+    documentPaths: () => paths.map(storedDocumentPath),
     readStoredHead: unexpected('head'),
     documents: noDocuments,
     exclusive: direct,
@@ -3184,7 +3206,7 @@ test.each([
           if (skill === undefined) return undefined;
           const files = await Promise.all(
             ['SKILL.md', 'references/notes.md'].map(async (rel) => ({
-              path: `${folder}/${rel}`,
+              path: storedDocumentPath(`${folder}/${rel}`),
               text: await rig.read(`${folder}/${rel}`),
             })),
           );
@@ -3906,7 +3928,10 @@ async function reimportRig(
         return {
           skill,
           files: await Promise.all(
-            inFolder.map(async (path) => ({ path, text: await rig.read(path) })),
+            inFolder.map(async (path) => ({
+              path: storedDocumentPath(path),
+              text: await rig.read(path),
+            })),
           ),
         };
       },
@@ -5072,9 +5097,9 @@ describe('moving a brain skill to .agents', () => {
         readServedSkillFile: async () => undefined,
       },
       paths: () => paths,
-      documentPaths: () => paths,
+      documentPaths: () => paths.map(storedDocumentPath),
       readStoredHead: async (name) => {
-        const index = paths.indexOf(`${name}.md`);
+        const index = paths.indexOf(name);
         return index < 0
           ? { ok: false, reason: 'not-found' }
           : {
@@ -5121,8 +5146,8 @@ describe('moving a brain skill to .agents', () => {
     expect(ran).toHaveLength(1);
     expect(ran[0].preconditions).toEqual({
       expectedHeads: [
-        { name: '.claude/skills/pdf/SKILL', version: { epoch: 'e1', seq: 1 } },
-        { name: '.claude/skills/pdf/references/a', version: { epoch: 'e1', seq: 2 } },
+        { name: '.claude/skills/pdf/SKILL.md', version: { epoch: 'e1', seq: 1 } },
+        { name: '.claude/skills/pdf/references/a.md', version: { epoch: 'e1', seq: 2 } },
       ],
       expectedFolders: [
         { path: '.claude/skills/pdf', files: ['SKILL.md', 'references/a.md'] },
@@ -5150,10 +5175,10 @@ describe('moving a brain skill to .agents', () => {
     expect(ran).toHaveLength(1);
     expect(ran[0].preconditions).toEqual({
       expectedHeads: [
-        { name: '.agents/skills/pdf/SKILL', version: { epoch: 'e1', seq: 1 } },
-        { name: '.agents/skills/pdf/references/a', version: { epoch: 'e1', seq: 2 } },
-        { name: '.claude/skills/pdf/SKILL', version: { epoch: 'e1', seq: 3 } },
-        { name: '.claude/skills/pdf/references/a', version: { epoch: 'e1', seq: 4 } },
+        { name: '.agents/skills/pdf/SKILL.md', version: { epoch: 'e1', seq: 1 } },
+        { name: '.agents/skills/pdf/references/a.md', version: { epoch: 'e1', seq: 2 } },
+        { name: '.claude/skills/pdf/SKILL.md', version: { epoch: 'e1', seq: 3 } },
+        { name: '.claude/skills/pdf/references/a.md', version: { epoch: 'e1', seq: 4 } },
       ],
       expectedFolders: [
         { path: '.agents/skills/pdf', files: ['SKILL.md', 'references/a.md'] },

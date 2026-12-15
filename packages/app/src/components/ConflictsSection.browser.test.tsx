@@ -1,10 +1,8 @@
-import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ConflictEntryWire } from '@inkeep/openknowledge-core/schemas/api';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
-import { pageListDouble } from '@/components/page-list-double.test-helper';
-import { documentIndexOf } from '@/editor/document-index';
+import { userEvent } from 'vitest/browser';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
 interface MockConflictsResult {
   conflicts: Array<
@@ -20,38 +18,12 @@ vi.doMock('@/hooks/use-conflicts', () => ({
   useConflicts: () => mockResult,
 }));
 
-const LISTED_PATHS: Record<string, string> = {
-  'docs/notes': 'docs/notes.md',
-  'docs/page': 'docs/page.mdx',
-  'team/draft': 'team/draft.md',
-  a: 'a.md',
-  b: 'b.md',
-  c: 'c.md',
-};
-
-const listedPageList = pageListDouble({
-  pages: new Set(Object.keys(LISTED_PATHS)),
-  documentIndex: documentIndexOf(
-    new Map(
-      Object.entries(LISTED_PATHS).map(([docName, path]) => [docName, storedDocumentPath(path)]),
-    ),
-    true,
-  ),
-});
-
-vi.doMock('@/components/PageListContext', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/PageListContext')>()),
-  usePageList: () => listedPageList,
-}));
-
 const { ConflictsSection } = await import('./ConflictsSection');
 
 describe('ConflictsSection', () => {
   beforeEach(() => {
     mockResult = { conflicts: [], loading: false };
-    if (typeof window !== 'undefined') {
-      window.location.hash = '';
-    }
+    window.location.hash = '';
   });
 
   afterEach(() => {
@@ -70,12 +42,12 @@ describe('ConflictsSection', () => {
         {
           file: 'docs/notes.md',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/notes',
+          docName: 'docs/notes.md',
         },
         {
           file: 'team/draft.md',
           detectedAt: '2026-05-20T10:01:00.000Z',
-          docName: 'team/draft',
+          docName: 'team/draft.md',
         },
       ],
       loading: false,
@@ -107,35 +79,35 @@ describe('ConflictsSection', () => {
 
     const row = screen.getByTestId('conflicts-section-row');
     expect(row.getAttribute('data-navigable')).toBe('false');
-    expect((row as HTMLButtonElement).disabled).toBe(true);
+    expect(row).toBeDisabled();
     fireEvent.click(row);
     expect(window.location.hash).toBe('');
   });
 
-  test('a row navigates to the entry docName, not to a path-derived guess', () => {
+  test('a row navigates to the entry docName, not to a path-derived guess', async () => {
     mockResult = {
       conflicts: [
         {
           file: 'content/docs/notes.md',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/notes',
+          docName: 'docs/notes.md',
         },
       ],
       loading: false,
     };
     render(<ConflictsSection />);
 
-    fireEvent.click(screen.getByTestId('conflicts-section-row'));
+    await userEvent.click(screen.getByTestId('conflicts-section-row'));
     expect(window.location.hash).toBe('#/docs/notes.md');
   });
 
-  test('clicking a row navigates by setting window.location.hash (strips .md)', () => {
+  test('clicking a row navigates to the address of its .md document', async () => {
     mockResult = {
       conflicts: [
         {
           file: 'docs/notes.md',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/notes',
+          docName: 'docs/notes.md',
         },
       ],
       loading: false,
@@ -143,23 +115,23 @@ describe('ConflictsSection', () => {
     render(<ConflictsSection />);
 
     const row = screen.getByTestId('conflicts-section-row');
-    fireEvent.click(row);
+    await userEvent.click(row);
     expect(window.location.hash).toBe('#/docs/notes.md');
   });
 
-  test('clicking a row also strips .mdx extension', () => {
+  test('clicking a row navigates to the address of its .mdx document', async () => {
     mockResult = {
       conflicts: [
         {
           file: 'docs/page.mdx',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/page',
+          docName: 'docs/page.mdx',
         },
       ],
       loading: false,
     };
     render(<ConflictsSection />);
-    fireEvent.click(screen.getByTestId('conflicts-section-row'));
+    await userEvent.click(screen.getByTestId('conflicts-section-row'));
     expect(window.location.hash).toBe('#/docs/page.mdx');
   });
 
@@ -169,7 +141,7 @@ describe('ConflictsSection', () => {
         {
           file: 'docs/notes.md',
           detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/notes',
+          docName: 'docs/notes.md',
         },
       ],
       loading: false,
@@ -186,17 +158,17 @@ describe('ConflictsSection', () => {
         {
           file: 'a.md',
           detectedAt: 't',
-          docName: 'a',
+          docName: 'a.md',
         },
         {
           file: 'b.md',
           detectedAt: 't',
-          docName: 'b',
+          docName: 'b.md',
         },
         {
           file: 'c.md',
           detectedAt: 't',
-          docName: 'c',
+          docName: 'c.md',
         },
       ],
       loading: false,
@@ -212,5 +184,3 @@ describe('ConflictsSection', () => {
     expect(screen.queryByTestId('conflicts-section')).toBeNull();
   });
 });
-
-expectPageListDoublesToConform('usePageList');

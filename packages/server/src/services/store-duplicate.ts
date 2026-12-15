@@ -1,4 +1,5 @@
 import { isTextDocumentBareName } from '@inkeep/openknowledge-core';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import * as Y from 'yjs';
 import type { RawWriterId } from '../agent-id.ts';
 import type { AgentSessionManager } from '../agent-sessions.ts';
@@ -6,14 +7,13 @@ import {
   assertBrainMutationAuthority,
   type BrainActionAuthority,
 } from '../brain-action-authority.ts';
+import { isSupportedDocFile } from '../doc-extensions.ts';
 import { getLogger } from '../runtime-logger.ts';
 import type { ContentPathAdmission } from '../server-content-policy.ts';
 import type { DocumentReadService } from '../storage/document-read-service.ts';
 import type {
   CollaborationPersistence,
-  DocFileSuffix,
   DocMutationAttribution,
-  DocName,
   DocRegistry,
   ExecCatalogRequest,
   ResidentDocuments,
@@ -35,7 +35,7 @@ type DuplicateOutcome =
       readonly ok: true;
       readonly kind: 'file' | 'folder';
       readonly path: string;
-      readonly duplicatedDocNames: readonly string[];
+      readonly duplicatedDocNames: readonly DocumentPath[];
     }
   | { readonly ok: false; readonly reason: DuplicateRefusal }
   | {
@@ -50,9 +50,12 @@ type DuplicateOutcome =
       readonly clashesWith: string;
     };
 
+export type DuplicateSource =
+  | { readonly kind: 'file'; readonly path: DocumentPath }
+  | { readonly kind: 'folder'; readonly path: string };
+
 export type StoreDuplicate = (
-  kind: 'file' | 'folder',
-  path: string,
+  source: DuplicateSource,
   attribution: DocMutationAttribution,
   authority?: BrainActionAuthority,
   suppliedWriterId?: RawWriterId,
@@ -60,9 +63,9 @@ export type StoreDuplicate = (
 ) => Promise<DuplicateOutcome>;
 
 interface StoreDuplicateRegistry {
-  idForName: DocRegistry['idForName'];
+  idForPath: DocRegistry['idForPath'];
   folderGraph: DocRegistry['folderGraph'];
-  catalogSnapshot?: DocRegistry['catalogSnapshot'];
+  resolvePath: DocRegistry['resolvePath'];
   clashingSibling?: DocRegistry['clashingSibling'];
   runExecCommit: NonNullable<DocRegistry['runExecCommit']>;
 }
@@ -78,7 +81,10 @@ export interface StoreDuplicateDeps {
   ) => Promise<readonly LifecycleCleanupFailure[]>;
   readonly maxDocBytes?: number;
   readonly maxDocs?: number;
-  readonly admit?: (names: readonly DocName[]) => Promise<{ finish(): Promise<void> }>;
+  readonly admit?: (created: {
+    readonly documents: readonly DocumentPath[];
+    readonly namespaces: readonly string[];
+  }) => Promise<{ finish(): Promise<void> }>;
   readonly findSymlink?: SymlinkFinder;
   readonly admitContentPath?: ContentPathAdmission;
 }
@@ -113,8 +119,7 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
   const maxDocs = deps.maxDocs ?? STORE_DUPLICATE_MAX_DOCS;
 
   return async function duplicatePath(
-    kind,
-    sourcePath,
+    duplicated,
     attribution,
     authority,
     suppliedWriterId,
@@ -122,35 +127,29 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
   ) {
     assertBrainMutationAuthority(authority);
     const { registry } = deps;
-    const docExists = (name: string) => registry.idForName(name) !== undefined;
+    const { kind, path: sourcePath } = duplicated;
+    const docExists = (path: string) => registry.resolvePath(path).ok;
     const folders = registry.folderGraph();
     const folderExists = (path: string) => folders.some((folder) => folder.path === path);
 
-    const sources: { name: DocName; suffix: DocFileSuffix }[] = [];
+    const sources: DocumentPath[] = [];
     const sourceFolders: string[] = [];
     const sourceAssets: string[] = [];
-    if (kind === 'file') {
-      if (!docExists(sourcePath))
+    if (duplicated.kind === 'file') {
+      if (registry.idForPath(duplicated.path) === undefined)
         return { ok: false, reason: folderExists(sourcePath) ? 'type-mismatch' : 'not-found' };
-      if (expectedDocId !== undefined && registry.idForName(sourcePath) !== expectedDocId)
+      if (expectedDocId !== undefined && registry.idForPath(duplicated.path) !== expectedDocId)
         return { ok: false, reason: 'not-found' };
-      const suffixOf = new Map(
-        (registry.catalogSnapshot?.() ?? []).map((entry) => [entry.name, entry.suffix]),
-      );
-      const suffix = suffixOf.get(sourcePath) ?? '.md';
-      deps.admitContentPath?.(`${sourcePath}${suffix}`, 'entry');
-      sources.push({ name: sourcePath, suffix });
+      deps.admitContentPath?.(sourcePath, 'entry');
+      sources.push(duplicated.path);
     } else {
       if (!folderExists(sourcePath))
         return { ok: false, reason: docExists(sourcePath) ? 'type-mismatch' : 'not-found' };
       deps.admitContentPath?.(sourcePath, 'subtree');
-      const suffixOf = new Map(
-        (registry.catalogSnapshot?.() ?? []).map((entry) => [entry.name, entry.suffix]),
-      );
       for (const folder of folders) {
         if (folder.path !== sourcePath && !folder.path.startsWith(`${sourcePath}/`)) continue;
         sourceFolders.push(folder.path);
-        for (const name of folder.docs) sources.push({ name, suffix: suffixOf.get(name) ?? '.md' });
+        sources.push(...folder.docs);
         for (const asset of folder.assets ?? [])
           if (asset.state === undefined) sourceAssets.push(asset.path);
       }
@@ -159,46 +158,35 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
 
     const linkedOnDisk = (path: string) => deps.findSymlink?.(path) !== undefined;
     const clashesWithSibling = (path: string) => registry.clashingSibling?.(path) !== undefined;
-    const destinationTaken =
-      kind === 'file'
-        ? (name: string) => {
-            const file = `${name}${sources[0]?.suffix ?? '.md'}`;
-            return docExists(name) || clashesWithSibling(file) || linkedOnDisk(file);
-          }
-        : (path: string) =>
-            folderExists(path) || docExists(path) || clashesWithSibling(path) || linkedOnDisk(path);
-    const source = sources[0];
-    const duplicateSourcePath =
-      source?.suffix === '' && isTextDocumentBareName(sourcePath)
-        ? `${sourcePath}.txt`
-        : sourcePath;
+    const destinationTaken = (path: string) =>
+      folderExists(path) || docExists(path) || clashesWithSibling(path) || linkedOnDisk(path);
     const destinationRoot =
-      kind === 'file' && source?.suffix === ''
-        ? nextAvailableDuplicateAssetPath(duplicateSourcePath, destinationTaken)
+      kind === 'file'
+        ? nextAvailableDuplicateAssetPath(
+            !isSupportedDocFile(sourcePath) && isTextDocumentBareName(sourcePath)
+              ? `${sourcePath}.txt`
+              : sourcePath,
+            destinationTaken,
+          )
         : nextAvailableDuplicateDocName(sourcePath, destinationTaken).docName;
     const rebase = (path: string) =>
       kind === 'file' ? destinationRoot : destinationRoot + path.slice(sourcePath.length);
+    const rebaseDocument = (path: DocumentPath) => storedDocumentPath(rebase(path));
 
     const writes: StagedDocumentWrite[] = [];
-    const nonemptyCopies = new Set<DocName>();
+    const nonemptyCopies = new Set<DocumentPath>();
     for (const source of sources) {
-      const read = await deps.readService.readDoc(source.name);
+      const read = await deps.readService.readDoc(source);
       if (!read.ok) return { ok: false, reason: 'not-found' };
       const bytes = new TextEncoder().encode(read.content).byteLength;
       if (bytes > maxDocBytes)
         return { ok: false, reason: 'too-large', size: { bytes, maxBytes: maxDocBytes } };
-      writes.push({ documentName: rebase(source.name), update: seedUpdate(read.content) });
-      if (read.content !== '') nonemptyCopies.add(rebase(source.name));
+      writes.push({ documentName: rebaseDocument(source), update: seedUpdate(read.content) });
+      if (read.content !== '') nonemptyCopies.add(rebaseDocument(source));
     }
 
-    const createdDocs = sources.map((source) => ({
-      name: rebase(source.name),
-      suffix: source.suffix,
-    }));
-    const destinations = [
-      ...sourceFolders.map(rebase),
-      ...createdDocs.map(({ name, suffix }) => `${name}${suffix}`),
-    ];
+    const createdDocs = sources.map(rebaseDocument);
+    const destinations = [...sourceFolders.map(rebase), ...createdDocs];
     refuseSymlinkedPaths(deps.findSymlink, 'destination', destinations);
     for (const destination of destinations) deps.admitContentPath?.(destination, 'entry');
     const catalog: ExecCatalogRequest = {
@@ -212,24 +200,25 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
       attribution,
     };
 
-    const owner = await deps.admit?.([
-      ...createdDocs.map((entry) => entry.name),
-      ...catalog.createdFolders,
-      ...catalog.createdAssets.map((copy) => copy.to),
-    ]);
+    const owner = await deps.admit?.({
+      documents: createdDocs,
+      namespaces: [...catalog.createdFolders, ...catalog.createdAssets.map((copy) => copy.to)],
+    });
     try {
       return await registry.runExecCommit<DuplicateOutcome>(async (plan) => {
-        if (expectedDocId !== undefined && registry.idForName(sourcePath) !== expectedDocId)
+        if (
+          expectedDocId !== undefined &&
+          duplicated.kind === 'file' &&
+          registry.idForPath(duplicated.path) !== expectedDocId
+        )
           return { ok: false, reason: 'not-found' };
-        if (!plan.ok && plan.reason === 'case-clash') {
-          const clashed = createdDocs.find((entry) => entry.name === plan.subject);
+        if (!plan.ok && plan.reason === 'case-clash')
           return {
             ok: false,
             reason: 'case-clash',
-            path: clashed === undefined ? plan.subject : `${clashed.name}${clashed.suffix}`,
+            path: plan.subject,
             clashesWith: plan.clashesWith,
           };
-        }
         if (!plan.ok)
           return {
             ok: false,
@@ -257,7 +246,7 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
           await deps.settle?.({
             deleted: [],
             renamed: [],
-            created: createdDocs.map((entry) => entry.name),
+            created: createdDocs,
             changedFolders: catalog.createdFolders,
             changedAssets: sourceAssets.map(rebase),
           });
@@ -267,7 +256,7 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
           ok: true,
           kind,
           path: destinationRoot,
-          duplicatedDocNames: createdDocs.map((entry) => entry.name).sort(),
+          duplicatedDocNames: [...createdDocs].sort(),
         };
       }, catalog);
     } finally {

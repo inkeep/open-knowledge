@@ -2,16 +2,16 @@ import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
 import { pendingAddressRefusal } from './pending-page-address';
 
-const LISTED = ['untitled', 'Plan', 'notes/inside'];
+const LISTED = ['untitled.md', 'Plan.md', 'notes/inside.md'];
 const at = storedDocumentPath;
 
 test('an address the setup may not create a page at is refused with the reason a create would give', () => {
-  expect(pendingAddressRefusal(at('__system__.md'), LISTED)).toEqual({
+  expect(pendingAddressRefusal(at('__skill__/global/x.md'), LISTED)).toEqual({
     kind: 'http',
     status: 400,
     title: 'That name is reserved. Choose another.',
   });
-  expect(pendingAddressRefusal(at('.ok.md'), LISTED)?.title).toBe(
+  expect(pendingAddressRefusal(at('.openknowledge/notes.md'), LISTED)?.title).toBe(
     'That name is reserved. Choose another.',
   );
   expect(pendingAddressRefusal(at('.env.md'), LISTED)?.title).toBe(
@@ -41,4 +41,5 @@ test('an address that differs from a page only by letter case or accents is refu
 test('a new top-level .md address with an admissible name is let through, to be written as a draft', () => {
   expect(pendingAddressRefusal(at('idea.md'), LISTED)).toBeNull();
   expect(pendingAddressRefusal(at('inside.md'), LISTED)).toBeNull();
+  expect(pendingAddressRefusal(at('__system__.md'), LISTED)).toBeNull();
 });

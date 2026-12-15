@@ -101,7 +101,7 @@ export async function requireEffectiveDocumentAuthority(
   brainAccess: BrainActionAccess | undefined,
   readAnyTarget: () => Target,
   permission: Permission,
-): Promise<BrainActionAuthority & { readonly canCreate: boolean }> {
+): Promise<BrainActionAuthority & { readonly canCreate: boolean; readonly brainWide: boolean }> {
   const readTarget =
     access.scope === 'project'
       ? readAnyTarget
@@ -149,6 +149,7 @@ export async function requireEffectiveDocumentAuthority(
     const wrapped = current(authority);
     const result = {
       canCreate: project !== undefined && permission === 'can_edit',
+      brainWide: project !== undefined,
       assertCurrent() {
         if (target.documentId !== undefined && readTarget().documentId !== target.documentId)
           throw missing(project ? 'document' : 'brain');

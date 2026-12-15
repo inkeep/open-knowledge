@@ -17,7 +17,7 @@ const startPositions = new Map<string, { x: number; y: number }>();
 
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('@/components/PageListContext', () => ({
-  usePageList: () => pageListDouble({ pages: new Set(['notes']) }),
+  usePageList: () => pageListDouble({ pages: new Set(['notes.md']) }),
 }));
 vi.mock('react-force-graph-2d', () => ({
   default: function FakeForceGraph2D({
@@ -84,7 +84,7 @@ beforeEach(() => {
   centered.length = 0;
   openExternal.mockClear();
   openAsset.mockClear();
-  window.location.hash = '#/notes';
+  window.location.hash = '#/notes.md';
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) =>
@@ -116,7 +116,7 @@ afterEach(() => {
 
 async function showGraph(): Promise<HTMLElement> {
   const view = renderWithI18n(
-    <GraphView activeDocName="notes" palette={fallbackGraphPalette('light')} />,
+    <GraphView activeDocName="notes.md" palette={fallbackGraphPalette('light')} />,
   );
   await waitFor(() => expect(shownNodes).toBe(4));
   vi.stubGlobal('okDesktop', { shell: { openExternal, openAsset } });
@@ -197,7 +197,7 @@ async function focusShownGraph(): Promise<void> {
   renderWithI18n(
     <>
       <Button>Before the graph</Button>
-      <GraphView activeDocName="notes" palette={fallbackGraphPalette('light')} />
+      <GraphView activeDocName="notes.md" palette={fallbackGraphPalette('light')} />
     </>,
   );
   await waitFor(() => expect(shownNodes).toBe(4));

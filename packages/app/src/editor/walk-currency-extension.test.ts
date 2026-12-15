@@ -123,7 +123,7 @@ describe('disarm branch', () => {
   }
 
   test('a missing ySync binding disarms loudly, not silently, and leaves the editor usable', () => {
-    const docName = `disarm-no-binding-${randomUUID()}`;
+    const docName = `disarm-no-binding-${randomUUID()}.md`;
     const { result: editor, warnings } = captureWarnings(() => mountStaleWithStandIn(docName));
     try {
       expect(
@@ -138,7 +138,7 @@ describe('disarm branch', () => {
   });
 
   test('a binding without _forceRerender disarms loudly, not silently, and leaves the editor usable', () => {
-    const docName = `disarm-no-rerender-${randomUUID()}`;
+    const docName = `disarm-no-rerender-${randomUUID()}.md`;
     const { result: editor, warnings } = captureWarnings(() => mountStaleWithStandIn(docName, {}));
     try {
       expect(
@@ -155,7 +155,7 @@ describe('disarm branch', () => {
 
 describe('never-mounted cleanup', () => {
   test('invalidating the mount during the yield window destroys the pre-mount editor and unhooks the observer', async () => {
-    const docName = `never-mounted-${randomUUID()}`;
+    const docName = `never-mounted-${randomUUID()}.md`;
     const { fragment, provider, cleanup } = makeProvider(docName);
     try {
       const baseline = deepObserverCount(fragment);
@@ -202,7 +202,7 @@ describe('never-mounted cleanup', () => {
 
 describe('non-stale fast path', () => {
   test('a quiet construct→mount gap triggers no rerender and the prebuilt mapping survives into the binding', async () => {
-    const docName = `quiet-gap-${randomUUID()}`;
+    const docName = `quiet-gap-${randomUUID()}.md`;
     const { fragment, provider, cleanup } = makeProvider(docName);
     try {
       let prebuiltMapping: Map<unknown, unknown> | null = null;
@@ -265,7 +265,7 @@ describe('non-stale fast path', () => {
 
 describe('wiring arms', () => {
   test('docName-aware render extensions receive the provider document name synchronously', () => {
-    const docName = `nested/image-matrix-${randomUUID()}`;
+    const docName = `nested/image-matrix-${randomUUID()}.md`;
     const { provider, cleanup } = makeProvider(docName);
     try {
       const extensions = buildExtensionList({

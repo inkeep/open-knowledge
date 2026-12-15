@@ -164,7 +164,7 @@ function mountEditor(): Editor {
     extensions: [...sharedExtensions, uploadDecoration],
     content: '<p>body</p>',
   });
-  setEditorDocName(editor, 'docs/note');
+  setEditorDocName(editor, 'docs/note.md');
   return editor;
 }
 
@@ -191,7 +191,7 @@ beforeEach(() => {
   errors.length = 0;
   errorToasts.length = 0;
   warnings.length = 0;
-  window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/docs/note`);
+  window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/docs/note.md`);
   setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
 });
 
@@ -347,7 +347,7 @@ test.each(['part', 'complete'] as const)(
         uploadDecoration,
       ],
     });
-    setEditorDocName(editor, 'docs/note');
+    setEditorDocName(editor, 'docs/note.md');
     editor.commands.setContent('<p>Body text before drops.</p>');
     const answer = stall();
     const linked = stall();

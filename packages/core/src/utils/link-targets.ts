@@ -1,11 +1,10 @@
 import { resolveSkillBundleWikiTarget, resolveSkillSlashTarget } from '../constants/cc1.ts';
-import { DEFAULT_DOC_EXTENSION } from '../constants/doc-extensions.ts';
 import {
   decodeHrefPath,
   decodeHrefPathSegment,
   encodeHrefPath,
   type ResolvedInternalHref,
-  resolveInternalHref,
+  resolveInternalHrefPath,
 } from './resolve-internal-href.ts';
 
 export interface DocLinkTarget extends ResolvedInternalHref {
@@ -118,7 +117,7 @@ export function classifyMarkdownHref(
     };
   }
 
-  const internal = resolveInternalHref(trimmed, sourceDocName);
+  const internal = resolveInternalHrefPath(trimmed, sourceDocName);
   if (internal) {
     return {
       kind: 'doc',
@@ -214,15 +213,14 @@ export function resolveAssetBrainPath(
 }
 
 export function buildRelativeMarkdownHref(
-  sourceDocName: string,
-  targetDocName: string,
+  sourcePath: string,
+  targetPath: string,
   anchor: string | null = null,
-  ext: string = DEFAULT_DOC_EXTENSION,
 ): string {
-  const sourceDirSegments = splitDocNameSegments(sourceDocName);
+  const sourceDirSegments = splitDocNameSegments(sourcePath);
   sourceDirSegments.pop();
 
-  const targetSegments = splitDocNameSegments(targetDocName);
+  const targetSegments = splitDocNameSegments(targetPath);
 
   let commonPrefixLength = 0;
   while (
@@ -237,19 +235,15 @@ export function buildRelativeMarkdownHref(
   const downSegments = targetSegments.slice(commonPrefixLength);
   let relativePath = [...upSegments, ...downSegments].join('/');
 
-  relativePath ||= targetSegments.at(-1) ?? targetDocName;
+  relativePath ||= targetSegments.at(-1) ?? targetPath;
 
   if (!relativePath.startsWith('./') && !relativePath.startsWith('../')) {
     relativePath = `./${relativePath}`;
   }
 
-  return `${encodeHrefPath(relativePath)}${ext}${anchor ? `#${anchor}` : ''}`;
+  return `${encodeHrefPath(relativePath)}${anchor ? `#${anchor}` : ''}`;
 }
 
-export function buildAbsoluteMarkdownHref(
-  docName: string,
-  ext: string = DEFAULT_DOC_EXTENSION,
-  anchor: string | null = null,
-): string {
-  return `/${encodeHrefPath(docName)}${ext}${anchor ? `#${anchor}` : ''}`;
+export function buildAbsoluteMarkdownHref(path: string, anchor: string | null = null): string {
+  return `/${encodeHrefPath(path)}${anchor ? `#${anchor}` : ''}`;
 }

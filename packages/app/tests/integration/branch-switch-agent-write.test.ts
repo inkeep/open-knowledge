@@ -72,7 +72,7 @@ async function bootOnMainWithFeatureBranch(): Promise<{
   });
   cleanups.push(() => server.shutdown());
 
-  for (const docName of ['notes', 'other']) {
+  for (const docName of ['notes.md', 'other.md']) {
     const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     cleanups.push(() => client.cleanup());
     await pollUntil(() => client.ytext.toString().includes('On main.'), 15_000, 50);
@@ -97,7 +97,7 @@ describe('agent writes during a git branch switch', () => {
     publication.hold('notes.md');
 
     const write = await agentWriteMdRequest(server.port, {
-      docName: 'notes',
+      docName: 'notes.md',
       markdown: 'Appended on main.\n',
       position: 'append',
       agentId: AGENT_ID,

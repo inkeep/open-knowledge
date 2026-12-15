@@ -459,7 +459,6 @@ describe('a file embed in a single-file window', () => {
           docExt: '.md',
           title: NOTE_DOC,
           isSymlink: false,
-          canonicalDocName: null,
           targetPath: null,
         },
       ]),

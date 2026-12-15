@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { access, chmod, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   SlidePreviewError,
   type SlidePreviewSource,
@@ -17,7 +18,7 @@ function source(assets: SlidePreviewSource['assets'] = []): SlidePreviewSource {
     docId: randomUUID(),
     epoch: randomUUID(),
     seq: 0,
-    name: 'folder/deck',
+    name: storedDocumentPath('folder/deck.md'),
     content: '---\nslides: true\ntheme: default\n---\n# Local preview\n',
     assets,
   };

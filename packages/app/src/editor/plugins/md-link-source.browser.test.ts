@@ -318,7 +318,12 @@ describe('Cmd/Ctrl-click on a source-mode Markdown link in a desktop single-file
   });
 
   test.each([
-    { outcome: 'not-found', source: '[go](../docs/My%20Plan)', says: "Couldn't find My Plan.md." },
+    {
+      outcome: 'ambiguous',
+      source: '[go](trip)',
+      says: "Couldn't open trip. Multiple files match. Include the extension in the link.",
+    },
+    { outcome: 'not-found', source: '[go](../docs/My%20Plan)', says: "Couldn't find My Plan." },
     {
       outcome: 'blocked',
       source: '[go](setup.command)',

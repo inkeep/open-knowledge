@@ -126,7 +126,7 @@ describe('server-authoritative stress (US-013)', () => {
     );
     const rng = createPRNG(seed);
     const clientCount = 5;
-    const docName = `stress-${crypto.randomUUID()}`;
+    const docName = `stress-${crypto.randomUUID()}.md`;
     const durationMs = 30_000;
 
     const clients = await createTestClients(server.port, {

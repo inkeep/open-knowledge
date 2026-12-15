@@ -11,7 +11,7 @@ const BRAIN_PATHNAME = '/projects/12345678-1234-4234-8234-123456789012';
 const realFetch = globalThis.fetch;
 
 beforeEach(() => {
-  window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/docs/note`);
+  window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/docs/note.md`);
   installTestCloudUploadQueue();
 });
 
@@ -38,14 +38,14 @@ test('a stored name with # or % comes back encoded so Src keeps naming the file'
   const file = new File([new TextEncoder().encode('%PDF-1.4\n')], 'weekend #checklist 100%.pdf', {
     type: 'application/pdf',
   });
-  const result = await uploadFile(file, ['application/pdf'], { docName: 'docs/note' });
+  const result = await uploadFile(file, ['application/pdf'], { docName: 'docs/note.md' });
   expect(result).toEqual({ url: '/docs/weekend %23checklist 100%25.pdf' });
 });
 
 test('a cover upload keeps the stored path as written, since cover values are paths, not URLs', async () => {
   globalThis.fetch = lifecycleCloud({ folder: 'assets/Q&A 100%' }).fetch;
   const result = await uploadFile(coverFile(), ['image/png'], {
-    docName: 'docs/note',
+    docName: 'docs/note.md',
     entry: 'cover',
   });
   expect(result).toEqual({ url: '/assets/Q&A 100%/cover.png' });

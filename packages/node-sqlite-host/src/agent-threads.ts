@@ -64,7 +64,6 @@ export function createFolderAgentThreads(
   const { filter, folder } = localBrain.project;
   return new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: application.docExtensions,
     contentDir: folder,
     localDir: lockDir,
     globalDir: options.globalDir ?? openKnowledgeUserHomeDir(),
@@ -75,12 +74,12 @@ export function createFolderAgentThreads(
     resolveEmbed: runtime.resolveEmbed,
     isExcludedPath: (rel) => filter.isExcluded(rel),
     isIgnoredPath: (rel) => filter.isPathIgnored(rel),
-    readDocText: async (docName) => {
-      const read = await application.documentReadService.readDoc(docName);
+    readDocText: async (path) => {
+      const read = await application.documentReadService.readDoc(path);
       return read.ok ? read.content : null;
     },
-    createMissingDocument: (docName, path, { actor, session, threadId, agentId }) =>
-      application.createMissingDocument(docName, path, {
+    createMissingDocument: (path, { actor, session, threadId, agentId }) =>
+      application.createMissingDocument(path, {
         actor,
         session,
         summary: undefined,

@@ -145,7 +145,8 @@ async function writeOwned(root: string, path: string, bytes: string | Uint8Array
 }
 
 function entryFile(name: string): string {
-  return `${posix.basename(name)}.md`;
+  const file = posix.basename(name);
+  return file.toLowerCase().endsWith('.md') ? file : `${file}.md`;
 }
 
 function projectedSource(source: DeckSource): string {

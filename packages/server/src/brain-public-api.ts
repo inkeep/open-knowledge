@@ -56,6 +56,7 @@ export {
   DOCUMENT_SCOPED_OPERATION_IDS,
 } from './public-api/documents.ts';
 export type { BrainPublicApiFamilies } from './public-api/host.ts';
+export { DOCUMENT_LINK_OPERATION_IDS } from './public-api/link-graph.ts';
 export {
   type BrainNamespacePublicApiOptions,
   createBrainNamespacePublicApi,

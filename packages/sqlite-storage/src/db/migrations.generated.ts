@@ -277,4 +277,19 @@ export const migrations: readonly BrainMigration[] = [
     hash: '6df0f022591e61a900638343a62b2f296dee2d8c1cac8cfd4af656662aded56a',
     folderMillis: 1797306754567,
   },
+  {
+    sql: [
+      "UPDATE `catalog_events` SET `from_name` = `from_name` || (SELECT CASE WHEN lower(d.`name`) GLOB '*.mdx' THEN substr(d.`name`, -4) WHEN lower(d.`name`) GLOB '*.md' THEN substr(d.`name`, -3) ELSE '' END FROM `docs` d WHERE d.`doc_id` = `catalog_events`.`doc_id`), `to_name` = `to_name` || (SELECT CASE WHEN lower(d.`name`) GLOB '*.mdx' THEN substr(d.`name`, -4) WHEN lower(d.`name`) GLOB '*.md' THEN substr(d.`name`, -3) ELSE '' END FROM `docs` d WHERE d.`doc_id` = `catalog_events`.`doc_id`) WHERE `doc_id` IS NOT NULL AND EXISTS (SELECT 1 FROM `docs` d WHERE d.`doc_id` = `catalog_events`.`doc_id`);",
+      '\nDELETE FROM `removed_docs_journal`;',
+      "\nUPDATE asset_link SET doc_name = '//unresolved/' || doc_name;",
+      "\nWITH pages AS (\n  SELECT workspace_id, rel_path,\n    CASE\n      WHEN lower(substr(rel_path, -4)) = '.mdx' THEN substr(rel_path, 1, length(rel_path) - 4)\n      WHEN lower(substr(rel_path, -3)) = '.md' THEN substr(rel_path, 1, length(rel_path) - 3)\n    END AS stem\n  FROM doc_mapping\n), spellings AS (\n  SELECT workspace_id, rel_path AS name, rel_path FROM pages\n  UNION ALL\n  SELECT workspace_id, stem, rel_path FROM pages WHERE stem IS NOT NULL\n  UNION ALL\n  SELECT workspace_id, stem || '.md', rel_path FROM pages WHERE stem IS NOT NULL\n), by_name AS (\n  SELECT workspace_id, name, CASE WHEN min(rel_path) = max(rel_path) THEN min(rel_path) END AS path\n  FROM spellings GROUP BY workspace_id, name\n), targets AS (\n  SELECT link.rowid AS link_id, link.workspace_id, link.rel_path_fold, link.doc_name,\n    link.created_at, link.fix_to, link.removing,\n    page.doc_id IS NOT NULL AS by_id,\n    CASE\n      WHEN page.doc_id IS NOT NULL THEN page.rel_path\n      WHEN link.page_id IS NULL THEN by_name.path\n    END AS path\n  FROM asset_link AS link\n  LEFT JOIN doc_mapping AS page\n    ON page.workspace_id = link.workspace_id AND page.doc_id = link.page_id\n  LEFT JOIN by_name\n    ON by_name.workspace_id = link.workspace_id AND by_name.name = substr(link.doc_name, length('//unresolved/') + 1)\n), ranked AS (\n  SELECT link_id, path, row_number() OVER (\n    PARTITION BY workspace_id, rel_path_fold, path\n    ORDER BY by_id DESC, removing DESC, fix_to IS NOT NULL DESC,\n      doc_name = '//unresolved/' || path DESC, created_at DESC, link_id DESC\n  ) AS priority\n  FROM targets WHERE path IS NOT NULL\n)\nUPDATE asset_link AS link SET doc_name = ranked.path\nFROM ranked WHERE ranked.link_id = link.rowid AND ranked.priority = 1;",
+      "\nUPDATE `notice` SET `detail` = json_set(`detail`, '$.docName', json_extract(`detail`, '$.file')) WHERE `actor` = 'local-file-sync' AND `reason` IN ('document-version-kept', 'document-not-utf8') AND json_valid(`detail`) AND json_type(`detail`, '$.file') = 'text';",
+      '\nDROP TRIGGER `lg_doc_sort_path_insert`;',
+      '\nDROP TRIGGER `lg_doc_sort_path_rename`;',
+      '\nDROP INDEX `lg_doc_sort_path`;',
+      '\nALTER TABLE `lg_doc` DROP COLUMN `sort_path`;',
+    ],
+    hash: 'a322e738570eaf3af218e50b3f06e6cd474a981a370eab1e11e7795d4a61bb91',
+    folderMillis: 1797346954769,
+  },
 ];

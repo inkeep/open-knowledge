@@ -223,9 +223,9 @@ function tabStrip(page: Page, paneId?: string): Locator {
     : page.locator('[data-editor-pane-tab-group]').first();
 }
 
-function stripTab(page: Page, paneId: string, tabId: string): Locator {
+function stripTab(page: Page, paneId: string, stem: string): Locator {
   return tabStrip(page, paneId).locator(
-    `[data-editor-tab-sortable][data-editor-tab-id="${tabId}"]`,
+    `[data-editor-tab-sortable][data-editor-tab-id="${stem}.md"]`,
   );
 }
 
@@ -561,7 +561,7 @@ test('a sidebar page dropped on the right pane strip of a split view opens in th
   await openTarget(page, seed, 'rich');
   await sidebarRow(page, `${other}.md`).click();
   await waitForActiveProviderSynced(page);
-  const otherTab = page.locator(`[data-editor-tab-sortable][data-editor-tab-id="${other}"]`);
+  const otherTab = page.locator(`[data-editor-tab-sortable][data-editor-tab-id="${other}.md"]`);
   await expect(otherTab).toHaveAttribute('data-active-tab', 'true');
   if ((await otherTab.getAttribute('data-preview-tab')) === 'true') {
     await otherTab.click({ button: 'right' });
@@ -579,7 +579,7 @@ test('a sidebar page dropped on the right pane strip of a split view opens in th
   await expect(stripTab(page, leftPane, seed.target)).toHaveAttribute('data-active-tab', 'true');
   await page
     .locator(
-      `section[data-editor-pane-id="${leftPane}"] [data-ok-activity-host="${seed.target}"] ${EDITOR}`,
+      `section[data-editor-pane-id="${leftPane}"] [data-ok-activity-host="${seed.target}.md"] ${EDITOR}`,
     )
     .click();
   await expect(tabStrip(page, leftPane)).toHaveAttribute('data-editor-pane-focused', 'true');

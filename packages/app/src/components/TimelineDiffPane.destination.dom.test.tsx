@@ -5,7 +5,7 @@ vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes' }),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
 }));
 
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -24,7 +24,7 @@ const PRESENT_SHA = 'b'.repeat(40);
 
 function viewFor(sha: string): TimelineDiffView {
   return {
-    docName: 'notes',
+    docName: 'notes.md',
     version: sha,
     parentVersion: null,
     laterEdits: 0,
@@ -35,7 +35,7 @@ function viewFor(sha: string): TimelineDiffView {
 
 beforeEach(() => {
   vi.stubGlobal('Worker', SourceDiffWorker);
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {

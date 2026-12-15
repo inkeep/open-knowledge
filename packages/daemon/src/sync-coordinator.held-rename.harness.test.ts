@@ -31,10 +31,11 @@ afterAll(async () => {
 test('a remote rename keeps held bytes at their recorded path while a healthy neighbor moves', async () => {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-held-rename-folder-')));
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-held-rename-state-')));
-  const docName = `held-rename-${crypto.randomUUID()}`;
-  const healthy = `${docName}-healthy`;
+  const stem = `held-rename-${crypto.randomUUID()}`;
+  const docName = `${stem}.md`;
+  const healthy = `${stem}-healthy.md`;
   const key = { workspaceId: docName, docId: docName };
-  const relPath = `${docName}.md`;
+  const relPath = docName;
   const target = join(folder, relPath);
   const base = '# Accounted\n';
   const outside = '# Outside save\n';
@@ -56,14 +57,14 @@ test('a remote rename keeps held bytes at their recorded path while a healthy ne
       serverUrl: server.baseUrl,
       changeDriven: false,
       logger: createDaemonLogger('held-rename-test', { level: 'silent' }),
-      docFilter: (name) => name.startsWith(docName),
+      docFilter: (name) => name.startsWith(stem),
     });
     await coordinator.initialScanSettled;
     return coordinator;
   };
   const first = await start();
   await first.bindExisting(docName, relPath);
-  await first.bindExisting(healthy, `${healthy}.md`);
+  await first.bindExisting(healthy, healthy);
   expect(readFileSync(target, 'utf8')).toBe(base);
   await first.stop();
   coordinator = undefined;
@@ -105,17 +106,17 @@ test('a remote rename keeps held bytes at their recorded path while a healthy ne
     expect(response.ok).toBe(true);
     await response.body?.cancel();
   };
-  const moved = `${docName}-moved`;
-  const healthyMoved = `${healthy}-moved`;
+  const moved = `${stem}-moved.md`;
+  const healthyMoved = `${stem}-healthy-moved.md`;
   await renameCloud(docName, moved);
   await renameCloud(healthy, healthyMoved);
   await active.reconcileServerIndex();
 
   expect(existsSync(target)).toBe(true);
   expect(readFileSync(target, 'utf8')).toBe(outside);
-  expect(existsSync(join(folder, `${moved}.md`))).toBe(false);
-  expect(readFileSync(join(folder, `${healthyMoved}.md`), 'utf8')).toBe(healthyText);
-  expect(existsSync(join(folder, `${healthy}.md`))).toBe(false);
+  expect(existsSync(join(folder, moved))).toBe(false);
+  expect(readFileSync(join(folder, healthyMoved), 'utf8')).toBe(healthyText);
+  expect(existsSync(join(folder, healthy))).toBe(false);
   const retained = CustodyStore.open(join(stateDir, 'custody.db'));
   try {
     expect(retained.readPublication(key)?.id).toBe(publicationId);

@@ -1,4 +1,5 @@
 import { type CommentsService, commentAuthorName } from '@inkeep/openknowledge-core/comments-api';
+import { documentNotificationTitle } from '@inkeep/openknowledge-core/notifications-api';
 import type { CC1Broadcaster } from '@inkeep/openknowledge-server';
 import type { CommentEvent } from '@inkeep/openknowledge-server/comments-api';
 import { getLogger } from '@inkeep/openknowledge-server/storage-runtime';
@@ -9,10 +10,6 @@ export interface AgentReplyAnnouncerOptions {
 }
 
 const ANNOUNCED_REPLIES_REMEMBERED = 256;
-
-function documentTitle(docName: string | null): string | null {
-  return docName?.split('/').at(-1) || docName || null;
-}
 
 export function createAgentReplyAnnouncer(
   options: AgentReplyAnnouncerOptions,
@@ -37,7 +34,7 @@ export function createAgentReplyAnnouncer(
     options.broadcaster.emitAgentReply(
       {
         threadId: event.thread.threadId,
-        title: documentTitle(event.thread.docName),
+        title: documentNotificationTitle(event.thread.docName),
         agentName: (reply && commentAuthorName(reply.credit)) || null,
       },
       { principalIds: people },

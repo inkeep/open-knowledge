@@ -89,7 +89,7 @@ describe('server-originated writes stay inside the bound folder', () => {
 
   async function seedServerDoc(docName: string, body: string): Promise<void> {
     mkdirSync(join(server.contentDir, docName, '..'), { recursive: true });
-    writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
+    writeFileSync(join(server.contentDir, docName), body, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
   }
 
@@ -149,16 +149,16 @@ describe('server-originated writes stay inside the bound folder', () => {
   test('a cloud doc under a symlinked directory writes nothing outside the folder', async () => {
     const prefix = `symcontain-${crypto.randomUUID().slice(0, 8)}`;
     symlinkSync(outside, join(folder, `${prefix}-vault`));
-    await seedServerDoc(`${prefix}-vault/note`, '# Cloud\n\npayload\n');
+    await seedServerDoc(`${prefix}-vault/note.md`, '# Cloud\n\npayload\n');
     const anchorBody = '# Anchor\n\nordinary\n';
-    await seedServerDoc(`${prefix}-anchor`, anchorBody);
+    await seedServerDoc(`${prefix}-anchor.md`, anchorBody);
 
     await startCoordinator(prefix);
     await pollUntil(() => fileText(`${prefix}-anchor.md`) === anchorBody, 45_000);
     await pollUntil(() => refusalNotices(prefix).length > 0, 45_000);
 
     expect(readdirSync(outside)).toEqual([]);
-    expect(refusalNotices(prefix)).toContain(`${prefix}-vault/note`);
+    expect(refusalNotices(prefix)).toContain(`${prefix}-vault/note.md`);
   }, 180_000);
 
   test('a cloud doc landing on an escaping symlink leaves the link and its target alone', async () => {
@@ -166,12 +166,12 @@ describe('server-originated writes stay inside the bound folder', () => {
     const vaultNote = join(outside, 'vault-note.md');
     writeFileSync(vaultNote, '# Vault\n\nuser content outside\n', 'utf-8');
     symlinkSync(vaultNote, join(folder, `${prefix}-note.md`));
-    await seedServerDoc(`${prefix}-note`, '# Cloud\n\nfrom the cloud\n');
+    await seedServerDoc(`${prefix}-note.md`, '# Cloud\n\nfrom the cloud\n');
 
     const coordinator = await startCoordinator(prefix);
-    await pollUntil(() => pathRefused(coordinator, `${prefix}-note`), 45_000);
+    await pollUntil(() => pathRefused(coordinator, `${prefix}-note.md`), 45_000);
 
-    refusedRowFor(coordinator, `${prefix}-note`, 'symlink-escape');
+    refusedRowFor(coordinator, `${prefix}-note.md`, 'symlink-escape');
     expect(lstatSync(join(folder, `${prefix}-note.md`)).isSymbolicLink()).toBe(true);
     expect(readFileSync(vaultNote, 'utf-8')).toBe('# Vault\n\nuser content outside\n');
   }, 180_000);
@@ -181,12 +181,12 @@ describe('server-originated writes stay inside the bound folder', () => {
     const realBody = '# Real\n\nold body\n';
     writeFileSync(join(folder, `${prefix}-real.md`), realBody, 'utf-8');
     symlinkSync(join(folder, `${prefix}-real.md`), join(folder, `${prefix}-alias.md`));
-    await seedServerDoc(`${prefix}-alias`, '# Alias\n\nfrom the cloud\n');
+    await seedServerDoc(`${prefix}-alias.md`, '# Alias\n\nfrom the cloud\n');
 
     const coordinator = await startCoordinator(prefix);
-    await pollUntil(() => pathRefused(coordinator, `${prefix}-alias`), 45_000);
+    await pollUntil(() => pathRefused(coordinator, `${prefix}-alias.md`), 45_000);
 
-    refusedRowFor(coordinator, `${prefix}-alias`, 'symlink-alias');
+    refusedRowFor(coordinator, `${prefix}-alias.md`, 'symlink-alias');
     expect(lstatSync(join(folder, `${prefix}-alias.md`)).isSymbolicLink()).toBe(true);
     expect(fileText(`${prefix}-real.md`)).toBe(realBody);
   }, 180_000);
@@ -195,51 +195,51 @@ describe('server-originated writes stay inside the bound folder', () => {
     const prefix = `symcycle-${crypto.randomUUID().slice(0, 8)}`;
     const loop = join(folder, `${prefix}-aaa-loop.md`);
     symlinkSync(loop, loop);
-    await seedServerDoc(`${prefix}-aaa-loop`, '# Loop\n\nunreachable\n');
+    await seedServerDoc(`${prefix}-aaa-loop.md`, '# Loop\n\nunreachable\n');
     const anchorBody = '# Anchor\n\nordinary\n';
-    await seedServerDoc(`${prefix}-zzz-anchor`, anchorBody);
+    await seedServerDoc(`${prefix}-zzz-anchor.md`, anchorBody);
 
     const coordinator = await startCoordinator(prefix);
     await pollUntil(() => fileText(`${prefix}-zzz-anchor.md`) === anchorBody, 45_000);
 
-    refusedRowFor(coordinator, `${prefix}-aaa-loop`, 'symlink-cycle');
+    refusedRowFor(coordinator, `${prefix}-aaa-loop.md`, 'symlink-cycle');
     expect(lstatSync(loop).isSymbolicLink()).toBe(true);
   }, 180_000);
 
   test('a server RENAME whose destination leaves the folder is refused', async () => {
     const prefix = `symrename-${crypto.randomUUID().slice(0, 8)}`;
     const body = '# Moving\n\ncarried across the rename\n';
-    const from = `${prefix}-src`;
+    const from = `${prefix}-src.md`;
     await seedServerDoc(from, body);
     symlinkSync(outside, join(folder, `${prefix}-vault`));
 
     const coordinator = await startCoordinator(prefix);
-    await coordinator.bindExisting(from, `${from}.md`);
-    await pollUntil(() => fileText(`${from}.md`) === body, 45_000);
+    await coordinator.bindExisting(from, from);
+    await pollUntil(() => fileText(from) === body, 45_000);
 
     const res = await fetch(`${server.baseUrl}/api/rename-path`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ kind: 'file', fromPath: from, toPath: `${prefix}-vault/moved` }),
+      body: JSON.stringify({ kind: 'file', fromPath: from, toPath: `${prefix}-vault/moved.md` }),
     });
     expect(res.ok).toBe(true);
 
     await pollUntil(() => refusalNotices(prefix).length > 0, 45_000);
     expect(readdirSync(outside)).toEqual([]);
-    expect(fileText(`${from}.md`)).toBe(body);
+    expect(fileText(from)).toBe(body);
   }, 180_000);
 
   test('a directory in a document path skips that doc without stalling the tick', async () => {
     const prefix = `symdir-${crypto.randomUUID().slice(0, 8)}`;
     mkdirSync(join(folder, `${prefix}-aaa-dir.md`), { recursive: true });
-    await seedServerDoc(`${prefix}-aaa-dir`, '# Dir\n\nunwritable\n');
+    await seedServerDoc(`${prefix}-aaa-dir.md`, '# Dir\n\nunwritable\n');
     const anchorBody = '# Anchor\n\nordinary\n';
-    await seedServerDoc(`${prefix}-zzz-anchor`, anchorBody);
+    await seedServerDoc(`${prefix}-zzz-anchor.md`, anchorBody);
 
     const coordinator = await startCoordinator(prefix);
     await pollUntil(() => fileText(`${prefix}-zzz-anchor.md`) === anchorBody, 45_000);
 
-    refusedRowFor(coordinator, `${prefix}-aaa-dir`, 'not-a-file');
+    refusedRowFor(coordinator, `${prefix}-aaa-dir.md`, 'not-a-file');
   }, 180_000);
 });
 
@@ -321,7 +321,7 @@ describe('document reads stay inside the bound folder', () => {
 
   async function seedServerDoc(docName: string, body: string): Promise<void> {
     mkdirSync(join(server.contentDir, docName, '..'), { recursive: true });
-    writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
+    writeFileSync(join(server.contentDir, docName), body, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
   }
 
@@ -389,8 +389,8 @@ describe('document reads stay inside the bound folder', () => {
 
   async function syncDoc(coordinator: SyncCoordinator, docName: string, body: string) {
     await seedServerDoc(docName, body);
-    await coordinator.bindExisting(docName, `${docName}.md`);
-    await pollUntil(() => fileText(`${docName}.md`) === body, 30_000);
+    await coordinator.bindExisting(docName, docName);
+    await pollUntil(() => fileText(docName) === body, 30_000);
     await pollUntil(async () => (await cloudDocNames(docName)).includes(docName), 30_000);
   }
 
@@ -472,13 +472,13 @@ describe('document reads stay inside the bound folder', () => {
     'a FIFO named like a document is not read by the watcher and does not stall the edit beside it',
     async () => {
       const prefix = `symread-fifo-${crypto.randomUUID().slice(0, 8)}`;
-      const note = `${prefix}-note`;
+      const note = `${prefix}-note.md`;
       const pipe = join(folder, `${prefix}-pipe.md`);
       const body = '# Note\n\nwritten beside a FIFO\n';
       await start(prefix, { holdbackMs: 25 });
       try {
         execFileSync('mkfifo', [pipe]);
-        writeFileSync(join(folder, `${note}.md`), body, 'utf-8');
+        writeFileSync(join(folder, note), body, 'utf-8');
         await pollUntil(async () => (await cloudText(note)) === body, 30_000);
         expect(await cloudDocNames(prefix)).toEqual([note]);
       } finally {
@@ -492,18 +492,18 @@ describe('document reads stay inside the bound folder', () => {
 
   test('a synced document replaced by a link to an outside file while stopped is refused, and neither a cloud edit nor Retry reads it', async () => {
     const prefix = `symread-file-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
+    const docName = `${prefix}-note.md`;
     const cloudBody = '# Cloud\n\nfrom the cloud\n';
     const first = await start(prefix);
     await syncDoc(first, docName, cloudBody);
     await stop(first);
 
-    const opensBeforeRefusal = opensOf(`${docName}.md`);
+    const opensBeforeRefusal = opensOf(docName);
     const secret = outsideSecret('secret.md');
-    replaceWithLink(`${docName}.md`, secret.path);
-    const sibling = `${prefix}-sibling`;
+    replaceWithLink(docName, secret.path);
+    const sibling = `${prefix}-sibling.md`;
     const siblingBody = '# Sibling\n\nHealthy local bytes.\n';
-    writeFileSync(join(folder, `${sibling}.md`), siblingBody);
+    writeFileSync(join(folder, sibling), siblingBody);
 
     const failures = isolatedFailureLog();
     const second = await start(prefix, { logger: failures.logger });
@@ -514,11 +514,11 @@ describe('document reads stay inside the bound folder', () => {
     expect(await cloudText(docName)).toBe(cloudBody);
     const persisted = CustodyStore.open(join(stateDir, 'custody.db'));
     try {
-      expect(persisted.findMappingByPath(`ws-${prefix}`, `${docName}.md`)).not.toBeNull();
+      expect(persisted.findMappingByPath(`ws-${prefix}`, docName)).not.toBeNull();
     } finally {
       persisted.close();
     }
-    expect(opensOf(`${docName}.md`)).toBe(opensBeforeRefusal);
+    expect(opensOf(docName)).toBe(opensBeforeRefusal);
 
     await insertCloudBlock(docName, '\nadded by a collaborator\n');
     await expectNoOutsideBytes(second, prefix, secret.marker);
@@ -527,15 +527,15 @@ describe('document reads stay inside the bound folder', () => {
 
     expectRefusedRow(second, docName, 'symlink-escape');
     expect(failures.count(docName)).toBe(1);
-    expect(lstatSync(join(folder, `${docName}.md`)).isSymbolicLink()).toBe(true);
+    expect(lstatSync(join(folder, docName)).isSymbolicLink()).toBe(true);
     expect(readFileSync(secret.path, 'utf-8')).toBe(secret.body);
     expect(createPages.filter((body) => body.includes(docName))).toEqual([]);
   }, 180_000);
 
   test('an unknown per-file admission error still holds the whole classification instead of publishing its sibling', async () => {
     const prefix = `symread-unknown-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
-    const relPath = `${docName}.md`;
+    const docName = `${prefix}-note.md`;
+    const relPath = docName;
     const body = '# Original\n\nRetained cloud bytes.\n';
     const first = await start(prefix);
     await syncDoc(first, docName, body);
@@ -550,8 +550,8 @@ describe('document reads stay inside the bound folder', () => {
         args[1] === relPath ? { kind: 'undetermined', cause: failure } : locate(...args),
       );
     try {
-      const sibling = `${prefix}-sibling`;
-      writeFileSync(join(folder, `${sibling}.md`), '# Healthy\n');
+      const sibling = `${prefix}-sibling.md`;
+      writeFileSync(join(folder, sibling), '# Healthy\n');
       const second = await start(prefix);
       expect(await cloudText(docName)).toBe(body);
       expect(fileText(relPath)).toBe(body);
@@ -569,14 +569,14 @@ describe('document reads stay inside the bound folder', () => {
 
   test('Retry on a refused link whose target has since gone keeps the row and the cloud document', async () => {
     const prefix = `symread-gone-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
+    const docName = `${prefix}-note.md`;
     const cloudBody = '# Cloud\n\nfrom the cloud\n';
     const first = await start(prefix);
     await syncDoc(first, docName, cloudBody);
     await stop(first);
 
     const secret = outsideSecret('gone-secret.md');
-    replaceWithLink(`${docName}.md`, secret.path);
+    replaceWithLink(docName, secret.path);
     const second = await start(prefix);
     await second.reconcileServerIndex();
     expectRefusedRow(second, docName, 'symlink-escape');
@@ -588,7 +588,7 @@ describe('document reads stay inside the bound folder', () => {
     expectRefusedRow(second, docName, 'symlink-escape');
     expect(await cloudDocNames(prefix)).toEqual([docName]);
     expect(await cloudText(docName)).toBe(cloudBody);
-    expect(lstatSync(join(folder, `${docName}.md`)).isSymbolicLink()).toBe(true);
+    expect(lstatSync(join(folder, docName)).isSymbolicLink()).toBe(true);
   }, 180_000);
 
   test.skipIf(CANNOT_DENY_WRITE)(
@@ -596,50 +596,50 @@ describe('document reads stay inside the bound folder', () => {
     async () => {
       const prefix = `symread-deny-${crypto.randomUUID().slice(0, 8)}`;
       const dir = `${prefix}-dir`;
-      const docName = `${dir}/note`;
+      const docName = `${dir}/note.md`;
       const body = '# Cloud\n\nwritten once the folder allows it\n';
       const coordinator = await start(prefix);
       mkdirSync(join(folder, dir));
       await seedServerDoc(docName, body);
       chmodSync(join(folder, dir), 0o555);
       try {
-        await expect(coordinator.bindExisting(docName, `${docName}.md`)).rejects.toThrow();
-        expect(fileText(`${docName}.md`)).toBeNull();
+        await expect(coordinator.bindExisting(docName, docName)).rejects.toThrow();
+        expect(fileText(docName)).toBeNull();
       } finally {
         chmodSync(join(folder, dir), 0o755);
       }
 
       await pollUntil(async () => {
         await coordinator.reconcileServerIndex();
-        return fileText(`${docName}.md`) === body;
+        return fileText(docName) === body;
       }, 60_000);
 
-      expect(fileText(`${docName}.md`)).toBe(body);
+      expect(fileText(docName)).toBe(body);
     },
     180_000,
   );
 
   test('a bound document whose file becomes a link to an outside file is not read when the cloud changes', async () => {
     const prefix = `symread-live-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
+    const docName = `${prefix}-note.md`;
     const coordinator = await start(prefix);
     await syncDoc(coordinator, docName, '# Cloud\n\nfrom the cloud\n');
 
     const secret = outsideSecret('live-secret.md');
-    replaceWithLink(`${docName}.md`, secret.path);
+    replaceWithLink(docName, secret.path);
     await insertCloudBlock(docName, '\nadded by a collaborator\n');
     await pollUntil(() => coordinator.stuckDocs().some((doc) => doc.docName === docName), 30_000);
 
     await expectNoOutsideBytes(coordinator, prefix, secret.marker);
     expectRefusedRow(coordinator, docName, 'symlink-escape');
-    expect(lstatSync(join(folder, `${docName}.md`)).isSymbolicLink()).toBe(true);
+    expect(lstatSync(join(folder, docName)).isSymbolicLink()).toBe(true);
     expect(readFileSync(secret.path, 'utf-8')).toBe(secret.body);
   }, 180_000);
 
   test('a synced document under a directory replaced by a link to an outside directory is refused at restart', async () => {
     const prefix = `symread-dir-${crypto.randomUUID().slice(0, 8)}`;
     const dir = `${prefix}-notes`;
-    const docName = `${dir}/note`;
+    const docName = `${dir}/note.md`;
     const first = await start(prefix);
     await syncDoc(first, docName, '# Cloud\n\nfrom the cloud\n');
     await stop(first);
@@ -656,11 +656,11 @@ describe('document reads stay inside the bound folder', () => {
 
   test('a file swapped for a link to an outside file after the initial walk is refused when it is read', async () => {
     const prefix = `symread-scan-${crypto.randomUUID().slice(0, 8)}`;
-    const first = `${prefix}-aaa`;
-    const second = `${prefix}-bbb`;
+    const first = `${prefix}-aaa.md`;
+    const second = `${prefix}-bbb.md`;
     const firstBody = '# First\n\nordinary\n';
-    writeFileSync(join(folder, `${first}.md`), firstBody, 'utf-8');
-    writeFileSync(join(folder, `${second}.md`), '# Second\n\nordinary\n', 'utf-8');
+    writeFileSync(join(folder, first), firstBody, 'utf-8');
+    writeFileSync(join(folder, second), '# Second\n\nordinary\n', 'utf-8');
     const secret = outsideSecret('scan-secret.md');
     let swapped = false;
 
@@ -669,7 +669,7 @@ describe('document reads stay inside the bound folder', () => {
       onCreatePage: (body) => {
         if (swapped || !body.includes(first)) return;
         swapped = true;
-        replaceWithLink(`${second}.md`, secret.path);
+        replaceWithLink(second, secret.path);
       },
     });
 
@@ -682,20 +682,20 @@ describe('document reads stay inside the bound folder', () => {
 
   test('a file swapped for a link to an outside file between the inventory walk and its read is refused', async () => {
     const prefix = `symread-inv-${crypto.randomUUID().slice(0, 8)}`;
-    const target = `${prefix}-new`;
+    const target = `${prefix}-new.md`;
     const secret = outsideSecret('inventory-secret.md');
     let swapped = false;
     const coordinator = await start(prefix, {
       inventoryIntervalMs: 0,
       failureInjector: (site, context) => {
-        if (site === 'inventory' && context.relPath === `${target}.md` && !swapped) {
+        if (site === 'inventory' && context.relPath === target && !swapped) {
           swapped = true;
-          replaceWithLink(`${target}.md`, secret.path);
+          replaceWithLink(target, secret.path);
         }
         return null;
       },
     });
-    writeFileSync(join(folder, `${target}.md`), '# New\n\nwritten after the start\n', 'utf-8');
+    writeFileSync(join(folder, target), '# New\n\nwritten after the start\n', 'utf-8');
 
     await coordinator.rescan();
 
@@ -707,13 +707,13 @@ describe('document reads stay inside the bound folder', () => {
 
   test('a synced document replaced by a symlink loop is refused as a cycle, answers Retry with a refusal and is not retried', async () => {
     const prefix = `symread-loop-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
+    const docName = `${prefix}-note.md`;
     const cloudBody = '# Cloud\n\nfrom the cloud\n';
     const first = await start(prefix);
     await syncDoc(first, docName, cloudBody);
     await stop(first);
 
-    const loop = join(folder, `${docName}.md`);
+    const loop = join(folder, docName);
     rmSync(loop);
     symlinkSync(loop, loop);
 
@@ -732,13 +732,13 @@ describe('document reads stay inside the bound folder', () => {
 
   test('Repair on a document whose file became a link to an outside file answers path-refused and keeps the row', async () => {
     const prefix = `symread-repair-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
+    const docName = `${prefix}-note.md`;
     const cloudBody = '# Cloud\n\nfrom the cloud\n';
     const coordinator = await start(prefix);
     await syncDoc(coordinator, docName, cloudBody);
 
     const secret = outsideSecret('repair-secret.md');
-    replaceWithLink(`${docName}.md`, secret.path);
+    replaceWithLink(docName, secret.path);
 
     expect(await coordinator.repairDoc(docName)).toMatchObject({
       ok: false,
@@ -754,14 +754,14 @@ describe('document reads stay inside the bound folder', () => {
   test('resolving a conflict whose local file became a link to an outside file is refused instead of reading it', async () => {
     const prefix = `symread-resolve-${crypto.randomUUID().slice(0, 8)}`;
     const coordinator = await start(prefix);
-    const mine = `${prefix}-mine`;
-    const both = `${prefix}-both`;
-    const cloud = `${prefix}-cloud`;
+    const mine = `${prefix}-mine.md`;
+    const both = `${prefix}-both.md`;
+    const cloud = `${prefix}-cloud.md`;
     for (const doc of [mine, both, cloud]) {
-      writeFileSync(join(folder, `${doc}.md`), '# Diverged\n\nthe cloud version\n', 'utf-8');
+      writeFileSync(join(folder, doc), '# Diverged\n\nthe cloud version\n', 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
       await pollUntil(async () => (await cloudText(doc)) !== null, 30_000);
-      writeFileSync(join(folder, `${doc}.md`), '# Diverged\n\nthe local version\n', 'utf-8');
+      writeFileSync(join(folder, doc), '# Diverged\n\nthe local version\n', 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
       expect(coordinator.stuckDocs().find((row) => row.docName === doc)).toMatchObject({
         reason: 'conflict',
@@ -769,7 +769,7 @@ describe('document reads stay inside the bound folder', () => {
     }
 
     const secret = outsideSecret('conflict-secret.md');
-    for (const doc of [mine, both, cloud]) replaceWithLink(`${doc}.md`, secret.path);
+    for (const doc of [mine, both, cloud]) replaceWithLink(doc, secret.path);
 
     expect((await coordinator.conflictContent(mine))?.ours).not.toContain(secret.marker);
     expect(await coordinator.resolveDoc(mine, { strategy: 'mine' })).toMatchObject({
@@ -798,15 +798,15 @@ describe('document reads stay inside the bound folder', () => {
 
   test('a stranded document replaced by a link to an outside file while stopped is refused by the heal pass', async () => {
     const prefix = `symread-heal-${crypto.randomUUID().slice(0, 8)}`;
-    const anchor = `${prefix}-aaa`;
-    const docName = `${prefix}-bbb`;
+    const anchor = `${prefix}-aaa.md`;
+    const docName = `${prefix}-bbb.md`;
     const first = await start(prefix, { maxResidentBindings: 1 });
     await syncDoc(first, anchor, '# Anchor\n');
     await syncDoc(first, docName, '# Cloud\n\nfrom the cloud\n');
     await stop(first);
 
     const secret = outsideSecret('heal-secret.md');
-    replaceWithLink(`${docName}.md`, secret.path);
+    replaceWithLink(docName, secret.path);
 
     const second = await start(prefix, { maxResidentBindings: 1 });
     await expectNoOutsideBytes(second, prefix, secret.marker);
@@ -816,8 +816,8 @@ describe('document reads stay inside the bound folder', () => {
 
   test('a stranded document swapped for a link while the heal pass fetches its cloud copy is refused on that pass', async () => {
     const prefix = `symread-healrace-${crypto.randomUUID().slice(0, 8)}`;
-    const anchor = `${prefix}-aaa`;
-    const docName = `${prefix}-bbb`;
+    const anchor = `${prefix}-aaa.md`;
+    const docName = `${prefix}-bbb.md`;
     const first = await start(prefix, { maxResidentBindings: 1 });
     await syncDoc(first, anchor, '# Anchor\n');
     await syncDoc(first, docName, '# Cloud\n\nfrom the cloud\n');
@@ -830,12 +830,12 @@ describe('document reads stay inside the bound folder', () => {
       onFetch: (url) => {
         if (
           swapped ||
-          !url.includes(`/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`)
+          !url.includes(`/documents/content?${new URLSearchParams({ path: docName })}`)
         ) {
           return;
         }
         swapped = true;
-        replaceWithLink(`${docName}.md`, secret.path);
+        replaceWithLink(docName, secret.path);
       },
     });
 
@@ -847,11 +847,11 @@ describe('document reads stay inside the bound folder', () => {
 
   test('a document with an unconfirmed push whose cloud copy is gone at restart is not read through a link that appears during the bind', async () => {
     const prefix = `symread-gone-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
+    const docName = `${prefix}-note.md`;
     const first = await start(prefix);
     await syncDoc(first, docName, '# Cloud\n\nfrom the cloud\n');
     await stop(first);
-    leavePushUnconfirmed(stateDir, `ws-${prefix}`, `${docName}.md`);
+    leavePushUnconfirmed(stateDir, `ws-${prefix}`, docName);
 
     const secret = outsideSecret('gone-secret.md');
     let swapped = false;
@@ -859,7 +859,7 @@ describe('document reads stay inside the bound folder', () => {
       failureInjector: (site, context) => {
         if (swapped || site !== 'recover-bind' || context.docName !== docName) return null;
         swapped = true;
-        replaceWithLink(`${docName}.md`, secret.path);
+        replaceWithLink(docName, secret.path);
         return new DocNotFoundError(docName, server.baseUrl);
       },
     });
@@ -872,11 +872,11 @@ describe('document reads stay inside the bound folder', () => {
 
   test('recovery of an unconfirmed push refuses at its reconcile read when a link is swapped in during the bind', async () => {
     const prefix = `symread-bindswap-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
+    const docName = `${prefix}-note.md`;
     const first = await start(prefix);
     await syncDoc(first, docName, '# Cloud\n\nfrom the cloud\n');
     await stop(first);
-    leavePushUnconfirmed(stateDir, `ws-${prefix}`, `${docName}.md`);
+    leavePushUnconfirmed(stateDir, `ws-${prefix}`, docName);
 
     const secret = outsideSecret('bind-swap-secret.md');
     let swapped = false;
@@ -884,7 +884,7 @@ describe('document reads stay inside the bound folder', () => {
       failureInjector: (site, context) => {
         if (swapped || site !== 'recover-bind' || context.docName !== docName) return null;
         swapped = true;
-        replaceWithLink(`${docName}.md`, secret.path);
+        replaceWithLink(docName, secret.path);
         return null;
       },
     });
@@ -898,7 +898,7 @@ describe('document reads stay inside the bound folder', () => {
     'resolving with %s when no conflict sides were recorded refuses at the strategy read of a link out',
     async (strategy) => {
       const prefix = `symread-strategy-${strategy}-${crypto.randomUUID().slice(0, 8)}`;
-      const docName = `${prefix}-note`;
+      const docName = `${prefix}-note.md`;
       const coordinator = await start(prefix, {
         failureInjector: (site, context) =>
           site === 'batch-op' && context.docName === docName
@@ -907,12 +907,12 @@ describe('document reads stay inside the bound folder', () => {
       });
       await syncDoc(coordinator, docName, '# Cloud\n\nfrom the cloud\n');
       const edited = '# Local\n\nedited on disk\n';
-      writeFileSync(join(folder, `${docName}.md`), edited, 'utf-8');
+      writeFileSync(join(folder, docName), edited, 'utf-8');
       await coordinator.handleBatch([
         {
           kind: 'change',
-          relPath: `${docName}.md`,
-          absPath: join(folder, `${docName}.md`),
+          relPath: docName,
+          absPath: join(folder, docName),
           content: edited,
         },
       ]);
@@ -922,7 +922,7 @@ describe('document reads stay inside the bound folder', () => {
       expect(await coordinator.conflictContent(docName)).toBeNull();
 
       const secret = outsideSecret(`${strategy}-secret.md`);
-      replaceWithLink(`${docName}.md`, secret.path);
+      replaceWithLink(docName, secret.path);
 
       expect(await coordinator.resolveDoc(docName, { strategy })).toMatchObject({
         ok: false,
@@ -938,34 +938,34 @@ describe('document reads stay inside the bound folder', () => {
 
   test('a path-refused row ends once the file is restored inside the folder, byte for byte', async () => {
     const prefix = `symread-restore-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
+    const docName = `${prefix}-note.md`;
     const cloudBody = '# Cloud\n\nfrom the cloud\n';
     const first = await start(prefix);
     await syncDoc(first, docName, cloudBody);
     await stop(first);
 
     const parked = join(outside, 'parked.md');
-    renameSync(join(folder, `${docName}.md`), parked);
+    renameSync(join(folder, docName), parked);
     const secret = outsideSecret('restore-secret.md');
-    symlinkSync(secret.path, join(folder, `${docName}.md`));
+    symlinkSync(secret.path, join(folder, docName));
 
     const second = await start(prefix, { inventoryIntervalMs: 0 });
     await second.reconcileServerIndex();
     expectRefusedRow(second, docName, 'symlink-escape');
 
-    rmSync(join(folder, `${docName}.md`));
-    renameSync(parked, join(folder, `${docName}.md`));
+    rmSync(join(folder, docName));
+    renameSync(parked, join(folder, docName));
     await second.rescan();
 
     expect(second.stuckDocs().filter((doc) => doc.docName === docName)).toEqual([]);
     expect(await cloudText(docName)).toBe(cloudBody);
-    expect(fileText(`${docName}.md`)).toBe(cloudBody);
+    expect(fileText(docName)).toBe(cloudBody);
   }, 180_000);
 
   test('a bound document the inventory pass refused leaves its row once the same file is back', async () => {
     const prefix = `symread-back-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
-    const relPath = `${docName}.md`;
+    const docName = `${prefix}-note.md`;
+    const relPath = docName;
     const cloudBody = '# Cloud\n\nfrom the cloud\n';
     const parked = join(outside, 'parked.md');
     const secret = outsideSecret('back-secret.md');
@@ -1004,9 +1004,9 @@ describe('document reads stay inside the bound folder', () => {
 
   test('a stranded document under a directory replaced by a symlink loop is refused as a cycle by the heal pass', async () => {
     const prefix = `symread-healloop-${crypto.randomUUID().slice(0, 8)}`;
-    const anchor = `${prefix}-aaa`;
+    const anchor = `${prefix}-aaa.md`;
     const dir = `${prefix}-bbb`;
-    const docName = `${dir}/note`;
+    const docName = `${dir}/note.md`;
     const first = await start(prefix, { maxResidentBindings: 1 });
     await syncDoc(first, anchor, '# Anchor\n');
     await syncDoc(first, docName, '# Cloud\n\nfrom the cloud\n');
@@ -1025,8 +1025,8 @@ describe('document reads stay inside the bound folder', () => {
 
   test('a stranded document the cloud has not changed is not read again by the heal pass', async () => {
     const prefix = `symread-healread-${crypto.randomUUID().slice(0, 8)}`;
-    const anchor = `${prefix}-aaa`;
-    const docName = `${prefix}-bbb`;
+    const anchor = `${prefix}-aaa.md`;
+    const docName = `${prefix}-bbb.md`;
     const first = await start(prefix, { maxResidentBindings: 1 });
     await syncDoc(first, anchor, '# Anchor\n');
     await syncDoc(first, docName, '# Cloud\n\nfrom the cloud\n');
@@ -1037,18 +1037,18 @@ describe('document reads stay inside the bound folder', () => {
     documentOpens.length = 0;
     for (let tick = 0; tick < TICKS; tick++) await second.reconcileServerIndex();
 
-    expect(opensOf(`${docName}.md`)).toBe(0);
+    expect(opensOf(docName)).toBe(0);
     expect(second.stuckDocs()).toEqual([]);
   }, 180_000);
 
   test('Repair on an unchanged document reads it once', async () => {
     const prefix = `symread-repread-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
+    const docName = `${prefix}-note.md`;
     const coordinator = await start(prefix);
     await syncDoc(coordinator, docName, '# Cloud\n\nfrom the cloud\n');
 
     documentOpens.length = 0;
     expect(await coordinator.repairDoc(docName)).toEqual({ ok: true });
-    expect(opensOf(`${docName}.md`)).toBe(1);
+    expect(opensOf(docName)).toBe(1);
   }, 180_000);
 });

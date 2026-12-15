@@ -10,6 +10,7 @@ import { noBlockingErrorBox } from './rules/no-blocking-error-box.mjs';
 import { noConfigDirLiteral } from './rules/no-config-dir-literal.mjs';
 import { noDirectCapabilityRead } from './rules/no-direct-capability-read.mjs';
 import { noDoclogBypass } from './rules/no-doclog-bypass.mjs';
+import { noDocumentNameGuess } from './rules/no-document-name-guess.mjs';
 import { noEmptyJsxExpression } from './rules/no-empty-jsx-expression.ts';
 import { noFixedPaletteColor } from './rules/no-fixed-palette-color.mjs';
 import { noHandKeptOperationList } from './rules/no-hand-kept-operation-list.mjs';
@@ -64,6 +65,7 @@ const declared = {
   'no-blocking-error-box': noBlockingErrorBox,
   'no-config-dir-literal': noConfigDirLiteral,
   'no-doclog-bypass': noDoclogBypass,
+  'no-document-name-guess': noDocumentNameGuess,
   'no-empty-jsx-expression': noEmptyJsxExpression,
   'no-fixed-palette-color': noFixedPaletteColor,
   'no-hand-kept-operation-list': noHandKeptOperationList,

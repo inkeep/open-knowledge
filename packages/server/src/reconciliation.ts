@@ -1,5 +1,5 @@
 import { type LineEnding, spellLineEndings } from '@inkeep/openknowledge-core';
-import { type DocumentKindFacts, isSystemDoc, isTextOnlyDoc } from './cc1-broadcast.ts';
+import { isSystemDoc, isTextOnlyDoc } from './cc1-broadcast.ts';
 import { getLogger } from './logger.ts';
 import { mdManager } from './md-manager.ts';
 import { incrementReconcileConstructCheckSkipped } from './metrics.ts';
@@ -192,13 +192,8 @@ interface ReconcileOptions {
   readonly withoutBase?: 'refuse' | 'combine';
 }
 
-export function reconcile(
-  docExtensions: DocumentKindFacts,
-  input: ReconcileInput,
-  options: ReconcileOptions = {},
-): ReconcileOutcome {
-  if (isSystemDoc(input.docName) || isTextOnlyDoc(docExtensions, input.docName))
-    return { kind: 'noop' };
+export function reconcile(input: ReconcileInput, options: ReconcileOptions = {}): ReconcileOutcome {
+  if (isSystemDoc(input.docName) || isTextOnlyDoc(input.docName)) return { kind: 'noop' };
   const { base, ours, theirs } = input;
 
   if (containsConflictMarkers(theirs)) {

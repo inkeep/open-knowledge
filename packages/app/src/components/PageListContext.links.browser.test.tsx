@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 test('a link in the brain listing is known as no page, asset, folder or file', async () => {
-  const listed = { isSymlink: false, canonicalDocName: null, targetPath: null };
+  const listed = { isSymlink: false, targetPath: null };
   listBrainEntries.mockResolvedValue(
     listingOf([
       { ...listed, kind: 'document', docName: 'docs/a', docExt: '.md', title: 'A' },

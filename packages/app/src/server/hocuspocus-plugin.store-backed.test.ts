@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core';
 import { brainSettingsFile, LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import * as actualHost from '@inkeep/openknowledge-node-sqlite-host';
 import * as actualLocalFolder from '@inkeep/openknowledge-node-sqlite-host/local-folder';
@@ -189,7 +190,7 @@ test('the store-backed Vite host in a test sandbox resets a document through the
   await writeFile(join(folder, 'seeded.md'), '# Seeded\n');
   const base = await startStoreBackedVite(root, folder);
 
-  const reset = await fetch(`${base}/api/test-reset?docName=seeded`, { method: 'POST' });
+  const reset = await fetch(`${base}/api/test-reset?docName=seeded.md`, { method: 'POST' });
   expect(reset.status, await reset.clone().text()).toBe(200);
   expect(await readFile(join(folder, 'seeded.md'), 'utf8')).toBe('');
 });
@@ -199,7 +200,9 @@ test('the store-backed Vite host lists notices from its existing folder document
   await writeFile(join(folder, 'held.md'), '# Held\n');
   const base = await startStoreBackedVite(root, folder, {
     afterBrainStarted: async (brain) => {
-      expect(brain.localBrain.storage.docRegistry.idForName('held')).toBeDefined();
+      expect(
+        brain.localBrain.storage.docRegistry.idForPath(storedDocumentPath('held.md')),
+      ).toBeDefined();
       await brain.opening;
       await writeFile(join(folder, 'held.md'), new Uint8Array([0xff]));
       await brain.localBrain.files.reconcile();
@@ -328,8 +331,12 @@ test('the Vite single-file test mode serves its one file from the store-backed h
     },
   });
 
-  expect(started[0]?.localBrain.storage.docRegistry.idForName('note')).toBeDefined();
-  expect(started[0]?.localBrain.storage.docRegistry.idForName('other')).toBeUndefined();
+  expect(
+    started[0]?.localBrain.storage.docRegistry.idForPath(storedDocumentPath('note.md')),
+  ).toBeDefined();
+  expect(
+    started[0]?.localBrain.storage.docRegistry.idForPath(storedDocumentPath('other.md')),
+  ).toBeUndefined();
   const note = await fetch(`${base}/v1/brains/local/documents/content?path=note.md`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });

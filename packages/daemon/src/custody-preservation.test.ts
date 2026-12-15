@@ -323,7 +323,6 @@ function cloudHolding(
         textDocuments: true,
         pages: [...pages.keys()].map((relPath) => ({
           relPath,
-          docName: relPath.replace(/\.md$/, ''),
           docId: `id-${relPath}`,
           executable: false,
         })),

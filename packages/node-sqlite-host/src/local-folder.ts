@@ -9,11 +9,12 @@ import {
   isTextDocumentName,
   LOCAL_DIR,
   type Principal,
-  stripMdExt,
+  storedDocumentPath,
 } from '@inkeep/openknowledge-core';
 import type { BrainOpenPhase } from '@inkeep/openknowledge-core/schemas/cc1';
 import { isInsideLocalHostSandbox } from '@inkeep/openknowledge-core/server';
 import type { DeviceSettingValue } from '@inkeep/openknowledge-core/settings';
+import { holdsDocumentAt } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
 import {
   assertOpenKnowledgeBrain,
   type BrainFolderGone,
@@ -30,7 +31,6 @@ import {
   type LocalBrainRuntimeOptions,
   type LocalBranchSwitch,
   type LocalImportProgressListener,
-  type LocalNamespaceChange,
   localBrainsRoot,
   openLocalBrainRuntime,
   readImportedMetadata,
@@ -83,10 +83,6 @@ import {
   directoryScopeOf,
   pageInScope,
 } from '@inkeep/openknowledge-server/brain-runtime';
-import {
-  createDocExtensions,
-  type DocExtensions,
-} from '@inkeep/openknowledge-server/doc-extensions';
 import { migrateLegacySkillFolders } from '@inkeep/openknowledge-server/legacy-skill-migration';
 import { createLocalSkillHost } from '@inkeep/openknowledge-server/local-skill-host';
 import {
@@ -257,33 +253,10 @@ function sweepOrphanUploads(
   }
 }
 
-type NamespaceRegistry = Pick<
-  LocalBrainRuntime['storage']['docRegistry'],
-  'idForName' | 'pathForId'
->;
-
-function syncDocExtension(
-  docExtensions: DocExtensions,
-  registry: NamespaceRegistry,
-  change: LocalNamespaceChange,
-): void {
-  if (change.kind === 'deleted') {
-    docExtensions.forgetDocExtension(change.name);
-    return;
-  }
-  if (change.kind === 'renamed') docExtensions.forgetDocExtension(change.from);
-  const name = change.kind === 'renamed' ? change.to : change.name;
-  const id = registry.idForName(name);
-  docExtensions.registerStoredDocExtension(
-    name,
-    id === undefined ? undefined : registry.pathForId(id),
-  );
-}
-
 export function folderBrainDocumentId(
   brain: Pick<LocalFolderBrain, 'localBrain'>,
 ): (relPath: string) => string | undefined {
-  return (relPath) => brain.localBrain.storage.docRegistry.idForName(stripMdExt(relPath));
+  return (relPath) => brain.localBrain.storage.docRegistry.idForPath(storedDocumentPath(relPath));
 }
 
 export function folderDocuments(
@@ -295,7 +268,7 @@ export function folderDocuments(
         documents: {
           docNotices: brain.documentNotices,
           refreshDocumentsFromDisk: (paths: readonly string[]) =>
-            brain.localBrain.files.recheckDocuments(paths),
+            brain.localBrain.files.recheckDocuments(paths.map(storedDocumentPath)),
         },
       };
 }
@@ -447,8 +420,6 @@ async function openLocalFolderBrain(
   let runtime: BrainRuntime | undefined;
   const localFileChanges = createLocalFileChangeRelay();
   let localBrain: LocalBrainRuntime;
-  let namespaceRegistry: NamespaceRegistry | undefined;
-  const docExtensions = createDocExtensions();
   let documentNotices: StoreDocumentNotices | undefined;
   let unreadableFiles: readonly string[] | undefined;
   const removedDocs = openFolderRemovedDocs(brainDir, log);
@@ -489,20 +460,20 @@ async function openLocalFolderBrain(
               : { singleDocRelPath: options.singleDocRelPath }),
           }
         : { converge: { projectDir: brainDir }, checkFirstImportLater: true as const }),
-      resident: async (name) => runtime?.hocuspocus.documents.get(name),
+      resident: async (path) => runtime?.hocuspocus.documents.get(path),
       residentDocuments: () => runtime?.hocuspocus.documents,
-      observeResidentPublish: (name, document) => {
+      observeResidentPublish: (path, document) => {
         const report = runtime?.deriveLossReporter;
         return (
           report &&
-          createFileIntakeDeriveLossObserver(report, name, document, localBrain.assetInventory)
+          createFileIntakeDeriveLossObserver(report, path, document, localBrain.assetInventory)
         );
       },
-      invalidateResident: async (name, removal, removed) => {
-        await runtime?.unloadResident(name, removal, removed);
+      invalidateResident: async (path, removal, removed) => {
+        await runtime?.unloadResident(path, removal, removed);
       },
-      invalidateUnboundResident: async (name) => {
-        await runtime?.unloadUnboundResident(name);
+      invalidateUnboundResident: async (path) => {
+        await runtime?.unloadUnboundResident(path);
       },
       retirePendingResidents: async () => {
         const retire = runtime?.retirePendingResidents;
@@ -513,12 +484,10 @@ async function openLocalFolderBrain(
         const report = runtime?.pendingResidentRetirements;
         return report === undefined ? { retired: [], blocked: [] } : report.call(runtime);
       },
-      onDiskAck: (name, stateVector) => runtime?.cc1Broadcaster.emitDiskAck(name, stateVector),
+      onDiskAck: (path, stateVector) => runtime?.cc1Broadcaster.emitDiskAck(path, stateVector),
       onUntrackedFileChange: (relPaths) => localFileChanges.deliver(relPaths),
       onNamespaceChange: (change) => {
         removedDocs.noteChange(change);
-        if (namespaceRegistry !== undefined)
-          syncDocExtension(docExtensions, namespaceRegistry, change);
         if (change.kind === 'renamed') runtime?.cc1Broadcaster.signal('comments');
       },
       onDocumentNotice: () => runtime?.cc1Broadcaster.signal('sync-status'),
@@ -546,7 +515,7 @@ async function openLocalFolderBrain(
         : { verifyNameClashes: options.verifyNameClashes }),
       ...(options.holdIntake === undefined ? {} : { holdIntake: options.holdIntake }),
       residentLifetimes: true,
-      removedDocs: { forget: (name) => removedDocs.forget(name) },
+      removedDocs: { forget: (path) => removedDocs.forget(path) },
       ...(options.trashLifetimeMs === undefined
         ? {}
         : { trashLifetimeMs: options.trashLifetimeMs }),
@@ -578,13 +547,11 @@ async function openLocalFolderBrain(
     return local.gitFence.syncedBranch();
   };
   let importedPages = firstImportCheck?.takeImportedPages();
-  const pageIdentitiesOnDisk = createDiskPageIdentityReader(contentDir, (name) => {
-    const id = local.storage.docRegistry.idForName(name);
-    return id === undefined || local.files.isHeld(name)
+  const pageIdentitiesOnDisk = createDiskPageIdentityReader(contentDir, (path) =>
+    local.storage.docRegistry.idForPath(path) === undefined || local.files.isHeld(path)
       ? undefined
-      : local.storage.docRegistry.pathForId(id);
-  });
-  namespaceRegistry = local.storage.docRegistry;
+      : path,
+  );
   if (options.ephemeral !== true) {
     documentNotices = new StoreDocumentNotices(local.project.db, local.project.projectId, () =>
       runtime?.cc1Broadcaster.signal('sync-status'),
@@ -670,7 +637,7 @@ async function openLocalFolderBrain(
     principal = local.principal ?? (await loadPrincipal(brainDir));
     if (local.storage.skillImports !== undefined)
       await carryOverSkillsLock(brainDir, local.storage.skillImports);
-    removedDocs.restore((name) => local.storage.docRegistry.idForName(name) !== undefined);
+    removedDocs.restore((path) => local.storage.docRegistry.idForPath(path) !== undefined);
     sweepOrphanUploads(uploadStagingDir, contentDir, log);
     const discovery = new LocalLease({
       lockDir,
@@ -721,6 +688,7 @@ async function openLocalFolderBrain(
       assetStore,
       contentFilter: local.project.filter,
       assertContentPath: (path) => assertServerContentPath(scope, path),
+      documentAt: (path) => holdsDocumentAt(registry, registry.resolveLinkedPath?.(path) ?? path),
       getAttachmentFolderPath: () => brainSettings.value('content.attachmentFolderPath'),
       log,
       afterUpload: async (path) => {
@@ -752,7 +720,6 @@ async function openLocalFolderBrain(
     };
     composed = await composeNodeBrain({
       ...(options.onCloseStep === undefined ? {} : { onCloseStep: options.onCloseStep }),
-      docExtensions,
       agentThreads: options.ephemeral !== true,
       db: local.project.db,
       storage,
@@ -786,7 +753,7 @@ async function openLocalFolderBrain(
       ...(brainOpen === undefined ? {} : { brainOpen }),
       maxResidentDocuments: UNCAPPED_RESIDENT_DOCUMENTS,
       localPageEditingLine: true,
-      renamedOnDiskTo: (name) => removedDocs.renamedOnDiskTo(name),
+      renamedOnDiskTo: (path) => removedDocs.renamedOnDiskTo(path),
       ...(options.collaborationTiming === undefined
         ? {}
         : { collaborationTiming: options.collaborationTiming }),
@@ -802,19 +769,19 @@ async function openLocalFolderBrain(
       ...(options.writeAdviceWarmMs === undefined
         ? {}
         : { writeAdviceWarmMs: options.writeAdviceWarmMs }),
-      admitFromDisk: async (name) => {
+      admitFromDisk: async (path) => {
         if (brainOpen !== undefined && !brainOpen.admitsNow({})) {
-          if (!(await local.files.pageOnDisk(name))) return;
+          if (!(await local.files.pageOnDisk(path))) return;
           const takenIn = await unloadedFromDisk(
             contentDir,
-            [`${name}.md`, `${name}.mdx`, name],
+            [path],
             storedEntries(local.storage.docRegistry),
             local.project.filter,
           );
           if (!takenIn) return;
           await brainOpen.waitToRead({ operationId: DISK_READ_WAIT });
         }
-        await local.files.admitFromDisk(name);
+        await local.files.admitFromDisk(path);
       },
       readsAwaitOpen: async (paths, { missedMore }) => {
         if (brainOpen === undefined || brainOpen.phase().phase === 'open') return false;
@@ -827,12 +794,11 @@ async function openLocalFolderBrain(
         );
       },
       agentWriteDisk: {
-        beforeWrite: (name, budgetMs) => local.files.takeInBeforeAgentWrite(name, budgetMs),
-        afterWrite: (name, settle) => local.files.settleAfterAgentWrite(name, settle),
+        beforeWrite: (path, budgetMs) => local.files.takeInBeforeAgentWrite(path, budgetMs),
+        afterWrite: (path, settle) => local.files.settleAfterAgentWrite(path, settle),
       },
       firstEditPages: {
-        admits: (name) =>
-          pageInScope(local.project.filter, name) && firstEditHasNoLink(`${name}.md`),
+        admits: (path) => pageInScope(local.project.filter, path) && firstEditHasNoLink(path),
       },
       notTextFiles: {
         holds: (name) =>
@@ -873,14 +839,14 @@ async function openLocalFolderBrain(
       removedDocs: removedDocs.cache,
       assetInventory: local.assetInventory,
       settleLinks: () => folderSearch.settleLinks(),
-      restoreDiskAck: (name) => local.files.restoreDiskAck(name),
-      pageIdentityFallback: async (docNames) => {
+      restoreDiskAck: (path) => local.files.restoreDiskAck(path),
+      pageIdentityFallback: async (paths) => {
         const imported = importedPages;
-        if (imported === undefined) return pageIdentitiesOnDisk(docNames);
+        if (imported === undefined) return pageIdentitiesOnDisk(paths);
         return new Map(
-          docNames.flatMap((docName) => {
-            const page = imported.get(docName);
-            return page === undefined ? [] : [[docName, page] as const];
+          paths.flatMap((path) => {
+            const page = imported.get(path);
+            return page === undefined ? [] : [[path, page] as const];
           }),
         );
       },
@@ -1020,10 +986,10 @@ async function openLocalFolderBrain(
   const startSkillUpkeep = () => {
     skillCopies.startResync({
       skillsHome: home,
-      nameForId: (id) => registry.nameForId(id),
+      pathForId: (id) => registry.pathForId(id),
       onAppended: (listener) => persistence.onAppended?.(listener),
       onCatalogChange: (listener) => registry.onChange?.(listener),
-      catalogPaths: () => registry.catalogSnapshot?.().map((entry) => entry.canonicalPath) ?? [],
+      catalogPaths: () => registry.catalogSnapshot?.().map((entry) => entry.path) ?? [],
       onRefreshed: () => composedRuntime.cc1Broadcaster.signal('files'),
       conversion: {
         converted: () => placements.converted(),
@@ -1092,7 +1058,6 @@ async function openLocalFolderBrain(
     create: () =>
       createTestHooks({
         contentDir,
-        docExtensions: composed.runtime.application.docExtensions,
         runtime: composed.runtime,
         settleLinks: () => composed.settleLinks(),
         opened: whenFilesRun,
@@ -1485,11 +1450,7 @@ interface StoredView {
     readonly path: string;
     readonly assets?: readonly { readonly path: string }[];
   }[];
-  catalogSnapshot?(): readonly {
-    readonly name: string;
-    readonly suffix: string;
-    readonly canonicalPath: string;
-  }[];
+  catalogSnapshot?(): readonly { readonly path: string }[];
 }
 
 interface IntakeRules {
@@ -1517,8 +1478,7 @@ function storedEntries(view: StoredView): StoredEntries {
     for (const asset of folder.assets ?? []) addFile(asset.path);
   }
   for (const entry of view.catalogSnapshot?.() ?? []) {
-    addFile(`${entry.name}${entry.suffix}`);
-    addFile(entry.canonicalPath);
+    addFile(entry.path);
   }
   return { dirs, files };
 }

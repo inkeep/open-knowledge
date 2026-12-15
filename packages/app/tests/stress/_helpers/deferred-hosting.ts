@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
+import { testDocumentPath } from './test-document-path.ts';
 
 interface DeferredHostingGate {
-  arm(paneId: string, docName: string): void;
+  arm(paneId: string, documentPath: string): void;
   armRawMdxHandoff(): void;
   release(): void;
   snapshot(): {
@@ -88,11 +89,11 @@ export async function installDeferredHostingGate(
         );
       }
       testWindow.__deferredHostingGate = {
-        arm(paneId, docName) {
+        arm(paneId, documentPath) {
           shouldHold = () =>
             document.querySelectorAll('[data-editor-activity-mount]').length === 2 &&
             document.querySelector(
-              `[data-editor-activity-mount="${paneId}"] [data-ok-activity-host="${docName}"]`,
+              `[data-editor-activity-mount="${paneId}"] [data-ok-activity-host="${documentPath}"]`,
             ) !== null;
         },
         armRawMdxHandoff() {
@@ -163,13 +164,13 @@ export async function armDeferredHostingGate(
   docName: string,
 ): Promise<void> {
   await page.evaluate(
-    ({ paneId, docName }) => {
+    ({ paneId, documentPath }) => {
       const testWindow = window as DeferredHostingGateWindow;
       if (testWindow.__deferredHostingGate === undefined)
         throw new Error('Deferred hosting gate is unavailable');
-      testWindow.__deferredHostingGate.arm(paneId, docName);
+      testWindow.__deferredHostingGate.arm(paneId, documentPath);
     },
-    { paneId, docName },
+    { paneId, documentPath: testDocumentPath(docName) },
   );
 }
 

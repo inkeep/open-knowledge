@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getMetrics } from '@inkeep/openknowledge-server/storage-runtime';
 import { expect, test } from 'vitest';
 import {
@@ -56,11 +57,13 @@ async function restart(): Promise<number> {
 test('a source that keeps failing backs off, is quarantined after 8 attempts with no further wake, stays queued, and resolves on the next restart once fixed', async () => {
   await seedHub();
   const [broken] = await rows<{ id: number; links: string }>(
-    "SELECT id, links FROM lg_doc WHERE name = 'refs/r-007'",
+    "SELECT id, links FROM lg_doc WHERE name = 'refs/r-007.md'",
   );
-  await fx.db.query("UPDATE lg_doc SET links = 'not json' WHERE name = 'refs/r-007'");
+  await fx.db.query("UPDATE lg_doc SET links = 'not json' WHERE name = 'refs/r-007.md'");
   const resolvedToHub = () =>
-    rows("SELECT count(*) AS resolved FROM lg_edge WHERE target = 'hub' AND target_id IS NOT NULL");
+    rows(
+      "SELECT count(*) AS resolved FROM lg_edge WHERE target = 'hub.md' AND target_id IS NOT NULL",
+    );
   const quarantinedBefore = getMetrics().linkResolveQuarantinedSources;
 
   expect(await drain()).toEqual([
@@ -241,7 +244,7 @@ test('a pending chunk that keeps failing to expand stops retrying after 8 attemp
 
 test('deleting a queued page removes it from the queue, so a quarantined page no longer waits', async () => {
   await seedHub();
-  await fx.db.query("UPDATE lg_doc SET links = 'not json' WHERE name = 'refs/r-007'");
+  await fx.db.query("UPDATE lg_doc SET links = 'not json' WHERE name = 'refs/r-007.md'");
   await drain();
   for (let attempt = 2; attempt <= 8; attempt++) {
     fx.clock += 300_000;
@@ -251,7 +254,7 @@ test('deleting a queued page removes it from the queue, so a quarantined page no
 
   const deleted = await fx.storage.docRegistry.delete({
     scope: 'doc',
-    name: 'refs/r-007',
+    path: storedDocumentPath('refs/r-007.md'),
     attribution,
   });
 
@@ -261,16 +264,18 @@ test('deleting a queued page removes it from the queue, so a quarantined page no
 });
 
 test('a re-resolution that throws inside a catalog change rolls back its link writes, commits the change and keeps the sources queued', async () => {
-  await createPage('notes/a', '# A\n\nSee [[ghost]].\n');
-  await createPage('notes/b', '# B\n\nSee [[ghost]].\n');
+  await createPage(storedDocumentPath('notes/a.md'), '# A\n\nSee [[ghost]].\n');
+  await createPage(storedDocumentPath('notes/b.md'), '# B\n\nSee [[ghost]].\n');
   await mirrorAll();
-  await fx.db.query("UPDATE lg_doc SET links = 'not json' WHERE name = 'notes/b'");
+  await fx.db.query("UPDATE lg_doc SET links = 'not json' WHERE name = 'notes/b.md'");
 
-  await createPage('ghost', '# Ghost\n');
+  await createPage(storedDocumentPath('ghost.md'), '# Ghost\n');
 
-  expect(await rows("SELECT name FROM lg_doc WHERE name = 'ghost'")).toEqual([{ name: 'ghost' }]);
-  expect(await queued()).toEqual(['notes/a', 'notes/b']);
-  expect(await edges('notes/a')).toEqual([{ target: 'ghost', resolved: null }]);
+  expect(await rows("SELECT name FROM lg_doc WHERE name = 'ghost.md'")).toEqual([
+    { name: 'ghost.md' },
+  ]);
+  expect(await queued()).toEqual(['notes/a.md', 'notes/b.md']);
+  expect(await edges('notes/a.md')).toEqual([{ target: 'ghost', resolved: null }]);
   expect(fx.warnLogs.map(({ err: _, ...log }) => log)).toEqual([
     {
       message:
@@ -281,7 +286,7 @@ test('a re-resolution that throws inside a catalog change rolls back its link wr
 });
 
 test('a storage error inside the inline re-resolution still fails the catalog change', async () => {
-  await createPage('notes/a', '# A\n\nSee [[ghost]].\n');
+  await createPage(storedDocumentPath('notes/a.md'), '# A\n\nSee [[ghost]].\n');
   await mirrorAll();
   await close();
   await open((inner) =>
@@ -294,9 +299,11 @@ test('a storage error inside the inline re-resolution still fails the catalog ch
     ),
   );
 
-  await expect(createPage('ghost', '# Ghost\n')).rejects.toThrow('edge writes refused');
+  await expect(createPage(storedDocumentPath('ghost.md'), '# Ghost\n')).rejects.toThrow(
+    'edge writes refused',
+  );
 
-  expect(await rows("SELECT name FROM lg_doc WHERE name = 'ghost'")).toEqual([]);
+  expect(await rows("SELECT name FROM lg_doc WHERE name = 'ghost.md'")).toEqual([]);
   expect(await rows("SELECT name FROM docs WHERE name = 'ghost.md'")).toEqual([]);
   expect(await queued()).toEqual([]);
 });
@@ -321,7 +328,7 @@ test('a storage failure during an alarm pass fails the pass and spends no source
 test('two pages with unreadable stored links in one batch are each charged an attempt', async () => {
   await seedHub();
   await fx.db.query(
-    "UPDATE lg_doc SET links = 'not json' WHERE name IN ('refs/r-007', 'refs/r-123')",
+    "UPDATE lg_doc SET links = 'not json' WHERE name IN ('refs/r-007.md', 'refs/r-123.md')",
   );
 
   const pass = await runLinkResolveQueue(fx.db, { budgetMs: Number.POSITIVE_INFINITY });
@@ -338,15 +345,15 @@ test('two pages with unreadable stored links in one batch are each charged an at
         ORDER BY d.name`,
     ),
   ).toEqual([
-    { name: 'refs/r-007', attempts: 1 },
-    { name: 'refs/r-123', attempts: 1 },
+    { name: 'refs/r-007.md', attempts: 1 },
+    { name: 'refs/r-123.md', attempts: 1 },
   ]);
 });
 
 test('stored links that parse but are not occurrences are charged to their page like unreadable ones', async () => {
   await seedHub();
-  await fx.db.query(`UPDATE lg_doc SET links = '{"form":0}' WHERE name = 'refs/r-007'`);
-  await fx.db.query(`UPDATE lg_doc SET links = '[[9,"hub",null]]' WHERE name = 'refs/r-123'`);
+  await fx.db.query(`UPDATE lg_doc SET links = '{"form":0}' WHERE name = 'refs/r-007.md'`);
+  await fx.db.query(`UPDATE lg_doc SET links = '[[9,"hub",null]]' WHERE name = 'refs/r-123.md'`);
 
   const pass = await runLinkResolveQueue(fx.db, { budgetMs: Number.POSITIVE_INFINITY });
 

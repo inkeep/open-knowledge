@@ -1,7 +1,9 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createContentFilterAsync, localDocExtensions } from '@inkeep/openknowledge-server';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { createContentFilterAsync } from '@inkeep/openknowledge-server';
 import { createBrainRuntime } from '@inkeep/openknowledge-server/brain-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { type LocalBrainRuntime, openLocalBrainRuntime } from './runtime.ts';
@@ -60,7 +62,6 @@ test.each([
     runtime = await createBrainRuntime({
       websiteTransport: { fetch: globalThis.fetch },
 
-      docExtensions: localDocExtensions,
       storage: {
         ...active.storage,
         skillCopyPlacements: {
@@ -97,7 +98,7 @@ test.each([
         principal_id,
         actor_connection_type,
       }));
-    const stored = async (path: string) => {
+    const stored = async (path: DocumentPath) => {
       const head = await active.storage.collaborationPersistence.readStoredHead(path);
       return head.ok ? head.content : undefined;
     };
@@ -105,14 +106,14 @@ test.each([
     await put('.codex/skills/pdf/SKILL.md', skillMd('# Fork'));
     await active.files.reconcile();
     await copySync.settled();
-    expect(await stored('.codex/skills/pdf/SKILL')).toBe(skillMd('# Fork'));
+    expect(await stored(storedDocumentPath('.codex/skills/pdf/SKILL.md'))).toBe(skillMd('# Fork'));
     expect(await syncCommits()).toEqual([]);
 
     await put('.claude/skills/pdf/SKILL.md', skillMd('# Two'));
     await active.files.reconcile();
     await copySync.settled();
-    expect(await stored('.cursor/skills/pdf/SKILL')).toBe(skillMd('# Two'));
-    expect(await stored('.codex/skills/pdf/SKILL')).toBe(skillMd('# Fork'));
+    expect(await stored(storedDocumentPath('.cursor/skills/pdf/SKILL.md'))).toBe(skillMd('# Two'));
+    expect(await stored(storedDocumentPath('.codex/skills/pdf/SKILL.md'))).toBe(skillMd('# Fork'));
     expect(await syncCommits()).toEqual([
       { principal_id: 'openknowledge-service', actor_connection_type: 'system' },
     ]);

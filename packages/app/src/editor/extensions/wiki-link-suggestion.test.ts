@@ -31,9 +31,9 @@ const listBrainEntries = vi.hoisted(() =>
 vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
 const pages: PageItem[] = [
-  { docName: 'test-doc', title: 'Test Document' },
-  { docName: 'release-notes', title: 'Release Notes' },
-  { docName: 'qa-source', title: 'QA Source File' },
+  { docName: 'test-doc.md', title: 'Test Document' },
+  { docName: 'release-notes.md', title: 'Release Notes' },
+  { docName: 'qa-source.mdx', title: 'QA Source File' },
 ];
 
 describe('parseQuery', () => {
@@ -82,9 +82,9 @@ describe('buildSuggestionItems', () => {
   test('returns all pages (up to MAX_ITEMS) when query is empty', () => {
     const items = buildSuggestionItems(pages, '');
     expect(items).toEqual([
-      { kind: 'page', docName: 'test-doc', title: 'Test Document' },
-      { kind: 'page', docName: 'release-notes', title: 'Release Notes' },
-      { kind: 'page', docName: 'qa-source', title: 'QA Source File' },
+      { kind: 'page', docName: 'test-doc.md', title: 'Test Document' },
+      { kind: 'page', docName: 'release-notes.md', title: 'Release Notes' },
+      { kind: 'page', docName: 'qa-source.mdx', title: 'QA Source File' },
     ]);
   });
 
@@ -92,7 +92,7 @@ describe('buildSuggestionItems', () => {
     expect(buildSuggestionItems(pages, 'test')).toEqual([
       {
         kind: 'page',
-        docName: 'test-doc',
+        docName: 'test-doc.md',
         title: 'Test Document',
       },
     ]);
@@ -113,7 +113,7 @@ describe('buildSuggestionItems', () => {
     expect(buildSuggestionItems(pages, 'qa-source')).toEqual([
       {
         kind: 'page',
-        docName: 'qa-source',
+        docName: 'qa-source.mdx',
         title: 'QA Source File',
       },
     ]);
@@ -159,7 +159,7 @@ describe('buildSuggestionItems', () => {
 
   test('a single-file window still lists matching pages instead of the insert row', () => {
     expect(buildSuggestionItems(pages, 'release', undefined, 'link')).toEqual([
-      { kind: 'page', docName: 'release-notes', title: 'Release Notes' },
+      { kind: 'page', docName: 'release-notes.md', title: 'Release Notes' },
     ]);
   });
 });
@@ -341,12 +341,13 @@ describe('wikiLinkMatcher', () => {
 });
 
 describe('fetchPages', () => {
-  function pageEntry(docName: string, title: string) {
+  function pageEntry(path: string, title: string) {
     return {
       kind: 'document',
-      docName,
+      docName: path,
+      path,
       title,
-      docExt: '.md',
+      docExt: path.endsWith('.mdx') ? '.mdx' : '.md',
       size: 1,
       modified: '2026-06-24T00:00:00.000Z',
     };
@@ -367,7 +368,7 @@ describe('fetchPages', () => {
 
   test('a folder row survives and maps to a kind:"folder" PageItem', async () => {
     stubListing([
-      pageEntry('notes', 'Notes'),
+      pageEntry('notes.md', 'Notes'),
       { kind: 'folder', path: 'specs/foo', size: 0, modified: '2026-06-24T00:00:00.000Z' },
     ]);
 
@@ -378,63 +379,57 @@ describe('fetchPages', () => {
 
   test('a link is offered as no page, asset, file or folder', async () => {
     stubListing([
-      pageEntry('docs/a', 'A'),
+      pageEntry('docs/a.md', 'A'),
       { kind: 'folder', path: 'docs', size: 0, modified: '2026-06-24T00:00:00.000Z' },
       symlinkRow('notes', 'docs'),
     ]);
 
     expect((await fetchPages({ includeFolders: true })).map((item) => item.docName)).toEqual([
-      'docs/a',
+      'docs/a.md',
       'docs',
     ]);
   });
 
   test('folders are excluded by default — the wiki-link pickers must never see them', async () => {
     stubListing([
-      pageEntry('notes', 'Notes'),
+      pageEntry('notes.md', 'Notes'),
       { kind: 'folder', path: 'specs/foo', size: 0, modified: '2026-06-24T00:00:00.000Z' },
       { kind: 'folder', path: '.claude', size: 0, modified: '2026-06-24T00:00:00.000Z' },
     ]);
 
     const result = await fetchPages();
     expect(result.some((item) => item.kind === 'folder')).toBe(false);
-    expect(result.map((item) => item.docName)).toEqual(['notes']);
+    expect(result.map((item) => item.docName)).toEqual(['notes.md']);
   });
 
-  test('a document becomes a page carrying its title, extension and file path', async () => {
-    stubListing([{ ...pageEntry('guides/intro', 'Introduction'), docExt: '.mdx' }]);
+  test('a document becomes a page named by its path and carrying its title', async () => {
+    stubListing([pageEntry('guides/intro.mdx', 'Introduction')]);
 
     expect(await fetchPages()).toEqual([
-      {
-        kind: 'page',
-        docName: 'guides/intro',
-        title: 'Introduction',
-        docExt: '.mdx',
-        path: 'guides/intro.mdx',
-      },
+      { kind: 'page', docName: 'guides/intro.mdx', title: 'Introduction' },
     ]);
   });
 
-  test('a document without a title is titled by its name', async () => {
-    stubListing([{ kind: 'document', docName: 'untitled', docExt: '.md' }]);
+  test('a document without a title is titled by its path', async () => {
+    stubListing([{ kind: 'document', docName: 'untitled.md', path: 'untitled.md', docExt: '.md' }]);
 
-    expect((await fetchPages())[0]?.title).toBe('untitled');
+    expect((await fetchPages())[0]?.title).toBe('untitled.md');
   });
 
   test('a symlink alias is not offered as a second page', async () => {
     stubListing([
-      pageEntry('notes', 'Notes'),
+      pageEntry('notes.md', 'Notes'),
       {
         kind: 'document',
-        docName: 'alias',
+        docName: 'alias.md',
+        path: 'alias.md',
         docExt: '.md',
         isSymlink: true,
-        canonicalDocName: 'notes',
         targetPath: 'notes.md',
       },
     ]);
 
-    expect((await fetchPages()).map((item) => item.docName)).toEqual(['notes']);
+    expect((await fetchPages()).map((item) => item.docName)).toEqual(['notes.md']);
   });
 
   test('a listing that fails rejects, so the picker can offer a retry', async () => {
@@ -455,12 +450,12 @@ describe('fetchPages', () => {
       { kind: 'folder', path: 'guides', modified: '2026-06-24T00:00:00.000Z' },
       { kind: 'asset', path: 'img/diagram.png' },
       { kind: 'file', path: 'data/track.gpx' },
-      pageEntry('notes', 'Notes'),
+      pageEntry('notes.md', 'Notes'),
     ]);
 
     const result = await fetchPages({ includeFolders: true });
     expect(result.map((item) => item.docName)).toEqual([
-      'notes',
+      'notes.md',
       '/img/diagram.png',
       '/data/track.gpx',
       'guides',
@@ -520,16 +515,16 @@ describe('fetchPages', () => {
 
 describe('isSkillFolderDoc', () => {
   test('matches docs under .agents / .claude / .cursor at any depth', () => {
-    expect(isSkillFolderDoc('.claude/skills/foo/SKILL')).toBe(true);
-    expect(isSkillFolderDoc('.agents/rules/bar')).toBe(true);
-    expect(isSkillFolderDoc('.cursor/rules/baz')).toBe(true);
-    expect(isSkillFolderDoc('public/openknowledge/.claude/skills/x')).toBe(true);
+    expect(isSkillFolderDoc('.claude/skills/foo/SKILL.md')).toBe(true);
+    expect(isSkillFolderDoc('.agents/rules/bar.md')).toBe(true);
+    expect(isSkillFolderDoc('.cursor/rules/baz.mdc')).toBe(true);
+    expect(isSkillFolderDoc('public/openknowledge/.claude/skills/x/SKILL.md')).toBe(true);
   });
 
   test('does not match ordinary docs or look-alike folder names', () => {
-    expect(isSkillFolderDoc('guides/getting-started')).toBe(false);
-    expect(isSkillFolderDoc('claude/notes')).toBe(false);
-    expect(isSkillFolderDoc('agents-overview')).toBe(false);
+    expect(isSkillFolderDoc('guides/getting-started.md')).toBe(false);
+    expect(isSkillFolderDoc('claude/notes.md')).toBe(false);
+    expect(isSkillFolderDoc('agents-overview.md')).toBe(false);
   });
 });
 
@@ -541,127 +536,131 @@ describe('autocompleteBoost', () => {
   });
 
   test('penalizes skill-folder docs', () => {
-    expect(autocompleteBoost('.claude/skills/foo/SKILL', ctx())).toBe(-200);
+    expect(autocompleteBoost('.claude/skills/foo/SKILL.md', ctx())).toBe(-200);
   });
 
   test('boosts the current page and link-graph neighbors, neighbor > current', () => {
-    expect(autocompleteBoost('current', ctx({ currentDocName: 'current' }))).toBe(50);
-    expect(autocompleteBoost('neighbor', ctx({ connectedDocNames: new Set(['neighbor']) }))).toBe(
-      100,
-    );
+    expect(autocompleteBoost('current.md', ctx({ currentDocName: 'current.md' }))).toBe(50);
+    expect(
+      autocompleteBoost('neighbor.md', ctx({ connectedDocNames: new Set(['neighbor.md']) })),
+    ).toBe(100);
   });
 
   test('combines penalty and link boost additively (a linked skill is still demoted)', () => {
     const linkedSkill = autocompleteBoost(
-      '.claude/skills/foo/SKILL',
-      ctx({ connectedDocNames: new Set(['.claude/skills/foo/SKILL']) }),
+      '.claude/skills/foo/SKILL.md',
+      ctx({ connectedDocNames: new Set(['.claude/skills/foo/SKILL.md']) }),
     );
     expect(linkedSkill).toBe(-100);
   });
 
   test('returns 0 for an ordinary doc with empty context', () => {
-    expect(autocompleteBoost('guides/intro', ctx())).toBe(0);
+    expect(autocompleteBoost('guides/intro.md', ctx())).toBe(0);
   });
 });
 
 describe('context-aware ranking', () => {
   test('empty query: neighbors and current page float up, skills sink', () => {
     const corpus: PageItem[] = [
-      { docName: 'alpha', title: 'Alpha' },
-      { docName: '.claude/skills/foo/SKILL', title: 'Foo' },
-      { docName: 'beta', title: 'Beta' },
-      { docName: 'gamma', title: 'Gamma' },
+      { docName: 'alpha.md', title: 'Alpha' },
+      { docName: '.claude/skills/foo/SKILL.md', title: 'Foo' },
+      { docName: 'beta.md', title: 'Beta' },
+      { docName: 'gamma.md', title: 'Gamma' },
     ];
     const context: WikiLinkContext = {
-      currentDocName: 'beta',
-      connectedDocNames: new Set(['gamma']),
+      currentDocName: 'beta.md',
+      connectedDocNames: new Set(['gamma.md']),
     };
     expect(filterPages(corpus, '', context).map((p) => p.docName)).toEqual([
-      'gamma',
-      'beta',
-      'alpha',
-      '.claude/skills/foo/SKILL',
+      'gamma.md',
+      'beta.md',
+      'alpha.md',
+      '.claude/skills/foo/SKILL.md',
     ]);
   });
 
   test('empty query without context preserves source order (byte-identical to slice)', () => {
     const corpus: PageItem[] = [
-      { docName: 'alpha', title: 'Alpha' },
-      { docName: 'beta', title: 'Beta' },
-      { docName: 'gamma', title: 'Gamma' },
+      { docName: 'alpha.md', title: 'Alpha' },
+      { docName: 'beta.md', title: 'Beta' },
+      { docName: 'gamma.md', title: 'Gamma' },
     ];
-    expect(filterPages(corpus, '').map((p) => p.docName)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(filterPages(corpus, '').map((p) => p.docName)).toEqual([
+      'alpha.md',
+      'beta.md',
+      'gamma.md',
+    ]);
   });
 
   test('typed query: a skill is deprioritized below a stronger non-skill match but still listed', () => {
     const corpus: PageItem[] = [
-      { docName: '.claude/skills/notes/SKILL', title: 'Project notes overview' },
-      { docName: 'notes', title: 'Notes' },
+      { docName: '.claude/skills/notes/SKILL.md', title: 'Project notes overview' },
+      { docName: 'notes.md', title: 'Notes' },
     ];
     expect(filterPages(corpus, 'notes').map((p) => p.docName)).toEqual([
-      'notes',
-      '.claude/skills/notes/SKILL',
+      'notes.md',
+      '.claude/skills/notes/SKILL.md',
     ]);
   });
 
   test('typed query: a linked neighbor outranks an equal-tier non-linked match', () => {
     const corpus: PageItem[] = [
-      { docName: 'guide-alpha', title: 'Guide alpha' },
-      { docName: 'guide-beta', title: 'Guide beta' },
+      { docName: 'guide-alpha.md', title: 'Guide alpha' },
+      { docName: 'guide-beta.md', title: 'Guide beta' },
     ];
     const context: WikiLinkContext = {
-      currentDocName: 'somewhere-else',
-      connectedDocNames: new Set(['guide-beta']),
+      currentDocName: 'somewhere-else.md',
+      connectedDocNames: new Set(['guide-beta.md']),
     };
     expect(filterPages(corpus, 'guide', context).map((p) => p.docName)).toEqual([
-      'guide-beta',
-      'guide-alpha',
+      'guide-beta.md',
+      'guide-alpha.md',
     ]);
   });
 
   test('typed query: a boosted neighbor ranked outside the natural top-8 still surfaces', () => {
     const corpus: PageItem[] = Array.from({ length: 9 }, (_, i) => ({
-      docName: `item-${i + 1}`,
+      docName: `item-${i + 1}.md`,
       title: `Item ${i + 1}`,
     }));
     const noContext = filterPages(corpus, 'item').map((p) => p.docName);
     expect(noContext).toHaveLength(8);
-    expect(noContext).not.toContain('item-9');
+    expect(noContext).not.toContain('item-9.md');
 
     const withNeighbor = filterPages(corpus, 'item', {
-      currentDocName: 'elsewhere',
-      connectedDocNames: new Set(['item-9']),
+      currentDocName: 'elsewhere.md',
+      connectedDocNames: new Set(['item-9.md']),
     }).map((p) => p.docName);
-    expect(withNeighbor).toContain('item-9');
+    expect(withNeighbor).toContain('item-9.md');
   });
 });
 
 describe('page/folder docName collision', () => {
   const collisionCorpus: PageItem[] = [
-    { kind: 'page', docName: '_tbd/2026-07-03-alpha', title: 'Alpha note' },
-    { kind: 'page', docName: '_tbd/2026-07-03-beta', title: 'Beta note' },
-    { kind: 'page', docName: 'conferences/conference-schedule', title: 'Conference Schedule' },
-    { kind: 'page', docName: 'wiki', title: 'Wiki' },
+    { kind: 'page', docName: '_tbd/2026-07-03-alpha.md', title: 'Alpha note' },
+    { kind: 'page', docName: '_tbd/2026-07-03-beta.md', title: 'Beta note' },
+    { kind: 'page', docName: 'conferences/conference-schedule.md', title: 'Conference Schedule' },
+    { kind: 'page', docName: 'wiki.md', title: 'Wiki' },
     { kind: 'folder', docName: 'wiki', title: 'wiki' },
   ];
 
   test('typed query filters instead of throwing', () => {
     expect(filterPages(collisionCorpus, 'confe').map((p) => p.docName)).toEqual([
-      'conferences/conference-schedule',
+      'conferences/conference-schedule.md',
     ]);
   });
 
   test('query matching the colliding name returns page and folder as distinct items', () => {
     const results = filterPages(collisionCorpus, 'wiki');
     expect(results.map((p) => ({ kind: p.kind, docName: p.docName }))).toEqual([
-      { kind: 'page', docName: 'wiki' },
+      { kind: 'page', docName: 'wiki.md' },
       { kind: 'folder', docName: 'wiki' },
     ]);
   });
 
   test('folders and assets stay suggestible under the explicit scopes', () => {
     const corpus: PageItem[] = [
-      { kind: 'page', docName: 'notes', title: 'Notes' },
+      { kind: 'page', docName: 'notes.md', title: 'Notes' },
       { kind: 'folder', docName: 'projects', title: 'projects' },
       { kind: 'asset', docName: '/img/diagram.png', title: 'diagram.png' },
     ];
@@ -698,10 +697,10 @@ describe('loadWikiLinkContext', () => {
   beforeEach(() => {
     vi.stubGlobal('window', { location: new URL('http://local/') });
     setPageListCache({
-      pages: new Set(['me']),
+      pages: new Set(['me.md']),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(new Map([['me', storedDocumentPath('me.md')]]), true),
+      documentIndex: documentIndexOf(new Map([['me.md', storedDocumentPath('me.md')]]), true),
     });
   });
 
@@ -754,9 +753,9 @@ describe('loadWikiLinkContext', () => {
         },
       },
     });
-    const ctx = await loadWikiLinkContext('me');
-    expect(ctx.currentDocName).toBe('me');
-    expect([...ctx.connectedDocNames].sort()).toEqual(['in-b', 'out-a']);
+    const ctx = await loadWikiLinkContext('me.md');
+    expect(ctx.currentDocName).toBe('me.md');
+    expect([...ctx.connectedDocNames].sort()).toEqual(['in-b.md', 'out-a.md']);
   });
 
   test('drops a self-link so the current page earns the current-page boost, not the neighbor boost', async () => {
@@ -785,10 +784,10 @@ describe('loadWikiLinkContext', () => {
       },
       back: { body: { items: [], unindexedDocuments: [], unindexedDocumentCount: 0 } },
     });
-    const ctx = await loadWikiLinkContext('me');
-    expect(ctx.connectedDocNames.has('me')).toBe(false);
-    expect(autocompleteBoost('me', ctx)).toBe(50);
-    expect(autocompleteBoost('friend', ctx)).toBe(100);
+    const ctx = await loadWikiLinkContext('me.md');
+    expect(ctx.connectedDocNames.has('me.md')).toBe(false);
+    expect(autocompleteBoost('me.md', ctx)).toBe(50);
+    expect(autocompleteBoost('friend.md', ctx)).toBe(100);
   });
 
   test('degrades to the still-successful side when one endpoint errors (HTTP 500)', async () => {
@@ -812,15 +811,15 @@ describe('loadWikiLinkContext', () => {
         },
       },
     });
-    const ctx = await loadWikiLinkContext('me');
-    expect(ctx.currentDocName).toBe('me');
-    expect([...ctx.connectedDocNames]).toEqual(['in-b']);
+    const ctx = await loadWikiLinkContext('me.md');
+    expect(ctx.currentDocName).toBe('me.md');
+    expect([...ctx.connectedDocNames]).toEqual(['in-b.md']);
   });
 
   test('degrades to no neighbors when a response body is malformed', async () => {
     stubLinks({ forward: { body: { wrong: 'shape' } }, back: { body: { nope: true } } });
-    const ctx = await loadWikiLinkContext('me');
-    expect(ctx.currentDocName).toBe('me');
+    const ctx = await loadWikiLinkContext('me.md');
+    expect(ctx.currentDocName).toBe('me.md');
     expect(ctx.connectedDocNames.size).toBe(0);
   });
 });
@@ -834,7 +833,7 @@ test('a server without a link graph is not asked for link graph enrichment', asy
   };
   setAdvertisedServerCapabilities({ linkGraph: false });
   try {
-    const context = await loadWikiLinkContext('notes');
+    const context = await loadWikiLinkContext('notes.md');
     expect(context.connectedDocNames.size).toBe(0);
     expect(requests).toBe(0);
   } finally {

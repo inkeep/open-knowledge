@@ -3,7 +3,7 @@ import { toDate } from '@/lib/time';
 import { fileEntryToTreePath } from './file-tree-adapter';
 import { type NestedFileParents, NO_NESTED_PARENTS } from './file-tree-nesting';
 import { compareFileOrder, type FileOrderItem, filesOrderOf } from './file-tree-order';
-import { type FileEntry, isDocumentEntry, isFolderEntry } from './file-tree-utils';
+import { type FileEntry, isFolderEntry } from './file-tree-utils';
 
 export interface FileTreeSortCandidate {
   readonly path: string;
@@ -18,7 +18,6 @@ function leafOf(path: string): string {
 }
 
 function fileEntryOrderPath(entry: FileEntry): string {
-  if (isDocumentEntry(entry)) return `${entry.docName}${entry.docExt ?? '.md'}`;
   const treePath = fileEntryToTreePath(entry);
   return treePath.endsWith('/') ? treePath.slice(0, -1) : treePath;
 }
@@ -125,10 +124,7 @@ const PAGING_PREFETCH_ROWS = 20;
 
 export function entryByTreePath(entries: readonly FileEntry[]): ReadonlyMap<string, FileEntry> {
   const byPath = new Map<string, FileEntry>();
-  for (const entry of entries) {
-    byPath.set(fileEntryToTreePath(entry), entry);
-    if (isDocumentEntry(entry)) byPath.set(`${entry.docName}${entry.docExt ?? '.md'}`, entry);
-  }
+  for (const entry of entries) byPath.set(fileEntryToTreePath(entry), entry);
   return byPath;
 }
 

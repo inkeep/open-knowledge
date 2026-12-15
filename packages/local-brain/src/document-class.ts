@@ -4,9 +4,11 @@ import { open } from 'node:fs/promises';
 import { posix } from 'node:path';
 import {
   ASSET_EXTENSIONS,
+  type DocumentPath,
   isExcalidrawDocFile,
   isMermaidDocFile,
   isTextDocumentName,
+  storedDocumentPath,
 } from '@inkeep/openknowledge-core';
 import { isTextKind } from '@inkeep/openknowledge-core/asset-type';
 
@@ -38,13 +40,8 @@ export function importedDocClassForFile(
   return lexicalDocClass(relPath);
 }
 
-export function importedDocNameForFile(relPath: string): string {
-  return MARKDOWN_FILE.test(relPath) ? relPath.replace(MARKDOWN_FILE, '') : relPath;
-}
-
-export function importedSuffixForFile(relPath: string): '.md' | '.mdx' | '' {
-  if (!MARKDOWN_FILE.test(relPath)) return '';
-  return relPath.toLowerCase().endsWith('.mdx') ? '.mdx' : '.md';
+export function documentPathOfFile(relPath: string): DocumentPath {
+  return storedDocumentPath(relPath);
 }
 
 function admitsDocumentHead(docClass: ImportedDocClass | undefined, head: Uint8Array): boolean {

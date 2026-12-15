@@ -144,7 +144,7 @@ function fixResult(
   switch (outcome.kind) {
     case 'answered': {
       if (outcome.rewritten.includes(docName)) return 'rewritten';
-      const skip = outcome.skipped.find((skipped) => skipped.docName === docName)?.reason;
+      const skip = outcome.skipped.find((skipped) => skipped.path === docName)?.reason;
       if (skip === 'already_linked') return 'already-linked';
       if (skip === 'not_found') return 'page-gone';
       return skip === 'not_linked' || skip === 'conflict' ? 'not-linked' : 'retry';
@@ -176,7 +176,7 @@ function removeResult(
   switch (outcome.kind) {
     case 'answered': {
       if (outcome.removed.includes(docName)) return 'removed';
-      const skip = outcome.skipped.find((skipped) => skipped.docName === docName)?.reason;
+      const skip = outcome.skipped.find((skipped) => skipped.path === docName)?.reason;
       if (skip === 'not_found') return 'page-gone';
       if (skip === 'conflict') return 'refused';
       return skip === 'not_linked' ? 'not-linked' : 'retry';

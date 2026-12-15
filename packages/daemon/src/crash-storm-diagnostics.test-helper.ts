@@ -249,7 +249,7 @@ function custodySnapshot(stateDir: string, workspaceId: string, docNames: readon
               .prepare(
                 'SELECT * FROM doc_mapping WHERE workspace_id = ? AND (doc_id = ? OR rel_path = ?) LIMIT ?',
               )
-              .all(workspaceId, docName, `${docName}.md`, CAPTURE_ROW_LIMIT + 1),
+              .all(workspaceId, docName, docName, CAPTURE_ROW_LIMIT + 1),
           ),
         ),
         pending: stormObserve(() =>
@@ -463,8 +463,8 @@ export function createStormSeedDiagnostics(options: {
         return {
           docName,
           expected: bytes(expected),
-          sourceDisk: fileBytes(join(server.contentDir, `${docName}.md`), expected),
-          destination: fileBytes(join(folder, `${docName}.md`), expected),
+          sourceDisk: fileBytes(join(server.contentDir, docName), expected),
+          destination: fileBytes(join(folder, docName), expected),
         };
       });
       const custody = custodySnapshot(stateDir, `ws-${prefix}`, docNames);
@@ -535,9 +535,7 @@ export function createStormSeedDiagnostics(options: {
             nextCursor: page.nextCursor,
             etag: answer.headers.etag ?? null,
             totalOnPage: page.items.length,
-            items: page.items.filter((item) =>
-              docNames.some((docName) => item.path === `${docName}.md`),
-            ),
+            items: page.items.filter((item) => docNames.some((docName) => item.path === docName)),
           };
         }),
         Promise.all(
@@ -545,7 +543,7 @@ export function createStormSeedDiagnostics(options: {
             docName,
             result: await probe(probeSignal, async () => {
               const result = await api.client.brains.documents.content.lookup(
-                { brainId: api.projectId, path: `${docName}.md` },
+                { brainId: api.projectId, path: docName },
                 { signal: probeSignal },
               );
               return {
@@ -595,7 +593,7 @@ export function createStormSeedDiagnostics(options: {
         ...document,
         listed:
           listing.status === 'ok'
-            ? listing.value.items.filter((item) => item.path === `${document.docName}.md`)
+            ? listing.value.items.filter((item) => item.path === document.docName)
             : { status: listing.status },
         served: served.find((row) => row.docName === document.docName)?.result ?? null,
       }));

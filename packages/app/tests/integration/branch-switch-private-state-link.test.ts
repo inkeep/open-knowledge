@@ -77,9 +77,9 @@ describe('checkout of a branch where a document is a link into private state', (
       });
       cleanups.push(() => server.shutdown());
 
-      const leak = await createTestClient(server.port, 'leak');
+      const leak = await createTestClient(server.port, 'leak.md');
       cleanups.push(() => leak.cleanup());
-      const other = await createTestClient(server.port, 'other');
+      const other = await createTestClient(server.port, 'other.md');
       cleanups.push(() => other.cleanup());
       await pollUntil(() => leak.ytext.toString().includes('On main.'), 10_000, 50);
       await pollUntil(() => other.ytext.toString().includes('On main.'), 10_000, 50);
@@ -97,8 +97,8 @@ describe('checkout of a branch where a document is a link into private state', (
       const pass = await server.localBrain.files.reconcile();
       expect(pass.heldNames).toBeUndefined();
       expect(server.localBrain.storage.docRegistry.listSymlinks()).toEqual([]);
-      expect(serverText('leak')).toBe(LEAK_ON_MAIN);
-      expect(serverText('other')).toBe(OTHER_ON_MAIN);
+      expect(serverText('leak.md')).toBe(LEAK_ON_MAIN);
+      expect(serverText('other.md')).toBe(OTHER_ON_MAIN);
       expect(leak.ytext.toString()).toBe(LEAK_ON_MAIN);
       expect(lstatSync(join(contentDir, 'leak.md')).isSymbolicLink()).toBe(true);
       expect(readFileSync(join(contentDir, 'other.md'), 'utf-8')).toBe('# Other\n\nOn feature.\n');
@@ -114,8 +114,8 @@ describe('checkout of a branch where a document is a link into private state', (
       expect(resumed.fenced).toBeUndefined();
 
       expect(server.localBrain.storage.docRegistry.listSymlinks()).toEqual([]);
-      expect(serverText('leak')).toBe(LEAK_ON_MAIN);
-      expect(serverText('other')).toBe(OTHER_ON_MAIN);
+      expect(serverText('leak.md')).toBe(LEAK_ON_MAIN);
+      expect(serverText('other.md')).toBe(OTHER_ON_MAIN);
       expect(readFileSync(join(contentDir, 'leak.md'), 'utf-8')).toBe(LEAK_ON_MAIN);
       expect(leak.ytext.toString()).not.toContain('PRIVATE-BYTES');
     },

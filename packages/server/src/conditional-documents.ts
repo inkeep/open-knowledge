@@ -1,4 +1,5 @@
 import type { Document, Hocuspocus } from '@hocuspocus/server';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type AdmissionKey,
   type AdmissionOwner,
@@ -10,10 +11,9 @@ import {
 } from './document-admission.ts';
 import { forceUnloadCurrentDocument } from './forced-unload.ts';
 import type { DocId } from './storage/doc-id.ts';
-import type { DocName } from './storage/providers.ts';
 
 export interface ConditionalDocumentsRequest {
-  readonly docs: readonly { readonly id: DocId; readonly name?: DocName }[];
+  readonly docs: readonly { readonly id: DocId; readonly name?: DocumentPath }[];
   readonly namespaces?: readonly string[];
   readonly deadlineMs?: number;
   readonly exclude?: AdmissionOwner;
@@ -41,7 +41,7 @@ export interface ConditionalDocumentsHost {
     | 'shouldUnloadDocument'
     | 'unloadDocument'
   >;
-  readonly closeSessions: (name: DocName) => Promise<void>;
+  readonly closeSessions: (name: string) => Promise<void>;
 }
 
 const OWNED_UNLOAD_ATTEMPTS = 3;

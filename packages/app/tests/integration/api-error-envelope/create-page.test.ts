@@ -36,7 +36,7 @@ describe('create-page envelope (RFC 9457)', () => {
     const parsed = CreatePageSuccessSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.docName).toBe(path.replace(/\.md$/, ''));
+      expect(parsed.data.docName).toBe(path);
     }
     expect((body as Record<string, unknown>).ok).toBeUndefined();
   });
@@ -62,7 +62,7 @@ describe('create-page envelope (RFC 9457)', () => {
   });
 
   test('reserved docname emits urn:openknowledge:error:reserved-doc-name', async () => {
-    const res = await postCreate({ path: '__system__.md' });
+    const res = await postCreate({ path: '__system__' });
     expect(res.status).toBe(400);
     const body = await res.json();
     const parsed = ProblemDetailsSchema.safeParse(body);

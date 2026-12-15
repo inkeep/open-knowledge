@@ -39,7 +39,7 @@ function agentUndoFor(
 
 describe('Agent undo — V0-14 per-session', () => {
   test('multi-client: Claude-2 undo reverts section B without affecting Claude-1 section A', async () => {
-    const docName = `test-undo-${crypto.randomUUID()}`;
+    const docName = `test-undo-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName);
 
     try {
@@ -73,7 +73,7 @@ describe('Agent undo — V0-14 per-session', () => {
   });
 
   test('undo returns 404 no-active-session when the session never edited the document', async () => {
-    const docName = `test-undo-404-${crypto.randomUUID()}`;
+    const docName = `test-undo-404-${crypto.randomUUID()}.md`;
     await agentWriteAs('other', '# content\n', docName);
     const res = await agentUndoFor(docName, 'agent-nonexistent', 1);
     expect(res.status).toBe(404);
@@ -84,7 +84,7 @@ describe('Agent undo — V0-14 per-session', () => {
   });
 
   test("steps 'all' drains the entire UM stack across multiple writes", async () => {
-    const docName = `test-undo-session-${crypto.randomUUID()}`;
+    const docName = `test-undo-session-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName);
 
     try {
@@ -124,7 +124,7 @@ describe('Agent undo — V0-14 per-session', () => {
   });
 
   test('undo is a no-op when UM stack is empty', async () => {
-    const docName = `test-undo-empty-${crypto.randomUUID()}`;
+    const docName = `test-undo-empty-${crypto.randomUUID()}.md`;
     const session = await agentWriteAs('snoop', '# content\n', docName);
     await wait(400);
 
@@ -140,8 +140,8 @@ describe('Agent undo — V0-14 per-session', () => {
   });
 
   test('session.undoOrigin is a real PairedWriteOrigin (observer short-circuit)', async () => {
-    const docName = `test-undo-origin-${crypto.randomUUID()}`;
-    await createDocument(server, `${docName}.md`, '');
+    const docName = `test-undo-origin-${crypto.randomUUID()}.md`;
+    await createDocument(server, docName, '');
     const sessionManager = server.sessionManager;
     const session = await sessionManager.getSession(docName, 'undo-origin-test', {
       clientName: 'claude-code',

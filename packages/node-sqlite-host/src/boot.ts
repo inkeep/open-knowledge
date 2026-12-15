@@ -40,10 +40,6 @@ import {
   createBrainRuntime,
 } from '@inkeep/openknowledge-server/brain-runtime';
 import {
-  createDocExtensions,
-  type DocExtensions,
-} from '@inkeep/openknowledge-server/doc-extensions';
-import {
   type AssetStore,
   getLogger,
   hostNameRulesOf,
@@ -183,7 +179,6 @@ export interface ComposeNodeBrainOptions
   readonly localBrain?: LocalBrainIdentity;
   readonly brainMcpPath?: '/mcp' | typeof BRAIN_MCP_PATH;
   readonly singleFile?: boolean;
-  readonly docExtensions?: DocExtensions;
   readonly brainOpen?: BrainOpenGate;
 }
 
@@ -309,9 +304,8 @@ export async function composeNodeBrain(
     const removedDocs =
       options.removedDocs ??
       (await openRemovedDocsJournal(db, brainId, {
-        isNamed: (name) => storage.docRegistry.idForName(name) !== undefined,
+        isNamed: (path) => storage.docRegistry.idForPath(path) !== undefined,
       }));
-    const docExtensions = options.docExtensions ?? createDocExtensions();
     const linkTableWrites = observeLinkTableWrites();
     const stopLinkTableWrites = db.onWrites(linkTableWrites.committed);
     releaseOnFailure.push(stopLinkTableWrites);
@@ -350,7 +344,6 @@ export async function composeNodeBrain(
     };
     const websiteTransport = { fetch: options.websiteFetch ?? fetchWebsiteSkill };
     runtime = await createBrainRuntime({
-      docExtensions,
       websiteTransport,
       projectId: brainId,
       acceptLocalAlias,

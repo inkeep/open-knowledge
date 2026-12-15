@@ -89,8 +89,8 @@ const FIRST_VIEWER_MOUNT_MS = 20_000;
 
 async function mountFirstViewer() {
   try {
-    servePage({ docName: 'first-mount', docExt: '.md', size: 600 * KiB, text: 'first mount\n' });
-    const container = await show('first-mount', 600 * KiB);
+    servePage({ docName: 'first-mount.md', docExt: '.md', size: 600 * KiB, text: 'first mount\n' });
+    const container = await show('first-mount.md', 600 * KiB);
     await waitFor(
       () => expect(container.querySelector('[data-text-viewer-state="loaded"]')).not.toBeNull(),
       { timeout: FIRST_VIEWER_MOUNT_MS },
@@ -117,12 +117,12 @@ describe('a page over the open limit on a local project', () => {
 
   test('shows its text read-only, read from the page file, and says why it cannot be edited', async () => {
     servePage({
-      docName: 'notes/big',
+      docName: 'notes/big.md',
       docExt: '.md',
       size: 600 * KiB,
       text: '# Big page\n\nEvery word is still here.\n',
     });
-    const container = await show('notes/big', 600 * KiB);
+    const container = await show('notes/big.md', 600 * KiB);
 
     await waitFor(() =>
       expect(
@@ -140,7 +140,7 @@ describe('a page over the open limit on a local project', () => {
   });
 
   test.each([
-    { docName: 'guides/intro', docExt: '.mdx', file: 'guides/intro.mdx' },
+    { docName: 'guides/intro.mdx', docExt: '.mdx', file: 'guides/intro.mdx' },
     { docName: 'data/export.json', docExt: '', file: 'data/export.json' },
   ])('reads $file, the file the page lives in', async ({ docName, docExt, file }) => {
     servePage({ docName, docExt, size: 700 * KiB, text: 'long body\n' });
@@ -158,13 +158,13 @@ describe('a page over the open limit on a local project', () => {
 
 describe('a page that cannot open as text', () => {
   test('a local page over the 1 MiB text limit is refused with that limit, and its body is never read', async () => {
-    servePage({ docName: 'logs/huge', docExt: '.md', size: 2048 * KiB, text: 'never read\n' });
-    await show('logs/huge', 2048 * KiB);
+    servePage({ docName: 'logs/huge.md', docExt: '.md', size: 2048 * KiB, text: 'never read\n' });
+    await show('logs/huge.md', 2048 * KiB);
 
     const heading = screen.getByRole('heading', { name: /file too large to open/i });
     expect(heading).toBeTruthy();
-    expect(screen.getByText(/logs\/huge is/).textContent).toContain('2 MiB');
-    expect(screen.getByText(/logs\/huge is/).textContent).toContain('1 MiB');
+    expect(screen.getByText(/logs\/huge\.md is/).textContent).toContain('2 MiB');
+    expect(screen.getByText(/logs\/huge\.md is/).textContent).toContain('1 MiB');
     expect(screen.queryByTestId('read-only-edit-limit-note')).toBeNull();
     expect(textReads).toEqual([]);
   });
@@ -172,24 +172,24 @@ describe('a page that cannot open as text', () => {
   test('a page over the text limit whose name holds a bidi override is refused under its escaped name', async () => {
     const rlo = String.fromCodePoint(0x202e);
     const shown = `${String.fromCharCode(92)}u202e`;
-    const docName = `logs/hu${rlo}ge`;
+    const docName = `logs/hu${rlo}ge.md`;
     servePage({ docName, docExt: '.md', size: 2048 * KiB, text: 'never read\n' });
     await show(docName, 2048 * KiB);
 
     expect(screen.getByRole('heading', { name: /file too large to open/i })).toBeTruthy();
     const description = screen.getByText(/ is 2 MiB/);
-    expect(description.textContent).toContain(`logs/hu${shown}ge is 2 MiB`);
+    expect(description.textContent).toContain(`logs/hu${shown}ge.md is 2 MiB`);
     expect(description.textContent).not.toContain(rlo);
   });
 
   test('a cloud page over the open limit is refused with the open limit, and nothing is read', async () => {
     window.history.replaceState(null, '', '/projects/p1/');
     setBrowserBrainId('p1');
-    servePage({ docName: 'notes/big', docExt: '.md', size: 600 * KiB, text: 'never read\n' });
-    await show('notes/big', 600 * KiB);
+    servePage({ docName: 'notes/big.md', docExt: '.md', size: 600 * KiB, text: 'never read\n' });
+    await show('notes/big.md', 600 * KiB);
 
     expect(screen.getByRole('heading', { name: /file too large to open/i })).toBeTruthy();
-    expect(screen.getByText(/notes\/big is/).textContent).toContain('512 KiB');
+    expect(screen.getByText(/notes\/big\.md is/).textContent).toContain('512 KiB');
     expect(screen.queryByTestId('read-only-edit-limit-note')).toBeNull();
     expect(textReads).toEqual([]);
   });
@@ -211,12 +211,12 @@ describe('a page the server refused to load for editing', () => {
 
     test('on a local project it shows the page read-only with its listed size, not an error', async () => {
       servePage({
-        docName: 'notes/big',
+        docName: 'notes/big.md',
         docExt: '.md',
         size: 600 * KiB,
         text: '# Big page\n\nEvery word is still here.\n',
       });
-      const container = await refusedForEditing('notes/big');
+      const container = await refusedForEditing('notes/big.md');
 
       await waitFor(() =>
         expect(
@@ -235,8 +235,13 @@ describe('a page the server refused to load for editing', () => {
     });
 
     test('on a local project whose listing still shows the page small, it says the page is over the line without a size', async () => {
-      servePage({ docName: 'notes/grown', docExt: '.md', size: 8, text: '# Grown since listed\n' });
-      const container = await refusedForEditing('notes/grown');
+      servePage({
+        docName: 'notes/grown.md',
+        docExt: '.md',
+        size: 8,
+        text: '# Grown since listed\n',
+      });
+      const container = await refusedForEditing('notes/grown.md');
 
       await waitFor(() =>
         expect(container.querySelector('[data-text-viewer-state="loaded"]')).not.toBeNull(),
@@ -249,7 +254,7 @@ describe('a page the server refused to load for editing', () => {
   });
 
   test('on a local project, a page trimmed below the line on disk opens for editing without a reload', async () => {
-    servePage({ docName: 'notes/big', docExt: '.md', size: 600 * KiB, text: '# Big page\n' });
+    servePage({ docName: 'notes/big.md', docExt: '.md', size: 600 * KiB, text: '# Big page\n' });
     let refused = true;
     const onRecycle = vi.fn(async () => {
       refused = false;
@@ -260,8 +265,8 @@ describe('a page the server refused to load for editing', () => {
     }
     render(
       <PageListProvider>
-        <DocumentErrorBoundary activeDocName="notes/big" onRecycle={onRecycle}>
-          <Editor docName="notes/big" />
+        <DocumentErrorBoundary activeDocName="notes/big.md" onRecycle={onRecycle}>
+          <Editor docName="notes/big.md" />
         </DocumentErrorBoundary>
       </PageListProvider>,
     );
@@ -272,25 +277,25 @@ describe('a page the server refused to load for editing', () => {
     );
     expect(onRecycle).not.toHaveBeenCalled();
 
-    servePage({ docName: 'notes/big', docExt: '.md', size: 300 * KiB, text: '# Big page\n' });
+    servePage({ docName: 'notes/big.md', docExt: '.md', size: 300 * KiB, text: '# Big page\n' });
     emitDocumentsChanged(['files']);
 
     expect(await screen.findByTestId('page-editor')).toBeTruthy();
     expect(onRecycle).toHaveBeenCalledTimes(1);
-    expect(onRecycle).toHaveBeenCalledWith('notes/big');
+    expect(onRecycle).toHaveBeenCalledWith('notes/big.md');
     expect(screen.queryByTestId('read-only-edit-limit-note')).toBeNull();
   });
 
   test('on a local project, a refused page whose listing still shows it small is retried once, not in a loop', async () => {
-    servePage({ docName: 'notes/grown', docExt: '.md', size: 8, text: '# Grown\n' });
+    servePage({ docName: 'notes/grown.md', docExt: '.md', size: 8, text: '# Grown\n' });
     const onRecycle = vi.fn(async () => {});
     function Editor({ docName }: { docName: string }): never {
       throw new SyncPageSizeError(docName);
     }
     render(
       <PageListProvider>
-        <DocumentErrorBoundary activeDocName="notes/grown" onRecycle={onRecycle}>
-          <Editor docName="notes/grown" />
+        <DocumentErrorBoundary activeDocName="notes/grown.md" onRecycle={onRecycle}>
+          <Editor docName="notes/grown.md" />
         </DocumentErrorBoundary>
       </PageListProvider>,
     );
@@ -307,11 +312,11 @@ describe('a page the server refused to load for editing', () => {
   });
 
   test('on a local project a page listed over 1 MiB is refused with that limit, and its body is never read', async () => {
-    servePage({ docName: 'logs/huge', docExt: '.md', size: 2048 * KiB, text: 'never read\n' });
-    await refusedForEditing('logs/huge');
+    servePage({ docName: 'logs/huge.md', docExt: '.md', size: 2048 * KiB, text: 'never read\n' });
+    await refusedForEditing('logs/huge.md');
 
     expect(screen.getByRole('heading', { name: /file too large to open/i })).toBeTruthy();
-    expect(screen.getByText(/logs\/huge is/).textContent).toContain('1 MiB');
+    expect(screen.getByText(/logs\/huge\.md is/).textContent).toContain('1 MiB');
     expect(screen.queryByTestId('read-only-edit-limit-note')).toBeNull();
     expect(textReads).toEqual([]);
   });
@@ -319,8 +324,8 @@ describe('a page the server refused to load for editing', () => {
   test('on a cloud project it keeps the page-size error and its recheck', async () => {
     window.history.replaceState(null, '', '/projects/p1/');
     setBrowserBrainId('p1');
-    servePage({ docName: 'notes/big', docExt: '.md', size: 600 * KiB, text: 'never read\n' });
-    await refusedForEditing('notes/big');
+    servePage({ docName: 'notes/big.md', docExt: '.md', size: 600 * KiB, text: 'never read\n' });
+    await refusedForEditing('notes/big.md');
 
     expect(screen.getByText(/This cloud page exceeds the 512 KiB open limit/)).toBeTruthy();
     expect(

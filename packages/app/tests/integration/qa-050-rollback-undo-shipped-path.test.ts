@@ -1,4 +1,3 @@
-
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import type * as Y from 'yjs';
@@ -64,11 +63,11 @@ const TYPED = 'USER TYPED AFTER RESTORE POINT';
 describe('rollback on the shipped path leaves the client undo stack invariant', () => {
   test('a real POST /api/rollback is not undoable, does not pop the user stack, and a stale item cannot resurrect the discarded content', async () => {
     server = await createTestServer({});
-    const docName = `qa050-${randomUUID().slice(0, 8)}`;
+    const docName = `qa050-${randomUUID().slice(0, 8)}.md`;
 
     await agentWriteMd(server.port, ORIGINAL, { docName, position: 'replace' });
-    await awaitWipCommits(server, `${docName}.md`, 1);
-    const histRes = await fetchDocumentVersions(server.port, `${docName}.md`, { limit: 100 });
+    await awaitWipCommits(server, docName, 1);
+    const histRes = await fetchDocumentVersions(server.port, docName, { limit: 100 });
     expect(histRes.status).toBe(200);
     const hist = (await histRes.json()) as { items: Array<{ version: string }> };
     const restoreSha = hist.items[0]?.version;

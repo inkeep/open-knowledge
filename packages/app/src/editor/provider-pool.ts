@@ -24,6 +24,7 @@ import {
   LINEAGE_EPOCH_KEY,
 } from '@inkeep/openknowledge-core/constants/doc-lifecycle';
 import { LOCAL_COLLABORATION_MESSAGE_BYTE_LIMIT } from '@inkeep/openknowledge-core/constants/document-open';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   documentSavesRefusedNotice,
   SAVES_REFUSED_STORAGE_FULL_REASON,
@@ -362,12 +363,12 @@ interface HeldPageCopies {
 const HELD_PAGE_COPY_LOCK_PREFIX = 'ok-held-page-copy:';
 
 export interface ResumedHeldPage {
-  readonly docName: string;
+  readonly docName: DocumentPath;
   readonly createKey: NewPageCreateKey;
 }
 
 export interface HeldPageResumeHost {
-  readonly freeName: (docName: string) => string;
+  readonly freeName: (docName: string) => DocumentPath;
   readonly keyStillRemembered: (keyFirstSentAt: number) => boolean;
   readonly resumed: (page: ResumedHeldPage) => void;
 }
@@ -4839,7 +4840,7 @@ export class ProviderPool {
       return null;
     }
     copies.answered = resume.create === 'answered';
-    const docName = nameFree ? recordedDocName : host.freeName(recordedDocName);
+    const docName = nameFree ? storedDocumentPath(recordedDocName) : host.freeName(recordedDocName);
     const shown = this.isShownInEditor(docName);
     const wasActive = this.activeDocName === docName;
     this.close(docName);

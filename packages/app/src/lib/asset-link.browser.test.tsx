@@ -17,7 +17,7 @@ import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { commands, userEvent } from 'vitest/browser';
 import { AssetPreview } from '@/components/AssetPreview';
 import { FileVersionPreview } from '@/components/FileVersionPreview';
-import { collectionTreePathOf, fileEntryToTreePath } from '@/components/file-tree-adapter';
+import { fileEntryToTreePath } from '@/components/file-tree-adapter';
 import { offlineUnavailableTreePaths } from '@/components/file-tree-offline';
 import type { FileEntry } from '@/components/file-tree-utils';
 import { PageHeader } from '@/components/PageHeader';
@@ -1346,7 +1346,6 @@ async function filesRowOffersOffline(path: string, version: string): Promise<boo
         [neverSaved.path, version],
       ]),
     }),
-    collectionTreePathOf([row, neverSaved]),
   );
   return (
     unavailable.has(fileEntryToTreePath(neverSaved)) && !unavailable.has(fileEntryToTreePath(row))

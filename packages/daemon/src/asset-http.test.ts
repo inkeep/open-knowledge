@@ -6,7 +6,6 @@ import {
   type AssetBodyReceiver,
   type AssetHttp,
   createAssetHttp,
-  listedDocumentName,
   parseAssetListingRow,
   parseListedUpload,
   parseRetryAfter,
@@ -294,26 +293,6 @@ describe('parseListedUpload', () => {
     ['a document row', { ...upload('uploading'), kind: 'document' }],
   ])('refuses %s', (_label, raw) => {
     expect(parseListedUpload(raw)).toBeNull();
-  });
-});
-
-describe('listedDocumentName', () => {
-  test.each([
-    ['notes/plan.md', 'markdown', 'notes/plan'],
-    ['deck.MDX', 'markdown', 'deck'],
-    ['config.yaml', 'text', 'config.yaml'],
-    ['plan.md', 'text', 'plan.md'],
-    ['notes.ipynb', 'notebook', 'notes.ipynb'],
-  ])('names %s of type %s as %s', (path, documentType, name) => {
-    expect(listedDocumentName(path, documentType)).toBe(name);
-  });
-
-  test.each([
-    ['a Markdown path without .md or .mdx', 'notes.txt', 'markdown'],
-    ['an empty path', '', 'text'],
-    ['a path that is not text', 7, 'text'],
-  ])('names nothing for %s', (_label, path, documentType) => {
-    expect(listedDocumentName(path, documentType)).toBeNull();
   });
 });
 
@@ -1949,26 +1928,26 @@ describe('rewriteAssetLinks', () => {
   test('POSTs the paths and the named pages, and answers the rewritten and skipped pages', async () => {
     const { http, sent } = cloud(() =>
       json(200, {
-        rewrittenDocs: [{ docName: 'notes', rewrites: 2 }],
+        rewrittenDocs: [{ path: 'notes.md', rewrites: 2 }],
         skippedDocs: [
-          { docName: 'gone', reason: 'not_found' },
-          { docName: 'fixed', reason: 'already_linked' },
+          { path: 'gone.md', reason: 'not_found' },
+          { path: 'fixed.md', reason: 'already_linked' },
         ],
       }),
     );
 
     expect(
       await http.rewriteAssetLinks('image.png' as RelPath, 'pasted-1.png' as RelPath, [
-        'notes',
-        'gone',
-        'fixed',
+        'notes.md',
+        'gone.md',
+        'fixed.md',
       ]),
     ).toEqual({
       kind: 'answered',
-      rewritten: ['notes'],
+      rewritten: ['notes.md'],
       skipped: [
-        { docName: 'gone', reason: 'not_found' },
-        { docName: 'fixed', reason: 'already_linked' },
+        { path: 'gone.md', reason: 'not_found' },
+        { path: 'fixed.md', reason: 'already_linked' },
       ],
     });
     const [request] = sent;
@@ -1978,7 +1957,7 @@ describe('rewriteAssetLinks', () => {
     expect(JSON.parse(String(request?.body))).toEqual({
       fromPath: 'image.png',
       toPath: 'pasted-1.png',
-      docNames: ['notes', 'gone', 'fixed'],
+      documentPaths: ['notes.md', 'gone.md', 'fixed.md'],
     });
   });
 
@@ -1995,7 +1974,7 @@ describe('rewriteAssetLinks', () => {
       { channel: 'desktop_daemon' },
     );
 
-    await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes']);
+    await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes.md']);
     expect(sent).toEqual([
       `https://cloud.test/brains/${brainId}/v1/brains/${brainId}/asset-links/rewrite`,
     ]);
@@ -2005,22 +1984,22 @@ describe('rewriteAssetLinks', () => {
     ['a refused path', () => apiError(400, 'BAD_REQUEST'), { kind: 'refused' }],
     [
       'a permanent document refusal before any rewrite',
-      () => apiError(413, 'PAYLOAD_TOO_LARGE', { rewrittenDocs: [], failedDoc: 'notes' }),
-      { kind: 'interrupted', rewritten: [], refusedDocs: ['notes'] },
+      () => apiError(413, 'PAYLOAD_TOO_LARGE', { rewrittenDocs: [], failedDoc: 'notes.md' }),
+      { kind: 'interrupted', rewritten: [], refusedDocs: ['notes.md'] },
     ],
     [
       'a failure after some pages were rewritten',
-      () => apiError(409, 'STORE_REFUSED', { rewrittenDocs: [{ docName: 'notes', rewrites: 1 }] }),
-      { kind: 'interrupted', rewritten: ['notes'] },
+      () => apiError(409, 'STORE_REFUSED', { rewrittenDocs: [{ path: 'notes.md', rewrites: 1 }] }),
+      { kind: 'interrupted', rewritten: ['notes.md'] },
     ],
     [
       'a page with malformed frontmatter after some pages were rewritten',
       () =>
         apiError(400, 'FRONTMATTER_MALFORMED', {
-          rewrittenDocs: [{ docName: 'notes', rewrites: 1 }],
-          failedDoc: 'later',
+          rewrittenDocs: [{ path: 'notes.md', rewrites: 1 }],
+          failedDoc: 'later.md',
         }),
-      { kind: 'interrupted', rewritten: ['notes'], refusedDocs: ['later'] },
+      { kind: 'interrupted', rewritten: ['notes.md'], refusedDocs: ['later.md'] },
     ],
     [
       'a page another writer was changing, with a retry time',
@@ -2031,11 +2010,11 @@ describe('rewriteAssetLinks', () => {
             defined: true,
             code: 'CONCURRENT_OVERWRITE_REFUSED',
             message: 'The document changed during the edit.',
-            data: { rewrittenDocs: [{ docName: 'notes', rewrites: 1 }], failedDoc: 'later' },
+            data: { rewrittenDocs: [{ path: 'notes.md', rewrites: 1 }], failedDoc: 'later.md' },
           },
           { 'retry-after': '3' },
         ),
-      { kind: 'interrupted', rewritten: ['notes'], retryAfterMs: 3_000 },
+      { kind: 'interrupted', rewritten: ['notes.md'], retryAfterMs: 3_000 },
     ],
     [
       'a full session table before any page was rewritten, with its retry time',
@@ -2056,10 +2035,10 @@ describe('rewriteAssetLinks', () => {
       'a failure the cloud may clear, stopped at a page after some pages were rewritten',
       () =>
         apiError(503, 'SERVICE_UNAVAILABLE', {
-          rewrittenDocs: [{ docName: 'notes', rewrites: 1 }],
-          failedDoc: 'later',
+          rewrittenDocs: [{ path: 'notes.md', rewrites: 1 }],
+          failedDoc: 'later.md',
         }),
-      { kind: 'interrupted', rewritten: ['notes'] },
+      { kind: 'interrupted', rewritten: ['notes.md'] },
     ],
     [
       'a failure before any page was rewritten',
@@ -2071,15 +2050,15 @@ describe('rewriteAssetLinks', () => {
     ['a 401', () => apiError(401, 'UNAUTHORIZED'), { kind: 'transient' }],
     [
       'a 200 with a skip reason outside the closed set',
-      () => json(200, { rewrittenDocs: [], skippedDocs: [{ docName: 'x', reason: 'busy' }] }),
-      { kind: 'answered', rewritten: [], skipped: [{ docName: 'x', reason: 'busy' }] },
+      () => json(200, { rewrittenDocs: [], skippedDocs: [{ path: 'x', reason: 'busy' }] }),
+      { kind: 'answered', rewritten: [], skipped: [{ path: 'x', reason: 'busy' }] },
     ],
   ])('maps %s', async (_label, respond, expected) => {
     const { http } = cloud(respond);
 
-    expect(await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes'])).toEqual(
-      expected,
-    );
+    expect(
+      await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes.md']),
+    ).toEqual(expected);
   });
 
   test('a request that never reaches the cloud is an unreachable transient', async () => {
@@ -2087,9 +2066,9 @@ describe('rewriteAssetLinks', () => {
       throw new TypeError('fetch failed');
     });
 
-    expect(await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes'])).toEqual(
-      { kind: 'transient', unreachable: true },
-    );
+    expect(
+      await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes.md']),
+    ).toEqual({ kind: 'transient', unreachable: true });
   });
 
   test('sends each link edit with its own request ID and refuses to follow a redirect', async () => {
@@ -2097,8 +2076,8 @@ describe('rewriteAssetLinks', () => {
       json(200, { rewrittenDocs: [], removedDocs: [], skippedDocs: [] }),
     );
 
-    await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes']);
-    await http.removeAssetLinks(['a.png' as RelPath], ['notes']);
+    await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes.md']);
+    await http.removeAssetLinks(['a.png' as RelPath], ['notes.md']);
     const requestIds = sent.map(({ headers }) => headers.get('x-request-id'));
     expect(requestIds).toEqual([
       expect.stringMatching(/^[0-9a-f-]{36}$/),
@@ -2113,9 +2092,9 @@ describe('rewriteAssetLinks', () => {
       () => new Response('{', { status: 200, headers: { 'content-type': 'application/json' } }),
     );
 
-    expect(await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes'])).toEqual(
-      { kind: 'transient' },
-    );
+    expect(
+      await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes.md']),
+    ).toEqual({ kind: 'transient' });
     expect(logged).toEqual([
       {
         level: 'warn',
@@ -2137,11 +2116,11 @@ describe('rewriteAssetLinks', () => {
       () => new Response('Request Header Or Cookie Too Large', { status: 400 }),
     );
 
-    expect(await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes'])).toEqual(
-      {
-        kind: 'transient',
-      },
-    );
+    expect(
+      await http.rewriteAssetLinks('a.png' as RelPath, 'b.png' as RelPath, ['notes.md']),
+    ).toEqual({
+      kind: 'transient',
+    });
     expect(logged).toEqual([
       {
         level: 'warn',
@@ -2160,10 +2139,10 @@ describe('removeAssetLinks', () => {
   test('POSTs the paths and the named pages, and answers the pages changed and skipped', async () => {
     const { http, sent } = cloud(() =>
       json(200, {
-        removedDocs: [{ docName: 'notes', rewrites: 2 }],
+        removedDocs: [{ path: 'notes.md', rewrites: 2 }],
         skippedDocs: [
-          { docName: 'gone', reason: 'not_found' },
-          { docName: 'plain', reason: 'not_linked' },
+          { path: 'gone.md', reason: 'not_found' },
+          { path: 'plain.md', reason: 'not_linked' },
         ],
       }),
     );
@@ -2171,14 +2150,14 @@ describe('removeAssetLinks', () => {
     expect(
       await http.removeAssetLinks(
         ['image.png' as RelPath, 'pasted-1.png' as RelPath],
-        ['notes', 'gone', 'plain'],
+        ['notes.md', 'gone.md', 'plain.md'],
       ),
     ).toEqual({
       kind: 'answered',
-      removed: ['notes'],
+      removed: ['notes.md'],
       skipped: [
-        { docName: 'gone', reason: 'not_found' },
-        { docName: 'plain', reason: 'not_linked' },
+        { path: 'gone.md', reason: 'not_found' },
+        { path: 'plain.md', reason: 'not_linked' },
       ],
     });
     const [request] = sent;
@@ -2187,7 +2166,7 @@ describe('removeAssetLinks', () => {
     );
     expect(JSON.parse(String(request?.body))).toEqual({
       paths: ['image.png', 'pasted-1.png'],
-      docNames: ['notes', 'gone', 'plain'],
+      documentPaths: ['notes.md', 'gone.md', 'plain.md'],
     });
   });
 
@@ -2195,12 +2174,12 @@ describe('removeAssetLinks', () => {
     ['a refused path', () => apiError(400, 'BAD_REQUEST'), { kind: 'refused' }],
     [
       'a failure after some pages were changed',
-      () => apiError(409, 'STORE_REFUSED', { removedDocs: [{ docName: 'notes', rewrites: 1 }] }),
-      { kind: 'interrupted', removed: ['notes'] },
+      () => apiError(409, 'STORE_REFUSED', { removedDocs: [{ path: 'notes.md', rewrites: 1 }] }),
+      { kind: 'interrupted', removed: ['notes.md'] },
     ],
     [
       'a failure that names only rewritten pages',
-      () => apiError(409, 'STORE_REFUSED', { rewrittenDocs: [{ docName: 'notes', rewrites: 1 }] }),
+      () => apiError(409, 'STORE_REFUSED', { rewrittenDocs: [{ path: 'notes.md', rewrites: 1 }] }),
       { kind: 'transient' },
     ],
     ['503', () => bare(503), { kind: 'transient' }],
@@ -2212,7 +2191,7 @@ describe('removeAssetLinks', () => {
   ])('maps %s', async (_label, respond, expected) => {
     const { http } = cloud(respond);
 
-    expect(await http.removeAssetLinks(['a.png' as RelPath], ['notes'])).toEqual(expected);
+    expect(await http.removeAssetLinks(['a.png' as RelPath], ['notes.md'])).toEqual(expected);
   });
 
   test('a request that never reaches the cloud is an unreachable transient', async () => {
@@ -2220,7 +2199,7 @@ describe('removeAssetLinks', () => {
       throw new TypeError('fetch failed');
     });
 
-    expect(await http.removeAssetLinks(['a.png' as RelPath], ['notes'])).toEqual({
+    expect(await http.removeAssetLinks(['a.png' as RelPath], ['notes.md'])).toEqual({
       kind: 'transient',
       unreachable: true,
     });
@@ -2295,9 +2274,9 @@ describe('pageNames', () => {
     ).toEqual({
       kind: 'listed',
       names: new Map([
-        ['p-guide', 'docs/guide'],
+        ['p-guide', 'docs/guide.mdx'],
         ['p-config', 'docs/config.yaml'],
-        ['p-notes', 'docs/deep/notes'],
+        ['p-notes', 'docs/deep/notes.md'],
       ]),
       complete: true,
     });
@@ -2315,7 +2294,7 @@ describe('pageNames', () => {
 
     expect(await http.pageNames(new Set(['p-readme']))).toEqual({
       kind: 'listed',
-      names: new Map([['p-readme', 'README']]),
+      names: new Map([['p-readme', 'README.md']]),
       complete: true,
     });
     expect(asked).toHaveLength(1);
@@ -2331,12 +2310,6 @@ describe('pageNames', () => {
     ]);
 
     expect(await http.pageNames(new Set(['p-missing']))).toEqual({ kind: 'transient' });
-  });
-
-  test('a wanted page listed with a name it cannot read answers transient', async () => {
-    const { http } = files([[doc('p-odd', 'odd', 'markdown')]]);
-
-    expect(await http.pageNames(new Set(['p-odd']))).toEqual({ kind: 'transient' });
   });
 
   test.each([

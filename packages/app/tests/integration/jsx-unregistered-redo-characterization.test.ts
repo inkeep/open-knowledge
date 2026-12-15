@@ -44,7 +44,7 @@ const STEP_MARKERS = ['STEP-ONE-BODY', 'STEP-TWO-BODY'];
 
 describe('redo at the bridge rung on an unregistered-component doc', () => {
   test('after a real agent-undo the redo stack is empty and redo does not restore the edit', async () => {
-    const docName = `redo-jsx-${crypto.randomUUID()}`;
+    const docName = `redo-jsx-${crypto.randomUUID()}.md`;
     const agentSuffix = `redo-${crypto.randomUUID().slice(0, 8)}`;
     const sm = server.sessionManager;
     const session = await agentWriteMdSession(server, SEED, {

@@ -21,8 +21,7 @@ describe.each(PAIRS)('the text file $text beside the page $page on the local hos
     );
     expect(rows.find((row) => row.path === pair.page)).toMatchObject({
       route: 'document',
-      docName: pair.text,
-      suffix: '.md',
+      docName: pair.page,
       markdownBridged: true,
     });
     expect(rows.find((row) => row.path === pair.text)).toMatchObject({

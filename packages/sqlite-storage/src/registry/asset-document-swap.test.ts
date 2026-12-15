@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TEXT_ASSET_CLASS } from '@inkeep/openknowledge-core/asset-type';
-import type { DocId, DocName } from '@inkeep/openknowledge-server/storage-runtime';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { DocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { boundFolderIdentityForTest } from '@inkeep/openknowledge-server/testing';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -92,15 +94,14 @@ function sourceUpdate(previous: Uint8Array | undefined, text: string): Uint8Arra
 }
 
 async function deletedDocumentWithHistory(
-  name: DocName,
-  suffix: '' | '.md',
+  name: DocumentPath,
   edits: readonly string[],
   options: { readonly executable?: boolean } = {},
 ): Promise<{ id: DocId; historyRows: number }> {
   const [first, ...rest] = edits;
   if (first === undefined) throw new Error('a document needs at least one edit');
   let state = sourceUpdate(undefined, first);
-  const created = await registry.createSeeded(name, suffix, seeding, state);
+  const created = await registry.createSeeded(name, seeding, state);
   if (!created.ok) throw new Error(`${name} was not created: ${created.reason}`);
   const lineage = registry.lookupForLoad(name);
   if (lineage === undefined) throw new Error(`${name} has no lineage`);
@@ -125,7 +126,7 @@ async function deletedDocumentWithHistory(
       executable: true,
       boundFolder: boundFolderIdentityForTest(),
     });
-  const deleted = await registry.delete({ scope: 'doc', name, attribution: seeding });
+  const deleted = await registry.delete({ scope: 'doc', path: name, attribution: seeding });
   if (!deleted.ok) throw new Error(`${name} was not deleted: ${deleted.reason}`);
   return { id: created.id, historyRows: await historyRows(created.id) };
 }
@@ -143,7 +144,7 @@ async function storedExecutable(id: DocId): Promise<number | undefined> {
   ).rows[0]?.executable;
 }
 
-async function headText(name: DocName): Promise<string> {
+async function headText(name: DocumentPath): Promise<string> {
   const lineage = registry.lookupForLoad(name);
   if (lineage === undefined) throw new Error(`${name} is not a live document`);
   const doc = new Y.Doc();
@@ -158,7 +159,7 @@ async function headText(name: DocName): Promise<string> {
 function entriesIn(of: SqliteDocRegistry, path: string): string[] {
   const documents = of
     .catalogSnapshot()
-    .filter((entry) => entry.canonicalPath === path)
+    .filter((entry) => entry.path === path)
     .map(() => 'document');
   const files = of.resolveAssetPath(path) === undefined ? [] : (['stored file'] as const);
   return [...documents, ...files];
@@ -199,12 +200,11 @@ describe('swapping a stored file for a document at its path', () => {
 
     expect(swapped).toMatchObject({
       ok: true,
-      name: 'config.json',
       path: 'config.json',
       state: 'created',
     });
     expect(await liveEntriesAt('config.json')).toEqual(['document']);
-    expect(await headText('config.json')).toBe(text);
+    expect(await headText(storedDocumentPath('config.json'))).toBe(text);
     const id = swapped.ok ? swapped.id : (undefined as unknown as DocId);
     expect(await eventsOf(swapping.session)).toEqual([
       {
@@ -225,7 +225,7 @@ describe('swapping a stored file for a document at its path', () => {
   });
 
   test('a stored file at a path where an unrelated document was deleted becomes a new document, and the deleted document stays deleted with its history', async () => {
-    const deleted = await deletedDocumentWithHistory('config.json', '', [
+    const deleted = await deletedDocumentWithHistory(storedDocumentPath('config.json'), [
       '{"owner":"someone else"}\n',
       '{"owner":"someone else","v":2}\n',
     ]);
@@ -243,12 +243,12 @@ describe('swapping a stored file for a document at its path', () => {
     if (!swapped.ok) throw new Error('the stored file should swap');
     expect(swapped.id).not.toBe(deleted.id);
     const reopened = await createSqliteDocRegistry({ db, brainId });
-    expect(
-      reopened.catalogSnapshot().filter((entry) => entry.canonicalPath === 'config.json'),
-    ).toEqual([expect.objectContaining({ id: swapped.id })]);
+    expect(reopened.catalogSnapshot().filter((entry) => entry.path === 'config.json')).toEqual([
+      expect.objectContaining({ id: swapped.id }),
+    ]);
     expect(reopened.catalogSnapshot().some((entry) => entry.id === deleted.id)).toBe(false);
     expect(await liveEntriesAt('config.json')).toEqual(['document']);
-    expect(await headText('config.json')).toBe(text);
+    expect(await headText(storedDocumentPath('config.json'))).toBe(text);
     expect(await historyRows(swapped.id)).toBe(1);
     expect(
       (
@@ -263,8 +263,7 @@ describe('swapping a stored file for a document at its path', () => {
 
   test('a deleted document at the path comes back as the same document with its history, holding the file bytes and no executable bit', async () => {
     const deleted = await deletedDocumentWithHistory(
-      'config.json',
-      '',
+      storedDocumentPath('config.json'),
       ['{\n  "debug": false\n}\n', '{\n  "debug": true\n}\n'],
       { executable: true },
     );
@@ -282,12 +281,11 @@ describe('swapping a stored file for a document at its path', () => {
     expect(swapped).toEqual({
       ok: true,
       id: deleted.id,
-      name: 'config.json',
       path: 'config.json',
       state: 'restored',
     });
     expect(await liveEntriesAt('config.json')).toEqual(['document']);
-    expect(await headText('config.json')).toBe(text);
+    expect(await headText(storedDocumentPath('config.json'))).toBe(text);
     expect(await historyRows(deleted.id)).toBe(deleted.historyRows + 1);
     expect(registry.catalogSnapshot().find((entry) => entry.id === deleted.id)).not.toHaveProperty(
       'executable',
@@ -312,7 +310,9 @@ describe('swapping a stored file for a document at its path', () => {
   });
 
   test('a named deleted document comes back at the stored file path when the file moved since', async () => {
-    const deleted = await deletedDocumentWithHistory('config.json', '', ['{"a":1}\n']);
+    const deleted = await deletedDocumentWithHistory(storedDocumentPath('config.json'), [
+      '{"a":1}\n',
+    ]);
     const text = '{"a":2}\n';
     const file = await storeFile('settings/config.json', text);
 
@@ -327,25 +327,19 @@ describe('swapping a stored file for a document at its path', () => {
     expect(swapped).toEqual({
       ok: true,
       id: deleted.id,
-      name: 'settings/config.json',
       path: 'settings/config.json',
       state: 'restored',
     });
     expect(await liveEntriesAt('settings/config.json')).toEqual(['document']);
     expect(await liveEntriesAt('config.json')).toEqual([]);
-    expect(await headText('settings/config.json')).toBe(text);
+    expect(await headText(storedDocumentPath('settings/config.json'))).toBe(text);
     expect(await historyRows(deleted.id)).toBe(deleted.historyRows + 1);
   });
 
   test('a page revived at a code file path keeps no links from the head mirror it held as a page, while a page revived as a page keeps them', async () => {
     const text = 'see [[target]] and [x](target.md)\n';
-    const mirroredThenDeleted = async (name: DocName) => {
-      const created = await registry.createSeeded(
-        name,
-        '.md',
-        seeding,
-        sourceUpdate(undefined, text),
-      );
+    const mirroredThenDeleted = async (name: DocumentPath) => {
+      const created = await registry.createSeeded(name, seeding, sourceUpdate(undefined, text));
       if (!created.ok) throw new Error(`${name} was not created: ${created.reason}`);
       const lineage = registry.lookupForLoad(name);
       if (lineage === undefined) throw new Error(`${name} has no lineage`);
@@ -357,7 +351,7 @@ describe('swapping a stored file for a document at its path', () => {
           mdText: text,
         }),
       ).toBe(true);
-      const deleted = await registry.delete({ scope: 'doc', name, attribution: seeding });
+      const deleted = await registry.delete({ scope: 'doc', path: name, attribution: seeding });
       if (!deleted.ok) throw new Error(`${name} was not deleted: ${deleted.reason}`);
       return created.id;
     };
@@ -372,8 +366,8 @@ describe('swapping a stored file for a document at its path', () => {
         await db.query<{ links: string }>('SELECT links FROM lg_doc WHERE doc_id = ?', [id])
       ).rows.map((row) => row.links),
     });
-    const asCode = await mirroredThenDeleted('notes');
-    const asPage = await mirroredThenDeleted('kept');
+    const asCode = await mirroredThenDeleted(storedDocumentPath('notes.md'));
+    const asPage = await mirroredThenDeleted(storedDocumentPath('kept.md'));
     const swapAt = async (path: string, restores: DocId) => {
       const file = await storeFile(path, text);
       return registry.swapAssetForDocument({
@@ -402,15 +396,18 @@ describe('swapping a stored file for a document at its path', () => {
     paragraph.insert(0, [new Y.XmlText('all: echo hi')]);
     bridged.getXmlFragment('default').insert(0, [paragraph]);
     const created = await registry.createSeeded(
-      'Makefile',
-      '',
+      storedDocumentPath('Makefile'),
       seeding,
       Y.encodeStateAsUpdate(bridged),
     );
     bridged.destroy();
     if (!created.ok) throw new Error('the bridged Makefile was not created');
     expect(
-      await registry.delete({ scope: 'doc', name: 'Makefile', attribution: seeding }),
+      await registry.delete({
+        scope: 'doc',
+        path: storedDocumentPath('Makefile'),
+        attribution: seeding,
+      }),
     ).toMatchObject({
       ok: true,
     });
@@ -427,7 +424,7 @@ describe('swapping a stored file for a document at its path', () => {
       }),
     ).toMatchObject({ ok: true, id: created.id, state: 'restored' });
 
-    const lineage = registry.lookupForLoad('Makefile');
+    const lineage = registry.lookupForLoad(storedDocumentPath('Makefile'));
     if (lineage === undefined) throw new Error('Makefile is not live');
     const head = new Y.Doc();
     await replayDocState(db, head, lineage.id, lineage.epoch);
@@ -437,7 +434,7 @@ describe('swapping a stored file for a document at its path', () => {
   });
 
   test('a deleted page comes back as the page at its stored file path', async () => {
-    const deleted = await deletedDocumentWithHistory('notes', '.md', [
+    const deleted = await deletedDocumentWithHistory(storedDocumentPath('notes.md'), [
       '# Notes\n',
       '# Notes\n\nOne.\n',
     ]);
@@ -455,12 +452,11 @@ describe('swapping a stored file for a document at its path', () => {
     expect(swapped).toEqual({
       ok: true,
       id: deleted.id,
-      name: 'notes',
       path: 'notes.md',
       state: 'restored',
     });
     expect(await liveEntriesAt('notes.md')).toEqual(['document']);
-    expect(await headText('notes')).toBe(text);
+    expect(await headText(storedDocumentPath('notes.md'))).toBe(text);
   });
 });
 
@@ -474,12 +470,11 @@ describe('a swap that cannot run leaves the stored file in place', () => {
 
   test('a page holding the name of a text file keeps the text file stored, in both spellings of the page', async () => {
     for (const [page, file] of [
-      ['README', 'README'],
-      ['test.py', 'test.py'],
+      [storedDocumentPath('README.md'), 'README'],
+      [storedDocumentPath('test.py.md'), 'test.py'],
     ] as const) {
       const created = await registry.createSeeded(
         page,
-        '.md',
         seeding,
         sourceUpdate(undefined, '# Page\n'),
       );
@@ -529,8 +524,7 @@ describe('a swap that cannot run leaves the stored file in place', () => {
 
   test('a document already holding the name keeps the stored file stored', async () => {
     const created = await registry.createSeeded(
-      'notes',
-      '',
+      storedDocumentPath('notes'),
       seeding,
       sourceUpdate(undefined, 'plain\n'),
     );
@@ -551,8 +545,7 @@ describe('a swap that cannot run leaves the stored file in place', () => {
 
   test('naming a document that is not deleted is refused', async () => {
     const live = await registry.createSeeded(
-      'other.json',
-      '',
+      storedDocumentPath('other.json'),
       seeding,
       sourceUpdate(undefined, '{}\n'),
     );
@@ -573,7 +566,9 @@ describe('a swap that cannot run leaves the stored file in place', () => {
   });
 
   test('a quarantined deleted document is not restorable and is not replayed, so the migration falls back to a fresh page', async () => {
-    const deleted = await deletedDocumentWithHistory('config.json', '', ['{"a":1}\n']);
+    const deleted = await deletedDocumentWithHistory(storedDocumentPath('config.json'), [
+      '{"a":1}\n',
+    ]);
     const stored = await storeFile('config.json', '{"a":2}\n');
     const [{ epoch } = { epoch: '' }] = (
       await db.query<{ epoch: string }>(
@@ -606,7 +601,9 @@ describe('a swap that cannot run leaves the stored file in place', () => {
   });
 
   test('a fault while the document text is written rolls the whole swap back', async () => {
-    const deleted = await deletedDocumentWithHistory('config.json', '', ['{"a":1}\n']);
+    const deleted = await deletedDocumentWithHistory(storedDocumentPath('config.json'), [
+      '{"a":1}\n',
+    ]);
     const stored = await storeFile('config.json', '{"a":2}\n');
     await db.query(
       `CREATE TRIGGER swap_fault BEFORE INSERT ON doc_updates WHEN NEW.session = '${swapping.session}'

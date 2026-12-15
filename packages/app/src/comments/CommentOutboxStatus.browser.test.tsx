@@ -1,3 +1,4 @@
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { drainIndexedDbAfterEachTest } from './comment-outbox-teardown.test-helper';
 import 'fake-indexeddb/auto';
 import {
@@ -19,7 +20,9 @@ const fixture = vi.hoisted(() => ({
 vi.mock('./use-comment-draft', () => ({ useCommentDraftScope: () => fixture.scope }));
 vi.mock('@/components/PageListContext', async (importOriginal) => {
   const { pageListDouble } = await import('@/components/page-list-double.test-helper');
-  const pageList = pageListDouble({ pages: new Set(['notes/plan']) });
+  const pageList = pageListDouble({
+    pages: createTargetNamespace('document', ['notes/plan.md']),
+  });
   return {
     ...(await importOriginal<typeof import('@/components/PageListContext')>()),
     useOptionalPageList: () => pageList,

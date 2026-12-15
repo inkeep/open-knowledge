@@ -16,7 +16,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { HostNameRules } from '@inkeep/openknowledge-core/asset-naming';
-import { getLogger, localDocExtensions, stageFileContent } from '@inkeep/openknowledge-server';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { getLogger, stageFileContent } from '@inkeep/openknowledge-server';
 import { createBrainRuntime } from '@inkeep/openknowledge-server/brain-runtime';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
@@ -125,7 +127,6 @@ async function fixture(
   const runtime = await createBrainRuntime({
     websiteTransport: { fetch: globalThis.fetch },
 
-    docExtensions: localDocExtensions,
     storage,
     serverInstanceId: 'namespace-holds',
     maxResidentDocuments: 8,
@@ -151,12 +152,12 @@ async function fixture(
   ).rows;
   const documents = new Map(
     rows.map((row) => [
-      storage.docRegistry.nameForId(parseDocId(row.doc_id)) ?? row.name,
+      storage.docRegistry.pathForId(parseDocId(row.doc_id)) ?? storedDocumentPath(row.name),
       { ...row },
     ]),
   );
   const published: string[] = [];
-  const residents = new Map<string, { readonly name: string; readonly document: Y.Doc }>();
+  const residents = new Map<string, { readonly name: DocumentPath; readonly document: Y.Doc }>();
   const projector = new LocalProjector({
     db,
     folder,
@@ -189,9 +190,9 @@ async function fixture(
     },
   });
   resources.sync = sync;
-  const id = (name: string): string => {
-    const row = documents.get(name);
-    if (!row) throw new Error(`Missing imported document ${name}`);
+  const id = (path: DocumentPath): string => {
+    const row = documents.get(path);
+    if (!row) throw new Error(`Missing imported document ${path}`);
     return row.doc_id;
   };
   return {
@@ -208,7 +209,7 @@ async function fixture(
         `${name}.md`,
         randomUUID(),
       ]),
-    recordFileIdentityWithoutBirth: async (name: string, relPath: string) => {
+    recordFileIdentityWithoutBirth: async (path: DocumentPath, relPath: string) => {
       const stat = await lstat(join(folder, relPath), { bigint: true });
       const identity = `${stat.dev}:${stat.ino}`;
       const { rows } = await db.query<{
@@ -219,14 +220,14 @@ async function fixture(
         `UPDATE doc_mapping SET file_identity = ?, file_birth = NULL
         WHERE workspace_id = ? AND doc_id = ?
         RETURNING rel_path, file_identity, file_birth`,
-        [identity, `${bindingId}:${generation}:1`, id(name)],
+        [identity, `${bindingId}:${generation}:1`, id(path)],
       );
       return { identity, rows };
     },
     path: (relPath: string) => join(folder, relPath),
-    editInApp: async (name: string, content: string) => {
-      const row = documents.get(name);
-      if (!row) throw new Error(`Missing imported document ${name}`);
+    editInApp: async (path: DocumentPath, content: string) => {
+      const row = documents.get(path);
+      if (!row) throw new Error(`Missing imported document ${path}`);
       row.update_bytes = stageFileContent(row.update_bytes, content);
       await storage.transactCanonical((tx) =>
         appendLogUpdate(tx, {
@@ -240,18 +241,18 @@ async function fixture(
         }),
       );
     },
-    openInEditor: async (name: string) => {
+    openInEditor: async (name: DocumentPath) => {
       const connection = await runtime.hocuspocus.openDirectConnection(name);
       onTestFinished(() => connection.disconnect());
       const { document } = connection;
       if (!document) throw new Error(`Opened ${name} without a document`);
-      const docId = storage.docRegistry.idForName(name);
+      const docId = storage.docRegistry.idForPath(name);
       if (docId === undefined) throw new Error(`Opened ${name} without a registered id`);
       residents.set(docId, { name, document });
       return document;
     },
-    logged: async (name: string) => {
-      const docId = storage.docRegistry.idForName(name);
+    logged: async (name: DocumentPath) => {
+      const docId = storage.docRegistry.idForPath(name);
       if (docId === undefined) throw new Error(`Missing document ${name}`);
       const replayed = new Y.Doc();
       onTestFinished(() => replayed.destroy());
@@ -265,7 +266,7 @@ async function fixture(
       });
       return replayed;
     },
-    stored: async (name: string) => {
+    stored: async (name: DocumentPath) => {
       const head = await storage.collaborationPersistence.readStoredHead(name);
       return head.ok ? head.content : undefined;
     },
@@ -298,8 +299,11 @@ test('a folder deleted outside the app comes back with the one document whose ed
     'other.md': 'Other base.\n',
   });
   expect(await f.sync.reconcile()).toMatchObject({ namespaceChanges: [], conflicts: [] });
-  await f.editInApp('notes/edited', 'Edited in the app before the folder was deleted.\n');
-  await f.editInApp('other', 'Other edited in the app.\n');
+  await f.editInApp(
+    storedDocumentPath('notes/edited.md'),
+    'Edited in the app before the folder was deleted.\n',
+  );
+  await f.editInApp(storedDocumentPath('other.md'), 'Other edited in the app.\n');
   await rm(f.path('notes'), { recursive: true });
   const pass = await f.sync.reconcile();
   expect(
@@ -308,8 +312,8 @@ test('a folder deleted outside the app comes back with the one document whose ed
       edited: await f.disk('notes/edited.md'),
       untouched: await f.disk('notes/untouched.md'),
       other: await f.disk('other.md'),
-      editedIdentity: f.storage.docRegistry.idForName('notes/edited'),
-      untouchedDeleted: await f.isDeleted(f.id('notes/untouched')),
+      editedIdentity: f.storage.docRegistry.idForPath(storedDocumentPath('notes/edited.md')),
+      untouchedDeleted: await f.isDeleted(f.id(storedDocumentPath('notes/untouched.md'))),
       conflicts: await f.openConflicts(),
     },
     JSON.stringify({ root: f.root }),
@@ -322,7 +326,7 @@ test('a folder deleted outside the app comes back with the one document whose ed
     edited: 'Edited in the app before the folder was deleted.\n',
     untouched: null,
     other: 'Other edited in the app.\n',
-    editedIdentity: f.id('notes/edited'),
+    editedIdentity: f.id(storedDocumentPath('notes/edited.md')),
     untouchedDeleted: true,
     conflicts: [],
   });
@@ -348,7 +352,10 @@ test('a folder deleted outside the app while a document in it waits to save come
   );
   expect(await f.sync.reconcile()).toMatchObject({ namespaceChanges: [], conflicts: [] });
   held.add('notes/edited.md');
-  await f.editInApp('notes/edited', 'Edited in the app before the folder was deleted.\n');
+  await f.editInApp(
+    storedDocumentPath('notes/edited.md'),
+    'Edited in the app before the folder was deleted.\n',
+  );
   await f.sync.reconcile();
   expect(await f.disk('notes/edited.md')).toBe('Edited base.\n');
   await rm(f.path('notes'), { recursive: true });
@@ -362,9 +369,9 @@ test('a folder deleted outside the app while a document in it waits to save come
     {
       edited: await f.disk('notes/edited.md'),
       untouched: await f.disk('notes/untouched.md'),
-      editedIdentity: f.storage.docRegistry.idForName('notes/edited'),
-      editedDeleted: await f.isDeleted(f.id('notes/edited')),
-      untouchedDeleted: await f.isDeleted(f.id('notes/untouched')),
+      editedIdentity: f.storage.docRegistry.idForPath(storedDocumentPath('notes/edited.md')),
+      editedDeleted: await f.isDeleted(f.id(storedDocumentPath('notes/edited.md'))),
+      untouchedDeleted: await f.isDeleted(f.id(storedDocumentPath('notes/untouched.md'))),
       conflicts: await f.openConflicts(),
       last,
     },
@@ -372,7 +379,7 @@ test('a folder deleted outside the app while a document in it waits to save come
   ).toEqual({
     edited: 'Edited in the app before the folder was deleted.\n',
     untouched: null,
-    editedIdentity: f.id('notes/edited'),
+    editedIdentity: f.id(storedDocumentPath('notes/edited.md')),
     editedDeleted: false,
     untouchedDeleted: true,
     conflicts: [],
@@ -390,9 +397,13 @@ test('a document deleted in the app while its file holds an outside edit comes b
     flush: true,
   });
   expect(
-    await f.storage.docRegistry.delete({ scope: 'doc', name: 'a', attribution }),
+    await f.storage.docRegistry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('a.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   const first = await f.sync.reconcile();
   expect(first, JSON.stringify({ root: f.root })).toMatchObject({
     conflicts: [],
@@ -408,11 +419,13 @@ test('a document deleted in the app while its file holds an outside edit comes b
     namespaceChanges: [],
     projection: { conflicts: [] },
   });
-  const readmitted = f.storage.docRegistry.idForName('a');
+  const readmitted = f.storage.docRegistry.idForPath(storedDocumentPath('a.md'));
   expect(readmitted).toBeDefined();
-  expect(readmitted).not.toBe(f.id('a'));
-  expect(await f.isDeleted(f.id('a'))).toBe(true);
-  expect(await f.stored('a')).toBe('A edited outside before the app deleted it.\n');
+  expect(readmitted).not.toBe(f.id(storedDocumentPath('a.md')));
+  expect(await f.isDeleted(f.id(storedDocumentPath('a.md')))).toBe(true);
+  expect(await f.stored(storedDocumentPath('a.md'))).toBe(
+    'A edited outside before the app deleted it.\n',
+  );
   expect(await f.disk('a.md')).toBe('A edited outside before the app deleted it.\n');
   expect(await f.openConflicts()).toEqual([]);
 });
@@ -420,24 +433,27 @@ test('a document deleted in the app while its file holds an outside edit comes b
 test('a recycled file identity beneath the old file name keeps the page held and the new file untouched', async () => {
   const f = await fixture({ 'a.md': 'A base.\n', 'b.md': 'B base.\n' });
   await f.sync.reconcile();
-  await f.editInApp('a', 'A edited in the app.\n');
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('a.md'), 'A edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   await mkdir(f.path('prepared'));
   await rm(f.path('a.md'));
   await rename(f.path('prepared'), f.path('a.md'));
   await writeFile(f.path('a.md/inner.md'), 'Inner.\n', { flag: 'wx', flush: true });
-  const { identity, rows } = await f.recordFileIdentityWithoutBirth('a', 'a.md/inner.md');
+  const { identity, rows } = await f.recordFileIdentityWithoutBirth(
+    storedDocumentPath('a.md'),
+    'a.md/inner.md',
+  );
   expect(rows).toEqual([{ rel_path: 'a.md', file_identity: identity, file_birth: null }]);
 
   const pass = await f.sync.reconcile();
   expect({
-    page: f.storage.docRegistry.idForName('a'),
-    text: await f.stored('a'),
+    page: f.storage.docRegistry.idForPath(storedDocumentPath('a.md')),
+    text: await f.stored(storedDocumentPath('a.md')),
     child: await f.disk('a.md/inner.md'),
     other: await f.disk('b.md'),
     heldNames: pass.heldNames,
   }).toEqual({
-    page: f.id('a'),
+    page: f.id(storedDocumentPath('a.md')),
     text: 'A edited in the app.\n',
     child: 'Inner.\n',
     other: 'B edited in the app.\n',
@@ -448,31 +464,38 @@ test('a recycled file identity beneath the old file name keeps the page held and
   await rmdir(f.path('a.md'));
   await f.sync.reconcile();
   expect({
-    page: f.storage.docRegistry.idForName('a'),
-    text: await f.stored('a'),
+    page: f.storage.docRegistry.idForPath(storedDocumentPath('a.md')),
+    text: await f.stored(storedDocumentPath('a.md')),
     file: await f.disk('a.md'),
-  }).toEqual({ page: f.id('a'), text: 'A edited in the app.\n', file: 'A edited in the app.\n' });
+  }).toEqual({
+    page: f.id(storedDocumentPath('a.md')),
+    text: 'A edited in the app.\n',
+    file: 'A edited in the app.\n',
+  });
 });
 
 test('a genuine rename with unknown birth keeps its file identity and pending edit', async () => {
   const f = await fixture({ 'a.md': 'A base.\n' });
   await f.sync.reconcile();
   const before = await lstat(f.path('a.md'), { bigint: true });
-  await f.editInApp('a', 'A edited in the app.\n');
+  await f.editInApp(storedDocumentPath('a.md'), 'A edited in the app.\n');
   await rename(f.path('a.md'), f.path('a.md-moved.md'));
-  const { identity, rows } = await f.recordFileIdentityWithoutBirth('a', 'a.md-moved.md');
+  const { identity, rows } = await f.recordFileIdentityWithoutBirth(
+    storedDocumentPath('a.md'),
+    'a.md-moved.md',
+  );
   expect(identity).toBe(`${before.dev}:${before.ino}`);
   expect(rows).toEqual([{ rel_path: 'a.md', file_identity: identity, file_birth: null }]);
 
   const pass = await f.sync.reconcile();
   expect({
-    page: f.storage.docRegistry.idForName('a.md-moved'),
-    text: await f.stored('a.md-moved'),
+    page: f.storage.docRegistry.idForPath(storedDocumentPath('a.md-moved.md')),
+    text: await f.stored(storedDocumentPath('a.md-moved.md')),
     file: await f.disk('a.md-moved.md'),
     oldFile: await f.disk('a.md'),
     heldNames: pass.heldNames,
   }).toEqual({
-    page: f.id('a'),
+    page: f.id(storedDocumentPath('a.md')),
     text: 'A edited in the app.\n',
     file: 'A edited in the app.\n',
     oldFile: null,
@@ -490,31 +513,39 @@ test('a new file in a recreated folder that reuses a removed page file identity 
   await mkdir(f.path('notes'));
   await writeFile(f.path('notes/alpha.md'), 'Tomatoes need sun.\n', { flag: 'wx', flush: true });
   await writeFile(f.path('notes/omega.md'), 'Rosemary is hardy.\n', { flag: 'wx', flush: true });
-  const { identity, rows } = await f.recordFileIdentityWithoutBirth('notes/beta', 'notes/omega.md');
+  const { identity, rows } = await f.recordFileIdentityWithoutBirth(
+    storedDocumentPath('notes/beta.md'),
+    'notes/omega.md',
+  );
   expect(rows).toEqual([{ rel_path: 'notes/beta.md', file_identity: identity, file_birth: null }]);
 
   await f.sync.reconcile();
-  const omega = f.storage.docRegistry.idForName('notes/omega');
+  const omega = f.storage.docRegistry.idForPath(storedDocumentPath('notes/omega.md'));
   expect({
-    omegaIsBeta: omega === f.id('notes/beta'),
-    omegaText: await f.stored('notes/omega'),
-    beta: f.storage.docRegistry.idForName('notes/beta'),
-    betaDeleted: await f.isDeleted(f.id('notes/beta')),
-    alpha: f.storage.docRegistry.idForName('notes/alpha'),
+    omegaIsBeta: omega === f.id(storedDocumentPath('notes/beta.md')),
+    omegaText: await f.stored(storedDocumentPath('notes/omega.md')),
+    beta: f.storage.docRegistry.idForPath(storedDocumentPath('notes/beta.md')),
+    betaDeleted: await f.isDeleted(f.id(storedDocumentPath('notes/beta.md'))),
+    alpha: f.storage.docRegistry.idForPath(storedDocumentPath('notes/alpha.md')),
   }).toEqual({
     omegaIsBeta: false,
     omegaText: 'Rosemary is hardy.\n',
     beta: undefined,
     betaDeleted: true,
-    alpha: f.id('notes/alpha'),
+    alpha: f.id(storedDocumentPath('notes/alpha.md')),
   });
 });
 
 test('an app rename and a different rename on disk keep both paths', async () => {
   const f = await fixture({ 'a.md': 'A base.\n', 'b.md': 'B base.\n' });
-  await f.editInApp('a', 'A edited in the app.\n');
+  await f.editInApp(storedDocumentPath('a.md'), 'A edited in the app.\n');
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'a', to: 'renamed', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('a.md'),
+      to: storedDocumentPath('renamed.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   await rename(f.path('a.md'), f.path('moved.md'));
   await writeFile(f.path('moved.md'), 'A edited outside after the move.\n', { flush: true });
@@ -524,13 +555,15 @@ test('an app rename and a different rename on disk keep both paths', async () =>
     namespaceChanges: [],
     projection: { conflicts: [] },
   });
-  expect(f.storage.docRegistry.idForName('renamed')).toBe(f.id('a'));
-  const moved = f.storage.docRegistry.idForName('moved');
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'))).toBe(
+    f.id(storedDocumentPath('a.md')),
+  );
+  const moved = f.storage.docRegistry.idForPath(storedDocumentPath('moved.md'));
   expect(moved).toBeDefined();
-  expect(moved).not.toBe(f.id('a'));
+  expect(moved).not.toBe(f.id(storedDocumentPath('a.md')));
   expect(await f.disk('renamed.md')).toBe('A edited in the app.\n');
   expect(await f.disk('moved.md')).toBe('A edited outside after the move.\n');
-  expect(await f.stored('moved')).toBe('A edited outside after the move.\n');
+  expect(await f.stored(storedDocumentPath('moved.md'))).toBe('A edited outside after the move.\n');
   expect(await f.disk('a.md')).toBeNull();
   expect(await f.openConflicts()).toEqual([]);
   expect(await f.sync.reconcile()).toMatchObject({
@@ -544,7 +577,12 @@ test('an app rename and a different rename on disk keep both paths', async () =>
 test('an app rename and the same rename on disk settle as one document', async () => {
   const f = await fixture({ 'a.md': 'A base.\n', 'b.md': 'B base.\n' });
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'a', to: 'same', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('a.md'),
+      to: storedDocumentPath('same.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   await rename(f.path('a.md'), f.path('same.md'));
   const pass = await f.sync.reconcile();
@@ -553,8 +591,10 @@ test('an app rename and the same rename on disk settle as one document', async (
     namespaceChanges: [],
     projection: { conflicts: [] },
   });
-  expect(f.storage.docRegistry.idForName('same')).toBe(f.id('a'));
-  expect(f.storage.docRegistry.list().toSorted()).toEqual(['b', 'same']);
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('same.md'))).toBe(
+    f.id(storedDocumentPath('a.md')),
+  );
+  expect(f.storage.docRegistry.list().toSorted()).toEqual(['b.md', 'same.md']);
   expect(await f.disk('same.md')).toBe('A base.\n');
   expect(await f.disk('a.md')).toBeNull();
   expect(await f.openConflicts()).toEqual([]);
@@ -568,7 +608,12 @@ test('an app rename and the same rename on disk settle as one document', async (
 test('an app rename whose old file was deleted on disk publishes at the new path', async () => {
   const f = await fixture({ 'a.md': 'A base.\n', 'b.md': 'B base.\n' });
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'a', to: 'renamed', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('a.md'),
+      to: storedDocumentPath('renamed.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   await rm(f.path('a.md'));
   const pass = await f.sync.reconcile();
@@ -577,7 +622,9 @@ test('an app rename whose old file was deleted on disk publishes at the new path
     namespaceChanges: [],
     projection: { settled: 1, conflicts: [] },
   });
-  expect(f.storage.docRegistry.idForName('renamed')).toBe(f.id('a'));
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'))).toBe(
+    f.id(storedDocumentPath('a.md')),
+  );
   expect(await f.disk('renamed.md')).toBe('A base.\n');
   expect(await f.disk('a.md')).toBeNull();
   expect(await f.openConflicts()).toEqual([]);
@@ -594,7 +641,7 @@ test('an app folder rename whose old folder was deleted on disk publishes the fo
     await f.storage.docRegistry.rename({ scope: 'subtree', from: 'sub', to: 'sub2', attribution }),
   ).toMatchObject({ ok: true });
   await rm(f.path('sub'), { recursive: true });
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   const pass = await f.sync.reconcile();
   expect(pass, JSON.stringify({ root: f.root })).toMatchObject({
     conflicts: [],
@@ -602,8 +649,12 @@ test('an app folder rename whose old folder was deleted on disk publishes the fo
     projection: { settled: 3, conflicts: [] },
   });
   expect(pass.projection.heldFolders).toBeUndefined();
-  expect(f.storage.docRegistry.idForName('sub2/inside')).toBe(f.id('sub/inside'));
-  expect(f.storage.docRegistry.idForName('sub2/deep/note')).toBe(f.id('sub/deep/note'));
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('sub2/inside.md'))).toBe(
+    f.id(storedDocumentPath('sub/inside.md')),
+  );
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('sub2/deep/note.md'))).toBe(
+    f.id(storedDocumentPath('sub/deep/note.md')),
+  );
   expect(await f.disk('sub2/inside.md')).toBe('Inside base.\n');
   expect(await f.disk('sub2/deep/note.md')).toBe('Note base.\n');
   expect(await f.disk('b.md')).toBe('B edited in the app.\n');
@@ -640,7 +691,7 @@ test('a folder moved out of a renamed parent after its old folder was deleted ke
     projection: { conflicts: [] },
   });
   expect(later.projection.heldFolders).toBeUndefined();
-  expect(await f.stored('aa/sub/new')).toBe('New outside.\n');
+  expect(await f.stored(storedDocumentPath('aa/sub/new.md'))).toBe('New outside.\n');
   expect(await f.disk('z/inside.md')).toBe('Inside base.\n');
   expect(await f.openConflicts()).toEqual([]);
   await expect(f.sync.withFilesSettled(async () => 'ran')).resolves.toBe('ran');
@@ -661,7 +712,9 @@ test('an app folder rename whose old folder was deleted on disk publishes into a
     projection: { settled: 1, conflicts: [] },
   });
   expect(pass.projection.heldFolders).toBeUndefined();
-  expect(f.storage.docRegistry.idForName('sub2/inside')).toBe(f.id('sub/inside'));
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('sub2/inside.md'))).toBe(
+    f.id(storedDocumentPath('sub/inside.md')),
+  );
   expect(await f.disk('sub2/inside.md')).toBe('Inside base.\n');
   expect(existsSync(f.path('sub'))).toBe(false);
   expect(await f.openConflicts()).toEqual([]);
@@ -686,7 +739,7 @@ test('a folder taken in from disk and renamed in the app before a pass projects 
     namespaceChanges: [],
   });
   projectingDeferred = false;
-  const a = f.storage.docRegistry.idForName('notes/a');
+  const a = f.storage.docRegistry.idForPath(storedDocumentPath('notes/a.md'));
   expect(a).toBeDefined();
 
   expect(
@@ -711,7 +764,7 @@ test('a folder taken in from disk and renamed in the app before a pass projects 
       .folderGraph()
       .map((folder) => folder.path)
       .sort(),
-    renamedPage: f.storage.docRegistry.idForName('renamed/a'),
+    renamedPage: f.storage.docRegistry.idForPath(storedDocumentPath('renamed/a.md')),
   }).toEqual({
     a: 'A outside.\n',
     c: 'C outside.\n',
@@ -744,7 +797,7 @@ test('a folder holding only a subfolder of pages, taken in from disk and renamed
     namespaceChanges: [],
   });
   projectingDeferred = false;
-  const x = f.storage.docRegistry.idForName('notes/sub/x');
+  const x = f.storage.docRegistry.idForPath(storedDocumentPath('notes/sub/x.md'));
   expect(x).toBeDefined();
 
   expect(
@@ -767,7 +820,7 @@ test('a folder holding only a subfolder of pages, taken in from disk and renamed
       .folderGraph()
       .map((folder) => folder.path)
       .sort(),
-    renamedPage: f.storage.docRegistry.idForName('renamed/sub/x'),
+    renamedPage: f.storage.docRegistry.idForPath(storedDocumentPath('renamed/sub/x.md')),
   }).toEqual({
     x: 'X outside.\n',
     oldFolder: false,
@@ -794,7 +847,9 @@ test('a folder a page was moved into on disk, renamed in the app before a pass p
     namespaceChanges: [],
   });
   projectingDeferred = false;
-  expect(f.storage.docRegistry.idForName('notes/a')).toBe(f.id('a'));
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('notes/a.md'))).toBe(
+    f.id(storedDocumentPath('a.md')),
+  );
 
   expect(
     await f.storage.docRegistry.rename({
@@ -817,12 +872,12 @@ test('a folder a page was moved into on disk, renamed in the app before a pass p
       .folderGraph()
       .map((folder) => folder.path)
       .sort(),
-    renamedPage: f.storage.docRegistry.idForName('renamed/a'),
+    renamedPage: f.storage.docRegistry.idForPath(storedDocumentPath('renamed/a.md')),
   }).toEqual({
     a: 'A base.\n',
     oldFolder: false,
     folders: ['', 'renamed'],
-    renamedPage: f.id('a'),
+    renamedPage: f.id(storedDocumentPath('a.md')),
   });
 });
 
@@ -830,28 +885,28 @@ test('an undecodable file holds only its own document, which keeps both versions
   const f = await fixture({ 'a.md': 'A base.\n', 'b.md': 'B base.\n' });
   const undecodable = Buffer.from([0xff, 0xfe, 0x41, 0x0a]);
   await writeFile(f.path('a.md'), undecodable, { flush: true });
-  await f.editInApp('a', 'A base.\n\nA edited in the app.\n');
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('a.md'), 'A base.\n\nA edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   await writeFile(f.path('c.md'), 'C created outside.\n', { flush: true });
   const pass = await f.sync.reconcile();
   expect(pass, JSON.stringify({ root: f.root })).toMatchObject({
     accepted: 1,
-    conflicts: [f.id('a')],
+    conflicts: [f.id(storedDocumentPath('a.md'))],
     namespaceChanges: [],
     unreadable: ['a.md'],
     projection: { settled: 2, conflicts: [] },
   });
   expect(await readFile(f.path('a.md'))).toEqual(undecodable);
-  await expect(f.sync.flushDocuments([f.id('b')])).resolves.toBeUndefined();
-  await expect(f.sync.flushDocuments([f.id('a')])).rejects.toThrow(
+  await expect(f.sync.flushDocuments([f.id(storedDocumentPath('b.md'))])).resolves.toBeUndefined();
+  await expect(f.sync.flushDocuments([f.id(storedDocumentPath('a.md'))])).rejects.toThrow(
     'Local document a.md is held (files that are not valid UTF-8: a.md;',
   );
   await expect(f.sync.withFilesSettled(async () => 'ran')).rejects.toThrow(
     'Local files have unresolved changes (files that are not valid UTF-8: a.md;',
   );
   expect(await f.disk('b.md')).toBe('B edited in the app.\n');
-  expect(await f.stored('c')).toBe('C created outside.\n');
-  expect(await f.stored('a')).toBe('A base.\n\nA edited in the app.\n');
+  expect(await f.stored(storedDocumentPath('c.md'))).toBe('C created outside.\n');
+  expect(await f.stored(storedDocumentPath('a.md'))).toBe('A base.\n\nA edited in the app.\n');
   expect(await f.openConflicts()).toEqual([]);
   await writeFile(f.path('a.md'), 'A base.\n\nA repaired outside.\n', { flush: true });
   const repaired = await f.sync.reconcile();
@@ -864,7 +919,7 @@ test('an undecodable file holds only its own document, which keeps both versions
   const merged = await f.disk('a.md');
   expect(merged).toContain('A edited in the app.');
   expect(merged).toContain('A repaired outside.');
-  expect(await f.stored('a')).toBe(merged);
+  expect(await f.stored(storedDocumentPath('a.md'))).toBe(merged);
 });
 
 test('a tracked file excluded from sync holds only its own document', async () => {
@@ -874,22 +929,24 @@ test('a tracked file excluded from sync holds only its own document', async () =
     (relPath) => excluding && relPath === 'kept/a.md',
   );
   excluding = true;
-  await f.editInApp('kept/a', 'A edited in the app while excluded.\n');
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('kept/a.md'), 'A edited in the app while excluded.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   await writeFile(f.path('kept/a.md'), 'A edited outside while excluded.\n', { flush: true });
   const pass = await f.sync.reconcile();
   expect(pass, JSON.stringify({ root: f.root })).toMatchObject({
     conflicts: [],
     namespaceChanges: ['kept/a.md'],
-    held: [f.id('kept/a')],
+    held: [f.id(storedDocumentPath('kept/a.md'))],
     projection: { settled: 1, conflicts: [] },
   });
   expect(await f.disk('b.md')).toBe('B edited in the app.\n');
   expect(await f.disk('kept/a.md')).toBe('A edited outside while excluded.\n');
-  expect(await f.stored('kept/a')).toBe('A edited in the app while excluded.\n');
-  expect(await f.isDeleted(f.id('kept/a'))).toBe(false);
-  await expect(f.sync.flushDocuments([f.id('b')])).resolves.toBeUndefined();
-  await expect(f.sync.flushDocuments([f.id('kept/a')])).rejects.toThrow(
+  expect(await f.stored(storedDocumentPath('kept/a.md'))).toBe(
+    'A edited in the app while excluded.\n',
+  );
+  expect(await f.isDeleted(f.id(storedDocumentPath('kept/a.md')))).toBe(false);
+  await expect(f.sync.flushDocuments([f.id(storedDocumentPath('b.md'))])).resolves.toBeUndefined();
+  await expect(f.sync.flushDocuments([f.id(storedDocumentPath('kept/a.md'))])).rejects.toThrow(
     'Local document kept/a.md is held (unplaced paths: kept/a.md)',
   );
 });
@@ -900,18 +957,18 @@ test('a tracked ._ sidecar the built-in rule now excludes is retired even with a
     { 'notes/._iota.md': 'Mac OS X sidecar\n', 'kept/a.md': 'A base.\n', 'b.md': 'B base.\n' },
     (relPath) => excluding && (relPath === 'notes/._iota.md' || relPath === 'kept/a.md'),
   );
-  const sidecar = f.id('notes/._iota');
+  const sidecar = f.id(storedDocumentPath('notes/._iota.md'));
   excluding = true;
-  await f.editInApp('notes/._iota', 'Edited in the app.\n');
+  await f.editInApp(storedDocumentPath('notes/._iota.md'), 'Edited in the app.\n');
   const pass = await f.sync.reconcile();
   expect(pass, JSON.stringify({ root: f.root })).toMatchObject({
     conflicts: [],
     namespaceChanges: ['kept/a.md'],
-    held: [f.id('kept/a')],
+    held: [f.id(storedDocumentPath('kept/a.md'))],
   });
   expect(await f.isDeleted(sidecar)).toBe(true);
   expect(await f.disk('notes/._iota.md')).toBe('Mac OS X sidecar\n');
-  expect(await f.isDeleted(f.id('kept/a'))).toBe(false);
+  expect(await f.isDeleted(f.id(storedDocumentPath('kept/a.md')))).toBe(false);
 });
 
 test('a settled document whose file becomes excluded restores no disk acknowledgement, in bulk or on its own, and reads as held', async () => {
@@ -920,39 +977,39 @@ test('a settled document whose file becomes excluded restores no disk acknowledg
     { 'kept/a.md': 'A base.\n', 'b.md': 'B base.\n' },
     (relPath) => excluding && relPath === 'kept/a.md',
   );
-  await f.editInApp('kept/a', 'A edited in the app.\n');
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('kept/a.md'), 'A edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   await f.sync.reconcile();
-  const before: string[] = [];
+  const before: DocumentPath[] = [];
   await f.sync.restoreDiskAcks((name) => before.push(name));
-  expect(before).toEqual(expect.arrayContaining(['kept/a', 'b']));
-  expect(await f.sync.restoreDiskAck('kept/a')).toBeInstanceOf(Uint8Array);
-  expect(f.sync.isHeld('kept/a')).toBe(false);
+  expect(before).toEqual(expect.arrayContaining(['kept/a.md', 'b.md']));
+  expect(await f.sync.restoreDiskAck(storedDocumentPath('kept/a.md'))).toBeInstanceOf(Uint8Array);
+  expect(f.sync.isHeld(storedDocumentPath('kept/a.md'))).toBe(false);
   excluding = true;
-  const after: string[] = [];
+  const after: DocumentPath[] = [];
   await f.sync.restoreDiskAcks((name) => after.push(name));
-  expect(after).toContain('b');
-  expect(after).not.toContain('kept/a');
-  expect(await f.sync.restoreDiskAck('kept/a')).toBeUndefined();
-  expect(await f.sync.restoreDiskAck('b')).toBeInstanceOf(Uint8Array);
-  expect(f.sync.isHeld('kept/a')).toBe(true);
-  expect(f.sync.isHeld('b')).toBe(false);
+  expect(after).toContain('b.md');
+  expect(after).not.toContain('kept/a.md');
+  expect(await f.sync.restoreDiskAck(storedDocumentPath('kept/a.md'))).toBeUndefined();
+  expect(await f.sync.restoreDiskAck(storedDocumentPath('b.md'))).toBeInstanceOf(Uint8Array);
+  expect(f.sync.isHeld(storedDocumentPath('kept/a.md'))).toBe(true);
+  expect(f.sync.isHeld(storedDocumentPath('b.md'))).toBe(false);
 });
 
 test('a file renamed on disk and then made undecodable holds the document it came from instead of deleting it', async () => {
   const f = await fixture({ 'a.md': 'A base.\n', 'b.md': 'B base.\n' });
   await rename(f.path('a.md'), f.path('moved.md'));
   await writeFile(f.path('moved.md'), Buffer.from([0xff, 0xfe, 0x41, 0x0a]), { flush: true });
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   const pass = await f.sync.reconcile();
   expect(pass, JSON.stringify({ root: f.root })).toMatchObject({
     namespaceChanges: [],
-    held: [f.id('a')],
+    held: [f.id(storedDocumentPath('a.md'))],
     unreadable: ['moved.md'],
     projection: { settled: 1, conflicts: [] },
   });
-  expect(await f.isDeleted(f.id('a'))).toBe(false);
-  expect(await f.stored('a')).toBe('A base.\n');
+  expect(await f.isDeleted(f.id(storedDocumentPath('a.md')))).toBe(false);
+  expect(await f.stored(storedDocumentPath('a.md'))).toBe('A base.\n');
   expect(await f.disk('a.md')).toBeNull();
   expect(await f.disk('b.md')).toBe('B edited in the app.\n');
 });
@@ -966,17 +1023,17 @@ test('a deleted folder that still holds an excluded document holds only that fol
   expect(await f.sync.reconcile()).toMatchObject({ namespaceChanges: [], conflicts: [] });
   excluding = true;
   await rm(f.path('notes'), { recursive: true });
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   const pass = await f.sync.reconcile();
   expect(pass, JSON.stringify({ root: f.root })).toMatchObject({
     conflicts: [],
     namespaceChanges: ['notes/a.md', 'notes'],
-    held: [f.id('notes/a')],
+    held: [f.id(storedDocumentPath('notes/a.md'))],
     projection: { settled: 1, conflicts: [] },
   });
   expect(await f.disk('b.md')).toBe('B edited in the app.\n');
   expect(await f.disk('notes/a.md')).toBeNull();
-  expect(await f.stored('notes/a')).toBe('A base.\n');
+  expect(await f.stored(storedDocumentPath('notes/a.md'))).toBe('A base.\n');
 });
 
 function skillFolderFixture() {
@@ -1006,14 +1063,16 @@ test('a skill folder deleted outside the app deletes its documents instead of ho
   skill.track(f.path('.agents/skills/vanish'));
   expect(await f.sync.reconcile()).toMatchObject({ namespaceChanges: [], conflicts: [] });
   await rm(f.path('.agents'), { recursive: true });
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   const pass = await f.sync.reconcile();
   expect(
     {
       pass,
       held: pass.held,
-      manifestDeleted: await f.isDeleted(f.id('.agents/skills/vanish/SKILL')),
-      notesDeleted: await f.isDeleted(f.id('.agents/skills/vanish/notes')),
+      manifestDeleted: await f.isDeleted(
+        f.id(storedDocumentPath('.agents/skills/vanish/SKILL.md')),
+      ),
+      notesDeleted: await f.isDeleted(f.id(storedDocumentPath('.agents/skills/vanish/notes.md'))),
       folder: await f.disk('.agents'),
       other: await f.disk('b.md'),
     },
@@ -1052,23 +1111,28 @@ test('a skill whose folder stays on disk without its SKILL.md holds its document
     expect.arrayContaining(['.agents/skills/kept/SKILL.md', '.agents/skills/kept/notes.md']),
   );
   expect(pass.held).toEqual(
-    expect.arrayContaining([f.id('.agents/skills/kept/SKILL'), f.id('.agents/skills/kept/notes')]),
+    expect.arrayContaining([
+      f.id(storedDocumentPath('.agents/skills/kept/SKILL.md')),
+      f.id(storedDocumentPath('.agents/skills/kept/notes.md')),
+    ]),
   );
-  expect(await f.isDeleted(f.id('.agents/skills/kept/SKILL'))).toBe(false);
-  expect(await f.isDeleted(f.id('.agents/skills/kept/notes'))).toBe(false);
+  expect(await f.isDeleted(f.id(storedDocumentPath('.agents/skills/kept/SKILL.md')))).toBe(false);
+  expect(await f.isDeleted(f.id(storedDocumentPath('.agents/skills/kept/notes.md')))).toBe(false);
   expect(await f.disk('.agents/skills/kept/notes.md')).toBe('Notes.\n');
 });
 
 test('a file created at the path of an empty page not yet written becomes that page', async () => {
   const f = await fixture({ 'b.md': 'B base.\n' });
-  expect(await f.storage.docRegistry.create('new', '.md', attribution)).toMatchObject({
+  expect(
+    await f.storage.docRegistry.create(storedDocumentPath('new.md'), attribution),
+  ).toMatchObject({
     ok: true,
   });
-  const created = f.storage.docRegistry.idForName('new');
+  const created = f.storage.docRegistry.idForPath(storedDocumentPath('new.md'));
   await writeFile(f.path('new.md'), 'Created outside before the page was written.\n', {
     flush: true,
   });
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   const pass = await f.sync.reconcile();
   expect(pass, JSON.stringify({ root: f.root })).toMatchObject({
     accepted: 1,
@@ -1078,8 +1142,8 @@ test('a file created at the path of an empty page not yet written becomes that p
   });
   expect(pass.held).toBeUndefined();
   expect({
-    identity: f.storage.docRegistry.idForName('new'),
-    page: await f.stored('new'),
+    identity: f.storage.docRegistry.idForPath(storedDocumentPath('new.md')),
+    page: await f.stored(storedDocumentPath('new.md')),
     disk: await f.disk('new.md'),
     b: await f.disk('b.md'),
     conflicts: await f.openConflicts(),
@@ -1109,11 +1173,13 @@ function blocks(document: Y.Doc): unknown[] {
 
 test('a file created at the path of an empty page open in the editor shows only the file in the editor', async () => {
   const f = await fixture({ 'b.md': 'B base.\n' });
-  expect(await f.storage.docRegistry.create('new', '.md', attribution)).toMatchObject({
+  expect(
+    await f.storage.docRegistry.create(storedDocumentPath('new.md'), attribution),
+  ).toMatchObject({
     ok: true,
   });
-  const created = f.storage.docRegistry.idForName('new');
-  const editor = await f.openInEditor('new');
+  const created = f.storage.docRegistry.idForPath(storedDocumentPath('new.md'));
+  const editor = await f.openInEditor(storedDocumentPath('new.md'));
   expect(blocks(editor)).toEqual(['<paragraph></paragraph>']);
   await writeFile(f.path('new.md'), 'Created outside.\n', { flush: true });
 
@@ -1121,7 +1187,7 @@ test('a file created at the path of an empty page open in the editor shows only 
   expect(f.published).toEqual([created]);
   expect(editor.getText('source').toString()).toBe('Created outside.\n');
   expect(blocks(editor)).toEqual(['<paragraph>Created outside.</paragraph>']);
-  const logged = await f.logged('new');
+  const logged = await f.logged(storedDocumentPath('new.md'));
   expect(logged.store.pendingStructs).toBeNull();
   expect(blocks(logged)).toEqual(['<paragraph>Created outside.</paragraph>']);
 });
@@ -1129,10 +1195,12 @@ test('a file created at the path of an empty page open in the editor shows only 
 test('an empty page whose first write found a file at its path becomes that file', async () => {
   const f = await fixture({ 'b.md': 'B base.\n' });
   await writeFile(f.path('new.md'), 'On disk before the page was created.\n', { flush: true });
-  expect(await f.storage.docRegistry.create('new', '.md', attribution)).toMatchObject({
+  expect(
+    await f.storage.docRegistry.create(storedDocumentPath('new.md'), attribution),
+  ).toMatchObject({
     ok: true,
   });
-  const created = f.storage.docRegistry.idForName('new');
+  const created = f.storage.docRegistry.idForPath(storedDocumentPath('new.md'));
   expect(await f.projector.drain()).toEqual({ settled: 0, conflicts: [created] });
   expect(await f.openConflicts()).toEqual(['external-edit']);
   const pass = await f.sync.reconcile();
@@ -1142,7 +1210,7 @@ test('an empty page whose first write found a file at its path becomes that file
   });
   expect(pass.held).toBeUndefined();
   expect({
-    page: await f.stored('new'),
+    page: await f.stored(storedDocumentPath('new.md')),
     disk: await f.disk('new.md'),
     conflicts: await f.openConflicts(),
     published: f.published,
@@ -1164,25 +1232,26 @@ test('a file created at the path of a page with its own unwritten text holds onl
   const f = await fixture({ 'b.md': 'B base.\n' });
   expect(
     await f.storage.docRegistry.createSeeded(
-      'new',
-      '.md',
+      storedDocumentPath('new.md'),
       attribution,
       stageFileContent(undefined, 'Typed in the app before the page was written.\n'),
     ),
   ).toMatchObject({ ok: true });
-  const created = f.storage.docRegistry.idForName('new');
+  const created = f.storage.docRegistry.idForPath(storedDocumentPath('new.md'));
   expect(created).toBeDefined();
   await writeFile(f.path('new.md'), 'Created outside before the page was written.\n', {
     flush: true,
   });
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
   const pass = await f.sync.reconcile();
   expect(pass, JSON.stringify({ root: f.root })).toMatchObject({
     namespaceChanges: ['new.md'],
     held: [created],
     projection: { settled: 1, conflicts: [] },
   });
-  expect(await f.stored('new')).toBe('Typed in the app before the page was written.\n');
+  expect(await f.stored(storedDocumentPath('new.md'))).toBe(
+    'Typed in the app before the page was written.\n',
+  );
   expect(await f.disk('b.md')).toBe('B edited in the app.\n');
   expect(await f.disk('new.md')).toBe('Created outside before the page was written.\n');
 });
@@ -1194,29 +1263,33 @@ test('a page whose first write met a file at its path reaches disk at its new na
   });
   expect(
     await f.storage.docRegistry.createSeeded(
-      'new',
-      '.md',
+      storedDocumentPath('new.md'),
       attribution,
       stageFileContent(undefined, 'Typed in the app before the page was written.\n'),
     ),
   ).toMatchObject({ ok: true });
-  const typed = f.storage.docRegistry.idForName('new');
+  const typed = f.storage.docRegistry.idForPath(storedDocumentPath('new.md'));
   expect(await f.projector.drain()).toEqual({ settled: 0, conflicts: [typed] });
   expect(await f.openConflicts()).toEqual(['external-edit']);
   expect(await f.sync.reconcile()).toMatchObject({ namespaceChanges: ['new.md'], held: [typed] });
 
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'new', to: 'typed', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('new.md'),
+      to: storedDocumentPath('typed.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   await f.sync.reconcile();
-  const outside = f.storage.docRegistry.idForName('new');
+  const outside = f.storage.docRegistry.idForPath(storedDocumentPath('new.md'));
   expect(outside).toBeDefined();
   expect(outside).not.toBe(typed);
-  expect(f.storage.docRegistry.idForName('typed')).toBe(typed);
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('typed.md'))).toBe(typed);
   expect({
-    typedPage: await f.stored('typed'),
+    typedPage: await f.stored(storedDocumentPath('typed.md')),
     typedDisk: await f.disk('typed.md'),
-    newPage: await f.stored('new'),
+    newPage: await f.stored(storedDocumentPath('new.md')),
     newDisk: await f.disk('new.md'),
     conflicts: await f.openConflicts(),
   }).toEqual({
@@ -1240,24 +1313,33 @@ test('a page whose first write met a file at its path keeps that conflict when r
   });
   expect(
     await f.storage.docRegistry.createSeeded(
-      'new',
-      '.md',
+      storedDocumentPath('new.md'),
       attribution,
       stageFileContent(undefined, 'Typed in the app before the page was written.\n'),
     ),
   ).toMatchObject({ ok: true });
-  const typed = f.storage.docRegistry.idForName('new');
+  const typed = f.storage.docRegistry.idForPath(storedDocumentPath('new.md'));
   expect(await f.projector.drain()).toEqual({ settled: 0, conflicts: [typed] });
 
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'new', to: 'typed', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('new.md'),
+      to: storedDocumentPath('typed.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'typed', to: 'new', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('typed.md'),
+      to: storedDocumentPath('new.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   expect(await f.sync.reconcile()).toMatchObject({ namespaceChanges: ['new.md'], held: [typed] });
   expect({
-    page: await f.stored('new'),
+    page: await f.stored(storedDocumentPath('new.md')),
     disk: await f.disk('new.md'),
     typedDisk: await f.disk('typed.md'),
     conflicts: await f.openConflicts(),
@@ -1271,14 +1353,19 @@ test('a page whose first write met a file at its path keeps that conflict when r
 
 test('an outside edit to a published page whose app edit conflicted with it survives the page being renamed in the app', async () => {
   const f = await fixture({ 'old.md': 'Old base.\n', 'b.md': 'B base.\n' });
-  const page = f.id('old');
-  await f.editInApp('old', 'Edited in the app.\n');
+  const page = f.id(storedDocumentPath('old.md'));
+  await f.editInApp(storedDocumentPath('old.md'), 'Edited in the app.\n');
   await writeFile(f.path('old.md'), 'Edited outside.\n', { flush: true });
   expect(await f.projector.drain()).toEqual({ settled: 0, conflicts: [page] });
   expect(await f.openConflicts()).toEqual(['external-edit']);
 
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'old', to: 'renamed', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('old.md'),
+      to: storedDocumentPath('renamed.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   expect(await f.projector.drain()).toEqual({ settled: 0, conflicts: [page] });
   expect({
@@ -1292,9 +1379,9 @@ test('an outside edit to a published page whose app edit conflicted with it surv
   });
 
   await f.sync.reconcile();
-  expect(f.storage.docRegistry.idForName('renamed')).toBe(page);
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'))).toBe(page);
   expect({
-    page: await f.stored('renamed'),
+    page: await f.stored(storedDocumentPath('renamed.md')),
     renamedDisk: await f.disk('renamed.md'),
     oldDisk: await f.disk('old.md'),
     conflicts: await f.openConflicts(),
@@ -1310,14 +1397,13 @@ test('a page whose name this computer cannot hold stays in the app with its reas
   const f = await fixture({ 'b.md': 'B base.\n' }, undefined, 'windows');
   expect(
     await f.storage.docRegistry.createSeeded(
-      'ideas/What?',
-      '.md',
+      storedDocumentPath('ideas/What?.md'),
       attribution,
       stageFileContent(undefined, 'Typed in the app.\n'),
     ),
   ).toMatchObject({ ok: true });
-  const created = f.storage.docRegistry.idForName('ideas/What?');
-  await f.editInApp('b', 'B edited in the app.\n');
+  const created = f.storage.docRegistry.idForPath(storedDocumentPath('ideas/What?.md'));
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
 
   const pass = await f.sync.reconcile();
   expect(pass.heldNames, JSON.stringify({ root: f.root })).toEqual([
@@ -1325,19 +1411,19 @@ test('a page whose name this computer cannot hold stays in the app with its reas
   ]);
   expect(await f.disk('ideas/What?.md')).toBeNull();
   expect(await f.disk('b.md')).toBe('B edited in the app.\n');
-  expect(await f.stored('ideas/What?')).toBe('Typed in the app.\n');
+  expect(await f.stored(storedDocumentPath('ideas/What?.md'))).toBe('Typed in the app.\n');
 
   expect(
     await f.storage.docRegistry.rename({
       scope: 'doc',
-      from: 'ideas/What?',
-      to: 'ideas/What',
+      from: storedDocumentPath('ideas/What?.md'),
+      to: storedDocumentPath('ideas/What.md'),
       attribution,
     }),
   ).toMatchObject({ ok: true });
   const released = await f.sync.reconcile();
   expect(released.heldNames).toBeUndefined();
-  expect(f.storage.docRegistry.idForName('ideas/What')).toBe(created);
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('ideas/What.md'))).toBe(created);
   expect(await f.disk('ideas/What.md')).toBe('Typed in the app.\n');
 });
 
@@ -1345,14 +1431,18 @@ test('an agent write to a page whose name this computer cannot hold answers that
   const f = await fixture({ 'b.md': 'B base.\n' }, undefined, 'windows');
   expect(
     await f.storage.docRegistry.createSeeded(
-      'What?',
-      '.md',
+      storedDocumentPath('What?.md'),
       attribution,
       stageFileContent(undefined, 'Written by an agent.\n'),
     ),
   ).toMatchObject({ ok: true });
 
-  expect(await f.sync.settleAfterAgentWrite('What?', { intake: false, budgetMs: 5_000 })).toEqual({
+  expect(
+    await f.sync.settleAfterAgentWrite(storedDocumentPath('What?.md'), {
+      intake: false,
+      budgetMs: 5_000,
+    }),
+  ).toEqual({
     saved: false,
     reason: 'path-held',
     hazard: 'reserved-character',
@@ -1368,19 +1458,22 @@ test('a page whose name this computer cannot hold, deleted in the app while held
   const f = await fixture({ 'b.md': 'B base.\n' }, undefined, 'windows');
   expect(
     await f.storage.docRegistry.createSeeded(
-      'What?',
-      '.md',
+      storedDocumentPath('What?.md'),
       attribution,
       stageFileContent(undefined, 'Typed in the app.\n'),
     ),
   ).toMatchObject({ ok: true });
-  const created = f.storage.docRegistry.idForName('What?');
+  const created = f.storage.docRegistry.idForPath(storedDocumentPath('What?.md'));
   expect((await f.sync.reconcile()).heldNames).toEqual([
     { relPath: 'What?.md', hazard: 'reserved-character', kind: 'document' },
   ]);
 
   expect(
-    await f.storage.docRegistry.delete({ scope: 'doc', name: 'What?', attribution }),
+    await f.storage.docRegistry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('What?.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   const dropped = await f.sync.reconcile();
   expect(dropped.heldNames, JSON.stringify({ root: f.root })).toBeUndefined();
@@ -1400,13 +1493,13 @@ test('a page whose name this computer cannot hold, deleted in the app while held
 test('a stored page renamed on disk to a name this computer cannot keep, edited in the app and saved over by another editor, stays one held document and comes back under its id', async () => {
   const f = await fixture({ 'notes.md': 'Notes base.\n', 'b.md': 'B base.\n' });
   expect(await f.sync.reconcile()).toMatchObject({ conflicts: [], namespaceChanges: [] });
-  const notes = f.id('notes');
+  const notes = f.id(storedDocumentPath('notes.md'));
   await rename(f.path('notes.md'), f.path('no\\tes.md'));
   expect((await f.sync.reconcile()).heldNames).toEqual([
     { relPath: 'no\\tes.md', hazard: 'backslash', kind: 'document' },
   ]);
 
-  await f.editInApp('notes', 'Notes edited in the app while held.\n');
+  await f.editInApp(storedDocumentPath('notes.md'), 'Notes edited in the app while held.\n');
   await writeFile(f.path('no\\tes.md.tmp'), 'Notes base.\n', { flush: true });
   await rename(f.path('no\\tes.md.tmp'), f.path('no\\tes.md'));
   const held = await f.sync.reconcile();
@@ -1415,14 +1508,14 @@ test('a stored page renamed on disk to a name this computer cannot keep, edited 
   ]);
   expect(held.held).toContain(notes);
   expect(await f.disk('notes.md')).toBeNull();
-  expect(f.storage.docRegistry.idForName('notes')).toBe(notes);
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('notes.md'))).toBe(notes);
   expect(await f.isDeleted(notes)).toBe(false);
   await expect(f.sync.flushDocuments([notes])).rejects.toThrow('Local document notes.md is held');
 
   await rename(f.path('no\\tes.md'), f.path('notes.md'));
   const released = await f.sync.reconcile();
   expect(released.heldNames).toBeUndefined();
-  expect(f.storage.docRegistry.idForName('notes')).toBe(notes);
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('notes.md'))).toBe(notes);
   expect(await f.disk('notes.md')).toBe('Notes edited in the app while held.\n');
   expect(await f.disk('no\\tes.md')).toBeNull();
 });
@@ -1444,7 +1537,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     expect(await f.sync.reconcile()).toMatchObject({ conflicts: [], namespaceChanges: [] });
     expect(outcomes()).not.toContain('held-names');
     expect(outcomes()).not.toContain('held-names-released');
-    const notes = f.id('notes');
+    const notes = f.id(storedDocumentPath('notes.md'));
 
     await mkdir(f.path('lock\\ed/inner'), { recursive: true });
     await rename(f.path('notes.md'), f.path('lock\\ed/inner/notes.md'));
@@ -1455,7 +1548,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
         { relPath: 'lock\\ed', hazard: 'backslash', kind: 'folder' },
       ]);
       expect(pass.held).toContain(notes);
-      expect(f.storage.docRegistry.idForName('notes')).toBe(notes);
+      expect(f.storage.docRegistry.idForPath(storedDocumentPath('notes.md'))).toBe(notes);
       expect(await f.isDeleted(notes)).toBe(false);
       expect(warn).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1476,8 +1569,7 @@ test('a pass whose projection stops or is fenced partway logs no release for a p
   const f = await fixture({ 'b.md': 'B base.\n' }, undefined, 'windows');
   expect(
     await f.storage.docRegistry.createSeeded(
-      'ideas/What?',
-      '.md',
+      storedDocumentPath('ideas/What?.md'),
       attribution,
       stageFileContent(undefined, 'Typed in the app.\n'),
     ),
@@ -1499,12 +1591,21 @@ test('a pass whose projection stops or is fenced partway logs no release for a p
 test('a published page renamed in the app to a name this computer cannot hold and deleted before the next pass leaves no file behind to come back', async () => {
   const f = await fixture({ 'What.md': 'What base.\n', 'b.md': 'B base.\n' }, undefined, 'windows');
   expect(await f.sync.reconcile()).toMatchObject({ conflicts: [], namespaceChanges: [] });
-  const page = f.id('What');
+  const page = f.id(storedDocumentPath('What.md'));
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'What', to: 'What?', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('What.md'),
+      to: storedDocumentPath('What?.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   expect(
-    await f.storage.docRegistry.delete({ scope: 'doc', name: 'What?', attribution }),
+    await f.storage.docRegistry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('What?.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
 
   const pass = await f.sync.reconcile();
@@ -1516,22 +1617,21 @@ test('a published page renamed in the app to a name this computer cannot hold an
   expect(await f.disk('What.md')).toBeNull();
   expect(await f.isDeleted(page)).toBe(true);
   expect(await f.sync.reconcile()).toMatchObject({ accepted: 0, conflicts: [] });
-  expect(f.storage.docRegistry.idForName('What')).toBeUndefined();
-  expect(f.storage.docRegistry.idForName('What?')).toBeUndefined();
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('What.md'))).toBeUndefined();
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('What?.md'))).toBeUndefined();
 });
 
 test('pages created in the app inside a folder whose name this computer cannot hold are held once, at the folder, and a flush names the folder', async () => {
   const f = await fixture({ 'b.md': 'B base.\n' }, undefined, 'windows');
-  for (const name of ['dir./a', 'dir./b'])
+  for (const path of [storedDocumentPath('dir./a.md'), storedDocumentPath('dir./b.md')])
     expect(
       await f.storage.docRegistry.createSeeded(
-        name,
-        '.md',
+        path,
         attribution,
-        stageFileContent(undefined, `${name}\n`),
+        stageFileContent(undefined, `${path}\n`),
       ),
     ).toMatchObject({ ok: true });
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
 
   const pass = await f.sync.reconcile();
   expect(pass.heldNames, JSON.stringify({ root: f.root })).toEqual([
@@ -1539,7 +1639,7 @@ test('pages created in the app inside a folder whose name this computer cannot h
   ]);
   expect(await f.disk('b.md')).toBe('B edited in the app.\n');
   expect(lstatSync(f.path('dir.'), { throwIfNoEntry: false })).toBeUndefined();
-  const created = f.storage.docRegistry.idForName('dir./a');
+  const created = f.storage.docRegistry.idForPath(storedDocumentPath('dir./a.md'));
   expect(created).toBeDefined();
   await expect(f.sync.flushDocuments([created ?? ''])).rejects.toThrow(
     'does not accept the name dir. on this computer (trailing-dot-or-space)',
@@ -1551,7 +1651,7 @@ test('a page in a folder whose name a file holds on disk is held as not a folder
   await writeFile(f.path('sub'), 'A file.\n');
   await f.sync.reconcile();
   await f.insertDocWithoutFolders('sub/page');
-  await f.editInApp('b', 'B edited in the app.\n');
+  await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
 
   const pass = await f.sync.reconcile();
   expect(pass.heldNames).toEqual([{ relPath: 'sub', hazard: 'file-type', kind: 'folder' }]);
@@ -1666,8 +1766,10 @@ async function pageInAFolderMovedAsideAndReplaced(heldPublications = new Set<str
   await rename(f.path('sub-copy'), f.path('sub'));
   const pass = await f.sync.reconcile();
   expect(pass.projection.heldFolders?.map(({ relPath }) => relPath)).toEqual(['sub']);
-  await f.editInApp('sub/inside', EDITED);
-  expect(await f.sync.settleAfterAgentWrite('sub/inside', AGENT_WRITE)).toMatchObject({
+  await f.editInApp(storedDocumentPath('sub/inside.md'), EDITED);
+  expect(
+    await f.sync.settleAfterAgentWrite(storedDocumentPath('sub/inside.md'), AGENT_WRITE),
+  ).toMatchObject({
     saved: false,
     reason: 'path-held',
     hazard: 'folder-moved-aside',
@@ -1700,7 +1802,9 @@ test.each([
     const f = await pageInAFolderMovedAsideAndReplaced();
     await act(f);
 
-    expect(await f.sync.settleAfterAgentWrite('sub/inside', AGENT_WRITE)).toEqual({
+    expect(
+      await f.sync.settleAfterAgentWrite(storedDocumentPath('sub/inside.md'), AGENT_WRITE),
+    ).toEqual({
       saved: false,
       reason: 'held',
     });
@@ -1715,7 +1819,9 @@ test('an agent write made after removing the folder that replaced a folder moved
   heldPublications.add('sub/inside.md');
   await rm(f.path('sub'), { recursive: true });
 
-  expect(await f.sync.settleAfterAgentWrite('sub/inside', AGENT_WRITE)).toEqual({
+  expect(
+    await f.sync.settleAfterAgentWrite(storedDocumentPath('sub/inside.md'), AGENT_WRITE),
+  ).toEqual({
     saved: false,
     reason: 'held',
   });

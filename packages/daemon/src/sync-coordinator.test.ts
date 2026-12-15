@@ -424,9 +424,8 @@ describe('absenceConfirmed', () => {
 });
 
 describe('healVisitOrder', () => {
-  const entries = ['a', 'b', 'c', 'd', 'e'].map((serverDocName) => ({ serverDocName }));
-  const names = (order: readonly { serverDocName: string }[]) =>
-    order.map((entry) => entry.serverDocName);
+  const entries = ['a', 'b', 'c', 'd', 'e'].map((cloudPath) => ({ cloudPath }));
+  const names = (order: readonly { cloudPath: string }[]) => order.map((entry) => entry.cloudPath);
 
   test('without signalled documents the pass resumes after the cursor and wraps', () => {
     const { order, signalledCount } = healVisitOrder(entries, 'b', new Set());
@@ -482,7 +481,7 @@ describe('parseServerListing', () => {
     assets: [],
     symlinks: [],
     uploads: [],
-    skippedDocNames: [],
+    skippedPaths: [],
     outsideLaneDocuments: [],
     inboundFloor: [],
     unsupportedNames: [],
@@ -574,8 +573,8 @@ describe('parseServerListing', () => {
     expect(listing).toEqual({
       ...empty,
       documents: [
-        { docName: 'notes/plan', relPath: 'notes/plan.md', docId: 'id-notes/plan.md' },
-        { docName: 'deck', relPath: 'deck.mdx', docId: 'id-deck.mdx' },
+        { relPath: 'notes/plan.md', docId: 'id-notes/plan.md' },
+        { relPath: 'deck.mdx', docId: 'id-deck.mdx' },
       ],
       folders: ['notes'],
       assets: [
@@ -591,8 +590,8 @@ describe('parseServerListing', () => {
       symlinks: [{ path: '.claude/skills', target: '../.agents/skills' }],
       uploads: [{ path: 'img/local.png', state: 'uploading' }],
       revisions: new Map([
-        ['notes/plan', '3.7'],
-        ['deck', '1.2'],
+        ['notes/plan.md', '3.7'],
+        ['deck.mdx', '1.2'],
       ]),
     });
   });
@@ -632,9 +631,7 @@ describe('parseServerListing', () => {
       router,
     );
 
-    expect(listing.documents).toEqual([
-      { docName: 'notes/plan', relPath: 'notes/plan.md', docId: 'id-notes/plan.md' },
-    ]);
+    expect(listing.documents).toEqual([{ relPath: 'notes/plan.md', docId: 'id-notes/plan.md' }]);
     expect(listing.assets).toEqual([
       {
         assetId: beachId,
@@ -681,7 +678,7 @@ describe('parseServerListing', () => {
       router,
     );
 
-    expect(listing.executables).toEqual(new Set(['scripts/run']));
+    expect(listing.executables).toEqual(new Set(['scripts/run.md']));
   });
 
   test.each([
@@ -729,7 +726,7 @@ describe('parseServerListing', () => {
     );
   });
 
-  test('a Markdown document is named by its path without .md or .mdx, in any case, and a text document by its whole path', () => {
+  test('a Markdown document and a text document are both named by their whole path', () => {
     const listing = parseServerListing(
       {
         items: [
@@ -744,15 +741,15 @@ describe('parseServerListing', () => {
       router,
     );
 
-    expect(listing.documents.map(({ docName, relPath }) => [docName, relPath])).toEqual([
-      ['notes.txt', 'notes.txt'],
-      ['src/app.ts', 'src/app.ts'],
-      ['Makefile', 'Makefile'],
-      ['Shout', 'Shout.MD'],
-      ['deck', 'deck.MdX'],
-      ['plan.txt', 'plan.txt.md'],
+    expect(listing.documents.map(({ relPath }) => relPath)).toEqual([
+      'notes.txt',
+      'src/app.ts',
+      'Makefile',
+      'Shout.MD',
+      'deck.MdX',
+      'plan.txt.md',
     ]);
-    expect(listing.skippedDocNames).toEqual([]);
+    expect(listing.skippedPaths).toEqual([]);
   });
 
   test('a document of a type this version does not know is read as a text document', () => {
@@ -761,11 +758,10 @@ describe('parseServerListing', () => {
       router,
     );
 
-    expect(listing.documents.map(({ docName }) => docName)).toEqual(['kept', 'notes.txt']);
+    expect(listing.documents.map(({ relPath }) => relPath)).toEqual(['kept.md', 'notes.txt']);
   });
 
   test.each([
-    ['a Markdown document whose path has no .md or .mdx', { documentType: 'markdown' }],
     ['a document with no path', { path: undefined }],
     ['a document with an empty path', { path: '' }],
   ])('%s is left out of the listed documents', (_label, extra) => {
@@ -774,8 +770,8 @@ describe('parseServerListing', () => {
       router,
     );
 
-    expect(listing.documents.map(({ docName }) => docName)).toEqual(['kept']);
-    expect(listing.skippedDocNames).toEqual([]);
+    expect(listing.documents.map(({ relPath }) => relPath)).toEqual(['kept.md']);
+    expect(listing.skippedPaths).toEqual([]);
   });
 
   test('a document whose path leaves the document lane is skipped and named', () => {
@@ -800,21 +796,21 @@ describe('parseServerListing', () => {
     expect(listing).toEqual({
       ...empty,
       documents: [
-        { docName: 'LICENSE', relPath: 'LICENSE', docId: 'id-LICENSE' },
-        { docName: 'readme', relPath: 'readme.md', docId: 'id-readme.md' },
+        { relPath: 'LICENSE', docId: 'id-LICENSE' },
+        { relPath: 'readme.md', docId: 'id-readme.md' },
       ],
-      skippedDocNames: ['photo.png', 'logo.svg', 'kept.json'],
+      skippedPaths: ['photo.png', 'logo.svg', 'kept.json'],
       outsideLaneDocuments: [
-        { docName: 'photo.png', relPath: 'photo.png', docId: 'id-photo.png' },
-        { docName: 'logo.svg', relPath: 'logo.svg', docId: 'id-logo.svg' },
-        { docName: 'kept.json', relPath: 'kept.json', docId: 'id-kept.json' },
+        { relPath: 'photo.png', docId: 'id-photo.png' },
+        { relPath: 'logo.svg', docId: 'id-logo.svg' },
+        { relPath: 'kept.json', docId: 'id-kept.json' },
       ],
       revisions: new Map([
         ['photo.png', '1.1'],
         ['LICENSE', '1.1'],
         ['logo.svg', '1.1'],
         ['kept.json', '1.1'],
-        ['readme', '1.1'],
+        ['readme.md', '1.1'],
       ]),
     });
   });
@@ -831,7 +827,7 @@ describe('parseServerListing', () => {
       router,
     );
 
-    expect(listing.revisions).toEqual(new Map([['stored', '3.7']]));
+    expect(listing.revisions).toEqual(new Map([['stored.md', '3.7']]));
   });
 });
 

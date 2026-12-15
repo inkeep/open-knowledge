@@ -2,7 +2,6 @@ import { getTableColumns } from 'drizzle-orm';
 import type { BrainQueryable } from '../db/contract.ts';
 import { docUpdates } from '../db/schema.ts';
 import { readStoredDocFileName } from '../db/stored-brain-names.ts';
-import { splitDocFileName } from '../registry/catalog/names.ts';
 import {
   BRAIN_IMPORT_FORMAT_VERSION,
   type BrainImportBatch,
@@ -176,8 +175,7 @@ export async function documentIdsByName(db: BrainQueryable): Promise<Map<string,
   const byName = new Map<string, string>();
   for (const doc of docRows) {
     const parent = folderPath(doc.parent_folder_id);
-    const { leaf } = splitDocFileName(doc.name);
-    byName.set(parent ? `${parent}/${leaf}` : leaf, doc.doc_id);
+    byName.set(parent ? `${parent}/${doc.name}` : doc.name, doc.doc_id);
   }
   return byName;
 }

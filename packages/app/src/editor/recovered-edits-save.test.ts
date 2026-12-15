@@ -81,7 +81,7 @@ function makePool() {
 }
 function backup(markdown = '# Offline\n', editorKind: 'markdown' | 'text' = 'markdown') {
   return saveRecoveredEdit(scope, {
-    docName: 'folder/draft',
+    docName: 'folder/draft.md',
     branch: 'main',
     markdown,
     editorKind,
@@ -114,17 +114,14 @@ test('recovery waits for one atomic content-create acknowledgement and retains t
   answer.resolve(
     Response.json({ document: { path: 'folder/draft (recovered).md' } }, { status: 201 }),
   );
-  expect(await saving).toEqual({
-    docName: 'folder/draft (recovered)',
-    path: 'folder/draft (recovered).md',
-  });
+  expect(await saving).toEqual({ path: 'folder/draft (recovered).md' });
   expect(open).not.toHaveBeenCalled();
 });
 
 test('a local recovery above the Cloud editor limit is submitted intact to its destination host', async () => {
   makePool();
   const edit = await backup('😀'.repeat(131073));
-  expect((await saveRecoveredEditAsDocument(scope, edit)).docName).toBe('folder/draft (recovered)');
+  expect((await saveRecoveredEditAsDocument(scope, edit)).path).toBe('folder/draft (recovered).md');
   expect(submittedBody()).toMatchObject({ content: edit.markdown });
 });
 
@@ -170,23 +167,20 @@ test('reopening the brain reuses the numbered request and follows the renamed do
   makePool();
   const stored = (await readRecoveredEdits(scope)).find(({ id }) => id === edit.id);
   if (!stored) throw new Error('missing recovery copy');
-  const document = documentItem('folder/draft (recovered) 2.md');
+  const document = documentItem('folder/draft (recovered 2).md');
   const path = 'archive/renamed.md';
   send
     .mockResolvedValueOnce(Response.json({ document }, { status: 201 }))
     .mockResolvedValueOnce(
       Response.json({ document: { ...document, path }, content: edit.markdown }),
     );
-  expect(await saveRecoveredEditAsDocument(scope, stored)).toEqual({
-    docName: 'archive/renamed',
-    path,
-  });
+  expect(await saveRecoveredEditAsDocument(scope, stored)).toEqual({ path });
   expect(send.mock.calls[3]?.[1]?.method).toBe('GET');
   expect(new URL(String(send.mock.calls[3]?.[0])).pathname).toBe(
     `/v1/brains/local/documents/${document.id}/content`,
   );
   expect(submittedBody(1)).toMatchObject({
-    path: 'folder/draft (recovered) 2.md',
+    path: 'folder/draft (recovered 2).md',
     idempotencyKey: expect.any(String),
   });
   expect(submittedBody(2)).toEqual(submittedBody(1));
@@ -320,7 +314,7 @@ test('a committed refusal checks the saved document immediately', async () => {
 test('a refusal before a name collision still lets the next save choose a numbered sibling', async () => {
   makePool();
   const edit = await backup('refused before a collision');
-  const path = 'folder/draft (recovered) 2.md';
+  const path = 'folder/draft (recovered 2).md';
   send.mockResolvedValueOnce(
     Response.json(
       {
@@ -431,17 +425,17 @@ test('a name collision retries the atomic content create with the next name', as
       ),
     )
     .mockResolvedValueOnce(
-      Response.json({ document: { path: 'folder/draft (recovered) 2.md' } }, { status: 201 }),
+      Response.json({ document: { path: 'folder/draft (recovered 2).md' } }, { status: 201 }),
     );
   expect((await saveRecoveredEditAsDocument(scope, edit)).path).toBe(
-    'folder/draft (recovered) 2.md',
+    'folder/draft (recovered 2).md',
   );
   expect(submittedBody(0)).toMatchObject({
     path: 'folder/draft (recovered).md',
     content: edit.markdown,
   });
   expect(submittedBody(1)).toMatchObject({
-    path: 'folder/draft (recovered) 2.md',
+    path: 'folder/draft (recovered 2).md',
     content: edit.markdown,
   });
 });

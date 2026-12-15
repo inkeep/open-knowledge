@@ -1,7 +1,6 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
 import type { BrainApplication } from '../brain-application.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
-import type { DocName } from '../storage/providers.ts';
 import { studioSkillDocuments } from './studio-documents.ts';
 
 test.each([
@@ -23,8 +22,8 @@ test.each([
         renamed: [],
         cleanupFailures: [],
         links: {
-          rewritten: [{ docName: 'guides/forms', rewrites: 1 }],
-          skipped: [{ docName: 'notes/busy' as DocName, reason: 'changing' }],
+          rewritten: [{ docName: storedDocumentPath('guides/forms.md'), rewrites: 1 }],
+          skipped: [{ docName: storedDocumentPath('notes/busy.md'), reason: 'changing' }],
           notRewritten: { reason: 'storage_full', message: 'no room' },
         },
       }),
@@ -33,11 +32,11 @@ test.each([
         throw new Error('a rename edits no document');
       },
     };
-    const documents = studioSkillDocuments(
-      application,
-      { actor: 'agent-test', session: 'session', refusalHandler: 'test' },
-      createDocExtensions(),
-    );
+    const documents = studioSkillDocuments(application, {
+      actor: 'agent-test',
+      session: 'session',
+      refusalHandler: 'test',
+    });
 
     const links =
       subject === 'folder'
@@ -73,16 +72,16 @@ test.each([
         throw new Error('a delete edits no document');
       },
     };
-    const documents = studioSkillDocuments(
-      application,
-      { actor: 'agent-test', session: 'session', refusalHandler: 'test' },
-      createDocExtensions(),
-    );
+    const documents = studioSkillDocuments(application, {
+      actor: 'agent-test',
+      session: 'session',
+      refusalHandler: 'test',
+    });
 
     await documents.deleteFolder('.claude/skills/pdf', 'skill-delete: pdf', options);
 
     expect(requests).toEqual([
-      expect.objectContaining({ scope: 'subtree', name: '.claude/skills/pdf', ...expected }),
+      expect.objectContaining({ scope: 'subtree', path: '.claude/skills/pdf', ...expected }),
     ]);
     if (options === undefined) expect(requests[0]).not.toHaveProperty('permanent');
   },

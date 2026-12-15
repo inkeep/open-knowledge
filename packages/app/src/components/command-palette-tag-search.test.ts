@@ -141,9 +141,9 @@ describe('filterTagList — rank order', () => {
 
 describe('tagPageEntryOf — a tagged page as a brain palette entry', () => {
   test.each([
-    { path: 'notes/plan.md', name: 'notes/plan', leaf: 'plan' },
-    { path: 'notes/slides.mdx', name: 'notes/slides', leaf: 'slides' },
-  ])('names $path by its document name, which the palette opens', ({ path, name, leaf }) => {
+    { path: 'notes/plan.md', leaf: 'plan.md' },
+    { path: 'notes/slides.mdx', leaf: 'slides.mdx' },
+  ])('names $path by its full path, which the palette opens', ({ path, leaf }) => {
     expect(
       tagPageEntryOf({
         id: 'doc_01m991fh9yev8bsxrk897n4e4q',
@@ -153,7 +153,7 @@ describe('tagPageEntryOf — a tagged page as a brain palette entry', () => {
       }),
     ).toEqual({
       kind: 'file',
-      path: name,
+      path,
       documentPath: path,
       name: leaf,
       bodyIndexed: true,

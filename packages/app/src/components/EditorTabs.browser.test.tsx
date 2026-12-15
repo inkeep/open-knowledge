@@ -23,8 +23,8 @@ import {
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { tabStripEdgePixels } from './tab-strip-pixels.test-helper';
 
-let activeDocName: string | null = 'docs/team/spec';
-let activeTabId: string | null = 'docs/team/spec';
+let activeDocName: string | null = 'docs/team/spec.mdx';
+let activeTabId: string | null = 'docs/team/spec.mdx';
 let activeNewTabId: string | null = null;
 let activeTarget: unknown = null;
 let isNewTabActive = false;
@@ -75,14 +75,14 @@ const sortableOptions: UseSortableArguments[] = [];
 const SORTING_LAYOUT_CHANGE: Parameters<AnimateLayoutChanges>[0] = {
   active: null,
   containerId: 'pane-a',
-  id: 'docs/team/notes',
+  id: 'docs/team/notes.md',
   index: 0,
   isDragging: false,
   isSorting: true,
-  items: ['docs/team/notes', 'docs/team/spec'],
+  items: ['docs/team/notes.md', 'docs/team/spec.mdx'],
   newIndex: 1,
   previousContainerId: 'pane-a',
-  previousItems: ['docs/team/spec', 'docs/team/notes'],
+  previousItems: ['docs/team/spec.mdx', 'docs/team/notes.md'],
   transition: { duration: 200, easing: 'ease' },
   wasDragging: true,
 };
@@ -213,8 +213,15 @@ function defaultTabs() {
     assetId,
     folderId,
     newId,
-    tabs: ['docs/team/notes', 'docs/team/spec', 'docs/team/readme', folderId, assetId],
-    visible: ['docs/team/notes', 'docs/team/spec', 'docs/team/readme', folderId, assetId, newId],
+    tabs: ['docs/team/notes.md', 'docs/team/spec.mdx', 'docs/team/readme.txt', folderId, assetId],
+    visible: [
+      'docs/team/notes.md',
+      'docs/team/spec.mdx',
+      'docs/team/readme.txt',
+      folderId,
+      assetId,
+      newId,
+    ],
   };
 }
 
@@ -224,8 +231,8 @@ function pageMetaWithExt(docExt: string): PageMeta {
 
 function resetState() {
   const { newId, tabs, visible } = defaultTabs();
-  activeDocName = 'docs/team/spec';
-  activeTabId = 'docs/team/spec';
+  activeDocName = 'docs/team/spec.mdx';
+  activeTabId = 'docs/team/spec.mdx';
   activeNewTabId = null;
   activeTarget = null;
   isNewTabActive = false;
@@ -235,9 +242,9 @@ function resetState() {
   pinnedTabIds = [];
   previewTabId = null;
   pageMeta = new Map([
-    ['docs/team/notes', pageMetaWithExt('.md')],
-    ['docs/team/spec', pageMetaWithExt('.mdx')],
-    ['docs/team/readme', pageMetaWithExt('.txt')],
+    ['docs/team/notes.md', pageMetaWithExt('.md')],
+    ['docs/team/spec.mdx', pageMetaWithExt('.mdx')],
+    ['docs/team/readme.txt', pageMetaWithExt('.txt')],
   ]);
   focusedPaneId = 'pane-a';
   skillsState = { status: 'idle' };
@@ -537,8 +544,8 @@ describe('EditorTabs runtime behavior', () => {
 
     expect(outerLayout.scrollTop).toBe(0);
 
-    activeDocName = 'docs/team/readme';
-    activeTabId = 'docs/team/readme';
+    activeDocName = 'docs/team/readme.txt';
+    activeTabId = 'docs/team/readme.txt';
     rerender();
 
     expect(outerLayout.scrollTop).toBeGreaterThan(0);
@@ -549,13 +556,13 @@ describe('EditorTabs runtime behavior', () => {
       spacerAbove: 40,
     });
     const scrollStrip = requireElement(container, '[data-editor-tab-scroll]');
-    const readmeTab = requireElement(container, '[data-editor-tab-id="docs/team/readme"]');
+    const readmeTab = requireElement(container, '[data-editor-tab-id="docs/team/readme.txt"]');
     expect(readmeTab.getBoundingClientRect().right).toBeGreaterThan(
       scrollStrip.getBoundingClientRect().right,
     );
 
-    activeDocName = 'docs/team/readme';
-    activeTabId = 'docs/team/readme';
+    activeDocName = 'docs/team/readme.txt';
+    activeTabId = 'docs/team/readme.txt';
     rerender();
 
     const stripBox = scrollStrip.getBoundingClientRect();
@@ -568,7 +575,7 @@ describe('EditorTabs runtime behavior', () => {
   });
 
   test('maps a vertical wheel gesture to the overflowing tab strip', async () => {
-    activeDocName = 'docs/team/notes';
+    activeDocName = 'docs/team/notes.md';
     activeTabId = activeDocName;
     const { container } = await renderNarrowEditorTabs();
     const scrollStrip = requireElement(container, '[data-editor-tab-scroll]');
@@ -580,7 +587,7 @@ describe('EditorTabs runtime behavior', () => {
   test.for(['ltr', 'rtl'] as const)(
     'grows the tab fade from the hidden scroll distance in %s',
     async (direction, { signal }) => {
-      activeDocName = 'docs/team/notes';
+      activeDocName = 'docs/team/notes.md';
       activeTabId = activeDocName;
       const { container, rerender } = await renderNarrowEditorTabs(direction);
       const frame = requireElement(container, '[dir]');
@@ -703,7 +710,7 @@ describe('EditorTabs runtime behavior', () => {
     expect(sortableOptions[0]?.data).toMatchObject({
       kind: 'editor-tab',
       paneId: 'pane-a',
-      tabId: 'docs/team/notes',
+      tabId: 'docs/team/notes.md',
       splittable: true,
     });
     expect(sortableOptions.at(-1)?.data).toMatchObject({
@@ -815,13 +822,13 @@ describe('EditorTabs runtime behavior', () => {
     expect(openNewTab).toHaveBeenCalledTimes(1);
 
     await userEvent.keyboard('{Control>}{Tab}{/Control}');
-    expect(activateTab).toHaveBeenLastCalledWith('docs/team/readme');
+    expect(activateTab).toHaveBeenLastCalledWith('docs/team/readme.txt');
 
     await userEvent.keyboard('{Control>}{Shift>}{Tab}{/Shift}{/Control}');
-    expect(activateTab).toHaveBeenLastCalledWith('docs/team/notes');
+    expect(activateTab).toHaveBeenLastCalledWith('docs/team/notes.md');
 
     await userEvent.keyboard(withPrimary('1'));
-    expect(activateTab).toHaveBeenLastCalledWith('docs/team/notes');
+    expect(activateTab).toHaveBeenLastCalledWith('docs/team/notes.md');
 
     await userEvent.keyboard(withPrimary('9'));
     expect(activateNewTab).toHaveBeenLastCalledWith(newId);
@@ -845,12 +852,12 @@ describe('EditorTabs runtime behavior', () => {
     await renderEditorTabs();
 
     await userEvent.keyboard('{Control>}{Tab}{/Control}');
-    expect(activateTab).toHaveBeenLastCalledWith('docs/team/notes');
+    expect(activateTab).toHaveBeenLastCalledWith('docs/team/notes.md');
 
     cleanup();
     resetState();
-    activeDocName = 'docs/team/notes';
-    activeTabId = 'docs/team/notes';
+    activeDocName = 'docs/team/notes.md';
+    activeTabId = 'docs/team/notes.md';
     await renderEditorTabs();
 
     await userEvent.keyboard('{Control>}{Shift>}{Tab}{/Shift}{/Control}');
@@ -1133,7 +1140,7 @@ describe('EditorTabs number keys beside a focused agents panel or terminal', () 
 
     screen.getByRole('button', { name: 'Outside the panel' }).focus();
     await userEvent.keyboard(withPrimary('1'));
-    expect(activateTab).toHaveBeenLastCalledWith('docs/team/notes');
+    expect(activateTab).toHaveBeenLastCalledWith('docs/team/notes.md');
 
     activateTab.mockClear();
     screen.getByRole('button', { name: 'Agent chat' }).focus();

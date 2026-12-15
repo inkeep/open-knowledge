@@ -6,6 +6,7 @@ import {
   stringField,
   unwrapMcpInput,
 } from '@inkeep/openknowledge-core/acp/tool-call-input';
+import { fileNameTitle } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import { graphemePrefix } from '@inkeep/openknowledge-core/utils/grapheme-clip';
 import { plural, t } from '@lingui/core/macro';
 
@@ -92,10 +93,6 @@ function targetPaths(args: Record<string, unknown>): string[] {
   return [];
 }
 
-function docLabel(path: string): string {
-  return path.replace(/\.mdx?$/i, '');
-}
-
 const INLINE_MAX = 120;
 
 function inlineText(value: unknown): string | null {
@@ -109,7 +106,7 @@ function inlineText(value: unknown): string | null {
 
 function linkedPageLabel(name: unknown): string | null {
   const text = inlineText(name);
-  return text === null ? null : docLabel(text);
+  return text === null ? null : fileNameTitle(text);
 }
 
 function deadLinkSources(op: Record<string, unknown>): readonly unknown[] | undefined {
@@ -150,7 +147,7 @@ function openKnowledgeDisplay(tool: string, args: Record<string, unknown>): Tool
       ? t`${plural(found.length, { one: '# document', other: '# documents' })}`
       : first === undefined
         ? null
-        : docLabel(first);
+        : fileNameTitle(first);
 
   switch (tool) {
     case 'write':
@@ -182,7 +179,7 @@ function openKnowledgeDisplay(tool: string, args: Record<string, unknown>): Tool
       if (subject === null || to === undefined) {
         return { glyph: 'move', text: t`OpenKnowledge moved a document` };
       }
-      const destination = docLabel(to);
+      const destination = fileNameTitle(to);
       return { glyph: 'move', text: t`OpenKnowledge moved ${subject} to ${destination}` };
     }
     case 'search': {

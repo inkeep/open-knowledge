@@ -11,6 +11,7 @@ import {
   LINEAGE_EPOCH_KEY,
   SYSTEM_DOC_NAME,
 } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { messageYjsUpdate } from 'y-protocols/sync';
 import * as Y from 'yjs';
@@ -111,52 +112,52 @@ async function refusalOf(pending: Promise<unknown> | undefined): Promise<unknown
 
 test('a resident attaches only while it is the mapped, undestroyed document of a current or first-edit lifetime', () => {
   const documents = new Map<string, Document>();
-  const resident = new Document('notes');
-  const replacement = new Document('notes');
+  const resident = new Document('notes.md');
+  const replacement = new Document('notes.md');
   cleanups.push(
     () => resident.destroy(),
     () => replacement.destroy(),
   );
-  documents.set('notes', resident);
+  documents.set('notes.md', resident);
 
-  expect(residentAttachable({ documents }, lifetimesAnswering('current'), resident, 'notes')).toBe(
-    true,
+  expect(
+    residentAttachable({ documents }, lifetimesAnswering('current'), resident, 'notes.md'),
+  ).toBe(true);
+  expect(
+    residentAttachable({ documents }, lifetimesAnswering('first-edit'), resident, 'notes.md'),
+  ).toBe(true);
+  expect(residentAttachable({ documents }, lifetimesAnswering('ended'), resident, 'notes.md')).toBe(
+    false,
   );
   expect(
-    residentAttachable({ documents }, lifetimesAnswering('first-edit'), resident, 'notes'),
-  ).toBe(true);
-  expect(residentAttachable({ documents }, lifetimesAnswering('ended'), resident, 'notes')).toBe(
-    false,
-  );
-  expect(residentAttachable({ documents }, lifetimesAnswering('invalid'), resident, 'notes')).toBe(
-    false,
-  );
+    residentAttachable({ documents }, lifetimesAnswering('invalid'), resident, 'notes.md'),
+  ).toBe(false);
 
-  documents.set('notes', replacement);
-  expect(residentAttachable({ documents }, lifetimesAnswering('current'), resident, 'notes')).toBe(
-    false,
-  );
+  documents.set('notes.md', replacement);
+  expect(
+    residentAttachable({ documents }, lifetimesAnswering('current'), resident, 'notes.md'),
+  ).toBe(false);
 
-  documents.set('notes', resident);
+  documents.set('notes.md', resident);
   resident.destroy();
-  expect(residentAttachable({ documents }, lifetimesAnswering('current'), resident, 'notes')).toBe(
-    false,
-  );
+  expect(
+    residentAttachable({ documents }, lifetimesAnswering('current'), resident, 'notes.md'),
+  ).toBe(false);
 });
 
 test('the binding check refuses a socket as temporarily unavailable and a direct open as closing', () => {
   const hocuspocus = collaboration();
   const lifetimes = lifetimesAnswering('ended');
   bindResidentDocuments(hocuspocus, lifetimes, () => false);
-  const resident = new Document('notes');
+  const resident = new Document('notes.md');
   cleanups.push(() => resident.destroy());
-  hocuspocus.documents.set('notes', resident);
+  hocuspocus.documents.set('notes.md', resident);
   const bindDocument = hocuspocus.configuration.bindDocument;
   if (bindDocument === undefined) throw new Error('no binding check was installed');
 
   let socketRefusal: unknown;
   try {
-    bindDocument({ document: resident, documentName: 'notes', transport: 'socket' });
+    bindDocument({ document: resident, documentName: 'notes.md', transport: 'socket' });
   } catch (error) {
     socketRefusal = error;
   }
@@ -165,19 +166,19 @@ test('the binding check refuses a socket as temporarily unavailable and a direct
     COLLABORATION_REJECTION.temporarilyUnavailable,
   );
   expect(() =>
-    bindDocument({ document: resident, documentName: 'notes', transport: 'direct' }),
+    bindDocument({ document: resident, documentName: 'notes.md', transport: 'direct' }),
   ).toThrow(DocumentClosingError);
-  expect(lifetimes.binding).toHaveBeenCalledWith(resident, 'notes');
+  expect(lifetimes.binding).toHaveBeenCalledWith(resident, 'notes.md');
 });
 
 test('the binding check never consults lifetimes for system or host-owned documents', () => {
   const hocuspocus = collaboration();
   const lifetimes = lifetimesAnswering('invalid');
-  bindResidentDocuments(hocuspocus, lifetimes, (name) => name === '.agents/skills/probe/SKILL');
+  bindResidentDocuments(hocuspocus, lifetimes, (name) => name === '.agents/skills/probe/SKILL.md');
   const bindDocument = hocuspocus.configuration.bindDocument;
   if (bindDocument === undefined) throw new Error('no binding check was installed');
 
-  for (const documentName of [SYSTEM_DOC_NAME, '.agents/skills/probe/SKILL']) {
+  for (const documentName of [SYSTEM_DOC_NAME, '.agents/skills/probe/SKILL.md']) {
     const document = new Document(documentName);
     cleanups.push(() => document.destroy());
     for (const transport of ['socket', 'direct'] as const)
@@ -190,28 +191,28 @@ test('a direct open of a document whose lifetime ended is refused as closing and
   const hocuspocus = collaboration();
   bindResidentDocuments(hocuspocus, lifetimesAnswering('ended'), () => false);
 
-  await expect(hocuspocus.openDirectConnection('notes')).rejects.toBeInstanceOf(
+  await expect(hocuspocus.openDirectConnection('notes.md')).rejects.toBeInstanceOf(
     DocumentClosingError,
   );
 
-  expect(hocuspocus.documents.has('notes')).toBe(false);
-  expect(hocuspocus.unloadingDocuments.has('notes')).toBe(false);
+  expect(hocuspocus.documents.has('notes.md')).toBe(false);
+  expect(hocuspocus.unloadingDocuments.has('notes.md')).toBe(false);
 });
 
 test('a direct open of a current lifetime attaches to the mapped document', async () => {
   const hocuspocus = collaboration();
   bindResidentDocuments(hocuspocus, lifetimesAnswering('current'), () => false);
 
-  const connection = await hocuspocus.openDirectConnection('notes');
+  const connection = await hocuspocus.openDirectConnection('notes.md');
   cleanups.push(() => connection.disconnect());
 
-  expect(hocuspocus.documents.get('notes')).toBe(connection.document);
+  expect(hocuspocus.documents.get('notes.md')).toBe(connection.document);
   expect(connection.document?.getConnectionsCount()).toBe(1);
 });
 
 test("a stale resident's frame is refused as a lineage mismatch, its client told to reload, and counted apart from foreign frames", async () => {
-  const stale = new StaleResidentEditError('notes');
-  const { payload, sent } = syncFrame('notes', typed('typed into the deleted page'));
+  const stale = new StaleResidentEditError(storedDocumentPath('notes.md'));
+  const { payload, sent } = syncFrame('notes.md', typed('typed into the deleted page'));
 
   const refusal = await refusalOf(
     wrapped(async () => {
@@ -222,7 +223,7 @@ test("a stale resident's frame is refused as a lineage mismatch, its client told
   expect(refusal).toBeInstanceOf(HocuspocusAuthRejection);
   expect((refusal as HocuspocusAuthRejection).reason).toBe('doc-lineage-mismatch');
   expect(sent.map(permissionDeniedReason)).toEqual([
-    { address: 'notes', reason: 'doc-lineage-mismatch' },
+    { address: 'notes.md', reason: 'doc-lineage-mismatch' },
   ]);
   expect(getMetrics().staleResidentFrameCount).toBe(1);
   expect(getMetrics().docLineageForeignFrameCount).toBe(0);
@@ -232,19 +233,19 @@ test("a first edit carrying another page's lineage is refused as a lineage misma
   const create = vi.fn(async () => ({ ok: true }) as const);
   const firstEdit = createPagesOnFirstEdit(
     async () => {
-      throw new UnregisteredDocumentEditError('notes/new', writer);
+      throw new UnregisteredDocumentEditError(storedDocumentPath('notes/new.md'), writer);
     },
     create,
     { error: () => {}, warn: () => {} },
   );
-  const { payload, sent } = syncFrame('notes/new', typed('typed in the old page', 'epoch-old'));
+  const { payload, sent } = syncFrame('notes/new.md', typed('typed in the old page', 'epoch-old'));
 
   const refusal = await refusalOf(wrapped(firstEdit)(payload));
 
   expect(refusal).toBeInstanceOf(HocuspocusAuthRejection);
   expect((refusal as HocuspocusAuthRejection).reason).toBe('doc-lineage-mismatch');
   expect(sent.map(permissionDeniedReason)).toEqual([
-    { address: 'notes/new', reason: 'doc-lineage-mismatch' },
+    { address: 'notes/new.md', reason: 'doc-lineage-mismatch' },
   ]);
   expect(create).not.toHaveBeenCalled();
   expect(getMetrics().docLineageForeignFrameCount).toBe(1);
@@ -252,7 +253,7 @@ test("a first edit carrying another page's lineage is refused as a lineage misma
 });
 
 test('every other refusal passes through the frame wrapper unchanged and tells the client nothing', async () => {
-  const readOnly = new UnregisteredDocumentEditError('notes/new', writer);
+  const readOnly = new UnregisteredDocumentEditError(storedDocumentPath('notes/new.md'), writer);
   const readOnlyEdit = createPagesOnFirstEdit(
     async () => {
       throw readOnly;
@@ -260,20 +261,20 @@ test('every other refusal passes through the frame wrapper unchanged and tells t
     vi.fn(),
     { error: () => {}, warn: () => {} },
   );
-  const elsewhere = new StaleResidentEditError('other');
+  const elsewhere = new StaleResidentEditError(storedDocumentPath('other.md'));
   const failure = new Error('the store is unavailable');
   const throwing = (error: Error) => async () => {
     throw error;
   };
   const cases = [
-    { beforeSync: readOnlyEdit, expected: readOnly, documentName: 'notes/new', readOnly: true },
+    { beforeSync: readOnlyEdit, expected: readOnly, documentName: 'notes/new.md', readOnly: true },
     {
       beforeSync: throwing(elsewhere),
       expected: elsewhere,
-      documentName: 'notes',
+      documentName: 'notes.md',
       readOnly: false,
     },
-    { beforeSync: throwing(failure), expected: failure, documentName: 'notes', readOnly: false },
+    { beforeSync: throwing(failure), expected: failure, documentName: 'notes.md', readOnly: false },
   ];
 
   for (const { beforeSync, expected, documentName, readOnly: refusedReadOnly } of cases) {
@@ -286,7 +287,7 @@ test('every other refusal passes through the frame wrapper unchanged and tells t
 });
 
 test('an accepted frame passes through the frame wrapper with its result', async () => {
-  const { payload, sent } = syncFrame('notes', typed('typed'));
+  const { payload, sent } = syncFrame('notes.md', typed('typed'));
 
   await expect(wrapped(async () => 'persisted')(payload)).resolves.toBe('persisted');
   expect(sent).toEqual([]);

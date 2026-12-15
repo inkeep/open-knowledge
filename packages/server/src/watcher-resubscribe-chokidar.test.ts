@@ -101,7 +101,7 @@ describe('chokidar watcher resubscribe', () => {
     await until(() => fakeChokidar.watchers.length === 2, 'a second chokidar watcher');
     expect(first?.closed).toBe(true);
     await until(
-      () => events.some((event) => event.kind === 'create' && event.docName === 'gap'),
+      () => events.some((event) => event.kind === 'create' && event.docName === 'gap.md'),
       'the re-check to find the gap write',
     );
   });

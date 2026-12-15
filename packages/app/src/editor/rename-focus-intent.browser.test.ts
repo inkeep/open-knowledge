@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, onTestFinished, test } from 'vitest';
 import {
   beginExplicitRenameFocus,
   claimRenameFocus,
@@ -28,7 +28,7 @@ for (const mode of ['wysiwyg', 'source', 'text'] as const) {
       if (identityOrder === 'before') publishRenameFocusIdentity({ docName: 'Untitled', mode });
       beginExplicitRenameFocus('Untitled');
       if (identityOrder === 'after') publishRenameFocusIdentity({ docName: 'Untitled', mode });
-      resolveExplicitRenameFocus([{ fromDocName: 'Untitled', toDocName: 'Named' }]);
+      resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'Named' }]);
       publishRenameFocusIdentity({ docName: 'Named', mode });
       claimRenameFocus('Named', mode, true, {}, destination, true, () => destination.focus());
 
@@ -43,7 +43,7 @@ test('receives editor focus when only the resolved destination publishes an iden
   document.body.append(destination);
 
   beginExplicitRenameFocus('Untitled');
-  resolveExplicitRenameFocus([{ fromDocName: 'Untitled', toDocName: 'Named' }]);
+  resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'Named' }]);
   publishRenameFocusIdentity({ docName: 'Named', mode: 'wysiwyg' });
   claimRenameFocus('Named', 'wysiwyg', true, {}, destination, true, () => destination.focus());
 
@@ -62,7 +62,7 @@ for (const choice of ['a control', 'another document']) {
     expect(document.activeElement).toBe(tree);
 
     beginExplicitRenameFocus('Untitled');
-    resolveExplicitRenameFocus([{ fromDocName: 'Untitled', toDocName: 'Named' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'Named' }]);
     expect(getRenameFocusTarget()).toBe('Named');
     if (choice === 'a control') control.focus();
     else publishRenameFocusIdentity({ docName: 'Other', mode: 'wysiwyg' });
@@ -91,7 +91,7 @@ for (const sourceMode of ['wysiwyg', 'source'] as const) {
       if (identityOrder === 'after') {
         publishRenameFocusIdentity({ docName: 'Untitled', mode: sourceMode });
       }
-      resolveExplicitRenameFocus([{ fromDocName: 'Untitled', toDocName: 'test.py' }]);
+      resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'test.py' }]);
       publishRenameFocusIdentity({ docName: 'test.py', mode: 'text' });
       claimRenameFocus('test.py', 'text', true, {}, destination, true, () => destination.focus());
 
@@ -111,7 +111,7 @@ test('a text-file focus request is cancelled when the placeholder editor mode ch
 
   publishRenameFocusIdentity({ docName: 'Untitled', mode: 'wysiwyg' });
   beginExplicitRenameFocus('Untitled', 'text');
-  resolveExplicitRenameFocus([{ fromDocName: 'Untitled', toDocName: 'test.py' }]);
+  resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'test.py' }]);
   expect(getRenameFocusTarget()).toBe('test.py');
   publishRenameFocusIdentity({ docName: 'Untitled', mode: 'source' });
   publishRenameFocusIdentity({ docName: 'test.py', mode: 'text' });
@@ -130,7 +130,7 @@ test('a keydown that carries no key, as browser autofill sends, raises no error 
 
   beginExplicitRenameFocus('Untitled');
   publishRenameFocusIdentity({ docName: 'Untitled', mode: 'wysiwyg' });
-  resolveExplicitRenameFocus([{ fromDocName: 'Untitled', toDocName: 'Named' }]);
+  resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'Named' }]);
   const errors: unknown[] = [];
   const recordError = (event: ErrorEvent) => errors.push(event.error);
   window.addEventListener('error', recordError);
@@ -148,8 +148,29 @@ test("a rename started from the sidebar is known as this person's own, before an
   beginExplicitRenameFocus('plan');
   expect(isExplicitRenameOf('plan')).toBe(true);
   expect(isExplicitRenameOf('other')).toBe(false);
-  resolveExplicitRenameFocus([{ fromDocName: 'plan', toDocName: 'roadmap' }]);
+  resolveExplicitRenameFocus([{ fromPath: 'plan', toPath: 'roadmap' }]);
   expect(isExplicitRenameOf('plan')).toBe(true);
   clearRenameFocusIdentity();
   expect(isExplicitRenameOf('plan')).toBe(false);
+});
+
+test('a rename follows the new path before the page listing catches up and stops on other navigation', async () => {
+  const startUrl = window.location.href;
+  onTestFinished(() => window.history.replaceState(null, '', startUrl));
+  window.history.replaceState(null, '', '#/plan.md');
+  beginExplicitRenameFocus('plan.md');
+  resolveExplicitRenameFocus([{ fromPath: 'plan.md', toPath: 'roadmap.md' }]);
+
+  async function navigate(hash: string) {
+    const changed = new Promise<void>((resolve) => {
+      window.addEventListener('hashchange', () => resolve(), { once: true });
+    });
+    window.location.hash = hash;
+    await changed;
+  }
+
+  await navigate('#/roadmap.md');
+  expect(getRenameFocusTarget()).toBe('roadmap.md');
+  await navigate('#/roadmap.mdx');
+  expect(getRenameFocusTarget()).toBeNull();
 });

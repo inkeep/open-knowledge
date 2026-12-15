@@ -111,7 +111,7 @@ test('browser history traverses every user-facing navigation target and truncate
       `# Navigation Skill ${id}\n`,
     );
     expect(skillJson).toMatchObject({ created: true, path: expect.stringContaining(skillName) });
-    const skillDocHash = `#/__skills__/${skillJson.path.replace(/\.mdx?$/, '')}`;
+    const skillDocHash = `#/__skills__/${skillJson.path}`;
 
     const skillFile = await writeBrainSkillFile(
       workerServer.baseURL,
@@ -148,15 +148,11 @@ test('browser history traverses every user-facing navigation target and truncate
       .getByTestId('skills-dock')
       .getByRole('button', { name: 'Skills Studio', exact: true })
       .click();
-    const brainGroup = sidebar.getByText('Brain', { exact: true }).first();
-    await brainGroup.waitFor({ timeout: 15_000 });
-    const skillRow = sidebar.getByText(skillName, { exact: true }).first();
-    if (!(await skillRow.isVisible())) {
-      await brainGroup.click();
-    }
-    await skillRow.click();
-    await sidebar.getByText('scripts', { exact: true }).first().click();
-    await sidebar.getByText(bundleFile.replace(/\.ts$/, ''), { exact: true }).first().click();
+    const dock = sidebar.getByTestId('skills-dock');
+    const skillPath = `Brain/${skillName}/`;
+    await dock.locator(`[data-item-path="${skillPath}"]`).click();
+    await dock.locator(`[data-item-path="${skillPath}scripts/"]`).click();
+    await dock.locator(`[data-item-path="${skillPath}${bundlePath}"]`).click();
     await expectSkillFile(page, skillFileHash, bundleFile, bundleMarker);
 
     await page.goBack();

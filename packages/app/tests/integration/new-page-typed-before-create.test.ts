@@ -112,7 +112,7 @@ async function heldPageCopyLocks(): Promise<string[]> {
 
 async function offeredAfterMarker(): Promise<string[]> {
   const marker = await saveRecoveredEdit(RECOVERY_SCOPE, {
-    docName: `marker-${randomUUID()}`,
+    docName: `marker-${randomUUID()}.md`,
     branch: 'main',
     markdown: 'Marker\n',
     reason: 'merge-unavailable',
@@ -204,14 +204,18 @@ function crash(): void {
   vi.mocked(navigator.locks.request).mockRestore();
 }
 
+function besideName(documentPath: string): string {
+  return documentPath.replace(/\.md$/, '-2.md');
+}
+
 function resumeHeldPagesOf(pool: ProviderPool, docName: string): Promise<ResumedHeldPage> {
   const { promise, resolve } = Promise.withResolvers<ResumedHeldPage>();
   cleanups.push(
     pool.resumeHeldPages({
-      freeName: (name) => `${name}-2`,
+      freeName: besideName,
       keyStillRemembered: () => true,
       resumed: (page) => {
-        if (page.docName.startsWith(docName)) resolve(page);
+        if (page.docName === docName || page.docName === besideName(docName)) resolve(page);
       },
     }),
   );
@@ -229,7 +233,7 @@ describe('a new page typed into before the server has created it', () => {
     async () => {
       const server = await bootLocal();
       const pool = await openPool(server);
-      const docName = `untitled-${randomUUID()}`;
+      const docName = `untitled-${randomUUID()}.md`;
 
       pool.holdUntilCreated(docName);
       pool.open(docName);
@@ -239,7 +243,7 @@ describe('a new page typed into before the server has created it', () => {
       expect(pool.docNamesAwaitingCreate()).toEqual([docName]);
       expect(pool.docNamesUncommitted()).not.toContain(docName);
 
-      await createDocument(server.port, `${docName}.md`);
+      await createDocument(server.port, docName);
       const other = await openSecondEditor(server, docName);
       expect(serializeFragment(other.fragment)).toBe('');
       expect(other.ytext.toString()).toBe('');
@@ -273,11 +277,11 @@ describe('a new page typed into before the server has created it', () => {
     async () => {
       const server = await bootLocal();
       const pool = await openPool(server);
-      const docName = `untitled-${randomUUID()}`;
+      const docName = `untitled-${randomUUID()}.md`;
       pool.holdUntilCreated(docName);
       pool.open(docName);
       pool.setActive(docName);
-      await createDocument(server.port, `${docName}.md`);
+      await createDocument(server.port, docName);
 
       pool.releaseCreated(docName);
       typeKeystrokes(heldDocument(pool, docName).getXmlFragment('default'), 'Typed after release');
@@ -301,16 +305,17 @@ describe('a new page typed into before the server has created it', () => {
     async () => {
       const server = await bootLocal();
       const pool = await openPool(server);
-      const taken = `untitled-${randomUUID()}`;
-      const free = `${taken}-2`;
-      await createDocument(server.port, `${taken}.md`, 'Someone else wrote this.\n');
+      const stem = `untitled-${randomUUID()}`;
+      const taken = `${stem}.md`;
+      const free = `${stem}-2.md`;
+      await createDocument(server.port, taken, 'Someone else wrote this.\n');
 
       pool.holdUntilCreated(taken);
       pool.open(taken);
       pool.setActive(taken);
       typeKeystrokes(heldDocument(pool, taken).getXmlFragment('default'), 'Mine');
 
-      const refused = await createPageRequest(server.port, { path: `${taken}.md` });
+      const refused = await createPageRequest(server.port, { path: taken });
       expect(refused.status).toBe(409);
       let retargeted = false;
       expect(
@@ -325,13 +330,13 @@ describe('a new page typed into before the server has created it', () => {
       expect(pool.has(taken)).toBe(false);
       expect(pool.docNamesUncommitted()).toEqual([]);
 
-      await createDocument(server.port, `${free}.md`);
+      await createDocument(server.port, free);
       pool.releaseCreated(free);
 
       expect(await diskContent(server, free, ['Mine', 'and more'])).toBe('Mine\n\nand more\n');
       const other = await openSecondEditor(server, taken);
       expect(other.ytext.toString()).toBe('Someone else wrote this.\n');
-      expect(readFileSync(join(server.contentDir, `${taken}.md`), 'utf-8')).toBe(
+      expect(readFileSync(join(server.contentDir, taken), 'utf-8')).toBe(
         'Someone else wrote this.\n',
       );
     },
@@ -343,7 +348,7 @@ describe('a new page typed into before the server has created it', () => {
     async () => {
       const server = await bootLocal();
       const pool = await openPool(server);
-      const docName = `untitled-${randomUUID()}`;
+      const docName = `untitled-${randomUUID()}.md`;
       pool.holdUntilCreated(docName);
       pool.open(docName);
       pool.setActive(docName);
@@ -353,7 +358,7 @@ describe('a new page typed into before the server has created it', () => {
       expect(pool.has(docName)).toBe(true);
       expect(pool.docNamesAwaitingCreate()).toEqual([docName]);
 
-      await createDocument(server.port, `${docName}.md`);
+      await createDocument(server.port, docName);
       pool.releaseCreated(docName);
 
       expect(await diskContent(server, docName, ['Kept after closing'])).toBe(
@@ -368,7 +373,7 @@ describe('a new page typed into before the server has created it', () => {
     async () => {
       const server = await bootLocal();
       const pool = await openPool(server);
-      const docName = `untitled-${randomUUID()}`;
+      const docName = `untitled-${randomUUID()}.md`;
       pool.holdUntilCreated(docName);
       pool.open(docName);
       await attachesSettled(pool, docName);
@@ -404,8 +409,8 @@ describe('a new page typed into before the server has created it', () => {
     async () => {
       const server = await bootLocal();
       const pool = await openPool(server);
-      const docName = `untitled-${randomUUID()}`;
-      await createDocument(server.port, `${docName}.md`, 'An earlier page under this name.\n');
+      const docName = `untitled-${randomUUID()}.md`;
+      await createDocument(server.port, docName, 'An earlier page under this name.\n');
       pool.open(docName);
       pool.setActive(docName);
       await pollUntil(() => pool.peek(docName)?.hasSynced === true, 10_000, 25);
@@ -449,7 +454,7 @@ describe('a new page typed into before the server has created it', () => {
         storageScope: localBrainScope(randomUUID()),
         storageNamespace: `new-page-held:${server.port}`,
       });
-      const docName = `untitled-${randomUUID()}`;
+      const docName = `untitled-${randomUUID()}.md`;
       pool.holdUntilCreated(docName);
       pool.open(docName);
       pool.setActive(docName);
@@ -458,7 +463,7 @@ describe('a new page typed into before the server has created it', () => {
         'Typed before the create',
       );
 
-      await createDocument(server.port, `${docName}.md`);
+      await createDocument(server.port, docName);
       pool.releaseCreated(docName);
 
       expect(await diskContent(server, docName, ['Typed before the create'])).toBe(
@@ -484,7 +489,7 @@ describe('a new page typed into before the server has created it', () => {
   test('leaving the brain while its create is out keeps the typed text as a recovery copy', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -500,8 +505,9 @@ describe('a new page typed into before the server has created it', () => {
   test('leaving after it moved to a free name keeps its text once, under the new name', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const taken = `untitled-${randomUUID()}`;
-    const free = `${taken}-2`;
+    const stem = `untitled-${randomUUID()}`;
+    const taken = `${stem}.md`;
+    const free = `${stem}-2.md`;
     pool.holdUntilCreated(taken);
     pool.open(taken);
     pool.setActive(taken);
@@ -520,7 +526,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a page created after a navigation save drops the recovery copy that save kept', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -528,7 +534,7 @@ describe('a new page typed into before the server has created it', () => {
     await pool.prepareForNavigation();
     expect(await recoveryCopiesOf(docName)).toHaveLength(1);
 
-    await createDocument(server.port, `${docName}.md`);
+    await createDocument(server.port, docName);
     pool.releaseCreated(docName);
 
     expect(await diskContent(server, docName, ['Kept, then created'])).toBe('Kept, then created\n');
@@ -549,13 +555,13 @@ describe('a new page typed into before the server has created it', () => {
       cleanups.push(
         pool.onServerRestartRecoveryStart((docNames) => recovering.push([...docNames])),
       );
-      const listed = `listed-${randomUUID()}`;
-      await createDocument(server.port, `${listed}.md`, 'An existing page.\n');
+      const listed = `listed-${randomUUID()}.md`;
+      await createDocument(server.port, listed, 'An existing page.\n');
       pool.open(listed);
       pool.setActive(listed);
       await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 25);
       pool.setVisibleDocNames(new Set([listed]));
-      const docName = `untitled-${randomUUID()}`;
+      const docName = `untitled-${randomUUID()}.md`;
       pool.holdUntilCreated(docName);
       pool.open(docName);
       pool.setActive(docName);
@@ -571,7 +577,7 @@ describe('a new page typed into before the server has created it', () => {
       expect(recovering).toEqual([[]]);
       expect(pool.docNamesAwaitingCreate()).toEqual([docName]);
 
-      await createDocument(server.port, `${docName}.md`);
+      await createDocument(server.port, docName);
       pool.releaseCreated(docName);
 
       expect(await diskContent(server, docName, ['Typed across a restart'])).toBe(
@@ -584,7 +590,7 @@ describe('a new page typed into before the server has created it', () => {
   test('hiding the window while its create is out keeps the typed text as a recovery copy', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -608,7 +614,7 @@ describe('a new page typed into before the server has created it', () => {
   test('saving again keeps one copy of the newest text, and a refusal after that leaves only the final text', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -639,12 +645,12 @@ describe('a new page typed into before the server has created it', () => {
   test('a create that lands while a save is still writing its copy leaves no copy behind', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
     typeKeystrokes(heldDocument(pool, docName).getXmlFragment('default'), 'Saved as it landed');
-    await createDocument(server.port, `${docName}.md`);
+    await createDocument(server.port, docName);
 
     copyWrites.held = true;
     const saving = pool.prepareForNavigation();
@@ -666,7 +672,7 @@ describe('a new page typed into before the server has created it', () => {
   test('two saves whose copies finish newest first keep only the newest text', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -700,7 +706,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a copy of a new page that fails as it is typed, and again on Try again, still offers Try again, and the next try keeps it', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -742,8 +748,9 @@ describe('a new page typed into before the server has created it', () => {
   test('a failed copy belongs to its page: after a move, creating the page under its new name clears it', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const taken = `untitled-${randomUUID()}`;
-    const free = `${taken}-2`;
+    const stem = `untitled-${randomUUID()}`;
+    const taken = `${stem}.md`;
+    const free = `${stem}-2.md`;
     pool.holdUntilCreated(taken);
     pool.open(taken);
     pool.setActive(taken);
@@ -758,7 +765,7 @@ describe('a new page typed into before the server has created it', () => {
 
     copyWrites.held = true;
     expect(pool.moveAwaitingCreate(taken, free, () => {})).toBe(true);
-    await createDocument(server.port, `${free}.md`);
+    await createDocument(server.port, free);
     expect(currentRecoveryFailure()).not.toBeNull();
     pool.releaseCreated(free);
 
@@ -768,7 +775,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a window that cannot take its lock still keeps the copy of a new page', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -806,7 +813,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a copy written while another window is reading is not offered there', async () => {
     const server = await bootLocal();
     const holding = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     holding.holdUntilCreated(docName);
     holding.open(docName);
     holding.setActive(docName);
@@ -832,12 +839,12 @@ describe('a new page typed into before the server has created it', () => {
   test('a page created while its copy is still being written keeps it hidden until the copy is gone', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
     typeKeystrokes(heldDocument(pool, docName).getXmlFragment('default'), 'Written as it landed');
-    await createDocument(server.port, `${docName}.md`);
+    await createDocument(server.port, docName);
     copyWrites.held = true;
     const saving = pool.prepareForNavigation();
     await pollUntil(() => copyWrites.waiting.length === 1, 10_000, 5, 'the copy write to start');
@@ -861,7 +868,7 @@ describe('a new page typed into before the server has created it', () => {
   test("a new page under a reused name with the same text does not take over the earlier page's copy", async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -884,7 +891,7 @@ describe('a new page typed into before the server has created it', () => {
     pool.setActive(docName);
     typeKeystrokes(heldDocument(pool, docName).getXmlFragment('default'), 'Same text');
     await pool.prepareForNavigation();
-    await createDocument(server.port, `${docName}.md`);
+    await createDocument(server.port, docName);
     pool.releaseCreated(docName);
 
     await pollUntil(
@@ -901,7 +908,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a copy whose removal fails once its created page is saved is reported, and a later try removes it and lets go of its lock', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -914,7 +921,7 @@ describe('a new page typed into before the server has created it', () => {
       );
     copyWrites.failsRemoval = async () => !reported();
 
-    await createDocument(server.port, `${docName}.md`);
+    await createDocument(server.port, docName);
     pool.releaseCreated(docName);
 
     await pollUntil(reported, 10_000, 25, 'the copy left behind to be reported');
@@ -932,7 +939,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a superseded copy whose removal fails is still dropped once the page is created', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -944,7 +951,7 @@ describe('a new page typed into before the server has created it', () => {
     await pool.prepareForNavigation();
     expect(await recoveryCopiesOf(docName)).toHaveLength(2);
 
-    await createDocument(server.port, `${docName}.md`);
+    await createDocument(server.port, docName);
     pool.releaseCreated(docName);
 
     await pollUntil(
@@ -958,7 +965,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a copy kept while its page waits in one window is neither offered nor taken by another until that window is gone, which then creates it again', async () => {
     const server = await bootLocal();
     const holding = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     holding.holdUntilCreated(docName);
     holding.open(docName);
     holding.setActive(docName);
@@ -1004,8 +1011,9 @@ describe('a new page typed into before the server has created it', () => {
   test('closing the brain while a create is out keeps the text once, as a page that was not created', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const taken = `untitled-${randomUUID()}`;
-    const free = `${taken}-2`;
+    const stem = `untitled-${randomUUID()}`;
+    const taken = `${stem}.md`;
+    const free = `${stem}-2.md`;
     pool.holdUntilCreated(taken);
     pool.open(taken);
     pool.setActive(taken);
@@ -1032,7 +1040,7 @@ describe('a new page typed into before the server has created it', () => {
   test('keeping work refused by an account change keeps a held page once, as a page that was not created', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
     pool.setActive(docName);
@@ -1052,7 +1060,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a page waiting for its create is not evicted to make room for other pages', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
 
@@ -1069,7 +1077,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a refused page whose tab is open stays held, and only one retry can start', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.holdUntilCreated(docName);
     pool.open(docName);
 
@@ -1083,7 +1091,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a name a page is already open under cannot be held for a new page', async () => {
     const server = await bootLocal();
     const pool = await openPool(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     pool.open(docName);
 
     expect(pool.holdUntilCreated(docName)).toBe(false);
@@ -1094,14 +1102,14 @@ describe('a new page typed into before the server has created it', () => {
     async () => {
       const server = await bootLocal();
       const crashed = await openPoolThatCrashes(server);
-      const docName = `untitled-${randomUUID()}`;
+      const docName = `untitled-${randomUUID()}.md`;
       const key = randomUUID();
       crashed.holdUntilCreated(docName);
       crashed.open(docName);
       crashed.setActive(docName);
       crashed.noteCreateKey(docName, key);
       const landed = await createPageRequest(server.port, {
-        path: `${docName}.md`,
+        path: docName,
         idempotencyKey: key,
       });
       expect(landed.status).toBe(201);
@@ -1130,7 +1138,7 @@ describe('a new page typed into before the server has created it', () => {
       expect(next.docNamesAwaitingCreate()).toEqual([docName]);
       expect(offered.copies.map(({ docName: name }) => name)).not.toContain(docName);
       const resent = await createPageRequest(server.port, {
-        path: `${docName}.md`,
+        path: docName,
         idempotencyKey: key,
       });
       expect(resent.status).toBe(201);
@@ -1165,7 +1173,7 @@ describe('a new page typed into before the server has created it', () => {
     async (reason) => {
       const server = await bootLocal();
       const crashed = await openPoolThatCrashes(server);
-      const docName = `untitled-${randomUUID()}`;
+      const docName = `untitled-${randomUUID()}.md`;
       crashed.holdUntilCreated(docName);
       crashed.open(docName);
       crashed.noteCreateKey(docName, randomUUID());
@@ -1187,7 +1195,7 @@ describe('a new page typed into before the server has created it', () => {
       const resumed = vi.fn();
       cleanups.push(
         next.resumeHeldPages({
-          freeName: (name) => `${name}-2`,
+          freeName: besideName,
           keyStillRemembered: () => reason !== 'the key expired',
           resumed,
         }),
@@ -1214,7 +1222,7 @@ describe('a new page typed into before the server has created it', () => {
   test('an unsent page restored after a crash takes a free name when the original is held here', async () => {
     const server = await bootLocal();
     const crashed = await openPoolThatCrashes(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     crashed.holdUntilCreated(docName);
     crashed.open(docName);
     typeKeystrokes(heldDocument(crashed, docName).getXmlFragment('default'), 'Restored beside');
@@ -1231,11 +1239,11 @@ describe('a new page typed into before the server has created it', () => {
     typeKeystrokes(heldDocument(next, docName).getXmlFragment('default'), 'Typed here first');
 
     expect(await resumeHeldPagesOf(next, docName)).toEqual({
-      docName: `${docName}-2`,
+      docName: besideName(docName),
       createKey: { kind: 'new' },
     });
     expect(
-      serializeFragment(heldDocument(next, `${docName}-2`).getXmlFragment('default')).trim(),
+      serializeFragment(heldDocument(next, besideName(docName)).getXmlFragment('default')).trim(),
     ).toBe('Restored beside');
     expect(serializeFragment(heldDocument(next, docName).getXmlFragment('default')).trim()).toBe(
       'Typed here first',
@@ -1245,7 +1253,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a window that cannot take the lock of a crashed page offers its text instead', async () => {
     const server = await bootLocal();
     const crashed = await openPoolThatCrashes(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     crashed.holdUntilCreated(docName);
     crashed.open(docName);
     typeKeystrokes(heldDocument(crashed, docName).getXmlFragment('default'), 'No lock here');
@@ -1285,7 +1293,7 @@ describe('a new page typed into before the server has created it', () => {
   test('a page refused before the crash is offered as a recovery copy, not created again', async () => {
     const server = await bootLocal();
     const crashed = await openPoolThatCrashes(server);
-    const docName = `untitled-${randomUUID()}`;
+    const docName = `untitled-${randomUUID()}.md`;
     crashed.holdUntilCreated(docName);
     crashed.open(docName);
     crashed.setActive(docName);

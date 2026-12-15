@@ -105,8 +105,8 @@ for (const { window, strategy, afterHold, label } of cases) {
     async () => {
       const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-publication-folder-')));
       const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-publication-state-')));
-      const docName = `publication-${crypto.randomUUID()}`;
-      const relPath = `${docName}.md`;
+      const docName = `publication-${crypto.randomUUID()}.md`;
+      const relPath = docName;
       const absPath = join(folder, relPath);
       const base = `# ${docName}\n\nThe base paragraph.\n`;
       const incoming = base.replace('base paragraph', 'peer paragraph');

@@ -1,8 +1,11 @@
-import type { CauseData } from '@inkeep/openknowledge-core/public-api';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import {
+  type CauseData,
+  listPublicApiProcedures,
+  publicApiContract,
+} from '@inkeep/openknowledge-core/public-api';
 import {
   type KnownForwardLinkEntry,
-  type KnownHubEntry,
-  type KnownLinkGraphNode,
   type KnownLinkGraphSuccess,
   LINK_GRAPH_MAX_NODES,
 } from '@inkeep/openknowledge-core/schemas/api';
@@ -12,6 +15,7 @@ import {
   BrainOpenRefusal,
   type BrainOpenStage,
 } from '../brain-open-refusal.ts';
+import { requireEffectiveDocumentAuthority } from '../document-action-authority.ts';
 import {
   InvalidLinkQueryError,
   LinkIndexBuildingError,
@@ -46,13 +50,17 @@ import {
   nameListPager,
 } from './link-list-pages.ts';
 import { localV1Routes } from './local-v1-routes.ts';
+import type { OperationContext } from './operations.ts';
 
 export interface BrainLinkGraphPublicApiOptions
   extends BrainIdOptions,
     BrainAuthorizationOptions,
     BrainAbandonedWorkOptions {
   readonly links: LinkGraphReads | undefined;
-  readonly registry: Pick<DocRegistry, 'resolvePath' | 'resolveLinkedPath' | 'pathForId'>;
+  readonly registry: Pick<
+    DocRegistry,
+    'resolvePath' | 'resolveLinkedPath' | 'pathForId' | 'idForPath'
+  >;
 }
 
 type LinkGraphErrors = PublicApiErrorFactories<
@@ -93,26 +101,13 @@ function reportLinkFailure(failure: PublicApiFailure<Context>): void {
   else reportBuildingRefusal(failure);
 }
 
-function forwardLinkByPath(entry: KnownForwardLinkEntry): KnownForwardLinkEntry {
-  return entry.kind === 'document' ? { ...entry, target: entry.path } : entry;
-}
-
-function hubByPath(entry: KnownHubEntry): KnownHubEntry {
-  return entry.kind === 'document' ? { ...entry, target: entry.path } : entry;
-}
-
-function graphNodeByPath(node: KnownLinkGraphNode): KnownLinkGraphNode {
-  return node.kind === 'document' ? { ...node, target: node.path } : node;
-}
-
 function cappedGraph(graph: KnownLinkGraphSuccess): KnownLinkGraphSuccess {
-  if (graph.nodes.length <= LINK_GRAPH_MAX_NODES)
-    return { ...graph, nodes: graph.nodes.map(graphNodeByPath) };
+  if (graph.nodes.length <= LINK_GRAPH_MAX_NODES) return graph;
   const nodes = graph.nodes.slice(0, LINK_GRAPH_MAX_NODES);
   const kept = new Set(nodes.map((node) => node.key));
   return {
     ...graph,
-    nodes: nodes.map(graphNodeByPath),
+    nodes,
     links: graph.links.filter((link) => kept.has(link.from) && kept.has(link.to)),
     truncated: true,
   };
@@ -185,9 +180,15 @@ function namedAnswer<Item>(
   };
 }
 
+export const DOCUMENT_LINK_OPERATION_IDS: readonly string[] = listPublicApiProcedures({
+  forward: publicApiContract.brains.links.forward.list,
+}).map((entry) => entry.route.operationId);
+
+type LinkReadContext = Pick<OperationContext, 'resourceAccess' | 'actor'>;
+
 export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOptions) {
   const os = implement(localV1Routes.links.contract).$context<BrainRequestContext>();
-  const authorized = brainAuthorization(options);
+  const authorized = brainAuthorization(options, DOCUMENT_LINK_OPERATION_IDS);
   const api = os.use(authorized).use(brainOwnership(options));
   const read = async <T>(
     errors: LinkGraphErrors,
@@ -230,21 +231,57 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
     }
   };
 
-  const documentNamed = (path: string): string | undefined => {
+  const documentNamed = (path: string): DocumentPath | undefined => {
     const real = options.registry.resolveLinkedPath?.(path) ?? path;
     const resolved = options.registry.resolvePath(path);
     return resolved.ok && options.registry.pathForId(resolved.id) === real
-      ? resolved.name
+      ? resolved.path
       : undefined;
   };
 
-  const documentAt = (errors: LinkGraphErrors, path: string): string => {
+  const documentAt = (errors: LinkGraphErrors, path: string): DocumentPath => {
     const name = documentNamed(path);
     if (name === undefined)
       throw errors.NOT_FOUND({
         message: `No document at ${path}. A folder, an asset or a deleted document is not a document.`,
       });
     return name;
+  };
+
+  const linkingDocumentAuthority = async (context: LinkReadContext, path: string) => {
+    const access = context.resourceAccess;
+    if (!access?.documentAccess) return undefined;
+    return requireEffectiveDocumentAuthority(
+      { ...access, documentAccess: access.documentAccess },
+      context.actor.actionAccess,
+      () => {
+        const name = documentNamed(path);
+        return {
+          documentId:
+            name === undefined || options.registry.resolveLinkedPath?.(path) !== undefined
+              ? undefined
+              : options.registry.idForPath(name),
+          exists: name !== undefined,
+        };
+      },
+      'can_view',
+    );
+  };
+
+  const sharedWith = (
+    context: LinkReadContext,
+    authority: Awaited<ReturnType<typeof linkingDocumentAuthority>>,
+  ) => {
+    if (authority === undefined || authority.brainWide) return undefined;
+    const access = context.resourceAccess;
+    const granted = access?.scope === 'documents' ? access.grantedDocumentIds : undefined;
+    return (entry: KnownForwardLinkEntry): boolean => {
+      if (entry.kind === 'external') return true;
+      if (entry.kind !== 'document') return false;
+      const target = documentNamed(entry.path);
+      const id = target === undefined ? undefined : options.registry.idForPath(target);
+      return id !== undefined && granted?.has(id) === true;
+    };
   };
 
   const liveDocuments = (paths: readonly string[]): ReadonlyMap<string, string> => {
@@ -326,23 +363,30 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
           ),
         },
         forward: {
-          list: api.brains.links.forward.list.handler(({ input, errors }) =>
+          list: api.brains.links.forward.list.handler(({ input, errors, context }) =>
             read(errors, async (links) => {
+              const authority = await linkingDocumentAuthority(context, input.path);
               const docName = documentAt(errors, input.path);
+              const shared = sharedWith(context, authority);
               const pager = page(input, 'forward', docName);
-              const first = pager.position === undefined;
-              const { items, assets, ...answer } = await links.forwardLinks(docName, {
+              const first = pager.position === undefined && shared === undefined;
+              const {
+                items: linked,
+                assets,
+                ...answer
+              } = await links.forwardLinks(docName, {
                 assets: first,
+                ...(input.includeSourceLinks ? { references: true } : {}),
               });
-              const listed = pager.page(items, (entry) =>
-                entry.kind === 'external'
-                  ? { rank: 1, name: entry.url }
-                  : { rank: 0, name: entry.target },
-              );
+              const items = shared === undefined ? linked : linked.filter(shared);
+              authority?.assertCurrent();
               return {
                 ...answer,
-                items: listed.items.map(forwardLinkByPath),
-                nextCursor: listed.nextCursor,
+                ...pager.page(items, (entry) =>
+                  entry.kind === 'external'
+                    ? { rank: 1, name: entry.url }
+                    : { rank: 0, name: entry.target },
+                ),
                 ...(input.includeTotalCount ? { totalCount: items.length } : {}),
                 ...(first && assets !== undefined ? { assets } : {}),
               };
@@ -400,12 +444,8 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
                     ? { count: after.rank, docName: after.name }
                     : { count: after.rank, prefix: after.name, isLast: pager.isLast },
               );
-              const listed = pager.answer(items, (entry) => ({
-                rank: entry.count,
-                name: entry.target,
-              }));
               return withTotalCount(
-                { items: listed.items.map(hubByPath), nextCursor: listed.nextCursor },
+                pager.answer(items, (entry) => ({ rank: entry.count, name: entry.target })),
                 input.includeTotalCount,
                 () => hubCount(links),
               );

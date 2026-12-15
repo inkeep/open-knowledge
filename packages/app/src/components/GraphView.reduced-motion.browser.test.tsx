@@ -40,7 +40,7 @@ const startPositions = new Map([
 
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('@/components/PageListContext', () => ({
-  usePageList: () => pageListDouble({ pages: new Set(['notes', 'elsewhere']) }),
+  usePageList: () => pageListDouble({ pages: new Set(['notes.md', 'elsewhere.md']) }),
 }));
 vi.mock('react-force-graph-2d', () => ({
   default: function FakeForceGraph2D({ ref, ...props }: CapturedForceGraphProps) {
@@ -171,7 +171,7 @@ describe('GraphView reduced motion', () => {
       y: (latestProps?.height ?? 400) / 2,
     });
     const palette = fallbackGraphPalette('light');
-    const view = renderWithI18n(<GraphView activeDocName="notes" palette={palette} />);
+    const view = renderWithI18n(<GraphView activeDocName="notes.md" palette={palette} />);
 
     const mountFrame = Promise.withResolvers<void>();
     requestAnimationFrame(() => mountFrame.resolve());
@@ -189,7 +189,7 @@ describe('GraphView reduced motion', () => {
 
     centerAtSpy.mockClear();
     zoomSpy.mockClear();
-    view.rerender(<GraphView activeDocName="elsewhere" palette={palette} />);
+    view.rerender(<GraphView activeDocName="elsewhere.md" palette={palette} />);
     await waitFor(() => expect(centerAtSpy).toHaveBeenCalledWith(120, 90, 0));
     expect(zoomSpy).toHaveBeenCalledWith(2.35, 0);
 
@@ -225,7 +225,7 @@ describe('GraphView reduced motion', () => {
     await setReducedMotion('no-preference');
 
     const palette = fallbackGraphPalette('light');
-    const view = renderWithI18n(<GraphView activeDocName="notes" palette={palette} />);
+    const view = renderWithI18n(<GraphView activeDocName="notes.md" palette={palette} />);
 
     await waitFor(() => expect(latestProps?.graphData.nodes).toHaveLength(2));
     expect(latestProps?.warmupTicks).toBe(0);
@@ -239,7 +239,7 @@ describe('GraphView reduced motion', () => {
 
     centerAtSpy.mockClear();
     zoomSpy.mockClear();
-    view.rerender(<GraphView activeDocName="elsewhere" palette={palette} />);
+    view.rerender(<GraphView activeDocName="elsewhere.md" palette={palette} />);
     await waitFor(() => expect(centerAtSpy).toHaveBeenCalledWith(120, 90, 350));
     expect(zoomSpy).toHaveBeenCalledWith(2.35, 350);
 

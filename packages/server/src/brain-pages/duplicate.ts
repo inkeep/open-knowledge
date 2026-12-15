@@ -1,9 +1,10 @@
 import type { DuplicatePathSuccess } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { RawWriterId } from '../agent-id.ts';
 import {
   admittedAssetPath,
   admittedFolderName,
-  admittedName,
+  admittedPath,
   linkedSourcePath,
   refuseBuiltinSkillMember,
 } from '../brain-document-name.ts';
@@ -41,7 +42,7 @@ function duplicateRefusal(reason: string): BrainOperationError {
 export async function duplicateBrainPath(
   { application, attribution, actionAccess }: PageWrite,
   requested: DuplicatePathInput,
-): Promise<DuplicatePathSuccess> {
+): Promise<DuplicatePathSuccess & { duplicatedDocNames: DocumentPath[] }> {
   const authority = await actionAccess?.require();
   const input = { ...requested, path: linkedSourcePath(application.docRegistry, requested.path) };
   refuseBuiltinSkillMember(application.readOnlySkillNames, input.path);
@@ -71,14 +72,10 @@ export async function duplicateBrainPath(
     application.signal('files', directoryScopeOf([outcome.path]));
     return { kind: 'asset', path: outcome.path, duplicatedDocNames: [] };
   }
-  const kind = input.kind === 'folder' ? 'folder' : 'file';
-  const name =
-    kind === 'folder'
-      ? admittedFolderName(input.path)
-      : admittedName(application.docExtensions, input.path);
   const result = await application.duplicatePath?.(
-    kind,
-    name,
+    input.kind === 'folder'
+      ? { kind: 'folder', path: admittedFolderName(input.path) }
+      : { kind: 'file', path: admittedPath(input.path) },
     attribution,
     authority,
     requested.suppliedWriterId,

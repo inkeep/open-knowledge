@@ -7,7 +7,9 @@ import {
   type LocalTargetDiagnosticEvidence,
   type TargetNamespace,
 } from '@inkeep/openknowledge-core';
-import { type DocumentKindFacts, isLinkSourceExcludedDoc } from './cc1-broadcast.ts';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { isLinkSourceExcludedDoc } from './cc1-broadcast.ts';
+import { isSupportedDocFile } from './doc-extensions.ts';
 import {
   assessLocalTargets,
   buildLocalTargetEvidence,
@@ -97,7 +99,7 @@ type TargetFolder = Pick<FolderNode, 'path'> & {
 
 export interface WriteTargetInventory {
   folderGraph(): readonly TargetFolder[];
-  catalogSnapshot?(): readonly Pick<CatalogSnapshotEntry, 'canonicalPath'>[];
+  catalogSnapshot?(): readonly Pick<CatalogSnapshotEntry, 'path'>[];
 }
 
 export function storeFolderGraphTargets(graph: readonly TargetFolder[]): {
@@ -121,16 +123,16 @@ export function storeFolderGraphTargets(graph: readonly TargetFolder[]): {
 }
 
 export function catalogTextDocumentNames(registry: {
-  catalogSnapshot?(): readonly Pick<CatalogSnapshotEntry, 'name' | 'suffix'>[];
-}): readonly string[] {
+  catalogSnapshot?(): readonly Pick<CatalogSnapshotEntry, 'path'>[];
+}): readonly DocumentPath[] {
   return (registry.catalogSnapshot?.() ?? [])
-    .filter((entry) => entry.suffix === '')
-    .map((entry) => entry.name);
+    .map((entry) => entry.path)
+    .filter((path) => !isSupportedDocFile(path));
 }
 
 function registryTargetPaths(registry: WriteTargetInventory) {
   const { files, folders } = storeFolderGraphTargets(registry.folderGraph());
-  const documentFiles = (registry.catalogSnapshot?.() ?? []).map((entry) => entry.canonicalPath);
+  const documentFiles = (registry.catalogSnapshot?.() ?? []).map((entry) => entry.path);
   return { folders, files: [...files, ...documentFiles] };
 }
 
@@ -245,13 +247,12 @@ function assessmentVerdict(targets: WriteAdvisoryTargets, assessment: LocalTarge
 }
 
 export function computeWriteAdvisoryLinks(
-  docExtensions: DocumentKindFacts,
   markdown: string,
   sourceDocName: string,
   admittedDocs: Iterable<string>,
   targets: WriteAdvisoryTargets,
 ): WriteAdvisoryLink[] {
-  if (isLinkSourceExcludedDoc(docExtensions, sourceDocName)) return [];
+  if (isLinkSourceExcludedDoc(sourceDocName)) return [];
   const { documents, fileExists, fileExcluded, hasFolder, inventory } = writeAdvisoryInventory(
     admittedDocs,
     targets,

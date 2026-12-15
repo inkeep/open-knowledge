@@ -1,7 +1,6 @@
 import {
   externalSkillLiveDocName,
   skillScopeNameOf,
-  stripMdExt,
 } from '@inkeep/openknowledge-core/constants/cc1';
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import type {
@@ -435,7 +434,7 @@ export async function editExternalSkill(input: {
     }
     return {
       ok: true,
-      docName: id === null ? externalSkillLiveDocName(input.name) : stripMdExt(path),
+      docName: id === null ? externalSkillLiveDocName(input.name) : path,
     };
   } catch (err) {
     const error = resolveErrorMessage(err, String(err));
@@ -1323,32 +1322,6 @@ async function getSkillFile(input: {
   } catch (err) {
     return { ok: false, error: cloudLoadErrorMessage(err, String(err)) };
   }
-}
-
-export type SkillMarkdownPathResolution =
-  | { kind: 'path'; path: string }
-  | { kind: 'missing' }
-  | { kind: 'unavailable' };
-
-export async function resolveSkillMarkdownPath(input: {
-  scope: SkillScope;
-  name: string;
-  stem: string;
-  host?: string;
-}): Promise<SkillMarkdownPathResolution> {
-  const probe = (path: string) =>
-    getSkillFile({
-      scope: input.scope,
-      name: input.name,
-      path,
-      ...(input.host ? { host: input.host } : {}),
-    });
-  for (const path of [`${input.stem}.md`, `${input.stem}.mdx`]) {
-    const result = await probe(path);
-    if (result.ok) return { kind: 'path', path };
-    if (result.status !== 404) return { kind: 'unavailable' };
-  }
-  return { kind: 'missing' };
 }
 
 export type SkillFileCheck =

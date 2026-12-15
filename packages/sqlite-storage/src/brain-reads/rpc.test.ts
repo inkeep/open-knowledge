@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createBrainReadsClient } from '@inkeep/openknowledge-core/brain-reads';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createBrainReadService } from '@inkeep/openknowledge-server/brain-reads';
 import {
   createBrainReadRouterClient,
@@ -42,7 +44,7 @@ afterEach(() => {
   fixture.close();
 });
 
-async function written(name: string, parts: readonly string[]) {
+async function written(name: DocumentPath, parts: readonly string[]) {
   const document = await createSealDoc(fixture, name);
   documents.push(document);
   await appendText(fixture, document, parts);
@@ -80,7 +82,7 @@ function clients(
 }
 
 test('shell text reads preserve mirror choice, recent writes and exact edit bases through either client', async () => {
-  const page = await written('plan', ['first\n']);
+  const page = await written(storedDocumentPath('plan.md'), ['first\n']);
   await new HeadMirrorProjector({ db: fixture.db, registry: fixture.registry }).project(page.docId);
   await appendText(fixture, page, ['second\n']);
   const { direct, remote } = clients();
@@ -95,12 +97,15 @@ test('shell text reads preserve mirror choice, recent writes and exact edit base
     expect(mirrored.refusal).toBeUndefined();
     expect(mirrored.stdout).toBe('first\n');
     expect(mirrored.reads).toEqual([
-      { path: 'plan.md', docName: 'plan', version: { epoch: page.epoch, seq: 1 } },
+      { path: 'plan.md', docName: 'plan.md', version: { epoch: page.epoch, seq: 1 } },
     ]);
     const current = await runBrainCommand({
       store: {
         ...store,
-        ledger: { ...store.ledger, recentlyWrittenDocs: async () => ['plan'] },
+        ledger: {
+          ...store.ledger,
+          recentlyWrittenDocs: async () => [storedDocumentPath('plan.md')],
+        },
       },
       projectReads: brainReads,
       connection: { id: 'self', views: new ConnectionViews() },
@@ -140,7 +145,7 @@ test('shell text reads preserve mirror choice, recent writes and exact edit base
 });
 
 test('real SQLite current, mirror, exact history and wire metadata agree through direct and RPC clients', async () => {
-  const page = await written('notes/page', ['first']);
+  const page = await written(storedDocumentPath('notes/page.md'), ['first']);
   await new HeadMirrorProjector({ db: fixture.db, registry: fixture.registry }).project(page.docId);
   await appendText(fixture, page, [' second café 🌍']);
   const { direct, remote } = clients();
@@ -180,8 +185,8 @@ test('real SQLite current, mirror, exact history and wire metadata agree through
 });
 
 test('real SQLite Unicode candidate coverage and identical-ID brain isolation hold over RPC', async () => {
-  const unicode = await written('unicode', ['Kelvin café']);
-  const ordinary = await written('ordinary', ['ordinary text']);
+  const unicode = await written(storedDocumentPath('unicode.md'), ['Kelvin café']);
+  const ordinary = await written(storedDocumentPath('ordinary.md'), ['ordinary text']);
   const projector = new HeadMirrorProjector({ db: fixture.db, registry: fixture.registry });
   await projector.project(unicode.docId);
   await projector.project(ordinary.docId);
@@ -191,7 +196,7 @@ test('real SQLite Unicode candidate coverage and identical-ID brain isolation ho
   expect(candidates.documentIds).toEqual([unicode.docId]);
   expect(candidates.coverage).toBe('complete');
   const otherRegistry = await createSqliteDocRegistry({ db: fixture.db, brainId: randomUUID() });
-  const other = await otherRegistry.create('local-to-other');
+  const other = await otherRegistry.create(storedDocumentPath('local-to-other.md'));
   if (!other.ok) throw new Error(other.reason);
   const isolated = clients({ registry: otherRegistry });
   expect((await isolated.remote.listProjectEntries({})).entries).toEqual([
@@ -215,7 +220,7 @@ test('real SQLite Unicode candidate coverage and identical-ID brain isolation ho
 test('a real SQLite 4 MiB Unicode document is automatically assembled and verified through RPC', async () => {
   const text = '🌍'.repeat(1024 * 1024);
   expect(Buffer.byteLength(text)).toBe(4 * 1024 * 1024);
-  const page = await written('large', [text]);
+  const page = await written(storedDocumentPath('large.md'), [text]);
   const { remote } = clients();
   const output = await remote.readDocumentTexts({ documents: [{ documentId: page.docId }] });
   expect(output.documents).toEqual([
@@ -232,15 +237,15 @@ test('a real SQLite 4 MiB Unicode document is automatically assembled and verifi
 });
 
 test('real SQLite catalog capacity errors preserve their code through direct and RPC clients', async () => {
-  await written('one', ['first']);
-  await written('two', ['second']);
+  await written(storedDocumentPath('one.md'), ['first']);
+  await written(storedDocumentPath('two.md'), ['second']);
   const { direct, remote } = clients({ maxEntries: 1 });
   await expect(direct.listProjectEntries({})).rejects.toMatchObject({ code: 'RESOURCE_EXHAUSTED' });
   await expect(remote.listProjectEntries({})).rejects.toMatchObject({ code: 'RESOURCE_EXHAUSTED' });
 });
 
 test('an actual archived SQLite version reports temporary archive failure over both clients then recovers', async () => {
-  const page = await written('archived', ['first', ' second']);
+  const page = await written(storedDocumentPath('archived.md'), ['first', ' second']);
   await sealCommitted(fixture, page, Date.UTC(2026, 9, 21));
   await fixture.db.transaction((tx) => {
     tx.query('DELETE FROM doc_update_chunks WHERE doc_id = ?', [page.docId]);

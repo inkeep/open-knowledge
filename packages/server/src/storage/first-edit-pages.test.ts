@@ -1,5 +1,6 @@
 import type { beforeSyncPayload } from '@hocuspocus/server';
 import { LINEAGE_EPOCH_KEY } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
@@ -17,7 +18,7 @@ function typedFrame(readOnly: boolean, lineageEpoch?: string): beforeSyncPayload
     doc.getText('source').insert(0, 'typed into a page that does not exist yet');
     if (lineageEpoch !== undefined) doc.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, lineageEpoch);
     return {
-      documentName: 'notes/new',
+      documentName: 'notes/new.md',
       connection: { readOnly },
       payload: Y.encodeStateAsUpdate(doc),
     } as unknown as beforeSyncPayload;
@@ -40,7 +41,7 @@ function firstEditHook(refusals: UnregisteredDocumentEditError[], created: First
 }
 
 test('a read-only first edit is refused with its own unregistered-edit error, unchanged', async () => {
-  const refusal = new UnregisteredDocumentEditError('notes/new', writer);
+  const refusal = new UnregisteredDocumentEditError(storedDocumentPath('notes/new.md'), writer);
   const { hook, create } = firstEditHook([refusal], { ok: true });
 
   await expect(hook(typedFrame(true))).rejects.toBe(refusal);
@@ -48,7 +49,7 @@ test('a read-only first edit is refused with its own unregistered-edit error, un
 });
 
 test('a first edit whose page cannot be created is refused with its own unregistered-edit error, unchanged', async () => {
-  const refusal = new UnregisteredDocumentEditError('notes/new', writer);
+  const refusal = new UnregisteredDocumentEditError(storedDocumentPath('notes/new.md'), writer);
   const { hook, create } = firstEditHook([refusal], { ok: false, reason: 'outside-scope' });
 
   await expect(hook(typedFrame(false))).rejects.toBe(refusal);
@@ -56,8 +57,8 @@ test('a first edit whose page cannot be created is refused with its own unregist
 });
 
 test('a first edit still unregistered after its page was created is refused with the retry error, unchanged', async () => {
-  const first = new UnregisteredDocumentEditError('notes/new', writer);
-  const retry = new UnregisteredDocumentEditError('notes/new', writer);
+  const first = new UnregisteredDocumentEditError(storedDocumentPath('notes/new.md'), writer);
+  const retry = new UnregisteredDocumentEditError(storedDocumentPath('notes/new.md'), writer);
   const { hook, create } = firstEditHook([first, retry], { ok: true });
 
   await expect(hook(typedFrame(false))).rejects.toBe(retry);
@@ -65,7 +66,7 @@ test('a first edit still unregistered after its page was created is refused with
 });
 
 test("a first edit carrying another page's lineage is refused with its own error, marked as a foreign-lineage refusal", async () => {
-  const refusal = new UnregisteredDocumentEditError('notes/new', writer);
+  const refusal = new UnregisteredDocumentEditError(storedDocumentPath('notes/new.md'), writer);
   const { hook, create } = firstEditHook([refusal], { ok: true });
 
   await expect(hook(typedFrame(false, 'epoch-of-another-page'))).rejects.toBe(refusal);
@@ -74,8 +75,8 @@ test("a first edit carrying another page's lineage is refused with its own error
 });
 
 test('no other first-edit refusal is marked as a foreign-lineage refusal', async () => {
-  const readOnly = new UnregisteredDocumentEditError('notes/new', writer);
-  const uncreatable = new UnregisteredDocumentEditError('notes/new', writer);
+  const readOnly = new UnregisteredDocumentEditError(storedDocumentPath('notes/new.md'), writer);
+  const uncreatable = new UnregisteredDocumentEditError(storedDocumentPath('notes/new.md'), writer);
   await expect(firstEditHook([readOnly], { ok: true }).hook(typedFrame(true))).rejects.toBe(
     readOnly,
   );

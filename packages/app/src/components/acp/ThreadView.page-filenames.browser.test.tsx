@@ -1,5 +1,4 @@
 import type { ThreadEvent } from '@inkeep/openknowledge-core/acp/thread-protocol';
-import type { DocumentListEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -7,6 +6,8 @@ import { installDesktop, uninstallDesktop } from '@/components/CloudFolderBadge.
 import { PageListProvider, usePageList } from '@/components/PageListContext';
 import { listBrainEntries } from '@/lib/brain-listing';
 import { switchBrainScope } from '@/lib/brain-scope';
+import { listedEntriesOf } from '@/lib/listed-entry';
+import { documentItem } from '@/test-utils/file-items.test-helper';
 import { echoThread, mountThread, resetThreadView } from './thread-view-socket.test-helper';
 
 vi.mock('@/lib/brain-listing', () => ({ listBrainEntries: vi.fn() }));
@@ -14,34 +15,24 @@ vi.mock('@/lib/brain-listing', () => ({ listBrainEntries: vi.fn() }));
 const brainPath = '/team/handbook';
 const address = 'https://handbook.example/team/handbook/~/Guide/Day%20One';
 
-function page(docName: string, docExt: string): DocumentListEntry {
-  return {
-    kind: 'document',
-    docName,
-    docExt,
-    path: `${docName}${docExt}`,
-    isSymlink: false,
-    canonicalDocName: null,
-    targetPath: null,
-  };
-}
-
 function ListedThread({ children }: { children: ReactNode }) {
   const listing = usePageList();
   if (listing.error !== null) throw new Error(listing.error);
-  return listing.listed && !listing.loading && listing.pages.has('Guide/Day One') ? children : null;
+  return listing.listed && !listing.loading && listing.pages.has('Guide/Day One.md')
+    ? children
+    : null;
 }
 
 async function reply(shown: 'local' | 'cloud' = 'cloud') {
   switchBrainScope({ brainPath: shown === 'cloud' ? brainPath : null });
   installDesktop(null, { shown });
   vi.mocked(listBrainEntries).mockResolvedValue({
-    entries: [
-      page('Guide/Day One', '.md'),
-      page('Guide/Examples', '.mdx'),
-      page('Guide/Agenda', '.md'),
-      page('Archive/Agenda', '.md'),
-    ],
+    entries: listedEntriesOf([
+      documentItem('Guide/Day One.md'),
+      documentItem('Guide/Examples.mdx'),
+      documentItem('Guide/Agenda.md'),
+      documentItem('Archive/Agenda.md'),
+    ]),
     truncated: false,
   });
   const text = [

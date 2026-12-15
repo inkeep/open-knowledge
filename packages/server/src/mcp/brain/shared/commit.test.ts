@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test, vi } from 'vitest';
 import type { ExecCallDeps } from '../../../bash/exec-call.ts';
 import { runCallerCommand } from './commit.ts';
@@ -16,12 +17,12 @@ describe('runCallerCommand', () => {
         caller: () => ({ session: 'session', actor: 'agent' }),
       },
       undefined,
-      { command: 'true', expectedHeads: [{ name: 'notes/a', version }] },
+      { command: 'true', expectedHeads: [{ name: storedDocumentPath('notes/a.md'), version }] },
     );
 
     expect(runExecCall).toHaveBeenCalledWith(
       {},
-      expect.objectContaining({ expectedHeads: [{ name: 'notes/a', version }] }),
+      expect.objectContaining({ expectedHeads: [{ name: 'notes/a.md', version }] }),
     );
   });
 

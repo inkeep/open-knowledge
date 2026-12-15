@@ -12,7 +12,6 @@ export function symlinkRow(path: string, symlinkTarget: string) {
     path,
     docExt: '',
     isSymlink: true,
-    canonicalDocName: null,
     targetPath: null,
     symlinkTarget,
     symlinkTargetKind: 'folder',

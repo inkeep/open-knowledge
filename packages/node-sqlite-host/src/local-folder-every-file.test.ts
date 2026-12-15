@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
@@ -76,8 +78,8 @@ function catalogued(host: LocalFolderHost, path: string): boolean {
   return host.localBrain.storage.docRegistry.resolveAssetPath(path) !== undefined;
 }
 
-function pageAt(host: LocalFolderHost, docName: string): boolean {
-  return host.localBrain.storage.docRegistry.idForName(docName) !== undefined;
+function pageAt(host: LocalFolderHost, docName: DocumentPath): boolean {
+  return host.localBrain.storage.docRegistry.idForPath(docName) !== undefined;
 }
 
 function listenForFiles(host: LocalFolderHost): Promise<(readonly string[] | undefined)[]> {
@@ -238,7 +240,7 @@ test('opening a text file whose bytes are not text is refused as not text, as on
     expect(parseAuthRejectionWire(await refusalOf(host, name)).kind, name).toBe(
       'document-not-text',
     );
-  expect(pageAt(host, 'zero-byte.txt')).toBe(false);
+  expect(pageAt(host, storedDocumentPath('zero-byte.txt'))).toBe(false);
   expect(await readFile(join(folder, 'zero-byte.txt'))).toEqual(NUL_TEXT);
   expect(await readFile(join(folder, 'latin1.txt'))).toEqual(LATIN1);
   expect(await readFile(join(folder, 'late-invalid.json'))).toEqual(LATE_INVALID);
@@ -278,7 +280,7 @@ test('a file that was an asset becomes a page once its bytes are UTF-8, and keep
 
   await writeFile(join(folder, 'legacy.md'), '# Legacy\n');
 
-  await expect.poll(() => pageAt(host, 'legacy'), POLL).toBe(true);
+  await expect.poll(() => pageAt(host, storedDocumentPath('legacy.md')), POLL).toBe(true);
   expect(catalogued(host, 'legacy.md')).toBe(false);
   expect(await listedEntries(host)).toContain('document:legacy');
   expect(await readFile(join(folder, 'legacy.md'), 'utf8')).toBe('# Legacy\n');
@@ -287,13 +289,13 @@ test('a file that was an asset becomes a page once its bytes are UTF-8, and keep
 test('a page the brain holds stays a page when its bytes stop being UTF-8, and never becomes an asset', async () => {
   const { host, folder } = await bootFolder({ 'welcome.md': '# Welcome\n', 'page.md': '# Page\n' });
   await host.opening;
-  await expect.poll(() => pageAt(host, 'page'), POLL).toBe(true);
+  await expect.poll(() => pageAt(host, storedDocumentPath('page.md')), POLL).toBe(true);
 
   await writeFile(join(folder, 'page.md'), LATIN1);
   await host.localBrain.files.reconcile();
   await host.localBrain.files.reconcile();
 
-  expect(pageAt(host, 'page')).toBe(true);
+  expect(pageAt(host, storedDocumentPath('page.md'))).toBe(true);
   expect(catalogued(host, 'page.md')).toBe(false);
   expect(await listedEntries(host)).not.toContain('asset:page.md');
   expect(await readFile(join(folder, 'page.md'))).toEqual(LATIN1);

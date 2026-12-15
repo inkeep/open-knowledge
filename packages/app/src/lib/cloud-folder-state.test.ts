@@ -475,24 +475,24 @@ describe('cloud folder commands', () => {
   test('each command forwards to its bridge method', async () => {
     const harness = installBridge(folderState());
 
-    expect(await retryCloudFolderDoc(BRAIN_URL, 'notes/a')).toEqual({ ok: true });
+    expect(await retryCloudFolderDoc(BRAIN_URL, 'notes/a.md')).toEqual({ ok: true });
     expect(harness.retryFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'notes/a',
+      docName: 'notes/a.md',
     });
 
-    expect(await repairCloudFolderDoc(BRAIN_URL, 'notes/a')).toEqual({ ok: true });
+    expect(await repairCloudFolderDoc(BRAIN_URL, 'notes/a.md')).toEqual({ ok: true });
     expect(harness.repairFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'notes/a',
+      docName: 'notes/a.md',
     });
 
-    expect(await resolveCloudFolderDoc(BRAIN_URL, 'notes/a', { strategy: 'both' })).toEqual({
+    expect(await resolveCloudFolderDoc(BRAIN_URL, 'notes/a.md', { strategy: 'both' })).toEqual({
       ok: true,
     });
     expect(harness.resolveFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'notes/a',
+      docName: 'notes/a.md',
       resolution: { strategy: 'both' },
     });
     expect(Object.keys(harness.resolveFolderDoc.mock.calls[0]?.[0] ?? {})).not.toContain(
@@ -500,11 +500,11 @@ describe('cloud folder commands', () => {
     );
 
     expect(
-      await resolveCloudFolderDoc(BRAIN_URL, 'notes/a', { strategy: 'mine' }, 'rev-9'),
+      await resolveCloudFolderDoc(BRAIN_URL, 'notes/a.md', { strategy: 'mine' }, 'rev-9'),
     ).toEqual({ ok: true });
     expect(harness.resolveFolderDoc).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'notes/a',
+      docName: 'notes/a.md',
       resolution: { strategy: 'mine' },
       revision: 'rev-9',
     });
@@ -515,10 +515,10 @@ describe('cloud folder commands', () => {
     await retryCloudFolder(BRAIN_URL);
     expect(harness.retryFolder).toHaveBeenCalledWith({ projectUrl: BRAIN_URL });
 
-    expect(await fetchCloudFolderConflict(BRAIN_URL, 'notes/a')).toBeNull();
+    expect(await fetchCloudFolderConflict(BRAIN_URL, 'notes/a.md')).toBeNull();
     expect(harness.folderConflictContent).toHaveBeenCalledWith({
       projectUrl: BRAIN_URL,
-      docName: 'notes/a',
+      docName: 'notes/a.md',
     });
   });
 

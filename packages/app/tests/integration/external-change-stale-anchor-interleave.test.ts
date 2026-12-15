@@ -28,7 +28,7 @@ const REPLACED_CONTENT = 'M6-hotel golf\n';
 const CONCURRENT_LINE = 'M8-golf alpha alpha';
 
 async function runInterleave(clientId: number): Promise<string> {
-  const docName = `stale-anchor-${clientId}-${crypto.randomUUID()}`;
+  const docName = `stale-anchor-${clientId}-${crypto.randomUUID()}.md`;
   const clients = await createTestClients(server.port, {
     count: 2,
     docName,
@@ -53,7 +53,7 @@ async function runInterleave(clientId: number): Promise<string> {
     );
     await pollUntil(() => live.ytext.toString().includes('M5-'), 5000);
 
-    const file = join(server.contentDir, `${docName}.md`);
+    const file = join(server.contentDir, docName);
     await pollUntil(() => readTestDoc(server.contentDir, docName).includes('M5-'), 5000);
     writeFileSync(file, REPLACED_CONTENT, 'utf-8');
     await pollUntil(() => live.ytext.toString().includes('M6-'), 5000);

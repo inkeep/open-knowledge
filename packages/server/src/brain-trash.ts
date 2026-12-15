@@ -193,7 +193,7 @@ export function restoreLinkRefusal(
       const plan = await planRestore.call(docRegistry, tombstone);
       refuseSymlinkedPaths(findSymlink, 'restore', [
         ...(plan.folder === undefined ? [] : [plan.folder]),
-        ...plan.docs.map(({ name, suffix }) => `${name}${suffix}`),
+        ...plan.docs.map(({ path }) => path),
       ]);
     },
     assertPlacement: (path) => {

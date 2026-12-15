@@ -4,11 +4,11 @@ import { type InspectableServer, pollUntil } from './test-harness';
 
 export async function diskContent(
   server: Pick<InspectableServer, 'contentDir'>,
-  docName: string,
+  documentPath: string,
   texts: readonly string[],
   read: (path: string) => string = (path) => readFileSync(path, 'utf-8'),
 ) {
-  const path = join(server.contentDir, `${docName}.md`);
+  const path = join(server.contentDir, documentPath);
   let inspected: string | undefined;
   await pollUntil(
     () => {
@@ -23,8 +23,8 @@ export async function diskContent(
     },
     15_000,
     50,
-    `${docName}.md to hold the typed text`,
+    `${documentPath} to hold the typed text`,
   );
-  if (inspected === undefined) throw new Error(`${docName}.md was not read`);
+  if (inspected === undefined) throw new Error(`${documentPath} was not read`);
   return inspected;
 }

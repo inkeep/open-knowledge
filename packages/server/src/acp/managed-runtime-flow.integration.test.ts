@@ -30,7 +30,6 @@ const HELD_PROBE_GIVE_UP_MS = 10_000;
 
 import { ZipFile } from 'yazl';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import { withLocalAcquisitionRegistry } from './acquisition-contract.test-helper.ts';
 import { MINIMUM_NPX_NODE_MAJOR } from './launch.ts';
@@ -159,7 +158,6 @@ function makeManager(opts: {
 }): AcpThreadManager {
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir: opts.contentDir,
     localDir: opts.localDir,
     projectSkillSourceDir: null,

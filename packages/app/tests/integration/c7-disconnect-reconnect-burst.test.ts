@@ -62,7 +62,7 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
 
 describe('C7: disconnect-reconnect burst', () => {
   test('two clients pause, edit locally, resume — both edits preserved', async () => {
-    const docName = `c7-basic-${crypto.randomUUID()}`;
+    const docName = `c7-basic-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,
@@ -93,7 +93,7 @@ describe('C7: disconnect-reconnect burst', () => {
   });
 
   test('three clients disconnect-reconnect with seeded content — seed + all edits survive', async () => {
-    const docName = `c7-seeded-${crypto.randomUUID()}`;
+    const docName = `c7-seeded-${crypto.randomUUID()}.md`;
 
     await agentWriteMd(server.port, '# C7 Seeded Doc\n\nBase content here.', {
       docName,
@@ -140,7 +140,7 @@ describe('C7: disconnect-reconnect burst', () => {
   });
 
   test('client pauses, agent writes, client resumes — both contributions merged', async () => {
-    const docName = `c7-agent-${crypto.randomUUID()}`;
+    const docName = `c7-agent-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName, {
       skipInvariantWatcher: true,
       syncControl: true,
@@ -176,7 +176,7 @@ describe('C7: disconnect-reconnect burst', () => {
   });
 
   test('staggered resume — clients resume one at a time with delay between', async () => {
-    const docName = `c7-stagger-${crypto.randomUUID()}`;
+    const docName = `c7-stagger-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 3,
       docName,
@@ -204,7 +204,7 @@ describe('C7: disconnect-reconnect burst', () => {
   });
 
   test('pause-edit-resume cycle repeated twice — no content loss across cycles', async () => {
-    const docName = `c7-repeat-${crypto.randomUUID()}`;
+    const docName = `c7-repeat-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,

@@ -12,7 +12,7 @@ vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
   useDocumentContext: () => ({
     activeProvider: live.provider,
-    activeDocName: 'notes',
+    activeDocName: 'notes.md',
   }),
 }));
 
@@ -38,7 +38,7 @@ const VERSION_ID = 'v'.repeat(40);
 const PARENT_ID = 'p'.repeat(40);
 
 const view: TimelineDiffView = {
-  docName: 'notes',
+  docName: 'notes.md',
   version: VERSION_ID,
   parentVersion: PARENT_ID,
   laterEdits: 2,
@@ -140,7 +140,7 @@ async function renderComparedToCurrent() {
 
 beforeEach(() => {
   vi.stubGlobal('Worker', InThreadDiffWorker);
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {

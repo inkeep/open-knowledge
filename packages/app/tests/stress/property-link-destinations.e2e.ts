@@ -88,7 +88,7 @@ test('a property link keeps its whole destination and opens its page', async ({ 
     await page.waitForFunction((name) => {
       const provider = window.__activeProvider;
       return provider?.configuration.name === name && provider.isSynced;
-    }, `${folder}/Board`);
+    }, `${folder}/Board.md`);
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror):visible')).toContainText(
       body(folder),
     );

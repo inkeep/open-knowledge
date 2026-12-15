@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { localDocExtensions } from '@inkeep/openknowledge-server';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { type BrainRuntime, createBrainRuntime } from '@inkeep/openknowledge-server/brain-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
@@ -42,7 +43,6 @@ async function startNamedBrain(): Promise<BrainRuntime> {
   const runtime = await createBrainRuntime({
     websiteTransport: { fetch: globalThis.fetch },
 
-    docExtensions: localDocExtensions,
     projectId: BRAIN_ID,
     acceptLocalAlias: true,
     storage,
@@ -70,8 +70,8 @@ function post(runtime: BrainRuntime, path: string, json: unknown): Promise<Respo
   );
 }
 
-function holdsPage(runtime: BrainRuntime, docName: string): boolean {
-  return runtime.application.docRegistry.idForName(docName) !== undefined;
+function holdsPage(runtime: BrainRuntime, docName: DocumentPath): boolean {
+  return runtime.application.docRegistry.idForPath(docName) !== undefined;
 }
 
 test('a brain that takes no upload requests refuses an import that answers one, and writes nothing', async () => {
@@ -86,7 +86,7 @@ test('a brain that takes no upload requests refuses an import that answers one, 
   });
   expect(answering.status).toBe(501);
   expect(await answering.json()).toMatchObject({ code: 'NOT_IMPLEMENTED' });
-  expect(holdsPage(runtime, 'briefs/brief')).toBe(false);
+  expect(holdsPage(runtime, storedDocumentPath('briefs/brief.md'))).toBe(false);
 
   const plain = await post(runtime, 'files/import', { path: 'briefs/brief.md', base64 });
   expect(plain.status).toBe(201);
@@ -95,7 +95,7 @@ test('a brain that takes no upload requests refuses an import that answers one, 
     path: 'briefs/brief.md',
     id: expect.any(String),
   });
-  expect(holdsPage(runtime, 'briefs/brief')).toBe(true);
+  expect(holdsPage(runtime, storedDocumentPath('briefs/brief.md'))).toBe(true);
 });
 
 test('a keyed import replays the original resource and status after the document changes', async () => {
@@ -125,8 +125,8 @@ test('a keyed import replays the original resource and status after the document
   expect(await retriedReuse.json()).toEqual(existing);
   const different = await post(runtime, 'files/import', { ...create, path: 'briefs/other.md' });
   expect(different.status).toBe(409);
-  expect(holdsPage(runtime, 'briefs/other')).toBe(false);
-  expect(holdsPage(runtime, 'briefs/replay-1')).toBe(false);
+  expect(holdsPage(runtime, storedDocumentPath('briefs/other.md'))).toBe(false);
+  expect(holdsPage(runtime, storedDocumentPath('briefs/replay-1.md'))).toBe(false);
   const fresh = await post(runtime, 'files/import', { path, base64 });
   expect(fresh.status).toBe(201);
   expect(await fresh.json()).toMatchObject({ kind: 'document', path: 'briefs/replay-1.md' });
@@ -137,7 +137,7 @@ test('document create requires explicit content and permits an empty document', 
   const path = 'briefs/empty.md';
   const missing = await post(runtime, 'documents', { path });
   expect(missing.status, await missing.clone().text()).toBe(400);
-  expect(holdsPage(runtime, 'briefs/empty')).toBe(false);
+  expect(holdsPage(runtime, storedDocumentPath('briefs/empty.md'))).toBe(false);
   const empty = await post(runtime, 'documents', { path, content: '' });
   expect(empty.status, await empty.clone().text()).toBe(201);
   expect(await empty.json()).toMatchObject({ document: { kind: 'document', path, size: 0 } });
@@ -178,10 +178,13 @@ test.each(['alias.md', 'alias.MD'])(
     for (const status of [201, 200]) {
       const imported = await post(runtime, 'files/import', { path, base64 });
       expect(imported.status, await imported.clone().text()).toBe(status);
-      expect(await imported.json()).toMatchObject({ kind: 'document', path: 'docs/alias-1.md' });
+      expect(await imported.json()).toMatchObject({
+        kind: 'document',
+        path: `docs/${alias.replace('alias', 'alias-1')}`,
+      });
     }
     expect(registry.symlinkAt?.(`docs/${alias}`)).toBeDefined();
-    expect(holdsPage(runtime, 'docs/alias')).toBe(false);
+    expect(holdsPage(runtime, storedDocumentPath('docs/alias.md'))).toBe(false);
   },
 );
 
@@ -210,8 +213,8 @@ test.each(['documents', 'files/import'])(
       const response = await post(runtime, route, { path, ...input });
       expect.soft(response.status, path).toBe(400);
     }
-    expect(holdsPage(runtime, 'team/notes')).toBe(false);
-    expect(holdsPage(runtime, 'team/docs/notes')).toBe(false);
+    expect(holdsPage(runtime, storedDocumentPath('team/notes.md'))).toBe(false);
+    expect(holdsPage(runtime, storedDocumentPath('team/docs/notes.md'))).toBe(false);
   },
 );
 

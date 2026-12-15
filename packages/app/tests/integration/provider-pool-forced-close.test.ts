@@ -39,14 +39,14 @@ interface Arranged {
 async function arrangeSyncedEntry(): Promise<Arranged> {
   const server: TestServer = await createTestServer();
   const pool = new ProviderPool(3, `${server.wsUrl}/collab`);
-  const docName = `forced-close-${randomUUID()}`;
+  const docName = `forced-close-${randomUUID()}.md`;
 
   cleanup = async () => {
     pool.dispose();
     await server.cleanup();
   };
 
-  await createDocument(server, `${docName}.md`);
+  await createDocument(server, docName);
   await seedPoolServerInstanceId(server, pool);
   const entry = pool.open(docName);
   if (entry === null || entry.kind !== 'active') throw new Error('expected an active pool entry');
