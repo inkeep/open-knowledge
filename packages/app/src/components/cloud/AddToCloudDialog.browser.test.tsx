@@ -1254,6 +1254,198 @@ test('Hide closes the dialog without stopping or dismissing the move', async () 
   expect(bridge.cloud.convertDismiss).not.toHaveBeenCalled();
 });
 
+test('reopening during a move follows its stages, and stops it only after a confirmation', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  let status = movingStatus();
+  const bridge = terminalBridge(async () => status);
+  const onOpenChange = vi.fn((_open: boolean) => {});
+  renderWithI18n(<AddToCloudDialog open onOpenChange={onOpenChange} bridge={bridge} />);
+  const stageState = (stage: string) =>
+    screen.getByTestId(`add-to-cloud-stage-${stage}`).getAttribute('data-state');
+
+  await screen.findByTestId('add-to-cloud-stage-preparing');
+  expect(stageState('preparing')).toBe('current');
+  expect(stageState('connecting')).toBe('pending');
+  expect(bridge.cloud.convertPreview).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('add-to-cloud-stop')).toBeNull();
+  expect(screen.getByTestId('add-to-cloud-announcer').textContent).toBe('Preparing');
+
+  status = movingStatus({ stage: 'uploading', progress: { done: 3, total: 10 }, canStop: true });
+  await act(() => vi.advanceTimersByTimeAsync(CONVERT_STATUS_POLL_MS));
+  await waitFor(() => expect(stageState('uploading')).toBe('current'));
+  expect(stageState('preparing')).toBe('done');
+  expect(stageState('creating')).toBe('done');
+  expect(screen.getByTestId('add-to-cloud-progress-counts').textContent).toContain('3 of 10');
+  expect(screen.getByTestId('add-to-cloud-announcer').textContent).toBe('Uploading');
+  await userEvent.keyboard('{Escape}');
+  expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+  await userEvent.click(screen.getByTestId('add-to-cloud-stop'));
+  expect((await screen.findByTestId('add-to-cloud-stop-confirm')).textContent).toContain(
+    'removed from cloud before anyone can open it',
+  );
+  expect(bridge.cloud.convertStop).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByTestId('add-to-cloud-stop-confirm-button'));
+  await waitFor(() => expect(bridge.cloud.convertStop).toHaveBeenCalledTimes(1));
+
+  status = movingStatus({ stage: 'stopped' });
+  await act(() => vi.advanceTimersByTimeAsync(CONVERT_STATUS_POLL_MS));
+  await screen.findByTestId('add-to-cloud-stopped');
+  expect(bridge.cloud.convertDismiss).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByTestId('add-to-cloud-close'));
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  expect(bridge.cloud.convertDismiss).toHaveBeenCalledTimes(1);
+});
+
+const REOPEN_REFUSED =
+  "Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again.";
+
+function sealedWithTheFolderHeld() {
+  const bridge = terminalBridge(async () =>
+    movingStatus({
+      stage: 'needs-attention',
+      problem: 'local-busy',
+      projectUrl: MOVED_BRAIN_URL,
+    }),
+  );
+  const onOpenChange = vi.fn((_open: boolean) => {});
+  renderWithI18n(<AddToCloudDialog open onOpenChange={onOpenChange} bridge={bridge} />);
+  return { bridge, onOpenChange };
+}
+
+test('a Close that cannot give the brain back stays open, says so, and closes once it can', async () => {
+  const { bridge, onOpenChange } = sealedWithTheFolderHeld();
+  const refused = Promise.withResolvers<void>();
+  const freed = Promise.withResolvers<void>();
+  bridge.cloud.convertDismiss
+    .mockImplementationOnce(() => refused.promise)
+    .mockImplementationOnce(() => freed.promise);
+
+  const close = await screen.findByTestId('add-to-cloud-close');
+  await userEvent.click(close);
+  await waitFor(() => expect(close.getAttribute('aria-busy')).toBe('true'));
+  expect(screen.getByTestId('add-to-cloud-retry')).toBeDisabled();
+  expect(bridge.cloud.convertDismiss).toHaveBeenCalledTimes(1);
+
+  act(() => refused.reject(new Error('already held by another daemon')));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe(REOPEN_REFUSED);
+  expect(close).toHaveAccessibleDescription(REOPEN_REFUSED);
+  expect(document.activeElement).toBe(close);
+  expect(onOpenChange).not.toHaveBeenCalled();
+
+  await userEvent.click(close);
+  await waitFor(() => expect(screen.queryByTestId('add-to-cloud-close-error')).toBeNull());
+  expect(onOpenChange).not.toHaveBeenCalled();
+  act(() => freed.resolve());
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+});
+
+test('Escape after a refused Close tries once more, then leaves even if the brain is still held', async () => {
+  const { bridge, onOpenChange } = sealedWithTheFolderHeld();
+  bridge.cloud.convertDismiss.mockRejectedValue(new Error('already held by another daemon'));
+
+  await userEvent.click(await screen.findByTestId('add-to-cloud-close'));
+  await screen.findByTestId('add-to-cloud-close-error');
+  expect(onOpenChange).not.toHaveBeenCalled();
+
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  expect(bridge.cloud.convertDismiss).toHaveBeenCalledTimes(2);
+});
+
+test.each(['refusal', 'success'] as const)(
+  'Escape while Close is still working leaves at once, and a late %s leaves the next opening alone',
+  async (answer) => {
+    let status: CloudConvertStatus | null = movingStatus({
+      stage: 'failed',
+      problem: 'network',
+      projectUrl: MOVED_BRAIN_URL,
+    });
+    const bridge = terminalBridge(async () => status);
+    const slow = Promise.withResolvers<void>();
+    bridge.cloud.convertDismiss.mockImplementationOnce(() => {
+      status = null;
+      return slow.promise;
+    });
+    const onOpenChange = vi.fn((_open: boolean) => {});
+    const dialog = (open: boolean) => (
+      <AddToCloudDialog open={open} onOpenChange={onOpenChange} bridge={bridge} />
+    );
+    const view = renderWithI18n(dialog(true));
+    const close = await screen.findByTestId('add-to-cloud-close');
+    await userEvent.click(close);
+    await waitFor(() => expect(close.getAttribute('aria-busy')).toBe('true'));
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(bridge.cloud.convertDismiss).toHaveBeenCalledTimes(1);
+
+    onOpenChange.mockClear();
+    view.rerender(dialog(false));
+    view.rerender(dialog(true));
+    await urlReady();
+    await act(async () => {
+      if (answer === 'success') slow.resolve();
+      else slow.reject(new Error('already held by another daemon'));
+      await slow.promise.catch(() => {});
+    });
+    expect(screen.queryByTestId('add-to-cloud-close-error')).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  },
+);
+
+test('a new move starts without the message from an earlier refused Cancel', async () => {
+  let status = movingStatus({ stage: 'failed', problem: 'local-busy' });
+  const bridge = terminalBridge(async () => status);
+  bridge.cloud.convertDismiss.mockRejectedValue(new Error('already held by another daemon'));
+  bridge.cloud.convertStart.mockImplementation(async () => {
+    status = movingStatus({ attemptId: 'attempt-2', stage: 'uploading', canStop: true });
+    return { ok: true as const, attemptId: 'attempt-2' };
+  });
+  renderWithI18n(<AddToCloudDialog open onOpenChange={() => {}} bridge={bridge} />);
+  await userEvent.click(await screen.findByTestId('add-to-cloud-retry'));
+  await urlReady();
+  await userEvent.click(screen.getByTestId('add-to-cloud-cancel'));
+  await screen.findByTestId('add-to-cloud-close-error');
+
+  await userEvent.click(screen.getByTestId('add-to-cloud-review-button'));
+  await userEvent.click(await screen.findByTestId('add-to-cloud-start'));
+  await screen.findByTestId('add-to-cloud-stage-uploading');
+  expect(screen.queryByTestId('add-to-cloud-close-error')).toBeNull();
+});
+
+test('closing a failed move leaves the next Move to cloud able to start', async () => {
+  let status: CloudConvertStatus | null = movingStatus({
+    stage: 'failed',
+    problem: 'create-conflict',
+  });
+  const bridge = terminalBridge(async () => status);
+  bridge.cloud.convertDismiss.mockImplementation(async () => {
+    status = null;
+  });
+  const onOpenChange = vi.fn((_open: boolean) => {});
+  const dialog = (open: boolean) => (
+    <AddToCloudDialog open={open} onOpenChange={onOpenChange} bridge={bridge} />
+  );
+  const view = renderWithI18n(dialog(true));
+  await userEvent.click(await screen.findByTestId('add-to-cloud-close'));
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  expect(bridge.cloud.convertDismiss).toHaveBeenCalledTimes(1);
+
+  view.rerender(dialog(false));
+  view.rerender(dialog(true));
+  await urlReady();
+  await userEvent.click(screen.getByTestId('add-to-cloud-review-button'));
+  const start = await screen.findByTestId('add-to-cloud-start');
+  expect(start).toBeEnabled();
+  await userEvent.click(start);
+  await waitFor(() => expect(bridge.cloud.convertStart).toHaveBeenCalledTimes(1));
+});
+
 function MoveRunning() {
   return <span data-testid="move-running">{useCloudConvertRunning() ? 'running' : 'ended'}</span>;
 }

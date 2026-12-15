@@ -4890,6 +4890,9 @@ msgstr "Не удалось переименовать файл {fileName}. Он
 msgid "Couldn't rename {oldName} to {newName}."
 msgstr "Не удалось переименовать {oldName} в {newName}."
 
+msgid "Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again."
+msgstr "Не удалось снова открыть этот мозг на этом компьютере. Закройте другое приложение или инструмент, который его использует, а затем снова закройте это окно."
+
 msgid "Couldn't resend the invitation to {email}. If it was accepted, declined or canceled, it leaves the list. Otherwise, try again."
 msgstr "Не удалось повторно отправить приглашение на адрес {email}. Если его приняли, отклонили или отменили, оно исчезнет из списка. В противном случае повторите попытку."
 

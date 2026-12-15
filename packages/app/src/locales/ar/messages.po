@@ -4888,6 +4888,9 @@ msgstr "تعذّرت إعادة تسمية {fileName}. لا يزال محفوظ�
 msgid "Couldn't rename {oldName} to {newName}."
 msgstr "تعذّر تغيير اسم {oldName} إلى {newName}."
 
+msgid "Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again."
+msgstr "تعذّرت إعادة فتح هذا الدماغ على هذا الكمبيوتر. أغلق أي تطبيق أو أداة أخرى تستخدمه، ثم أغلق مربع الحوار هذا مرة أخرى."
+
 msgid "Couldn't resend the invitation to {email}. If it was accepted, declined or canceled, it leaves the list. Otherwise, try again."
 msgstr "تعذّرت إعادة إرسال الدعوة إلى {email}. إذا قُبلت أو رُفضت أو أُلغيت، فستختفي من القائمة. وإلا فحاول مرة أخرى."
 

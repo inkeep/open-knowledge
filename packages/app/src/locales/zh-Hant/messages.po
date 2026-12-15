@@ -4888,6 +4888,9 @@ msgstr "無法重新命名 {fileName}。它仍以原本的名稱儲存在這部�
 msgid "Couldn't rename {oldName} to {newName}."
 msgstr "無法將 {oldName} 改名為 {newName}。"
 
+msgid "Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again."
+msgstr "無法在這部電腦上重新開啟這個大腦。請關閉正在使用它的其他應用程式或工具，然後再次關閉此對話方塊。"
+
 msgid "Couldn't resend the invitation to {email}. If it was accepted, declined or canceled, it leaves the list. Otherwise, try again."
 msgstr "無法重新寄送邀請給 {email}。如果該邀請已被接受、拒絕或取消，它會從清單中消失。否則，請再試一次。"
 
