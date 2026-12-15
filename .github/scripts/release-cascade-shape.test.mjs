@@ -4386,6 +4386,18 @@ describe('Linux packaging ships the native prebuilds and checks them before uplo
   });
 });
 
+describe('Windows packaging skips the host Electron-ABI rebuild on install', () => {
+  const windowsJobs = [
+    ['desktop-release.yml', parse(desktopRelease).jobs['build-windows']],
+    ['desktop-build-win-linux.yml', parse(desktopBuildWinLinux).jobs['build-windows']],
+  ];
+
+  test.each(windowsJobs)('%s installs without forcing an Electron-ABI rebuild', (_name, job) => {
+    const install = job.steps.find((step) => step.name === 'Install dependencies');
+    expect(install.env).toEqual({ ELECTRON_SKIP_REBUILD: '1' });
+  });
+});
+
 describe('the Discord stable announcement and the notes renderer agree on the notes-source marker', () => {
   test('the announcement strips the marker line the renderer writes and keeps the notes', () => {
     const step = workflowStep(
