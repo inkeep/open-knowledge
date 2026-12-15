@@ -1412,7 +1412,7 @@ export class LocalFileSync {
     });
   }
 
-  recheckDocuments(names: readonly string[]): Promise<{ checked: number; found: number }> {
+  recheckDocuments(paths: readonly string[]): Promise<{ checked: number; found: number }> {
     if (this.#closed) return Promise.reject(new LocalFileSyncClosedError());
     return this.#serial(async () => {
       const {
@@ -1427,7 +1427,7 @@ export class LocalFileSync {
         gitFence,
         rendersAsBaseline,
       } = this.#options;
-      const unique = new Set(names);
+      const unique = new Set(paths);
       filter.refresh?.();
       await this.#assertRoot();
       const observedGit = gitFence?.observe();
@@ -1480,7 +1480,9 @@ export class LocalFileSync {
       const selected = new Set<string>();
       const ready: { readonly id: ReturnType<typeof parseDocId>; readonly file: ImportedFile }[] =
         [];
-      for (const name of unique) {
+      const scheduled = new Set<DocId>();
+      for (const path of unique) {
+        const name = importedDocNameForFile(path);
         const id = storage.docRegistry.idForName(name);
         if (id === undefined) {
           skipped.unmapped++;
@@ -1492,6 +1494,12 @@ export class LocalFileSync {
           skipped.unmapped++;
           continue;
         }
+        if (mapping.rel_path !== path && storage.docRegistry.pathForId(id) !== path) {
+          skipped.unmapped++;
+          continue;
+        }
+        if (scheduled.has(id)) continue;
+        scheduled.add(id);
         const status = await LocalProjectionJournal.status(db, bindingId, id);
         if (
           status.state === 'paused' ||

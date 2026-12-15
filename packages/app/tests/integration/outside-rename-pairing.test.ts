@@ -164,7 +164,7 @@ describe('an open document with unsaved typing whose file moves outside the app'
     await recheckLocalFiles(rig.server);
     await pollUntil(
       async () =>
-        ((await fetchDocNotices()) ?? []).some((notice) => notice.docName === rig.docName),
+        ((await fetchDocNotices()) ?? []).some((notice) => notice.path === `${rig.docName}.md`),
       10_000,
       50,
       'the both-kept notice',
@@ -174,15 +174,15 @@ describe('an open document with unsaved typing whose file moves outside the app'
     await awaitMovedTo(rig.client, rig.movedName);
     await pollUntil(
       async () =>
-        ((await fetchDocNotices()) ?? []).some((notice) => notice.docName === rig.movedName),
+        ((await fetchDocNotices()) ?? []).some((notice) => notice.path === `${rig.movedName}.md`),
       10_000,
       50,
       'the notice at the new name',
     );
 
     const notices = (await fetchDocNotices()) ?? [];
-    expect(notices.filter((notice) => notice.docName === rig.docName)).toEqual([]);
-    expect(notices.filter((notice) => notice.docName === rig.movedName)).toEqual([
+    expect(notices.filter((notice) => notice.path === `${rig.docName}.md`)).toEqual([]);
+    expect(notices.filter((notice) => notice.path === `${rig.movedName}.md`)).toEqual([
       expect.objectContaining({ kind: 'both_kept', file: `${rig.movedName}.md` }),
     ]);
   }, 60_000);

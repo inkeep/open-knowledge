@@ -340,7 +340,9 @@ export function pageItemsOf(
 async function fetchForwardLinkTargets(docName: string): Promise<string[]> {
   try {
     const { items } = await listForwardLinks(docName);
-    return items.flatMap((link) => (link.kind === 'document' ? [link.target] : []));
+    return items.flatMap((link) =>
+      link.kind === 'document' ? [treeFilePathToDocName(link.path)] : [],
+    );
   } catch (err) {
     console.warn('[wiki-link-suggestion] Failed to fetch forward links:', err);
     return [];

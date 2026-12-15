@@ -15,22 +15,22 @@ function accepts(procedure: { '~orpc': { inputSchemas?: readonly unknown[] } }, 
 }
 
 describe('document notice and refresh inputs', () => {
-  test('dismiss requires a document name and a notice id, and refuses any other field', () => {
+  test('dismiss requires a document path and a notice id, and refuses any other field', () => {
     const { dismiss } = localApiContract.docNotices;
-    expect(accepts(dismiss, { docName: 'notes', id: 'n-1' })).toBe(true);
-    expect(accepts(dismiss, { docName: 'notes' })).toBe(false);
-    expect(accepts(dismiss, { docName: '', id: 'n-1' })).toBe(false);
-    expect(accepts(dismiss, { docName: 'notes', id: 'n-1', agentId: 'a' })).toBe(false);
+    expect(accepts(dismiss, { path: 'notes.md', id: 'n-1' })).toBe(true);
+    expect(accepts(dismiss, { path: 'notes.md' })).toBe(false);
+    expect(accepts(dismiss, { path: '', id: 'n-1' })).toBe(false);
+    expect(accepts(dismiss, { path: 'notes.md', id: 'n-1', agentId: 'a' })).toBe(false);
   });
 
-  test('refresh takes between one and the batch limit of document names, and refuses any other field', () => {
+  test('refresh takes between one and the batch limit of document paths, and refuses any other field', () => {
     const { refresh } = localApiContract.documents;
-    const names = (count: number) => Array.from({ length: count }, (_, i) => `doc-${i}`);
-    expect(accepts(refresh, { docNames: names(1) })).toBe(true);
-    expect(accepts(refresh, { docNames: names(DOCUMENT_REFRESH_MAX_DOCS) })).toBe(true);
-    expect(accepts(refresh, { docNames: [] })).toBe(false);
-    expect(accepts(refresh, { docNames: names(DOCUMENT_REFRESH_MAX_DOCS + 1) })).toBe(false);
-    expect(accepts(refresh, { docNames: names(1), trigger: 'focus' })).toBe(false);
+    const names = (count: number) => Array.from({ length: count }, (_, i) => `doc-${i}.md`);
+    expect(accepts(refresh, { paths: names(1) })).toBe(true);
+    expect(accepts(refresh, { paths: names(DOCUMENT_REFRESH_MAX_DOCS) })).toBe(true);
+    expect(accepts(refresh, { paths: [] })).toBe(false);
+    expect(accepts(refresh, { paths: names(DOCUMENT_REFRESH_MAX_DOCS + 1) })).toBe(false);
+    expect(accepts(refresh, { paths: names(1), trigger: 'focus' })).toBe(false);
   });
 });
 

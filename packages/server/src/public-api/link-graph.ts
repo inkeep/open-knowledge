@@ -1,5 +1,8 @@
 import type { CauseData } from '@inkeep/openknowledge-core/public-api';
 import {
+  type KnownForwardLinkEntry,
+  type KnownHubEntry,
+  type KnownLinkGraphNode,
   type KnownLinkGraphSuccess,
   LINK_GRAPH_MAX_NODES,
 } from '@inkeep/openknowledge-core/schemas/api';
@@ -90,13 +93,26 @@ function reportLinkFailure(failure: PublicApiFailure<Context>): void {
   else reportBuildingRefusal(failure);
 }
 
+function forwardLinkByPath(entry: KnownForwardLinkEntry): KnownForwardLinkEntry {
+  return entry.kind === 'document' ? { ...entry, target: entry.path } : entry;
+}
+
+function hubByPath(entry: KnownHubEntry): KnownHubEntry {
+  return entry.kind === 'document' ? { ...entry, target: entry.path } : entry;
+}
+
+function graphNodeByPath(node: KnownLinkGraphNode): KnownLinkGraphNode {
+  return node.kind === 'document' ? { ...node, target: node.path } : node;
+}
+
 function cappedGraph(graph: KnownLinkGraphSuccess): KnownLinkGraphSuccess {
-  if (graph.nodes.length <= LINK_GRAPH_MAX_NODES) return graph;
+  if (graph.nodes.length <= LINK_GRAPH_MAX_NODES)
+    return { ...graph, nodes: graph.nodes.map(graphNodeByPath) };
   const nodes = graph.nodes.slice(0, LINK_GRAPH_MAX_NODES);
   const kept = new Set(nodes.map((node) => node.key));
   return {
     ...graph,
-    nodes,
+    nodes: nodes.map(graphNodeByPath),
     links: graph.links.filter((link) => kept.has(link.from) && kept.has(link.to)),
     truncated: true,
   };
@@ -318,13 +334,15 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
               const { items, assets, ...answer } = await links.forwardLinks(docName, {
                 assets: first,
               });
+              const listed = pager.page(items, (entry) =>
+                entry.kind === 'external'
+                  ? { rank: 1, name: entry.url }
+                  : { rank: 0, name: entry.target },
+              );
               return {
                 ...answer,
-                ...pager.page(items, (entry) =>
-                  entry.kind === 'external'
-                    ? { rank: 1, name: entry.url }
-                    : { rank: 0, name: entry.target },
-                ),
+                items: listed.items.map(forwardLinkByPath),
+                nextCursor: listed.nextCursor,
                 ...(input.includeTotalCount ? { totalCount: items.length } : {}),
                 ...(first && assets !== undefined ? { assets } : {}),
               };
@@ -382,8 +400,12 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
                     ? { count: after.rank, docName: after.name }
                     : { count: after.rank, prefix: after.name, isLast: pager.isLast },
               );
+              const listed = pager.answer(items, (entry) => ({
+                rank: entry.count,
+                name: entry.target,
+              }));
               return withTotalCount(
-                pager.answer(items, (entry) => ({ rank: entry.count, name: entry.target })),
+                { items: listed.items.map(hubByPath), nextCursor: listed.nextCursor },
                 input.includeTotalCount,
                 () => hubCount(links),
               );

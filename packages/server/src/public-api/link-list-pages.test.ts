@@ -316,7 +316,10 @@ describe('link and tag list pages', () => {
     }));
     const { api } = fixture(reads({ forwardLinks }));
     const first = await api.brains.links.forward.list({ brainId: 'local', path: 'x.md', limit: 2 });
-    expect(first.items).toEqual([resolved('a'), resolved('b')]);
+    expect(first.items).toEqual([
+      { ...resolved('a'), target: 'a.md' },
+      { ...resolved('b'), target: 'b.md' },
+    ]);
     expect(first.assets).toEqual(assets);
     const second = await api.brains.links.forward.list({
       brainId: 'local',
@@ -348,7 +351,7 @@ describe('link and tag list pages', () => {
     }));
     const { api } = fixture(reads({ hubs }));
     const first = await api.brains.links.hubs.list({ brainId: 'local', limit: 2 });
-    expect(first.items).toMatchObject([{ target: 'a' }, { target: 'b' }]);
+    expect(first.items).toMatchObject([{ target: 'a.md' }, { target: 'b.md' }]);
     expect(hubs).toHaveBeenLastCalledWith(3, undefined);
     const second = await api.brains.links.hubs.list({
       brainId: 'local',
@@ -356,7 +359,7 @@ describe('link and tag list pages', () => {
       cursor: first.nextCursor ?? undefined,
     });
     expect(hubs).toHaveBeenLastCalledWith(3, { count: 3, docName: 'b' });
-    expect(second.items).toMatchObject([{ target: 'c' }, { target: 'd' }]);
+    expect(second.items).toMatchObject([{ target: 'c.md' }, { target: 'd.md' }]);
     expect(second.nextCursor).toBeNull();
   });
 
@@ -387,11 +390,11 @@ describe('link and tag list pages', () => {
     };
     const { api } = fixture(reads({ hubs }));
     const first = await api.brains.links.hubs.list({ brainId: 'local', limit: 2 });
-    expect(first.items).toMatchObject([{ target: 'a' }, { target: long }]);
+    expect(first.items).toMatchObject([{ target: 'a.md' }, { target: `${long}.md` }]);
     const cursor = first.nextCursor ?? undefined;
     expect(cursor?.length).toBeLessThanOrEqual(PAGE_CURSOR_MAX_LENGTH);
     const second = await api.brains.links.hubs.list({ brainId: 'local', limit: 2, cursor });
-    expect(second.items).toMatchObject([{ target: 'q' }, { target: 'r' }]);
+    expect(second.items).toMatchObject([{ target: 'q.md' }, { target: 'r.md' }]);
     expect(second.nextCursor).toBeNull();
     ranking = ranking.filter((hub) => hub.target !== long);
     await expect(

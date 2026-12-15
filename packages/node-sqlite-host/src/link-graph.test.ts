@@ -572,7 +572,7 @@ test('forward links, dead links, hubs and the graph agree on which targets resol
     .toEqual([
       { kind: 'missing_document', target: 'absent', anchor: null },
       { kind: 'folder', target: 'guides', path: 'guides' },
-      { kind: 'document', target: 'present', ...present, anchor: null },
+      { kind: 'document', target: 'present.md', ...present, anchor: null },
     ]);
 
   expect((await v1('links/dead', {})).items).toEqual([{ target: 'absent', sources: [hub] }]);
@@ -585,14 +585,14 @@ test('forward links, dead links, hubs and the graph agree on which targets resol
   expect([...(await v1('links/hubs?limit=100')).items].sort(byTarget)).toEqual([
     { kind: 'missing_document', target: 'absent', count: 1 },
     { kind: 'folder', target: 'guides', path: 'guides', count: 1 },
-    { kind: 'document', target: 'present', ...present, count: 1 },
+    { kind: 'document', target: 'present.md', ...present, count: 1 },
   ]);
 
   const graph = await v1('links/graph');
   const nodeAt = (target: string) =>
     graph.nodes.find((node: { target?: string }) => node.target === target);
-  expect(nodeAt('hub')).toMatchObject({ kind: 'document', ...hub });
-  expect(nodeAt('present')).toMatchObject({ kind: 'document', ...present });
+  expect(nodeAt('hub.md')).toMatchObject({ kind: 'document', ...hub });
+  expect(nodeAt('present.md')).toMatchObject({ kind: 'document', ...present });
   expect(nodeAt('absent')).toEqual({
     key: expect.any(String),
     kind: 'missing_document',
@@ -611,6 +611,61 @@ test('forward links, dead links, hubs and the graph agree on which targets resol
       ['hub.md', 'present.md'],
     ]),
   );
+});
+
+test('forward links, hubs and the graph name a linked MDX page and text document by their full paths, in the order and pages they had', async () => {
+  const { v1 } = await bootFolder({
+    'hub.md': '# Hub\n\nSee [[plan]], [[plan-b]], [[config.yaml]] and [[gone]].\n',
+    'plan.mdx': '# Plan\n',
+    'plan-b.md': '# Plan B\n',
+    'config.yaml': 'mode: on\n',
+  });
+  const documentAt = async (path: string, title: string) => ({
+    id: (await v1(`documents/lookup?path=${encodeURIComponent(path)}`)).id,
+    path,
+    title,
+  });
+  const plan = await documentAt('plan.mdx', 'Plan');
+  const planB = await documentAt('plan-b.md', 'Plan B');
+  const config = await documentAt('config.yaml', 'config.yaml');
+  const forward = [
+    { kind: 'document', target: 'config.yaml', ...config, anchor: null },
+    { kind: 'missing_document', target: 'gone', anchor: null },
+    { kind: 'document', target: 'plan.mdx', ...plan, anchor: null },
+    { kind: 'document', target: 'plan-b.md', ...planB, anchor: null },
+  ];
+
+  await expect
+    .poll(async () => (await v1('links/forward?path=hub.md')).items, POLL)
+    .toEqual(forward);
+  const first = await v1('links/forward?path=hub.md&limit=2');
+  const second = await v1(
+    `links/forward?path=hub.md&limit=2&cursor=${encodeURIComponent(first.nextCursor)}`,
+  );
+  expect([...first.items, ...second.items]).toEqual(forward);
+  expect(second.nextCursor).toBeNull();
+
+  const hubs = await v1('links/hubs?limit=100');
+  expect(hubs.items).toEqual([
+    { kind: 'document', target: 'config.yaml', ...config, count: 1 },
+    { kind: 'missing_document', target: 'gone', count: 1 },
+    { kind: 'document', target: 'plan.mdx', ...plan, count: 1 },
+    { kind: 'document', target: 'plan-b.md', ...planB, count: 1 },
+  ]);
+  const firstHubs = await v1('links/hubs?limit=2');
+  const secondHubs = await v1(
+    `links/hubs?limit=2&cursor=${encodeURIComponent(firstHubs.nextCursor)}`,
+  );
+  expect([...firstHubs.items, ...secondHubs.items]).toEqual(hubs.items);
+
+  const graph = await v1('links/graph');
+  expect(
+    graph.nodes
+      .flatMap((node: { kind: string; target?: string }) =>
+        node.kind === 'document' ? [node.target] : [],
+      )
+      .sort(),
+  ).toEqual(['config.yaml', 'hub.md', 'plan-b.md', 'plan.mdx']);
 });
 
 test('backlinks and forward links answer 404 for a path naming no live document and 400 without a path', async () => {

@@ -1,3 +1,4 @@
+import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
 import {
   classifyPublicApiError,
   PAGE_LIMIT_MAX,
@@ -6,6 +7,7 @@ import {
 import type { DocNoticeListed } from '@inkeep/openknowledge-core/schemas/api';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { isTransientFailure } from '@/lib/data/resource-error';
+import { filePathToDocName } from '@/lib/doc-hash';
 import { subscribeToDocumentsChanged } from '@/lib/documents-events';
 import { connectLocalApi } from '@/lib/local-api-client';
 import { abortableDelay } from '@/lib/publish/abortable-delay';
@@ -84,12 +86,23 @@ export async function fetchDocNotices(): Promise<DocNoticeListed[] | null> {
   return read?.complete ? read.notices : null;
 }
 
-export async function dismissDocNotice(docName: string, id: string): Promise<boolean> {
+function noticeDocName(path: string): string {
+  return isManagedArtifactDocName(path) ? path : filePathToDocName(path);
+}
+
+export async function dismissDocNotice(path: string, id: string): Promise<boolean> {
   try {
     const api = await connectDocNoticesApi();
     if (api === undefined) return false;
-    await api.docNotices.dismiss({ docName, id });
-    return true;
+    if ((await api.docNotices.dismiss({ path, id })).dismissed) return true;
+    const notices = paginate((input) => api.docNotices.list(input), { limit: PAGE_LIMIT_MAX });
+    for await (const current of notices) {
+      if (current.id !== id) continue;
+      if (current.path === path || noticeDocName(current.path) !== noticeDocName(path))
+        return false;
+      return (await api.docNotices.dismiss({ path: current.path, id })).dismissed;
+    }
+    return false;
   } catch (err) {
     console.warn(
       JSON.stringify({
@@ -131,9 +144,10 @@ function withNoticesRead(
 function indexByDocName(notices: readonly DocNoticeListed[]): NoticesByDocName {
   const byDocName = new Map<string, DocNoticeListed[]>();
   for (const notice of notices) {
-    const forDoc = byDocName.get(notice.docName) ?? [];
+    const docName = noticeDocName(notice.path);
+    const forDoc = byDocName.get(docName) ?? [];
     forDoc.push(notice);
-    byDocName.set(notice.docName, forDoc);
+    byDocName.set(docName, forDoc);
   }
   for (const forDoc of byDocName.values()) {
     forDoc.sort(latestEventFirst);
@@ -197,16 +211,15 @@ function BrainDocNoticesProvider({ children }: { children: ReactNode }) {
   const [reader] = useState(() => noticeReader(setByDocName));
 
   function dismiss(notice: DocNoticeListed) {
+    const docName = noticeDocName(notice.path);
     setByDocName((previous) => {
       const next = new Map(previous);
-      const remaining = (next.get(notice.docName) ?? NO_NOTICES).filter(
-        (shown) => shown.id !== notice.id,
-      );
-      if (remaining.length === 0) next.delete(notice.docName);
-      else next.set(notice.docName, remaining);
+      const remaining = (next.get(docName) ?? NO_NOTICES).filter((shown) => shown.id !== notice.id);
+      if (remaining.length === 0) next.delete(docName);
+      else next.set(docName, remaining);
       return next;
     });
-    reader.dismissed(notice, dismissDocNotice(notice.docName, notice.id));
+    reader.dismissed(notice, dismissDocNotice(notice.path, notice.id));
   }
 
   useEffect(() => {

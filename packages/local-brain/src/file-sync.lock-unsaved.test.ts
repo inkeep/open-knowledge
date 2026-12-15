@@ -88,7 +88,7 @@ describe('while the branch lock could not be saved', () => {
     vi.spyOn(LocalGitFence.prototype, 'persisted').mockResolvedValue(false);
     await writeFile(join(folder, 'note.md'), 'outside\n');
 
-    await expect(active.files.recheckDocuments(['note'])).rejects.toThrow(
+    await expect(active.files.recheckDocuments(['note.md'])).rejects.toThrow(
       'The branch lock could not be saved',
     );
     expect(await canonicalText(active, 'note')).toBe('one\n');

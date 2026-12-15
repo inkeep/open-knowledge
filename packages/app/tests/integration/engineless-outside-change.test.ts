@@ -114,11 +114,11 @@ async function flushPendingStore(s: TestServer, docName: string): Promise<void> 
   await recheckLocalFiles(s);
 }
 
-async function noticesFor(s: TestServer, docName: string): Promise<DocNoticeListed[]> {
+async function noticesFor(s: TestServer, path: string): Promise<DocNoticeListed[]> {
   const res = await fetch(`${s.baseUrl}/v1/local/doc-notices`);
   if (!res.ok) throw new Error(`Listing notices answered ${res.status}: ${await res.text()}`);
   const { items } = DocNoticesSuccessSchema.parse(await res.json());
-  return items.filter((notice) => notice.docName === docName);
+  return items.filter((notice) => notice.path === path);
 }
 
 describe('an outside write to a file with no merge engine, under unsaved edits', () => {
@@ -206,7 +206,7 @@ describe('an outside write to an open, unedited file with no merge engine', () =
     const res = await fetch(`${s.baseUrl}/v1/local/documents/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docNames: [kase.file] }),
+      body: JSON.stringify({ paths: [kase.file] }),
     });
     expect(await res.json()).toEqual({ found: 1 });
 

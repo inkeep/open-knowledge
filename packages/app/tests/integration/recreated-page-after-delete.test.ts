@@ -164,7 +164,7 @@ describe('a page recreated in the app at a path whose file was just deleted', ()
             : [],
         );
       };
-      await expect.poll(links, { timeout: POLL_MS, interval: 100 }).toEqual(['resolved:target']);
+      await expect.poll(links, { timeout: POLL_MS, interval: 100 }).toEqual(['resolved:target.md']);
       expect(await pageState(brain, 'page', reader)).toEqual({
         disk: RECREATED,
         stored: RECREATED,

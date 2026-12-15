@@ -32,7 +32,7 @@ const SKILL_ID = '00000000-0000-4000-8000-0000000000b2';
 const SKILL_NODE = {
   key: 'skill',
   kind: 'document',
-  target: SKILL_DOC,
+  target: `${SKILL_DOC}.md`,
   id: SKILL_ID,
   path: `${SKILL_DOC}.md`,
   title: 'Team skill',
@@ -71,7 +71,7 @@ beforeEach(() => {
               ? [
                   {
                     kind: 'document',
-                    target: 'notes',
+                    target: 'notes.md',
                     id: NOTES_ID,
                     path: 'notes.md',
                     title: 'Notes',
@@ -79,7 +79,7 @@ beforeEach(() => {
                   },
                   {
                     kind: 'document',
-                    target: SKILL_DOC,
+                    target: `${SKILL_DOC}.md`,
                     id: SKILL_ID,
                     path: `${SKILL_DOC}.md`,
                     title: 'Team skill',

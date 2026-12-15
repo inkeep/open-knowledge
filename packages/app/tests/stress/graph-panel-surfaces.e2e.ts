@@ -101,13 +101,13 @@ async function seedGraphFixtures(api: ApiHelpers, baseURL: string): Promise<Grap
           items?: Array<{ kind: string; target: string; count: number }>;
         };
         const betaHub = data.items?.find(
-          (h) => h.kind === 'document' && h.target === fixtures.beta,
+          (h) => h.kind === 'document' && h.target === `${fixtures.beta}.md`,
         );
         return betaHub ? `${betaHub.target}:${betaHub.count}` : '';
       },
       { timeout: 10_000, intervals: [200, 500, 1000] },
     )
-    .toBe(`${fixtures.beta}:2`);
+    .toBe(`${fixtures.beta}.md:2`);
 
   return fixtures;
 }
@@ -598,7 +598,7 @@ async function fetchLinkGraphNodes(baseURL: string) {
 function resolvedDocumentNode(nodes: readonly LinkGraphNode[], docName: string) {
   return nodes.find(
     (node): node is LinkGraphResolvedDocumentNode =>
-      node.kind === 'document' && node.target === docName,
+      node.kind === 'document' && node.target === `${docName}.md`,
   );
 }
 

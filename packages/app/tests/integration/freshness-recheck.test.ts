@@ -51,11 +51,11 @@ async function openSeededDocument(
   return { server, docName, file, client };
 }
 
-async function refresh(port: number, docNames: string[]): Promise<Response> {
+async function refresh(port: number, paths: string[]): Promise<Response> {
   return fetch(`http://127.0.0.1:${port}/v1/local/documents/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ docNames }),
+    body: JSON.stringify({ paths }),
   });
 }
 
@@ -91,9 +91,13 @@ describe('freshness through the server', () => {
     expect(rig.client.ytext.toString()).toBe(changed);
   });
 
-  test('the refresh route skips the system document and names outside the content tree', async () => {
+  test('the refresh route skips the system document and paths outside the content tree', async () => {
     const rig = await openSeededDocument();
-    const response = await refresh(rig.server.port, ['__system__', '../outside', 'not-there']);
+    const response = await refresh(rig.server.port, [
+      '__system__',
+      '../outside.md',
+      'not-there.md',
+    ]);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ found: 0 });
   });

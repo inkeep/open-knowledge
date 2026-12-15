@@ -3,6 +3,7 @@ import type { LinkGraphNode, LinkGraphSuccess } from '@inkeep/openknowledge-core
 import { t } from '@lingui/core/macro';
 import type { DocumentIndex } from '@/editor/document-index';
 import {
+  filePathToDocName,
   hashFromDocPath,
   hashFromFolderPath,
   hashFromListedDoc,
@@ -68,7 +69,7 @@ function graphNodeOf(node: LinkGraphNode): GraphNode | null {
         linkKind: 'document',
         id: node.key,
         label: node.title,
-        docName: node.target,
+        docName: filePathToDocName(node.path),
         path: storedDocumentPath(node.path),
         anchor: node.anchor,
         cluster: node.cluster,

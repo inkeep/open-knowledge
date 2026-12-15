@@ -32,11 +32,7 @@ import {
   type ReceivedWarning,
 } from '@inkeep/openknowledge-core/public-api';
 import { hasGitSegment } from '@inkeep/openknowledge-core/route-admit';
-import {
-  knownImportedDocumentExtension,
-  knownStoredFileReason,
-  takesDocumentImport,
-} from '@inkeep/openknowledge-core/schemas/api';
+import { knownStoredFileReason, takesDocumentImport } from '@inkeep/openknowledge-core/schemas/api';
 import {
   ensureUploadsFolder,
   type InspectedFolder,
@@ -756,16 +752,7 @@ function importedAnswer(
   };
   if (imported.kind === 'document') {
     const { warnings: _warnings, capabilities: _capabilities, ...document } = imported;
-    const docExt =
-      document.documentType === 'markdown'
-        ? knownImportedDocumentExtension(parse(document.path).ext.toLowerCase())
-        : '';
-    return {
-      ...common,
-      kind: 'document',
-      document,
-      ...(docExt === undefined ? {} : { docExt }),
-    };
+    return { ...common, kind: 'document', document };
   }
   const { warnings: _warnings, ...asset } = imported;
   const storedAssetReason = knownStoredFileReason(asset.assetReason ?? undefined);

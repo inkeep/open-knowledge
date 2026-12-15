@@ -285,7 +285,7 @@ test('an intake hold keeps background passes from taking a file in, but not the 
   await writeFile(note, outside);
 
   await active.files.reconcile();
-  await active.files.recheckDocuments(['note']);
+  await active.files.recheckDocuments(['note.md']);
   expect(await canonicalText(active)).toBe(base);
 
   expect(await active.files.takeInBeforeAgentWrite('note', 2000)).toMatchObject({

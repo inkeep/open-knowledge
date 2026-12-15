@@ -729,7 +729,7 @@ describe('loadWikiLinkContext', () => {
           items: [
             {
               kind: 'document',
-              target: 'out-a',
+              target: 'out-a.md',
               id: '00000000-0000-4000-8000-00000000000a',
               path: 'out-a.md',
               title: 'A',
@@ -766,7 +766,7 @@ describe('loadWikiLinkContext', () => {
           items: [
             {
               kind: 'document',
-              target: 'me',
+              target: 'me.md',
               id: '00000000-0000-4000-8000-00000000000c',
               path: 'me.md',
               title: 'self',
@@ -774,7 +774,7 @@ describe('loadWikiLinkContext', () => {
             },
             {
               kind: 'document',
-              target: 'friend',
+              target: 'friend.md',
               id: '00000000-0000-4000-8000-00000000000f',
               path: 'friend.md',
               title: 'F',

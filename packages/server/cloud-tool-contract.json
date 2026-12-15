@@ -16795,16 +16795,6 @@
                   "minimum": -9007199254740991,
                   "type": "integer"
                 },
-                "docName": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
                 "frontmatter": {
                   "additionalProperties": true,
                   "propertyNames": {
@@ -16824,8 +16814,7 @@
                 }
               },
               "required": [
-                "path",
-                "docName"
+                "path"
               ],
               "type": "object"
             },
@@ -43348,14 +43337,6 @@
           },
           "deduped": {
             "type": "boolean"
-          },
-          "docExt": {
-            "examples": [
-              ".md",
-              ".mdx",
-              ""
-            ],
-            "type": "string"
           },
           "document": {
             "properties": {

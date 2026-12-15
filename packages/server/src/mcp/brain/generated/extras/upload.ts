@@ -6,7 +6,6 @@ import {
 import { type WarningCode, warningsField } from '@inkeep/openknowledge-core/public-api';
 import {
   DocumentSchema,
-  ImportedDocumentExtensionSchema,
   StoredFileReasonSchema,
   UploadedAssetSchema,
 } from '@inkeep/openknowledge-core/schemas/api';
@@ -153,9 +152,6 @@ export const uploadDoorOutput = z.object({
     .describe(
       'For an inline or `path` upload that became a document import, `document` when it became a page or text document, or `asset` when it stayed a read-only asset. For `create`, `upload` when a new upload was reserved, `existing_asset` with the file in `asset` or `existing_document` with the page or text document in `document` when the destination of a `new` target already holds the bytes, or `existing_asset` when a `create` repeats one that already completed. `complete` answers the upload, with what it made in `result`, the file in `result.asset` or the page or text document in `result.document`.',
     ),
-  docExt: ImportedDocumentExtensionSchema.optional().describe(
-    'Exact extension of a completed imported document; empty for a text document.',
-  ),
   storedAssetReason: StoredFileReasonSchema.optional().describe(
     'Why a completed document import remained a read-only file.',
   ),

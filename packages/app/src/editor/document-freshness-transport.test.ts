@@ -93,16 +93,16 @@ test.each([
   {
     name: 'dismiss',
     path: '/v1/local/doc-notices/dismiss',
-    call: () => dismissDocNotice('notes', 'notice-1'),
+    call: () => dismissDocNotice('notes.md', 'notice-1'),
     expected: true,
-    body: { docName: 'notes', id: 'notice-1' },
+    body: { path: 'notes.md', id: 'notice-1' },
   },
   {
     name: 'refresh',
     path: '/v1/local/documents/refresh',
-    call: () => refreshDocumentsFromDisk(['notes']),
+    call: () => refreshDocumentsFromDisk(['notes.md']),
     expected: undefined,
-    body: { docNames: ['notes'] },
+    body: { paths: ['notes.md'] },
   },
 ])(
   'sends $name from a file renderer to its brain origin with client headers',

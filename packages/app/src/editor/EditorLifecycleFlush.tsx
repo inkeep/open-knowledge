@@ -4,7 +4,7 @@ import { registerBrainSessionRecovery } from '@/lib/brain-session-ended';
 import { installCollaborationLifecycle } from '@/lib/install-collaboration-lifecycle';
 import { useDocumentContext } from './DocumentContext';
 import { installEditorLifecycleFlush } from './install-editor-lifecycle-flush';
-import { refreshDocumentsFromDisk } from './refresh-documents-from-disk';
+import { refreshOpenDocuments } from './refresh-documents-from-disk';
 
 export function EditorLifecycleFlush(): null {
   const { providerPool: pool } = useDocumentContext();
@@ -27,13 +27,19 @@ export function EditorLifecycleFlush(): null {
 
   useEffect(() => {
     if (pool === null) return;
-    return installEditorLifecycleFlush({
+    let cancelRefresh: (() => void) | undefined;
+    const stop = installEditorLifecycleFlush({
       onHide: () => pool.flushOnHide(),
       onVisible: () => pool.resyncOnVisible(),
       onResume: () => {
-        void refreshDocumentsFromDisk(pool.openDocNames());
+        cancelRefresh?.();
+        cancelRefresh = refreshOpenDocuments(() => pool.openDocNames());
       },
     });
+    return () => {
+      stop();
+      cancelRefresh?.();
+    };
   }, [pool]);
 
   return null;

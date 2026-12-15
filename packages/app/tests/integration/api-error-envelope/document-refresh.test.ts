@@ -23,7 +23,7 @@ function refresh(body: unknown, method = 'POST'): Promise<Response> {
 
 describe('document-refresh /v1 envelope', () => {
   test('happy path emits a flat counts body with application/json', async () => {
-    const res = await refresh({ docNames: ['test-doc'] });
+    const res = await refresh({ paths: ['test-doc.md'] });
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json');
 
@@ -34,7 +34,7 @@ describe('document-refresh /v1 envelope', () => {
   });
 
   test('an empty list is rejected with a 400 BAD_REQUEST', async () => {
-    const res = await refresh({ docNames: [] });
+    const res = await refresh({ paths: [] });
     expect(res.status).toBe(400);
     expect(res.headers.get('content-type')).toBe('application/json');
     const body = (await res.json()) as PublicApiErrorBody;

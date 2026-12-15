@@ -995,14 +995,14 @@ test('targeted refresh reports invalid UTF-8 once per stable observation without
         const heads = await storedLogHeads(db);
         const invalid = Buffer.from([0xff, 0x61]);
         await writeFile(join(folder, 'note.md'), invalid);
-        expect(await sync.recheckDocuments(['note'])).toEqual({ checked: 1, found: 0 });
+        expect(await sync.recheckDocuments(['note.md'])).toEqual({ checked: 1, found: 0 });
         expect(warnings()).toHaveLength(1);
         expect(warnings()[0]?.[0]).toMatchObject({
           conflict: 1,
           causes: { 'invalid-utf8': 1, 'document-identity-changed': 0 },
           outcome: 'not-accepted',
         });
-        expect(await sync.recheckDocuments(['note', 'not-mapped'])).toEqual({
+        expect(await sync.recheckDocuments(['note.md', 'not-mapped'])).toEqual({
           checked: 1,
           found: 0,
         });
@@ -1024,15 +1024,15 @@ test('targeted refresh reports invalid UTF-8 once per stable observation without
           ).rows.map((row) => Buffer.from(row.bytes)),
         ).toContainEqual(invalid);
         excluded = true;
-        expect(await sync.recheckDocuments(['note'])).toEqual({ checked: 0, found: 0 });
+        expect(await sync.recheckDocuments(['note.md'])).toEqual({ checked: 0, found: 0 });
         excluded = false;
-        await sync.recheckDocuments(['note']);
+        await sync.recheckDocuments(['note.md']);
         expect(warnings()).toHaveLength(2);
         await writeFile(join(folder, 'note.md'), Buffer.from([0xff, 0x62]));
-        await sync.recheckDocuments(['note']);
+        await sync.recheckDocuments(['note.md']);
         expect(warnings()).toHaveLength(3);
         await writeFile(join(folder, 'note.md'), `${base}Repaired.\n`);
-        expect(await sync.recheckDocuments(['note'])).toEqual({ checked: 1, found: 1 });
+        expect(await sync.recheckDocuments(['note.md'])).toEqual({ checked: 1, found: 1 });
         expect(published).toHaveBeenCalledTimes(1);
         expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe(`${base}Repaired.\n`);
         expect(warnings()).toHaveLength(3);
@@ -1055,7 +1055,7 @@ test('targeted refresh keeps repeated identity-conflict warnings and canonical s
         proposal.docId,
       ]);
       for (let attempt = 0; attempt < 2; attempt++)
-        expect(await sync.recheckDocuments(['note'])).toEqual({ checked: 1, found: 0 });
+        expect(await sync.recheckDocuments(['note.md'])).toEqual({ checked: 1, found: 0 });
       const warnings = warn.mock.calls.filter(
         ([, text]) => text === 'Targeted refresh left requested documents unapplied',
       );
@@ -1090,7 +1090,7 @@ test('a file changing after targeted inventory warns on every refused refresh', 
         const heads = await storedLogHeads(db);
         for (let attempt = 0; attempt < 2; attempt++) {
           armed = true;
-          expect(await sync.recheckDocuments(['note', 'later/trigger'])).toEqual({
+          expect(await sync.recheckDocuments(['note.md', 'later/trigger.md'])).toEqual({
             checked: 1,
             found: 0,
           });
@@ -1138,7 +1138,7 @@ test('a resident publication failure does not remember an invalid observation be
       const invalid = Buffer.from([0xff, 0x61]);
       await writeFile(join(folder, 'note.md'), invalid);
       await writeFile(join(folder, 'later.md'), '# Later changed\n');
-      await expect(sync.recheckDocuments(['note', 'later'])).rejects.toThrow(
+      await expect(sync.recheckDocuments(['note.md', 'later.md'])).rejects.toThrow(
         'resident publication refused',
       );
       expect(published).toHaveBeenCalledTimes(1);
@@ -1149,7 +1149,7 @@ test('a resident publication failure does not remember an invalid observation be
       );
       expect(captured.rows.map((row) => Buffer.from(row.bytes))).toContainEqual(invalid);
       expect(await readFile(join(folder, 'note.md'))).toEqual(invalid);
-      expect(await sync.recheckDocuments(['note'])).toEqual({ checked: 1, found: 0 });
+      expect(await sync.recheckDocuments(['note.md'])).toEqual({ checked: 1, found: 0 });
       expect(warnings()).toHaveLength(1);
       expect(warnings()[0]?.[0]).toMatchObject({
         conflict: 1,
@@ -1157,7 +1157,7 @@ test('a resident publication failure does not remember an invalid observation be
         outcome: 'not-accepted',
       });
       expect(published).toHaveBeenCalledTimes(1);
-      await sync.recheckDocuments(['note']);
+      await sync.recheckDocuments(['note.md']);
       expect(warnings()).toHaveLength(1);
     });
   } finally {

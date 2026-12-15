@@ -102,7 +102,7 @@ async function flushPendingStore(s: TestServer, docName: string): Promise<void> 
 async function noticesFor(s: TestServer, docName: string): Promise<Array<Record<string, unknown>>> {
   const res = await fetch(`${s.baseUrl}/v1/local/doc-notices`);
   const body = (await res.json()) as { items?: Array<Record<string, unknown>> };
-  return (body.items ?? []).filter((notice) => notice.docName === docName);
+  return (body.items ?? []).filter((notice) => notice.path === docName);
 }
 
 describe('an outside change to a global skill', () => {

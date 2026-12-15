@@ -100,9 +100,10 @@ function watchSyncStatus(port: number): { count: () => number } {
 }
 
 async function noticesFor(docName: string) {
+  const path = `${docName}.md`;
   const notices = await fetchDocNotices();
   if (notices === null) throw new Error('the app could not read the notices');
-  return notices.filter((notice) => notice.docName === docName);
+  return notices.filter((notice) => notice.path === path);
 }
 
 const SAVED = '# Doc\n\nShared paragraph.\n\nTail.\n';
@@ -150,7 +151,7 @@ describe('the notice on a document after an outside edit', () => {
     expect(updated[0]?.id).toBe(first?.id);
 
     const signalsBeforeDismiss = syncStatus.count();
-    expect(await dismissDocNotice(docName, first?.id ?? '')).toBe(true);
+    expect(await dismissDocNotice(`${docName}.md`, first?.id ?? '')).toBe(true);
     expect(await noticesFor(docName)).toEqual([]);
     await pollUntil(() => syncStatus.count() > signalsBeforeDismiss, 10_000, 25, 'a signal');
   }, 60_000);

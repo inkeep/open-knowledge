@@ -67,7 +67,7 @@ describe('link graph client', () => {
         {
           key: 'n1',
           kind: 'document',
-          target: 'notes/a',
+          target: 'notes/a.md',
           id: DOC_ID,
           path: 'notes/a.md',
           title: 'A',

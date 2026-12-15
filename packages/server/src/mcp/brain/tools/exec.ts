@@ -687,7 +687,6 @@ async function withCommentCounts(
   let remaining = COMMENT_COUNT_LIMIT;
   const enrichedPaths = await Promise.all(
     result.enrichedPaths.map(async (entry) => {
-      if (entry.docName === null) return entry;
       if (remaining-- <= 0) return entry;
       const docId = comments.resolveDocPath(entry.path.slice(BRAIN_ROOT.length + 1));
       if (docId === undefined) return entry;

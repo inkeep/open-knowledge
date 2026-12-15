@@ -81,6 +81,21 @@ test('a backup of a host-owned document is noticed with the file it was written 
   ]);
 });
 
+test('a host-owned document’s notice is dismissed by its skill name, not by the file shown for it', async () => {
+  const { recorder, notices, signal } = await project();
+  recorder.noticeBackup(SKILL, 'theirs', 'check_failed', {
+    abs: '/backups/SKILL.md',
+    display: '~/backups/SKILL.md',
+  });
+  await vi.waitFor(() => expect(signal).toHaveBeenCalledTimes(1));
+  const [notice] = await listed(notices);
+  if (notice === undefined) throw new Error('The backup was not noticed');
+
+  expect(await notices.dismiss('demo/SKILL.md', notice.id)).toBe(false);
+  expect(await notices.dismiss(SKILL, notice.id)).toBe(true);
+  expect(await listed(notices)).toEqual([]);
+});
+
 test('a collision in a host-owned document is noticed with what was kept from each side', async () => {
   const { recorder, notices, signal } = await project();
   recorder.bothKept(SKILL, [

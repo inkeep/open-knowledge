@@ -1987,12 +1987,12 @@ test('the folder host serves document notice and refresh V1 envelopes', async ()
   };
   await request('list', '/v1/local/doc-notices');
   await request('dismiss', '/v1/local/doc-notices/dismiss', {
-    docName: 'welcome',
+    path: 'welcome.md',
     id: 'missing-notice',
   });
-  await request('dismiss-invalid', '/v1/local/doc-notices/dismiss', { docName: 'welcome' });
-  await request('refresh', '/v1/local/documents/refresh', { docNames: ['welcome'] });
-  await request('refresh-invalid', '/v1/local/documents/refresh', { docNames: [] });
+  await request('dismiss-invalid', '/v1/local/doc-notices/dismiss', { path: 'welcome.md' });
+  await request('refresh', '/v1/local/documents/refresh', { paths: ['welcome.md'] });
+  await request('refresh-invalid', '/v1/local/documents/refresh', { paths: [] });
   expect(observed).toMatchObject([
     {
       label: 'list',
@@ -2037,23 +2037,34 @@ test('an unreadable projected file raises a dismissible document notice', async 
   expect({ status: listed.status, body: listing }).toMatchObject({
     status: 200,
     body: {
-      items: [{ docName: 'welcome', file: 'welcome.md', kind: 'save_held', cause: 'not_utf8' }],
+      items: [{ path: 'welcome.md', kind: 'save_held', cause: 'not_utf8' }],
     },
   });
   const notices = (listing as { items: { id: string }[] }).items;
   const alternate = await fetch(`${host.url}/v1/local/doc-notices/dismiss`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ docName: 'welcome', id: `0${notices[0].id}` }),
+    body: JSON.stringify({ path: 'welcome.md', id: `0${notices[0].id}` }),
   });
   expect({ status: alternate.status, body: await json(alternate) }).toEqual({
     status: 200,
     body: { dismissed: false },
   });
+  for (const path of ['welcome', 'welcome.mdx']) {
+    const otherPath = await postJson(`${host.url}/v1/local/doc-notices/dismiss`, {
+      path,
+      id: notices[0].id,
+    });
+    expect({ path, status: otherPath.status, body: await json(otherPath) }).toEqual({
+      path,
+      status: 200,
+      body: { dismissed: false },
+    });
+  }
   const dismissed = await fetch(`${host.url}/v1/local/doc-notices/dismiss`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ docName: 'welcome', id: notices[0].id }),
+    body: JSON.stringify({ path: 'welcome.md', id: notices[0].id }),
   });
   expect({ status: dismissed.status, body: await json(dismissed) }).toEqual({
     status: 200,
@@ -2108,8 +2119,7 @@ test('a kept-version notice is listed and dismissed under the name its document 
     body: {
       items: [
         {
-          docName: 'guide/welcome',
-          file: 'guide/welcome.md',
+          path: 'guide/welcome.md',
           kind: 'both_kept',
           createdAt: '2026-10-27T00:00:00.000Z',
         },
@@ -2119,7 +2129,7 @@ test('a kept-version notice is listed and dismissed under the name its document 
   const [notice] = (listing as { items: { id: string }[] }).items;
   expect(notice).not.toHaveProperty('firstAt');
   const underOldName = await postJson(`${host.url}/v1/local/doc-notices/dismiss`, {
-    docName: 'welcome',
+    path: 'welcome.md',
     id: notice.id,
   });
   expect({ status: underOldName.status, body: await json(underOldName) }).toEqual({
@@ -2127,7 +2137,7 @@ test('a kept-version notice is listed and dismissed under the name its document 
     body: { dismissed: false },
   });
   const dismissed = await postJson(`${host.url}/v1/local/doc-notices/dismiss`, {
-    docName: 'guide/welcome',
+    path: 'guide/welcome.md',
     id: notice.id,
   });
   expect({ status: dismissed.status, body: await json(dismissed) }).toEqual({
@@ -2248,7 +2258,7 @@ test('notice failures do not replace committed file sync work and retry next pas
     });
     expect(response.status).toBe(200);
     expect(await json(response)).toMatchObject({
-      items: [{ docName: 'held', file: 'held.md', cause: 'not_utf8' }],
+      items: [{ path: 'held.md', cause: 'not_utf8' }],
     });
   } finally {
     inventoryGate.armed = false;
@@ -2301,7 +2311,7 @@ test('a fenced Git pass preserves dismissal until the unreadable file recovers',
   expect(first.items).toHaveLength(1);
   const id = first.items[0].id;
   const dismissed = await postJson(`${host.url}/v1/local/doc-notices/dismiss`, {
-    docName: 'welcome',
+    path: 'welcome.md',
     id,
   });
   expect({ status: dismissed.status, body: await json(dismissed) }).toEqual({
@@ -2363,7 +2373,7 @@ test('refresh imports only the named external edit through the request before wa
     const refreshed = await fetch(`${host.url}/v1/local/documents/refresh`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ docNames: ['welcome'] }),
+      body: JSON.stringify({ paths: ['welcome.md'] }),
     });
     expect({ status: refreshed.status, body: await json(refreshed) }).toEqual({
       status: 200,
@@ -2425,7 +2435,7 @@ test('refresh skips a held mapped document and imports the independent requested
     const refreshed = await fetch(`${host.url}/v1/local/documents/refresh`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ docNames: ['blocked', 'welcome'] }),
+      body: JSON.stringify({ paths: ['blocked.md', 'welcome.md'] }),
     });
     expect({ status: refreshed.status, body: await json(refreshed) }).toEqual({
       status: 200,
@@ -2473,7 +2483,7 @@ test('refresh records a rejected unreadable name separately from an independent 
     const refreshed = await fetch(`${host.url}/v1/local/documents/refresh`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ docNames: ['other', 'welcome'] }),
+      body: JSON.stringify({ paths: ['other.md', 'welcome.md'] }),
     });
     expect({ status: refreshed.status, body: await json(refreshed) }).toEqual({
       status: 200,
@@ -2556,7 +2566,7 @@ test('refresh classifies a mapped tombstone as unmapped without changing its pen
     const response = await fetch(`${host.url}/v1/local/documents/refresh`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ docNames: ['blocked'] }),
+      body: JSON.stringify({ paths: ['blocked.md'] }),
     });
     expect({ status: response.status, body: await json(response) }).toEqual({
       status: 200,
@@ -2587,6 +2597,33 @@ test('refresh classifies a mapped tombstone as unmapped without changing its pen
   }
 });
 
+test('a refresh path names its document only with the exact extension the document has', async () => {
+  const { host } = await boot({
+    seed: async (path) => {
+      await mkdir(join(path, 'notes'), { recursive: true });
+      await writeFile(join(path, 'notes', 'plan.mdx'), '# Plan\n');
+      await writeFile(join(path, 'README.MD'), '# Readme\n');
+      await writeFile(join(path, 'config.yaml'), 'mode: on\n');
+    },
+  });
+  await host.opening;
+  await host.localBrain.files.reconcile();
+  const files = host.localBrain.files;
+  expect(await files.recheckDocuments(['notes/plan.md', 'config', 'absent.md'])).toEqual({
+    checked: 0,
+    found: 0,
+  });
+  expect(await files.recheckDocuments(['notes/plan.mdx', 'config.yaml', 'welcome.md'])).toEqual({
+    checked: 3,
+    found: 0,
+  });
+  expect(await files.recheckDocuments(['README.MD'])).toEqual({ checked: 1, found: 0 });
+  expect(await files.recheckDocuments(['README.md', 'README.MD'])).toEqual({
+    checked: 1,
+    found: 0,
+  });
+});
+
 test('refresh deduplicates requested names without scanning unrelated aliased files', async () => {
   const { host, folder } = await boot();
   await host.opening;
@@ -2605,7 +2642,7 @@ test('refresh deduplicates requested names without scanning unrelated aliased fi
     const refreshed = await fetch(`${host.url}/v1/local/documents/refresh`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ docNames: ['welcome', 'absent', 'welcome'] }),
+      body: JSON.stringify({ paths: ['welcome.md', 'absent.md', 'welcome.md'] }),
     });
     expect({ status: refreshed.status, body: await json(refreshed) }).toEqual({
       status: 200,
@@ -2641,7 +2678,7 @@ test('a later requested page with a second hard link is left out while an earlie
     const response = await fetch(`${host.url}/v1/local/documents/refresh`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ docNames: ['welcome', 'blocked'] }),
+      body: JSON.stringify({ paths: ['welcome.md', 'blocked.md'] }),
     });
     expect({ status: response.status, body: await json(response) }).toEqual({
       status: 200,
@@ -2665,7 +2702,7 @@ test('refresh leaves a requested page with a second hard link out without changi
   const response = await fetch(`${host.url}/v1/local/documents/refresh`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ docNames: ['welcome'] }),
+    body: JSON.stringify({ paths: ['welcome.md'] }),
   });
   expect({ status: response.status, body: await json(response) }).toEqual({
     status: 200,
@@ -2705,7 +2742,7 @@ test('Store document notices stay scoped to their brain on shared state', async 
   const dismissed = await fetch(`${first.url}/v1/local/doc-notices/dismiss`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ docName: 'welcome', id: firstNotices.items[0].id }),
+    body: JSON.stringify({ path: 'welcome.md', id: firstNotices.items[0].id }),
   });
   expect({ status: dismissed.status, body: await json(dismissed) }).toEqual({
     status: 200,
@@ -2716,7 +2753,7 @@ test('Store document notices stay scoped to their brain on shared state', async 
   });
   expect({ status: remaining.status, body: await json(remaining) }).toMatchObject({
     status: 200,
-    body: { items: [{ id: secondNotices.items[0].id, docName: 'welcome' }] },
+    body: { items: [{ id: secondNotices.items[0].id, path: 'welcome.md' }] },
   });
 });
 
@@ -2733,7 +2770,7 @@ test('held notices read in pages keep their IDs and dismissal across passes, eac
     { length: 201 },
     (_, index) => `held/doc-${String(index).padStart(3, '0')}.md`,
   );
-  type Listed = { id: string; docName: string };
+  type Listed = { id: string; path: string };
   const listed = async () => {
     const notices: Listed[] = [];
     const pages: number[] = [];
@@ -2755,7 +2792,7 @@ test('held notices read in pages keep their IDs and dismissal across passes, eac
   await adapter.observe(unreadable);
   const first = await listed();
   expect(first.pages).toEqual([50, 50, 50, 50, 1]);
-  expect(new Set(first.notices.map((notice) => notice.docName)).size).toBe(201);
+  expect(new Set(first.notices.map((notice) => notice.path)).size).toBe(201);
   const ids = first.notices.map((notice) => Number(notice.id));
   expect(ids).toEqual(ids.toSorted((a, b) => b - a));
   const held = first.notices[10];
@@ -2763,7 +2800,7 @@ test('held notices read in pages keep their IDs and dismissal across passes, eac
   const dismissed = await fetch(`${host.url}/v1/local/doc-notices/dismiss`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ docName: held.docName, id: held.id }),
+    body: JSON.stringify({ path: held.path, id: held.id }),
   });
   expect({ status: dismissed.status, body: await json(dismissed) }).toEqual({
     status: 200,
@@ -2775,7 +2812,7 @@ test('held notices read in pages keep their IDs and dismissal across passes, eac
   const read = await listed();
   const after = read.notices;
   expect(read.pages).toEqual([50, 50, 50, 50]);
-  expect(after.some((notice) => notice.docName === held.docName)).toBe(false);
+  expect(after.some((notice) => notice.path === held.path)).toBe(false);
   expect(after).toEqual(first.notices.filter((notice) => notice.id !== held.id));
   await adapter.observe(unreadable);
   expect((await listed()).notices).toEqual(after);
@@ -2797,7 +2834,7 @@ test('includeTotalCount counts exactly the notices a full cursor walk lists, on 
   );
   await adapter.observe(Array.from({ length: 7 }, (_, index) => `held/doc-${index}.md`));
   type Page = {
-    items: { id: string; docName: string }[];
+    items: { id: string; path: string }[];
     nextCursor: string | null;
     totalCount?: number;
   };
@@ -2825,7 +2862,7 @@ test('includeTotalCount counts exactly the notices a full cursor walk lists, on 
   const dismissed = await fetch(`${host.url}/v1/local/doc-notices/dismiss`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ docName: held.docName, id: held.id }),
+    body: JSON.stringify({ path: held.path, id: held.id }),
   });
   expect(dismissed.status).toBe(200);
 
@@ -2852,7 +2889,7 @@ test('a mapped file made unreadable while down appears in the first reopened lis
   expect({ status: response.status, body: await json(response) }).toMatchObject({
     status: 200,
     body: {
-      items: [{ docName: 'welcome', file: 'welcome.md', kind: 'save_held', cause: 'not_utf8' }],
+      items: [{ path: 'welcome.md', kind: 'save_held', cause: 'not_utf8' }],
     },
   });
 });
@@ -2868,7 +2905,7 @@ test('a file repaired while the host is down is absent from the first reopened l
   });
   expect(held.status).toBe(200);
   expect((await json(held)) as { items: unknown[] }).toMatchObject({
-    items: [{ docName: 'welcome' }],
+    items: [{ path: 'welcome.md' }],
   });
   await host.close();
   await writeFile(join(folder, 'welcome.md'), '# Repaired while down\n');
@@ -2903,12 +2940,12 @@ test('Store notice dismissal persists across a restart until the held file recov
   });
   expect({ status: persisted.status, body: await json(persisted) }).toMatchObject({
     status: 200,
-    body: { items: [{ id, docName: 'welcome', cause: 'not_utf8' }] },
+    body: { items: [{ id, path: 'welcome.md', cause: 'not_utf8' }] },
   });
   const dismissed = await fetch(`${reopened.url}/v1/local/doc-notices/dismiss`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ docName: 'welcome', id }),
+    body: JSON.stringify({ path: 'welcome.md', id }),
   });
   expect({ status: dismissed.status, body: await json(dismissed) }).toEqual({
     status: 200,

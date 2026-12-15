@@ -53,6 +53,12 @@ const EXPECTED_LOCAL_KIND_CHANGES: readonly ExpectedLocalKindChange[] = [
     because:
       'an extensionless text file is a document, and a page keeps a name it shares with a text file',
   },
+  {
+    path: 'README.md',
+    field: 'linksOut',
+    because: 'a document is named by its full path',
+    becomes: ['doc:notes.md'],
+  },
   { path: 'notes.md', field: 'linksOut', because: 'a page can link to a text document' },
   ...['board.excalidraw', 'config.yaml', 'src/app.ts'].map((path) => ({
     path,

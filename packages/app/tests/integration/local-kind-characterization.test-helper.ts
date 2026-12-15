@@ -123,7 +123,8 @@ export const LOCAL_KIND_FIELDS = [
 export type LocalBehaviorRequirement =
   | 'an extensionless text file is a document, and a page keeps a name it shares with a text file'
   | 'a page can link to a text document'
-  | 'a text file in a skill folder is a document';
+  | 'a text file in a skill folder is a document'
+  | 'a document is named by its full path';
 
 export type FolderHostFilesViewDifference =
   'the folder host files view lists a code file as the page the project holds';

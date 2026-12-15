@@ -162,7 +162,7 @@ test('a warmed link graph reads the replacement stored head for a replaced name 
   const resident = server.hocuspocus.documents.get('page');
   if (resident === undefined) throw new Error('the open tab left no resident');
 
-  expect(await forwardLinksOf(server, 'page.md')).toEqual(['old-target']);
+  expect(await forwardLinksOf(server, 'page.md')).toEqual(['old-target.md']);
 
   vetoUnloads(server, 'page');
   rmSync(join(server.contentDir, 'page.md'));
@@ -183,5 +183,5 @@ test('a warmed link graph reads the replacement stored head for a replaced name 
   });
   expect(rescanned.status).toBe(200);
 
-  expect(await forwardLinksOf(server, 'page.md')).toEqual(['new-target']);
+  expect(await forwardLinksOf(server, 'page.md')).toEqual(['new-target.md']);
 });

@@ -1575,13 +1575,13 @@ describe('an exact older copy of text an app write replaced on disk', () => {
     await writeAndProject(active, second);
     git('stash', '-q');
     expect(await disk()).toBe(first);
-    await reconcileUntilChecked(active, 'note');
+    await reconcileUntilChecked(active, 'note.md');
     expect(await canonicalText(active)).toBe(first);
     expect(olderCopiesKeptOut()).toBe(0);
 
     await writeAndProject(active, second);
     await writeFile(join(folder, 'note.md'), first);
-    await active.files.recheckDocuments(['note']);
+    await active.files.recheckDocuments(['note.md']);
     expect(await canonicalText(active)).toBe(second);
     expect(olderCopiesKeptOut()).toBe(1);
     expect(errors).toEqual([]);

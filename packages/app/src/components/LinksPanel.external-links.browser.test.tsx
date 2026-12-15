@@ -206,7 +206,7 @@ describe('Outgoing rows follow the status the server gives each link', () => {
       { kind: 'folder', target: 'guides', path: 'guides' },
       {
         kind: 'document',
-        target: 'guides/setup-guide',
+        target: 'guides/setup-guide.md',
         id: '00000000-0000-4000-8000-0000000000a1',
         path: 'guides/setup-guide.md',
         title: 'Setup Guide',

@@ -57,7 +57,7 @@ import {
 import { useResourceQuery } from '@/lib/data/resource';
 import { backlinks as backlinksResource } from '@/lib/data/resources/backlinks';
 import { forwardLinks } from '@/lib/data/resources/forward-links';
-import { hashFromDocPath, hashFromFolderPath } from '@/lib/doc-hash';
+import { filePathToDocName, hashFromDocPath, hashFromFolderPath } from '@/lib/doc-hash';
 import { docNameToDialogSeed } from '@/lib/doc-paths';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
 import { useLinkIndexBuilding } from '@/lib/link-index-building';
@@ -511,7 +511,7 @@ function ForwardLinksSection({
       <LinkRow
         key={key}
         icon={<File className="size-3.5" />}
-        title={link.title === link.target ? compactDocPath(link.path) : link.title}
+        title={link.title === filePathToDocName(link.path) ? compactDocPath(link.path) : link.title}
         path={compactDocPath(link.path)}
         titleHover={link.path}
         anchor={link.anchor}

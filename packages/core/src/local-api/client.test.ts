@@ -76,7 +76,7 @@ describe('local API client', () => {
     const notices = [
       {
         id: 'n1',
-        docName: 'notes',
+        path: 'notes.md',
         file: 'notes.md',
         createdAt: '2026-12-05T10:00:00.000Z',
         lastAt: '2026-12-05T10:00:00.000Z',
@@ -88,7 +88,7 @@ describe('local API client', () => {
       },
       {
         id: 'n2',
-        docName: 'notes',
+        path: 'notes.md',
         file: 'notes.md',
         createdAt: '2026-12-05T10:01:00.000Z',
         lastAt: '2026-12-05T10:01:00.000Z',

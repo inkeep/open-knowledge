@@ -119,9 +119,9 @@ describe('skill SKILL.md → references/<x> inbound backlink (live index)', () =
     await expectBacklink(refDoc, skillDoc);
 
     const forward = await forwardDocumentTargets(`${skillDoc}.md`);
-    expect(forward).toContain(`resolved:${refDoc}`);
+    expect(forward).toContain(`resolved:${refDoc}.md`);
     expect(forward).not.toContain('missing:references/notes');
-    expect(forward).not.toContain('resolved:references/notes');
+    expect(forward).not.toContain('resolved:references/notes.md');
 
     const graph = await graphNeighborhood(`${skillDoc}.md`);
     const skillKey = documentKey(graph.nodes, `${skillDoc}.md`);

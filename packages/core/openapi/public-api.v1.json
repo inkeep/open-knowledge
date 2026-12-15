@@ -17574,7 +17574,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder."
+            "description": "Full path of the linked document, such as `guides/setup.md`, `config.yaml` or `Makefile`."
           },
           "id": {
             "type": "string",
@@ -17609,7 +17609,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder."
+            "description": "Target as the link names it, since no document is there: wiki links keep it as written, and other links resolve from the linking document's folder without `.md` or `.mdx`."
           },
           "anchor": {
             "description": "Heading anchor without the `#`, or `null` if the link has no anchor.",
@@ -17631,7 +17631,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder."
+            "description": "The link target that resolved to the folder."
           },
           "path": {
             "type": "string",
@@ -17817,7 +17817,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder."
+            "description": "Full path of the linked document, such as `guides/setup.md`, `config.yaml` or `Makefile`."
           },
           "id": {
             "type": "string",
@@ -17888,7 +17888,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder."
+            "description": "Target as the link names it, since no document is there: wiki links keep it as written, and other links resolve from the linking document's folder without `.md` or `.mdx`."
           }
         },
         "required": ["key", "kind", "target"],
@@ -17911,7 +17911,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder."
+            "description": "The link target that resolved to the folder."
           },
           "path": {
             "type": "string",
@@ -17961,7 +17961,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder."
+            "description": "Full path of the linked document, such as `guides/setup.md`, `config.yaml` or `Makefile`."
           },
           "id": {
             "type": "string",
@@ -17998,7 +17998,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder."
+            "description": "Target as the link names it, since no document is there: wiki links keep it as written, and other links resolve from the linking document's folder without `.md` or `.mdx`."
           },
           "count": {
             "type": "integer",
@@ -18022,7 +18022,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder."
+            "description": "The link target that resolved to the folder."
           },
           "path": {
             "type": "string",
@@ -59782,7 +59782,7 @@
       "get": {
         "operationId": "brains_links_forward_list",
         "summary": "List links in a document",
-        "description": "Lists each linked document, folder and URL once (`missing_document` if missing); once indexed, page one adds files in `assets`. Excalidraw embeds are not links.\n\nOn `412`, restart. Results lag edits; unindexable documents keep stale links and tags (see `unindexedDocuments` on backlinks). A `503` without `Retry-After` means the index is unavailable. Available locally and in the cloud.\n\nDefault order: documents and folders by `target` ascending, then URLs by `url` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
+        "description": "Lists distinct documents, folders and URLs (`missing_document` for missing targets). Only page one may include `assets`. Excalidraw embeds are not links.\n\nOn `412`, restart. Results lag edits; unindexable documents keep stale links and tags (see `unindexedDocuments` on backlinks). A `503` without `Retry-After` means the index is unavailable. Available locally and in the cloud.\n\nDefault order: documents and folders by indexed name ascending, then URLs by `url` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
         "tags": ["links"],
         "parameters": [
           {
@@ -59850,7 +59850,7 @@
                         ],
                         "x-openknowledge-open-union": true
                       },
-                      "description": "Documents and folders sorted by target, followed by external links sorted by URL. Each target or URL appears once. The `kind` field is `document`, `missing_document`, `folder` or `external`. Future replies may include new kinds."
+                      "description": "One row per target or URL. Documents and folders by indexed name, then URLs. The `kind` field is `document`, `missing_document`, `folder` or `external`. Future replies may include new kinds."
                     },
                     "nextCursor": {
                       "description": "Pass this value as `cursor` for the next page. The last page returns `null`.",
@@ -59947,7 +59947,7 @@
           "defaultOrder": {
             "kind": "natural",
             "name": "link_target",
-            "reason": "documents and folders by `target` ascending, then URLs by `url` ascending"
+            "reason": "documents and folders by indexed name ascending, then URLs by `url` ascending"
           },
           "permission": {
             "requires": {
@@ -60195,7 +60195,7 @@
                           "target": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder."
+                            "description": "Target as the link names it, since no document is there: wiki links keep it as written, and other links resolve from the linking document's folder without `.md` or `.mdx`."
                           },
                           "sources": {
                             "type": "array",
@@ -60531,7 +60531,7 @@
       "get": {
         "operationId": "brains_links_hubs_list",
         "summary": "List the most-linked targets",
-        "description": "Counts documents linking to each target, folders and missing documents included. Excalidraw embeds are not links. Shifting counts can repeat or skip items.\n\nOn `412`, restart. Results lag edits; unindexable documents keep stale links and tags (see `unindexedDocuments` on backlinks). A `503` without `Retry-After` means the index is unavailable. Available locally and in the cloud.\n\nDefault order: `count` descending, then `target` ascending by Unicode code point.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
+        "description": "Counts documents linking to each target, folders and missing documents included. Excalidraw embeds are not links. Shifting counts can repeat or skip items.\n\nOn `412`, restart. Results lag edits; unindexable documents keep stale links and tags (see `unindexedDocuments` on backlinks). A `503` without `Retry-After` means the index is unavailable. Available locally and in the cloud.\n\nDefault order: highest `count` first, then by indexed name ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
         "tags": ["links"],
         "parameters": [
           {
@@ -60657,18 +60657,9 @@
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
-            "kind": "fields",
-            "keys": [
-              {
-                "field": "count",
-                "direction": "desc"
-              },
-              {
-                "field": "target",
-                "direction": "asc",
-                "comparison": "code_point"
-              }
-            ]
+            "kind": "natural",
+            "name": "most_linked",
+            "reason": "highest `count` first, then by indexed name ascending"
           },
           "permission": {
             "requires": {

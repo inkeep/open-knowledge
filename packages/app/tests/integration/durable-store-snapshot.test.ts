@@ -73,5 +73,5 @@ test('after a restart, the version an acknowledged HTTP save displaced is still 
   );
   const api = createLocalApiClient({ validation: 'except-outputs', origin: restarted.baseUrl });
   const { items: notices } = await api.docNotices.list({});
-  expect(notices.filter((notice) => notice.docName === docName)).toEqual([]);
+  expect(notices.filter((notice) => notice.path === `${docName}.md`)).toEqual([]);
 });
