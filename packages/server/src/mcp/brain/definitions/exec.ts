@@ -113,6 +113,7 @@ const outputShape = {
     .array(
       z.object({
         path: FilePath,
+        docName: z.string().nullable(),
         version: z
           .string()
           .optional()
@@ -142,7 +143,7 @@ const outputShape = {
       }),
     )
     .describe(
-      'Metadata for every file the command read, as the file stands after the command, so a file it also wrote or moved shows its new path and version. A file it then deleted keeps the path and version you read. `title` and `frontmatter` are present only for Markdown pages; backlinks and comment counts cover pages and editable text documents. Enrichment is conditional, never gating. ' +
+      'Metadata for every file the command read, as the file stands after the command, so a file it also wrote or moved shows its new path, name and version. A file it then deleted keeps the path and version you read. `title` and `frontmatter` are present only for Markdown pages; backlinks and comment counts cover pages and editable text documents. Enrichment is conditional, never gating. ' +
         'Last-edit attribution is not available in this brain. A shell error receipt carries `[]`.',
     ),
   wrote: z

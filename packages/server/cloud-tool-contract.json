@@ -16795,6 +16795,16 @@
                   "minimum": -9007199254740991,
                   "type": "integer"
                 },
+                "docName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "frontmatter": {
                   "additionalProperties": true,
                   "propertyNames": {
@@ -16814,7 +16824,8 @@
                 }
               },
               "required": [
-                "path"
+                "path",
+                "docName"
               ],
               "type": "object"
             },

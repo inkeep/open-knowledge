@@ -126,6 +126,7 @@ function versionToken(version: StoredHeadVersion): string {
 
 interface EnrichedPath {
   readonly path: string;
+  readonly docName: DocName;
   readonly version?: string;
   readonly title?: string;
   readonly frontmatter?: Record<string, unknown>;
@@ -416,6 +417,7 @@ export async function buildExecReport(
     const sources = backlinks?.get(read.docName);
     enrichedPaths.push({
       path: read.path,
+      docName: read.docName,
       ...(read.version ? { version: versionToken(read.version) } : {}),
       ...identity,
       ...(sources === undefined

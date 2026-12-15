@@ -89,6 +89,7 @@ describe('buildExecReport on reads', () => {
       expect.objectContaining({ path: 'notes.md', title: 'Notes', backlinkCount: 0 }),
       {
         path: 'src/app.ts',
+        docName: 'src/app.ts',
         version: expect.any(String),
         backlinkCount: 1,
         backlinks: ['notes.md'],
@@ -113,7 +114,7 @@ describe('buildExecReport on reads', () => {
     );
 
     expect(report.enrichedPaths).toEqual([
-      expect.objectContaining({ path: 'empty.md', version: 'e.0' }),
+      expect.objectContaining({ path: 'empty.md', docName: 'empty', version: 'e.0' }),
       expect.objectContaining({ path: 'notes.md', version: 'e.1' }),
     ]);
   });

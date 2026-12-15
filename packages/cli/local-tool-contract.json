@@ -26277,6 +26277,16 @@
                   "minimum": -9007199254740991,
                   "type": "integer"
                 },
+                "docName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "frontmatter": {
                   "additionalProperties": true,
                   "propertyNames": {
@@ -26296,7 +26306,8 @@
                 }
               },
               "required": [
-                "path"
+                "path",
+                "docName"
               ],
               "type": "object"
             },
@@ -73703,7 +73714,7 @@
     "mcp brains": "0f03b5a64ab75637",
     "mcp bug_report": "232cc2782ca24523",
     "mcp comments": "9cd4fde53f631e95",
-    "mcp exec": "44561c1b0e7ce9c9",
+    "mcp exec": "efbb8d5583db1700",
     "mcp invitations": "8ee74e026e29780c",
     "mcp links": "4fe0befd8a93cb0e",
     "mcp members": "2b17f3f1f3c4589a",
@@ -73861,7 +73872,7 @@
     },
     "cli exec": {
       "input": "7b535f11133b0aa9",
-      "output": "5f84e74c37f552e0"
+      "output": "efa71d07d5184b29"
     },
     "cli invitations": {
       "input": "56f630838df25180",
