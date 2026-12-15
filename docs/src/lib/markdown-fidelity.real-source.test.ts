@@ -63,6 +63,20 @@ test('temporary Cloud docs redirects never shadow a page the real loader serves'
   expect(pages.map((page) => page.url).filter((url) => sources.has(url))).toEqual([]);
 });
 
+test('OKF redirects leave live pages intact and point to a real upgrade section', async () => {
+  assert(nextConfig.redirects);
+  const redirects = await nextConfig.redirects();
+  const pageUrls = pages.map((page) => page.url);
+  for (const path of ['/docs/plugins/okf', '/docs/workflows/supporting-open-knowledge-format']) {
+    expect(redirects).toContainEqual(expect.objectContaining({ source: path, permanent: false }));
+    expect(pageUrls).not.toContain(path);
+  }
+
+  const upgrade = source.getPage(['reference', 'local-host-upgrade']);
+  assert(upgrade);
+  expect(upgrade.data.toc.map((item) => item.url)).toContain('#editor-and-brain-settings');
+});
+
 test('docs redirects resolve to pages the real loader serves', async () => {
   assert(nextConfig.redirects, 'The docs redirect table must exist');
   const redirects = (await nextConfig.redirects()).filter(({ destination }) =>

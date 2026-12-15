@@ -10,11 +10,14 @@ const RESOURCE_PATH =
 const RESOURCE_FILE =
   /\.(?:mdx?|xml|txt|json|svg|png|jpe?g|gif|webp|avif|ico|pdf|woff2?|css|m?js|map|mp4|webm)\/?$/i;
 
+function isDocumentRequest(request: NextRequest): boolean {
+  return (
+    (request.method === 'GET' || request.method === 'HEAD') && request.headers.get('rsc') !== '1'
+  );
+}
+
 function publicHtmlResponse(request: NextRequest, response: NextResponse): NextResponse {
-  if (
-    (request.method === 'GET' || request.method === 'HEAD') &&
-    request.headers.get('rsc') !== '1'
-  ) {
+  if (isDocumentRequest(request)) {
     applyPublicHtmlPolicy(
       response.headers,
       request.headers,
@@ -31,6 +34,19 @@ export function proxy(request: NextRequest): NextResponse {
 
   if (pathname.startsWith('/.well-known/')) {
     return NextResponse.next();
+  }
+
+  if (
+    (pathname === '/continue' || pathname === '/continue/') &&
+    isDocumentRequest(request) &&
+    (request.nextUrl.search || pathname === '/continue/')
+  ) {
+    const url = new URL('/continue', request.nextUrl.origin);
+    if (host === WWW_HOST) url.hostname = APEX_HOST;
+    return NextResponse.redirect(url, {
+      status: 307,
+      headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
+    });
   }
 
   if (host === WWW_HOST) {
