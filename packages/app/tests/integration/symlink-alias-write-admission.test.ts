@@ -292,24 +292,28 @@ describe('every write surface of the folder host reaches the real item through a
 
   test('a duplicate passes over a copy name that is a link on disk, and a duplicate through a symlinked folder copies the real page', async () => {
     symlinkSync('target.md', join(contentDir, 'other copy.md'));
-    const duplicated = await post('/api/duplicate-path', { kind: 'file', path: 'other.md' });
-    expect(duplicated.status, await duplicated.clone().text()).toBe(200);
+    const duplicated = await fileActionsAt(server).duplicate({ kind: 'file', path: 'other.md' });
+    expect(duplicated.status, JSON.stringify(duplicated.body)).toBe(201);
     expect(await storedContent('other copy 2.md')).toBe('# Other\n');
     expect(lstatSync(join(contentDir, 'other copy.md')).isSymbolicLink()).toBe(true);
     expect(await storedContent('other copy.md')).toBeUndefined();
     await expectNothingCreated();
-    const throughLink = await post('/api/duplicate-path', {
+    const throughLink = await fileActionsAt(server).duplicate({
       kind: 'file',
       path: 'linked/inner.md',
     });
-    expect(throughLink.status, await throughLink.clone().text()).toBe(200);
-    expect(await throughLink.json()).toMatchObject({ path: 'real/inner copy' });
+    expect(throughLink).toMatchObject({
+      status: 201,
+      body: { document: { path: 'real/inner copy.md' } },
+    });
     expect(await storedContent('real/inner copy.md')).toBe('# Inner\n');
     await expectTheLinksKept();
   });
 
   test('a folder create onto a symlinked folder is refused and one under it lands in the real folder', async () => {
-    await expectApiNameCollision(await post('/api/create-folder', { path: 'linked' }));
+    await expectV1NameCollision(
+      fileActionResponse(await fileActionsAt(server).createFolder({ path: 'linked' })),
+    );
     await expectNothingCreated();
     const created = await post(new URL(brainApiUrl(server.port, 'folders')).pathname, {
       path: 'linked/sub',
@@ -709,10 +713,8 @@ describe('every write surface of the folder host reaches the real item through a
 
   test('an attachment duplicate passes over a copy name that is a link, and an attachment move into a symlinked folder lands in the real folder', async () => {
     symlinkSync('target.md', join(contentDir, 'pic copy.png'));
-    const duplicated = await post('/api/duplicate-path', { kind: 'asset', path: 'pic.png' });
-    const duplicatedBody = await duplicated.text();
-    expect(duplicated.status, duplicatedBody).toBe(200);
-    expect(JSON.parse(duplicatedBody)).toMatchObject({ kind: 'asset', path: 'pic copy 2.png' });
+    const duplicated = await fileActionsAt(server).duplicate({ kind: 'asset', path: 'pic.png' });
+    expect(duplicated).toMatchObject({ status: 201, body: { asset: { path: 'pic copy 2.png' } } });
     expect(lstatSync(join(contentDir, 'pic copy.png')).isSymbolicLink()).toBe(true);
     await expectNothingCreated();
     const moved = await post('/api/rename-path', {
@@ -808,8 +810,8 @@ describe('a link in the folder that points outside it', () => {
       }),
       linkRefusal('escape', CHOOSE_ANOTHER_PATH),
     );
-    await expectApiRefusal(
-      await post('/api/create-folder', { path: 'escape/sub' }),
+    await expectV1Refusal(
+      fileActionResponse(await fileActionsAt(server).createFolder({ path: 'escape/sub' })),
       linkRefusal('escape', CHOOSE_ANOTHER_PATH),
     );
     expect(readdirSync(outside)).toEqual([]);
@@ -820,8 +822,8 @@ describe('a link in the folder that points outside it', () => {
 
 describe('a stored folder whose path becomes a link on the folder host', () => {
   async function createFolder(path: string): Promise<void> {
-    const created = await post('/api/create-folder', { path });
-    expect(created.status, await created.text()).toBe(200);
+    const created = await fileActionsAt(server).createFolder({ path });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
     expect(lstatSync(join(contentDir, path)).isDirectory()).toBe(true);
   }
 

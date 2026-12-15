@@ -15,6 +15,11 @@ import {
 } from '@/test-utils/document-versions-fetch.test-helper';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
+
 const VERSION = 'b'.repeat(40);
 const EARLIER = '# Notes\n\nEarlier words.\n';
 
@@ -35,7 +40,7 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
     if (next === undefined) throw new Error('an unexpected page read');
     return next(init?.signal ?? null);
   }
-  if (String(input).includes('/api/rollback')) {
+  if (String(input).includes('brain:restoreVersion')) {
     const rollback = Promise.withResolvers<Response>();
     rollbacks.push(rollback);
     return rollback.promise;

@@ -8,7 +8,10 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { listingOf } from '@/lib/brain-listing.test-helper';
 import { sentFileChange } from '@/lib/keyed-file-change.test-helper';
 import type { Notice } from '@/lib/toast';
-import { trashRestoreEntryId } from '@/test-utils/brain-api-fetch.test-helper';
+import {
+  callBrainFilesByFetch,
+  trashRestoreEntryId,
+} from '@/test-utils/brain-api-fetch.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import {
   fixtureId,
@@ -256,7 +259,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function duplicateCalls() {
-  return fetchCalls.filter((call) => call.url === '/api/duplicate-path');
+  return fetchCalls.filter((call) => call.url === 'brain:duplicateItem');
 }
 
 function renamePathCalls() {
@@ -322,7 +325,7 @@ function makeFetchMock() {
       if (reply) return jsonResponse(reply.body, reply.status);
       return jsonResponse({ renamed: [], renamedAssets: [], rewrittenDocs: [] });
     }
-    if (url === '/api/duplicate-path') {
+    if (url === 'brain:duplicateItem') {
       if (duplicateGate) await duplicateGate;
       if (duplicateFetchError) throw duplicateFetchError;
       const dup = duplicateResponse as { kind?: string; path?: string } | undefined;
@@ -510,6 +513,8 @@ vi.doMock('@/lib/brain-api-fetch', async () => {
     ...actual,
     brainApiFetch: (url: string, init?: RequestInit) =>
       throughPublicApi ? actual.brainApiFetch(url, init) : fetch(url, init),
+    callBrainFiles: (...call: Parameters<typeof actual.callBrainFiles>) =>
+      (throughPublicApi ? actual.callBrainFiles : callBrainFilesByFetch)(...call),
   };
 });
 

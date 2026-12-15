@@ -25,6 +25,10 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 let rollback: RollbackHarness;
 
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes' }),
 }));

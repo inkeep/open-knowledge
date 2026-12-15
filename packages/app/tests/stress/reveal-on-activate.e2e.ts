@@ -32,7 +32,7 @@ async function clearVisibleContentEntries(baseURL: string, contentDir: string): 
 
 test.beforeEach(async ({ api, workerServer }) => {
   await clearVisibleContentEntries(workerServer.baseURL, workerServer.contentDir);
-  const folderResponse = await fetch(`${workerServer.baseURL}/api/create-folder`, {
+  const folderResponse = await fetch(`${workerServer.baseURL}/v1/brains/local/folders`, {
     method: 'POST',
     headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ path: 'sidebar-folder' }),

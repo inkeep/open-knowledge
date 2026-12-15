@@ -3,7 +3,6 @@ import {
   formatDocumentVersion,
   isUrlPathSafeVersionId,
   parseDocumentVersion,
-  RollbackRequestSchema,
   URL_PATH_SAFE_VERSION_RE,
   VersionIdSchema,
 } from '../../index.ts';
@@ -46,22 +45,6 @@ describe('VersionIdSchema', () => {
   test('rejects empty and URL-unsafe values', () => {
     expect(VersionIdSchema.safeParse('').success).toBe(false);
     expect(VersionIdSchema.safeParse('a/b').success).toBe(false);
-  });
-});
-
-describe('RollbackRequestSchema.version delegates to the shared rule', () => {
-  test('accepts a non-hex identifier and a leading hyphen', () => {
-    expect(RollbackRequestSchema.safeParse({ docName: 'd', version: NON_HEX }).success).toBe(true);
-    expect(RollbackRequestSchema.safeParse({ docName: 'd', version: '-x' }).success).toBe(true);
-  });
-
-  test('rejects a body without a version', () => {
-    expect(RollbackRequestSchema.safeParse({ docName: 'd' }).success).toBe(false);
-  });
-
-  test('rejects empty and URL-unsafe identifiers', () => {
-    expect(RollbackRequestSchema.safeParse({ docName: 'd', version: '' }).success).toBe(false);
-    expect(RollbackRequestSchema.safeParse({ docName: 'd', version: 'a/b' }).success).toBe(false);
   });
 });
 

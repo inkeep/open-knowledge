@@ -2202,7 +2202,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     }
 
     try {
-      const res = await sendKeyedFileChange('/api/duplicate-path', {
+      const res = await sendKeyedFileChange('duplicateItem', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -3095,7 +3095,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     let res: Response;
     let parsed: Awaited<ReturnType<typeof parseServerResponse>>;
     try {
-      res = await sendKeyedFileChange('/api/create-folder', {
+      res = await sendKeyedFileChange('createFolder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: treeDirectoryPathToFolderPath(treePath) }),

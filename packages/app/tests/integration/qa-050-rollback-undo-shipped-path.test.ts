@@ -1,3 +1,4 @@
+
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import type * as Y from 'yjs';
@@ -12,11 +13,11 @@ import {
   agentWriteMd,
   awaitDocQuiescence,
   awaitWipCommits,
-  cliFetch,
   createTestClient,
   createTestServer,
   fetchDocumentVersions,
   pollUntil,
+  restoreVersionRequest,
   type TestServer,
 } from './test-harness';
 
@@ -89,11 +90,7 @@ describe('rollback on the shipped path leaves the client undo stack invariant', 
         const stackBefore = um.undoStack.length;
         expect(stackBefore).toBeGreaterThan(0);
 
-        const rbRes = await cliFetch(`http://127.0.0.1:${server.port}/api/rollback`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ docName, version: restoreSha }),
-        });
+        const rbRes = await restoreVersionRequest(server, { docName, version: String(restoreSha) });
         expect(rbRes.status).toBe(200);
 
         await pollUntil(() => client.ytext.toString().includes('original body anchor'), 15_000);

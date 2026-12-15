@@ -51,6 +51,12 @@ export const FOREIGN_API_ORIGINS = {
     paths: ['/api/pages', '/api/documents'],
     files: ['docs/content/reference/local-host-upgrade.mdx'],
   },
+  'retired page and folder actions': {
+    reason:
+      'folder create, duplicate, version restore and agent undo moved to /v1/brains/{brainId}, and the host upgrade page names their old paths as retired; a literal naming them in any other file is a caller of a retired route',
+    paths: ['/api/agent-undo', '/api/create-folder', '/api/duplicate-path', '/api/rollback'],
+    files: ['docs/content/reference/local-host-upgrade.mdx'],
+  },
   'retired file upload': {
     reason:
       'file uploads moved to /v1/brains/{brainId}/uploads, and the host upgrade page names the old path as retired; a literal naming it in any other file is a caller of a retired route',
@@ -81,7 +87,7 @@ export const CLOUD_RUNTIME_API_MODULES = {
 } as const satisfies Readonly<Record<string, string>>;
 
 export const LOCAL_CALLER_FLOORS = {
-  'packages/app/src': 15,
+  'packages/app/src': 13,
   'packages/cli/src': 1,
   'packages/core/src': 0,
   'packages/daemon/src': 8,

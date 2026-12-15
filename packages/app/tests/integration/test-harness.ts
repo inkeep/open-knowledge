@@ -1426,15 +1426,36 @@ export async function agentUndoRequest(
     readonly sessionId: string;
     readonly steps?: number | 'all';
     readonly idempotencyKey?: string;
+    readonly agentId?: string;
   },
 ): Promise<Response> {
   const found = await lookupDocumentIdRequest(base, documentEditPath(opts.docName));
   if ('refused' in found) return found.refused;
-  return postJson(brainApiUrl(originOf(base), `documents/${encodeURIComponent(found.id)}/undo`), {
-    sessionId: opts.sessionId,
-    ...(opts.steps === undefined ? {} : { steps: opts.steps }),
-    ...(opts.idempotencyKey === undefined ? {} : { idempotencyKey: opts.idempotencyKey }),
-  });
+  return postJson(
+    brainApiUrl(originOf(base), `documents/${encodeURIComponent(found.id)}/undo`),
+    {
+      sessionId: opts.sessionId,
+      ...(opts.steps === undefined ? {} : { steps: opts.steps }),
+      ...(opts.idempotencyKey === undefined ? {} : { idempotencyKey: opts.idempotencyKey }),
+    },
+    storeAgentHeaders(opts.agentId),
+  );
+}
+
+export async function restoreVersionRequest(
+  base: BrainApiBase | TestServer,
+  opts: { readonly docName: string; readonly version: string; readonly agentId?: string },
+): Promise<Response> {
+  const found = await lookupDocumentIdRequest(base, documentEditPath(opts.docName));
+  if ('refused' in found) return found.refused;
+  return postJson(
+    brainApiUrl(
+      originOf(base),
+      `documents/${encodeURIComponent(found.id)}/versions/${encodeURIComponent(opts.version)}/restore`,
+    ),
+    {},
+    storeAgentHeaders(opts.agentId),
+  );
 }
 
 export async function agentUndo(

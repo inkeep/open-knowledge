@@ -65,7 +65,7 @@ export function createRollbackHarness(): RollbackHarness {
       if (listsDocumentVersions(input)) {
         return Promise.resolve(Response.json({ items: RESTORE_ENTRIES, nextCursor: null }));
       }
-      if (String(input).includes('/api/rollback')) {
+      if (String(input).includes('brain:restoreVersion')) {
         requests += 1;
         return pending.promise;
       }

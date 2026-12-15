@@ -1395,46 +1395,6 @@ describe('concurrent whole-document replace refusal', () => {
     });
   });
 
-  test('a writer named in the body of the deprecated duplicate-path route does not arm the refusal against an identified agent', async () => {
-    await withTestServer(async (server) => {
-      const source = `legacy-duplicate-source-${crypto.randomUUID()}`;
-      await createWithContent(server, source, '# From A\n\nAlpha.\n');
-      const duplicated = await cliFetch(`${server.baseUrl}/api/duplicate-path`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          kind: 'file',
-          path: `${source}.md`,
-          suppliedWriterId: 'writer-named-in-body',
-        }),
-      });
-      expect(duplicated.status).toBe(200);
-      const { duplicatedDocNames } = (await duplicated.json()) as { duplicatedDocNames: string[] };
-      expect(duplicatedDocNames).toHaveLength(1);
-      const [copy] = duplicatedDocNames;
-      if (copy === undefined) throw new Error(`the duplicate of ${source} named no copy`);
-      await expectIdentifiedReplaceAccepted(server, copy, 'agent-b');
-    });
-  });
-
-  test('another agent cannot replace a page right after an agent duplicates it through the deprecated duplicate-path route', async () => {
-    await withTestServer(async (server) => {
-      const source = `legacy-duplicate-source-${crypto.randomUUID()}`;
-      await createWithContent(server, source, '# From A\n\nAlpha.\n');
-      const duplicated = await cliFetch(`${server.baseUrl}/api/duplicate-path`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind: 'file', path: `${source}.md`, agentId: 'agent-a' }),
-      });
-      expect(duplicated.status).toBe(200);
-      const { duplicatedDocNames } = (await duplicated.json()) as { duplicatedDocNames: string[] };
-      expect(duplicatedDocNames).toHaveLength(1);
-      const [copy] = duplicatedDocNames;
-      if (copy === undefined) throw new Error(`the duplicate of ${source} named no copy`);
-      await expectPeerReplaceRefused(server, copy);
-    });
-  });
-
   test('an agent that duplicates a folder does not arm the refusal on its empty page', async () => {
     await withTestServer(async (server) => {
       const root = `duplicate-empty-${crypto.randomUUID()}`;

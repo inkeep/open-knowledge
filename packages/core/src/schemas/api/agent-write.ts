@@ -1,5 +1,5 @@
 /**
- * Cluster A: agent-write-md / agent-patch / agent-undo Mutating handlers that write to Y.Docs
+ * Cluster A: agent-write-md / agent-patch Mutating handlers that write to Y.Docs
  * through the agent attribution path (precedent #per-session-actor-identity).
  */
 
@@ -45,21 +45,6 @@ export const AgentPatchRequestSchema = z
   })
   .loose();
 export type AgentPatchRequest = z.infer<typeof AgentPatchRequestSchema>;
-
-export const AgentUndoRequestSchema = z
-  .object({
-    docName: safeDocNameField,
-    connectionId: z.string().min(1),
-    scope: z.enum(['last', 'session', 'file', 'count']).optional(),
-    count: z.number().int().positive().optional(),
-    ...agentIdentityFields,
-  })
-  .loose()
-  .refine((body) => body.scope !== 'count' || body.count !== undefined, {
-    error: "count is required when scope is 'count'",
-    path: ['count'],
-  });
-export type AgentUndoRequest = z.infer<typeof AgentUndoRequestSchema>;
 
 export const SummaryResponseFieldSchema = z
   .object({
@@ -288,25 +273,6 @@ export const AgentPatchSuccessSchema = z
   })
   .loose();
 export type AgentPatchSuccess = z.infer<typeof AgentPatchSuccessSchema>;
-
-const AGENT_UNDO_SCOPES = ['last', 'session', 'count'] as const;
-const AGENT_UNDO_SCOPE_DESCRIPTION = 'The undo scope that was applied.';
-
-export const AgentUndoSuccessSchema = z
-  .object({
-    ...agentWriteOutcomeWireFields,
-    detail: HeldSaveDetailSchema,
-    docName: z.string().min(1).meta({
-      description:
-        'Brain-relative name of the document: a page’s path without its extension, or a text document’s path.',
-    }),
-    scope: z.enum(AGENT_UNDO_SCOPES).meta({ description: AGENT_UNDO_SCOPE_DESCRIPTION }),
-    undone: z.boolean().meta({
-      description: 'True when at least one edit was undone; false when the session had none left.',
-    }),
-  })
-  .loose();
-export type AgentUndoSuccess = z.infer<typeof AgentUndoSuccessSchema>;
 
 export const FrontmatterPatchRequestSchema = z
   .object({

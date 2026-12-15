@@ -30,9 +30,8 @@ test.afterEach(({ workerServer }, testInfo) => {
   });
 });
 
-const RESTORE_VERSION_ROUTE = runsOnConvergedHost()
-  ? /\/v1\/brains\/[^/]+\/documents\/[^/]+\/versions\/[^/?]+\/restore(?:\?|$)/
-  : /\/api\/rollback(?:\?|$)/;
+const RESTORE_VERSION_ROUTE =
+  /\/v1\/brains\/[^/]+\/documents\/[^/]+\/versions\/[^/?]+\/restore(?:\?|$)/;
 const refusedOnHost = (status: number, code: string, message: string) =>
   runsOnConvergedHost()
     ? {
@@ -2910,7 +2909,8 @@ test.describe('Comments cover with a pointer', () => {
     await expect(cover).not.toBeVisible();
     await expect(target).toBeInViewport();
 
-    await editor.press('ControlOrMeta+Home');
+    const mac = await page.evaluate(() => /Mac/i.test(navigator.platform));
+    await editor.press(mac ? 'Meta+ArrowUp' : 'Control+Home');
     await expect(target).not.toBeInViewport();
     await toggle.click();
     await expect(cover.getByRole('tab', { name: 'Comments' })).toHaveAttribute(

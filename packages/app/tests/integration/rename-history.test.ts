@@ -27,6 +27,7 @@ import {
   linkReadsAnswer,
   pollUntil,
   type RestartableServer,
+  restoreVersionRequest,
   testTimeoutForPhases,
   wait,
 } from './test-harness';
@@ -39,11 +40,6 @@ interface TimelineResponse {
     summaries: string[];
   }>;
   nextCursor: string | null;
-}
-
-interface RollbackResponse {
-  type?: string;
-  title?: string;
 }
 
 interface RenameResponse {
@@ -96,19 +92,6 @@ async function getHistoryVersion(
     status: res.status,
     body: (await res.json()) as { version?: string; content?: string },
   };
-}
-
-async function rollback(
-  port: number,
-  body: { docName: string; version: string; agentId?: string; agentName?: string },
-): Promise<{ status: number; body: RollbackResponse }> {
-  const res = await cliFetch(`http://127.0.0.1:${port}/api/rollback`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const json = (await res.json()) as RollbackResponse;
-  return { status: res.status, body: json };
 }
 
 async function renamePath(
@@ -321,7 +304,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     expect(preRenameRead.status).toBe(200);
     expect(preRenameRead.body.content).toContain('more body line');
 
-    const rb = await rollback(server.port, {
+    const rb = await restoreVersionRequest(server.port, {
       docName: bDoc,
       version: preRenameSha,
       ...AGENT,
@@ -800,7 +783,7 @@ describe('Timeline rename-history mitigation — integration', () => {
     );
   }, 90_000);
 
-  test('POST /api/rollback right after a rename restores a pre-rename commit under the new name', async () => {
+  test('a version restore right after a rename restores a pre-rename commit under the new name', async () => {
     const server = await bootServer();
     await agentWriteMdAndAwaitWip(server, '# Poem v1\n\nfirst stanza\n', {
       docName: 'poem',
@@ -830,7 +813,11 @@ describe('Timeline rename-history mitigation — integration', () => {
 
     const verseClient = await createTestClient(server.port, 'verse');
     cleanups.push(() => verseClient.cleanup());
-    const rb = await rollback(server.port, { docName: 'verse', version: preRenameSha, ...AGENT });
+    const rb = await restoreVersionRequest(server.port, {
+      docName: 'verse',
+      version: preRenameSha,
+      ...AGENT,
+    });
     expect(rb.status).toBe(200);
     const versePath = join(server.contentDir, 'verse.md');
     await pollUntil(() => !readFileSync(versePath, 'utf-8').includes('second stanza'), 10_000, 25);

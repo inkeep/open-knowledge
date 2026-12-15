@@ -1,6 +1,4 @@
 import {
-  AgentUndoRequestSchema,
-  AgentUndoSuccessSchema,
   CLIENT_RUNTIME_VERSION_FALLBACK,
   type FileOpsCapabilitiesRecord,
   PROTOCOL_VERSION,
@@ -20,12 +18,9 @@ import { agentWriteSession, parseAgentBodyFields, toBroadcasterKey } from './age
 import { normalizeSummary } from './agent-write-summary.ts';
 import { withBrainActionScope } from './brain-action-authority.ts';
 import {
-  brainCreateFolderOperation,
   brainCreatePageOperation,
   brainDeletePathOperation,
-  brainDuplicatePathOperation,
   brainRenamePathOperation,
-  brainRollbackOperation,
   brainServerInfoGetOperation,
 } from './brain-api-contract.ts';
 import type { BrainApplication } from './brain-application.ts';
@@ -34,15 +29,12 @@ import { brainOpenRefusalProblem, brainShuttingDownProblem } from './brain-open-
 import { BrainOpenRefusal } from './brain-open-refusal.ts';
 import { BrainOperationError, CommittedChangeError } from './brain-operation-error.ts';
 import {
-  createBrainFolder,
   createBrainPage,
   deleteBrainPath,
-  duplicateBrainPath,
   type ImportedFileUpload,
   logStrandedUnreported,
   moveBrainPath,
   type PageWrite,
-  restoreBrainVersion,
   StrandedAssetRenameRefusal,
 } from './brain-pages/index.ts';
 import { agentWriteProblem, type BrainProblem, linkCandidatesProblem } from './brain-responses.ts';
@@ -394,11 +386,7 @@ export function createBrainHttp(
       },
       'Project request failed',
     );
-    return problem(
-      500,
-      'urn:openknowledge:error:internal',
-      url.pathname === '/api/rollback' ? 'Failed to roll back.' : 'Internal server error.',
-    );
+    return problem(500, 'urn:openknowledge:error:internal', 'Internal server error.');
   }
   app.use('/api/*', async (context, next) => {
     const request = context.req.raw;
@@ -541,15 +529,6 @@ export function createBrainHttp(
     };
   }
   type PreparedWrite = Exclude<Awaited<ReturnType<typeof prepareWrite>>, Response>;
-  function writeHandler(
-    declaration: BrainActionDeclaration,
-    run: (write: PreparedWrite) => Promise<Response>,
-  ): Handler<Environment> {
-    return async (context) => {
-      const write = await prepareWrite(context, declaration);
-      return write instanceof Response ? write : run(write);
-    };
-  }
   const pageWrite = (write: PreparedWrite): PageWrite => ({
     application,
     attribution: write.attribution,
@@ -575,8 +554,7 @@ export function createBrainHttp(
       body: Record<string, unknown>,
       prepared: PreparedWrite,
     ) => Promise<unknown>,
-    admission: 'any-client' | 'folder-sync-refused' = 'any-client',
-    keyed?: string,
+    keyed: string,
   ) => {
     const handler: Handler<Environment> = async (context) => {
       const write = await prepareWrite(context, declaration);
@@ -587,7 +565,6 @@ export function createBrainHttp(
           throw failedAfterChange(error);
         });
       };
-      if (keyed === undefined) return respond();
       const resolution = context.get('resolution');
       return keyedHttpChange(
         keyedChanges,
@@ -599,20 +576,8 @@ export function createBrainHttp(
         respond,
       );
     };
-    if (admission === 'folder-sync-refused') app.post(operation.path, legacyPathRoute, handler);
-    else app.post(operation.path, handler);
+    app.post(operation.path, legacyPathRoute, handler);
   };
-  pageRoute(
-    brainCreateFolderOperation,
-    PAGE_ROUTES.createFolder,
-    (write, body) =>
-      createBrainFolder(
-        write,
-        brainCreateFolderOperation.request.body.content['application/json'].schema.parse(body).path,
-      ),
-    'folder-sync-refused',
-    'brains_folders_create',
-  );
   pageRoute(
     brainCreatePageOperation,
     PAGE_ROUTES.createPage,
@@ -655,27 +620,7 @@ export function createBrainHttp(
         ),
       );
     },
-    'folder-sync-refused',
     'brains_documents_create',
-  );
-  app.post(
-    '/api/agent-undo',
-    writeHandler(PAGE_ROUTES.undo, async ({ body, attribution, actionAccess }) => {
-      const input = AgentUndoRequestSchema.parse(body);
-      const scope = input.scope === 'file' ? 'session' : (input.scope ?? 'last');
-      const { docName, undone, detail, outcome, saved, nextStep } = await application.undoDocument(
-        {
-          docName: input.docName ?? '',
-          sessionId: input.connectionId,
-          steps: scope === 'session' ? 'all' : scope === 'last' ? 1 : (input.count ?? 0),
-        },
-        attribution,
-        actionAccess,
-      );
-      return Response.json(
-        AgentUndoSuccessSchema.parse({ docName, scope, undone, detail, outcome, saved, nextStep }),
-      );
-    }),
   );
   pageRoute(
     brainRenamePathOperation,
@@ -685,7 +630,6 @@ export function createBrainHttp(
         write,
         brainRenamePathOperation.request.body.content['application/json'].schema.parse(body),
       ),
-    'folder-sync-refused',
     'brains_folders_move',
   );
   pageRoute(
@@ -700,30 +644,8 @@ export function createBrainHttp(
         ...(request.permanent === true ? { permanent: true } : {}),
       });
     },
-    'folder-sync-refused',
     'brains_folders_delete',
   );
-  pageRoute(
-    brainDuplicatePathOperation,
-    PAGE_ROUTES.duplicate,
-    (write, body, prepared) => {
-      const request =
-        brainDuplicatePathOperation.request.body.content['application/json'].schema.parse(body);
-      return duplicateBrainPath(write, {
-        kind: request.kind,
-        path: request.path,
-        suppliedWriterId: prepared.agent.suppliedWriterId,
-      });
-    },
-    'folder-sync-refused',
-    'brains_folders_duplicate',
-  );
-  pageRoute(brainRollbackOperation, PAGE_ROUTES.restoreVersion, async (write, body) => {
-    const request =
-      brainRollbackOperation.request.body.content['application/json'].schema.parse(body);
-    const { restoredAt } = await restoreBrainVersion(write, request);
-    return { restoredFrom: request.version, timestamp: restoredAt, warnings: [] };
-  });
 
   for (const route of app.routes) {
     if (!ROUTED_METHODS.has(route.method)) continue;

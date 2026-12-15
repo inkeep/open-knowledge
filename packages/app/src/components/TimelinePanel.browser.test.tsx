@@ -9,6 +9,10 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
 vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
@@ -191,7 +195,7 @@ describe('TimelineContent — recorded edits', () => {
 });
 
 describe('TimelineContent — restoring an earlier version', () => {
-  test('restoring an earlier version (with later edits) confirms, then POSTs /api/rollback for its version', async () => {
+  test('restoring an earlier version (with later edits) confirms, then restores that version', async () => {
     const earlierVersion = 'c'.repeat(40);
     const rollbackBodies: unknown[] = [];
     globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -209,7 +213,7 @@ describe('TimelineContent — restoring an earlier version', () => {
           ),
         );
       }
-      if (url.includes('/api/rollback')) {
+      if (url.includes('brain:restoreVersion')) {
         rollbackBodies.push(init?.body ? JSON.parse(init.body as string) : null);
         return Promise.resolve(new Response(null, { status: 200 }));
       }

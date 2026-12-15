@@ -2,6 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
 vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
@@ -90,7 +94,7 @@ function mockDiffFetch({ holdRollback = false }: { holdRollback?: boolean } = {}
         ),
       );
     }
-    if (url.includes('/api/rollback')) {
+    if (url.includes('brain:restoreVersion')) {
       rollbacks.push({
         body: init?.body ? JSON.parse(init.body as string) : null,
         signal: init?.signal,

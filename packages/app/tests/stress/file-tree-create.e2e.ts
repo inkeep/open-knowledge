@@ -59,7 +59,7 @@ async function deletePathIfExists(baseURL: string, kind: DeleteKind, path: strin
 }
 
 async function createFolder(baseURL: string, path: string): Promise<void> {
-  const res = await fetch(`${baseURL}/api/create-folder`, {
+  const res = await fetch(`${baseURL}/v1/brains/local/folders`, {
     method: 'POST',
     headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ path }),

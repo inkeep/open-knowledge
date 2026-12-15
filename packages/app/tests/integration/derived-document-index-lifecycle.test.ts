@@ -13,6 +13,7 @@ import {
   createTestServer,
   fetchDeadLinks,
   fetchTaggedDocuments,
+  fileActionsAt,
   pollUntil,
   postToHost,
   waitForSync,
@@ -143,24 +144,18 @@ test('direct create, duplicate, rename, and delete keep links and tags in lockst
     expect(await linkingSources(server.baseUrl, 'target')).toEqual(['folder/item.md']);
 
     const fileDuplicate = await expectRelationSignalsAfter(relationSignals.signals, () =>
-      postJson(server.baseUrl, '/api/duplicate-path', {
-        kind: 'file',
-        path: 'folder/item',
-      }),
+      fileActionsAt(server).duplicate({ kind: 'file', path: 'folder/item.md' }),
     );
-    expect(fileDuplicate.status).toBe(200);
+    expect(fileDuplicate.status).toBe(201);
     expect(await tagDocuments(server.baseUrl, 'lifecycle')).toEqual([
       'folder/item copy.md',
       'folder/item.md',
     ]);
 
     const folderDuplicate = await expectRelationSignalsAfter(relationSignals.signals, () =>
-      postJson(server.baseUrl, '/api/duplicate-path', {
-        kind: 'folder',
-        path: 'folder',
-      }),
+      fileActionsAt(server).duplicate({ kind: 'folder', path: 'folder' }),
     );
-    expect(folderDuplicate.status).toBe(200);
+    expect(folderDuplicate.status).toBe(201);
     expect(await tagDocuments(server.baseUrl, 'lifecycle')).toEqual([
       'folder copy/item copy.md',
       'folder copy/item.md',

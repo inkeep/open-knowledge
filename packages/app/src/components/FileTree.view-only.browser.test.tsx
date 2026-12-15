@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
 import { listingOf } from '@/lib/brain-listing.test-helper';
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
+import { sentFileChange } from '@/lib/keyed-file-change.test-helper';
 import { toast } from '@/lib/toast';
 import { renderWithPersonalSettings } from '@/test-utils/personal-settings.test-helper';
 import { namespaceListingResponse, parseNamespaceRequest } from './file-tree-namespace.test-helper';
@@ -73,8 +74,16 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
     return Promise.resolve(
       namespaceListingResponse(namespaceRequest, listingOf(listing).entries, { revision: 1 }),
     );
-  if (request.method !== 'GET') writes.push(`${request.method} ${new URL(request.url).pathname}`);
-  return Promise.resolve(Response.json({}));
+  if (request.method === 'GET') return Promise.resolve(Response.json({}));
+  const path = new URL(request.url).pathname;
+  writes.push(`${request.method} ${path}`);
+  if (request.method === 'POST' && path.endsWith('/api/create-page')) {
+    const created = sentFileChange<{ path: string }>(init?.body).path;
+    return Promise.resolve(Response.json({ docName: created.replace(/\.md$/, ''), path: created }));
+  }
+  return Promise.resolve(
+    Response.json({ defined: false, code: 'FORBIDDEN', message: 'Refused' }, { status: 403 }),
+  );
 }
 
 beforeEach(() => {
@@ -253,13 +262,13 @@ describe('Create your first file in a brain with no files, for each brain role',
     renderTreeAs('editor');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Create your first file' }));
-    await expect
-      .element(page.getByRole('textbox', { name: 'Rename Untitled.md', exact: true }))
-      .toBeVisible();
+    const naming = page.getByRole('textbox', { name: 'Rename Untitled.md', exact: true });
+    await expect.element(naming).toBeVisible();
     expect(writes).toEqual([]);
     await userEvent.keyboard('{Enter}');
 
     await waitFor(() => expect(writes.some((write) => write.startsWith('POST '))).toBe(true));
+    await expect.element(naming).not.toBeInTheDocument();
     expect(refused.mock.calls.map(([notice]) => notice.title)).not.toContain(
       'You can view this brain but not change it. Ask a brain Owner or Editor for edit access.',
     );

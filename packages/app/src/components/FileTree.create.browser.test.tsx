@@ -260,7 +260,7 @@ function makeFetchMock() {
       if (createFetchError) throw createFetchError;
       return jsonResponse(createResponse, createStatus);
     }
-    if (url === '/api/create-folder') {
+    if (url === 'brain:createFolder') {
       if (createGate) await createGate;
       if (createFetchError) throw createFetchError;
       return jsonResponse(createResponse, createStatus);
@@ -293,6 +293,11 @@ function makeFetchMock() {
     throw new Error(`unexpected fetch: ${url}`);
   });
 }
+
+vi.doMock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
 
 vi.doMock('@/lib/toast', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/toast')>();
@@ -648,7 +653,7 @@ describe('FileTree startCreating addPage symmetry', () => {
         }),
       ),
     );
-    expect(fetchCalls.filter((call) => call.url === '/api/create-folder')).toHaveLength(1);
+    expect(fetchCalls.filter((call) => call.url === 'brain:createFolder')).toHaveLength(1);
     expect(model.startRenaming).toHaveBeenCalledTimes(1);
     expect(openTargetMock).not.toHaveBeenCalled();
   });
@@ -667,7 +672,7 @@ describe('FileTree startCreating addPage symmetry', () => {
     await waitFor(() => expect(model.startRenaming).toHaveBeenCalled());
     await confirmDefaultName();
 
-    await waitFor(() => expect(fetchCalls.some((c) => c.url === '/api/create-folder')).toBe(true));
+    await waitFor(() => expect(fetchCalls.some((c) => c.url === 'brain:createFolder')).toBe(true));
     expect(addPageMock).not.toHaveBeenCalled();
   });
 

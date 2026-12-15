@@ -1,7 +1,3 @@
-/api/agent-undo
-/api/create-folder
 /api/create-page
 /api/delete-path
-/api/duplicate-path
 /api/rename-path
-/api/rollback

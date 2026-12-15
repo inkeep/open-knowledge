@@ -1,6 +1,6 @@
+import { publicApiContract } from '@inkeep/openknowledge-core/public-api';
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import {
-  CreateFolderRequestSchema,
   CreatePageRequestSchema,
   type DocumentListEntry,
 } from '@inkeep/openknowledge-core/schemas/api';
@@ -51,6 +51,8 @@ vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
 }));
 
 const MODIFIED = '2026-10-01T00:00:00.000Z';
+const FolderCreateBody =
+  publicApiContract.brains.folders.create['~orpc'].inputSchemas[0].shape.body;
 
 function folder(path: string): DocumentListEntry {
   return {
@@ -129,7 +131,7 @@ function installWindow(
     return { docName };
   });
   endpoint.answerCloud('brains.folders.create', async (request) => {
-    const { path } = CreateFolderRequestSchema.parse(await request.json());
+    const { path } = FolderCreateBody.parse(await request.json());
     created.push(path);
     listed.push(folder(path));
     return {

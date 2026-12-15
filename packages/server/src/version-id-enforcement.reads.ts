@@ -1,5 +1,4 @@
 export const SEAM_SERVED_PATHS = {
-  rollbackRequest: 'packages/core/src/schemas/api/pages.ts',
   publicVersionSchemas: 'packages/core/src/public-api/schemas.ts',
   publicVersionRead: 'packages/core/src/public-api/families/shared.ts',
 };

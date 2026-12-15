@@ -1,18 +1,12 @@
 import {
   ASSET_RENAME_REFERENCE_CEILING,
-  CreateFolderRequestSchema,
-  CreateFolderSuccessSchema,
   CreatePageRequestSchema,
   CreatePageSuccessSchema,
   DeletePathRequestSchema,
   DeletePathSuccessSchema,
-  DuplicatePathRequestSchema,
-  DuplicatePathSuccessSchema,
   LINK_CANDIDATE_PAGE_CAP,
   RenamePathRequestSchema,
   RenamePathSuccessSchema,
-  RollbackRequestSchema,
-  RollbackSuccessSchema,
   ServerInfoSuccessSchema,
 } from '@inkeep/openknowledge-core';
 import { z } from 'zod';
@@ -97,18 +91,6 @@ export const brainServerInfoGetOperation = {
   responses: readResponses(ServerInfoSuccessSchema, 'Project runtime capabilities and identity.'),
 } as const satisfies RouteConfig;
 
-export const brainCreateFolderOperation = {
-  method: 'post',
-  path: '/api/create-folder',
-  operationId: 'createProjectFolder',
-  description:
-    'Requires can_edit on the project when credential-bound project actions are supplied. Unbound local and roles-off callers retain existing admission.',
-  tags: ['Project documents'],
-  security: brainApiSecurityRequirements,
-  request: { body: jsonBody(CreateFolderRequestSchema) },
-  responses: writeResponses(CreateFolderSuccessSchema, 'The created project folder.'),
-} as const satisfies RouteConfig;
-
 export const brainCreatePageOperation = {
   method: 'post',
   path: '/api/create-page',
@@ -169,46 +151,9 @@ export const brainDeletePathOperation = {
   ),
 } as const satisfies RouteConfig;
 
-export const brainDuplicatePathOperation = {
-  method: 'post',
-  path: '/api/duplicate-path',
-  operationId: 'duplicateProjectPath',
-  description:
-    'Requires can_edit on the project when credential-bound project actions are supplied, including duplication of files, folders and assets. Unbound local and roles-off callers retain existing admission.',
-  tags: ['Project document commands'],
-  security: brainApiSecurityRequirements,
-  request: { body: jsonBody(DuplicatePathRequestSchema) },
-  responses: writeResponses(
-    DuplicatePathSuccessSchema,
-    'The duplicated project path and the documents it created.',
-  ),
-} as const satisfies RouteConfig;
-
-function historyWriteResponses(schema: z.ZodType, description: string) {
-  return {
-    ...writeResponses(schema, description),
-    410: problemResponseSpec(
-      "The version can no longer be read, because its stored history is incomplete or damaged, or because loading the page crashed the brain's server and the brain now refuses it; retrying does not help. The message says which.",
-    ),
-  };
-}
-
-export const brainRollbackOperation = {
-  method: 'post',
-  path: '/api/rollback',
-  operationId: 'restoreProjectDocumentVersion',
-  tags: ['Project history'],
-  security: brainApiSecurityRequirements,
-  request: { body: jsonBody(RollbackRequestSchema) },
-  responses: historyWriteResponses(RollbackSuccessSchema, 'The restored project document version.'),
-} as const satisfies RouteConfig;
-
 export const portableBrainOperations = [
   brainServerInfoGetOperation,
-  brainCreateFolderOperation,
   brainCreatePageOperation,
   brainRenamePathOperation,
   brainDeletePathOperation,
-  brainDuplicatePathOperation,
-  brainRollbackOperation,
 ] as const satisfies readonly RouteConfig[];

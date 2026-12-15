@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DocumentContentSchema, DuplicatePathSuccessSchema } from '@inkeep/openknowledge-core';
+import { DocumentContentSchema } from '@inkeep/openknowledge-core';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import { createLocalApiClient } from '@inkeep/openknowledge-core/local-api';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -11,6 +11,7 @@ import {
   createPageRequest,
   createTestClient,
   createTestServer,
+  fileActionsAt,
   HARNESS_BOOT_TIMEOUT_MS,
   pollUntil,
   type TestServer,
@@ -127,20 +128,9 @@ test('file duplication exposes copied content and active lifecycle at its reused
   await seedFile(source, COPIED);
   const docName = `${source} copy`;
   const destinationPath = await moveLoadedDocument(docName);
-  const response = await cliFetch(`${server.baseUrl}/api/duplicate-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'file', path: `${source}.md` }),
-  });
-  expect(response.status).toBe(200);
-  const duplicate = DuplicatePathSuccessSchema.parse(await response.json());
-  expect(duplicate.path.slice(source.length)).toBe(' copy');
-  expect(duplicate).toEqual({
-    kind: 'file',
-    path: duplicate.path,
-    duplicatedDocNames: [duplicate.path],
-  });
-  await assertAdmission(duplicate.path, COPIED, destinationPath);
+  const copied = await fileActionsAt(server).duplicate({ kind: 'file', path: `${source}.md` });
+  expect(copied).toMatchObject({ status: 201, body: { document: { path: `${docName}.md` } } });
+  await assertAdmission(docName, COPIED, destinationPath);
 });
 
 test('native recreation exposes its new content and active lifecycle after watcher admission', async () => {

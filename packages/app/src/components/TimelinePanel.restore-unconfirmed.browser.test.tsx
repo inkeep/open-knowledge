@@ -25,6 +25,10 @@ import {
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes' }),
 }));
@@ -82,7 +86,7 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
     const next = pageAnswers.shift() ?? pageHolds(NEWEST);
     return next();
   }
-  if (String(input).includes('/api/rollback')) {
+  if (String(input).includes('brain:restoreVersion')) {
     const rollback: Rollback = {
       signal: init?.signal ?? null,
       answer: Promise.withResolvers<Response>(),

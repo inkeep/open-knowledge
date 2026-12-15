@@ -8,7 +8,11 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { listingOf } from '@/lib/brain-listing.test-helper';
 import { sentFileChange } from '@/lib/keyed-file-change.test-helper';
 import type { Notice } from '@/lib/toast';
-import { publicApiError, trashRestoreEntryId } from '@/test-utils/brain-api-fetch.test-helper';
+import {
+  callBrainFilesByFetch,
+  publicApiError,
+  trashRestoreEntryId,
+} from '@/test-utils/brain-api-fetch.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import {
   fixtureId,
@@ -217,7 +221,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function duplicateCalls() {
-  return fetchCalls.filter((call) => call.url === '/api/duplicate-path');
+  return fetchCalls.filter((call) => call.url === 'brain:duplicateItem');
 }
 
 function renamePathCalls() {
@@ -297,7 +301,7 @@ function makeFetchMock() {
       if (reply) return jsonResponse(reply.body, reply.status);
       return jsonResponse({ renamed: [], renamedAssets: [], rewrittenDocs: [] });
     }
-    if (url === '/api/duplicate-path') {
+    if (url === 'brain:duplicateItem') {
       if (duplicateGate) await duplicateGate;
       if (duplicateFetchError) throw duplicateFetchError;
       const dup = duplicateResponse as { kind?: string; path?: string } | undefined;
@@ -458,6 +462,8 @@ vi.doMock('@/lib/brain-api-fetch', async (importOriginal) => {
     ...actual,
     brainApiFetch: (url: string, init?: RequestInit) =>
       throughPublicApi ? actual.brainApiFetch(url, init) : fetch(url, init),
+    callBrainFiles: (...call: Parameters<typeof actual.callBrainFiles>) =>
+      (throughPublicApi ? actual.callBrainFiles : callBrainFilesByFetch)(...call),
   };
 });
 
@@ -709,7 +715,7 @@ describe('FileTree duplicate action runtime behavior', () => {
 
     await waitFor(() => expect(duplicateCalls()).toHaveLength(1));
     const [call] = duplicateCalls();
-    expect(call?.url).toBe('/api/duplicate-path');
+    expect(call?.url).toBe('brain:duplicateItem');
     expect(call?.init?.method).toBe('POST');
     expect(sentFileChange(call?.init?.body)).toEqual({
       kind: 'file',
@@ -926,7 +932,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       ),
     );
     const afterRefusal = fetchCalls.slice(
-      fetchCalls.findIndex((call) => call.url === '/api/duplicate-path') + 1,
+      fetchCalls.findIndex((call) => call.url === 'brain:duplicateItem') + 1,
     );
     expect(afterRefusal.some((call) => parseNamespaceRequest(call.url, call.init) !== null)).toBe(
       true,
