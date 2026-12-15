@@ -1147,6 +1147,13 @@ const SHIKI_TM_GRAMMARS = {
   '4.5.0': '1.32.22',
 };
 
+const TS_TAGS_SOURCES = {
+  '1.31.0':
+    'https://github.com/shikijs/textmate-grammars-themes/blob/e0e4f4a2c2a3d77d65e81048b2aff33f7e9eb12d/sources-grammars.ts#L1295-L1305',
+  '1.32.22':
+    'https://github.com/shikijs/textmate-grammars-themes/blob/3d55b46a065be774617e70c4c621a468c6824631/sources-grammars.ts#L1371-L1381',
+};
+
 const TM_GRAMMARS_ALIAS_PREFIX = 'tm-grammars-';
 
 function installedTmGrammars() {
@@ -1354,6 +1361,20 @@ async function shikiGrammarsSection(langs, installed, texts, slidevOnly) {
     "It records the licenses tm-grammars does not collect and the NOTICE files of the Apache-2.0 grammars' upstream repositories. " +
       "Read each grammar's source repository at the commit tm-grammars records, following the `derivation` fields of the previous snapshot, to write a new one.",
   );
+  const tsTags = records.get('ts-tags');
+  if (undeclared.includes('ts-tags') && !tsTags.source) {
+    const source = TS_TAGS_SOURCES[tmPkg.version];
+    if (source) {
+      records.set('ts-tags', { ...tsTags, source });
+    } else {
+      throw new Error(
+        `tm-grammars@${tmPkg.version} records no source for ts-tags, and no NOTICE block names its file. ` +
+          `Add the ts-tags source for tm-grammars@${tmPkg.version} to TS_TAGS_SOURCES in ` +
+          'scripts/generate-third-party-notices.mjs: the lines of sources-grammars.ts that define it, at the ' +
+          `repository commit in the npm provenance of tm-grammars@${tmPkg.version}. Then regenerate.`,
+      );
+    }
+  }
   const upstream = upstreamGrammarLicenses(
     tmPkg.version,
     undeclared.filter((name) => records.get(name).source),
@@ -1373,7 +1394,7 @@ async function shikiGrammarsSection(langs, installed, texts, slidevOnly) {
     }
     groups.get(quoted.get(key)).push(name);
   }
-  const sources = `Copyright notices and license texts are taken from \`tm-grammars\` ${tmPkg.version}, which collects them, except for a grammar whose entry links where its license is stated. tm-grammars collects none for those, so each license statement is quoted from its upstream repository at the commit tm-grammars records: from the file linked, or from the files the quote names when the link is to the repository. A grammar its upstream repository calls a port of another project, and that states no license of its own, is credited under that project's license, with a link to the statement naming the port. An Apache-2.0 grammar whose upstream repository has a NOTICE file at the commit tm-grammars records also shows that file's text, quoted from the file linked.`;
+  const sources = `Copyright notices and license texts are taken from \`tm-grammars\` ${tmPkg.version}, which collects them, except for a grammar whose entry links where its license is stated. For those grammars, the license statement comes from the linked file at the same commit as the grammar source. When the link points to a repository, the quote names the files it draws from. A grammar its upstream repository calls a port of another project, and that states no license of its own, is credited under that project's license, with a link to the statement naming the port. An Apache-2.0 grammar whose upstream repository has a NOTICE file at the commit tm-grammars records also shows that file's text, quoted from the file linked.`;
   const lines = [
     '## TextMate grammars bundled by Shiki',
     '',

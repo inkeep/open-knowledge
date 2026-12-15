@@ -406,7 +406,7 @@
     "hono": "^4.13.18",
     "ignore": "^5.3.2",
     "jsonc-parser": "^3.3.1",
-    "just-bash": "file:../../patches/just-bash/just-bash-a09afd506f17.tgz",
+    "just-bash": "file:../../patches/just-bash/just-bash-e31292f80a3b.tgz",
     "lib0": "^0.2.117",
     "mermaid": "^11.14.0",
     "pino": "^10.3.1",

@@ -86,6 +86,12 @@
       "source": "this queue updates the fast-xml-parser version bundled into the Node yq command by the frozen build",
       "upstreamPr": null,
       "dropWhen": "the upstream build locks fast-xml-parser at 5.12.1 or later or no longer bundles it"
+    },
+    {
+      "file": "patches/0015-omit-cpython-emscripten-vendor.patch",
+      "source": "this queue omits the CPython runtime from the package because OpenKnowledge disables Python in just-bash",
+      "upstreamPr": null,
+      "dropWhen": "upstream removes vendor/cpython-emscripten from the published package files or OK enables Python in just-bash with verified PSF-2.0 redistribution notices"
     }
   ]
 }
