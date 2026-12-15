@@ -691,8 +691,9 @@ describe('federated API tools', () => {
     expect(localImport.isError).toBe(true);
   });
 
-  test('publish describes how to recover a build with or without its key', async () => {
+  test('publish explains background progress and how to recover a build with or without its key', async () => {
     const publish = (await publishedApiTools()).find((tool) => tool.name === 'publish');
+    expect(publish?.description).toContain('Publishing continues without polling.');
     expect(publish?.description).toContain('lastSnapshotId');
     expect(branch(publish, 'publish_page')?.properties?.idempotencyKey).toMatchObject({
       description: expect.stringContaining('idempotency-key-reused'),
