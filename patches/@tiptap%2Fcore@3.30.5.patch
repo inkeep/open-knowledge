@@ -1,0 +1,36 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 76e34aed83b1da924e34f1e598b741387a984fc1..e21170c754b996c114e32af91ea1a4a361675df2 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -4774,7 +4774,12 @@ function run$1(config) {
+ 		const matchedDocLength = match[0].length - text.length;
+ 		if (matchedDocLength > 0) {
+ 			const matchStartOffset = $from.parentOffset - matchedDocLength;
+-			if (matchStartOffset < 0 || $from.parent.textBetween(matchStartOffset, $from.parentOffset) !== match[0].slice(0, matchedDocLength)) return;
++			if (matchStartOffset < 0) return;
++			const expected = match[0].slice(0, matchedDocLength);
++			if ($from.parent.textBetween(matchStartOffset, $from.parentOffset) !== expected) {
++				const span = $from.parent.cut(matchStartOffset, $from.parentOffset);
++				if (span.content.size !== matchedDocLength || getTextContentFromNodes(span.resolve(matchedDocLength), matchedDocLength) !== expected) return;
++			}
+ 		}
+ 		const tr = view.state.tr;
+ 		const state = createChainableState({
+diff --git a/dist/index.js b/dist/index.js
+index 8329cc761a10603dde4a4714a8b681ff940d939b..23ef9b5b78fc3c9921a0295bac3aa37fcfea8850 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -4762,7 +4762,12 @@ function run$1(config) {
+ 		const matchedDocLength = match[0].length - text.length;
+ 		if (matchedDocLength > 0) {
+ 			const matchStartOffset = $from.parentOffset - matchedDocLength;
+-			if (matchStartOffset < 0 || $from.parent.textBetween(matchStartOffset, $from.parentOffset) !== match[0].slice(0, matchedDocLength)) return;
++			if (matchStartOffset < 0) return;
++			const expected = match[0].slice(0, matchedDocLength);
++			if ($from.parent.textBetween(matchStartOffset, $from.parentOffset) !== expected) {
++				const span = $from.parent.cut(matchStartOffset, $from.parentOffset);
++				if (span.content.size !== matchedDocLength || getTextContentFromNodes(span.resolve(matchedDocLength), matchedDocLength) !== expected) return;
++			}
+ 		}
+ 		const tr = view.state.tr;
+ 		const state = createChainableState({

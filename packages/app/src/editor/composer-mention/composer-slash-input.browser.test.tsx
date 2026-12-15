@@ -1,13 +1,8 @@
-/**
- * Tier-3 coverage of the composer's `/` slash-command surface end to end: host gating, token
- * decoration states, hint copy, live command-list updates, the picker lifecycle, and the
- * one-transaction insertion pin (precedent #one-transaction-menu-insert).
- */
-
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import type { Editor } from '@tiptap/core';
 import { act, createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { ComposerMentionInput, type ComposerMentionInputHandle } from '../ComposerMentionInput';
 import {
   composerSlashSuggestionKey,
@@ -46,7 +41,7 @@ function renderComposer(props?: {
   onSubmit?: () => void;
 }) {
   const ref = createRef<ComposerMentionInputHandle>();
-  const utils = render(
+  const utils = renderWithI18n(
     <ComposerMentionInput
       attachmentDrop={{ kind: 'host' }}
       ref={ref}
@@ -69,11 +64,12 @@ function pressKeyOnSlashSuggestion(editor: Editor, key: string): boolean {
 }
 
 async function pressKeyOnceItemsLoad(editor: Editor, key: string): Promise<boolean> {
-  for (let i = 0; i < 50; i++) {
-    if (pressKeyOnSlashSuggestion(editor, key)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-  return false;
+  await screen.findAllByRole('option');
+  let handled = false;
+  await act(async () => {
+    handled = pressKeyOnSlashSuggestion(editor, key);
+  });
+  return handled;
 }
 
 describe('host gating — surfaces without a corpus prop', () => {
@@ -154,7 +150,7 @@ describe('token decoration + hint line', () => {
 
   test('a slash after a leading @-mention chip is prose, not a command', () => {
     const ref = createRef<ComposerMentionInputHandle>();
-    render(
+    renderWithI18n(
       <ComposerMentionInput
         attachmentDrop={{ kind: 'host' }}
         ref={ref}
@@ -282,6 +278,7 @@ describe('picker lifecycle', () => {
     expect(box.querySelector('[data-testid="composer-slash-menu"]')).toBeNull();
   });
 
+  // precedent #one-transaction-menu-insert
   test('typing / at message start opens the picker; Enter inserts a pill in ONE transaction', async () => {
     const { editor, ref, box } = renderComposer({ slashCommands: COMMANDS });
     editor.commands.focus('end');
@@ -354,7 +351,7 @@ describe('picker lifecycle', () => {
     const { editor, box } = renderComposer({ slashCommands: COMMANDS, onSubmit });
     editor.commands.focus('end');
     editor.commands.insertContent('/zzz');
-    for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    await screen.findByText('No matching commands');
     expect(composerSlashSuggestionKey.getState(editor.state)?.active).toBe(true);
     expect(screen.getByTestId('composer-slash-menu').textContent).toContain('No matching commands');
     fireEvent.keyDown(box, { key: 'Enter' });
@@ -366,7 +363,7 @@ describe('picker lifecycle', () => {
   test('Escape while the picker is open dismisses it — never fires onEscape', async () => {
     const onEscape = vi.fn(() => {});
     const ref = createRef<ComposerMentionInputHandle>();
-    render(
+    renderWithI18n(
       <ComposerMentionInput
         attachmentDrop={{ kind: 'host' }}
         ref={ref}
@@ -413,8 +410,10 @@ describe('picker lifecycle', () => {
     async (text) => {
       const { editor } = renderComposer({ slashCommands: COMMANDS });
       editor.commands.focus('end');
-      editor.commands.insertContent(text);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await act(async () => {
+        editor.commands.insertContent(text);
+      });
+      await expect.poll(() => editor.view.hasFocus()).toBe(true);
       expect(composerSlashSuggestionKey.getState(editor.state)?.active).toBeFalsy();
       expect(screen.queryByTestId('composer-slash-menu')).toBeNull();
     },

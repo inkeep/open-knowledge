@@ -13,7 +13,6 @@ import { type AnyExtension, Editor, type EditorOptions, Extension, isMacOS } fro
 import Collaboration from '@tiptap/extension-collaboration';
 import Placeholder from '@tiptap/extension-placeholder';
 import { Plugin } from '@tiptap/pm/state';
-import type { ColumnResizingOptions } from '@tiptap/pm/tables';
 import { initProseMirrorDoc, ySyncPluginKey } from '@tiptap/y-tiptap';
 import { type FC, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -305,32 +304,11 @@ function isRemoteDocumentChange(transaction: PMTransaction): boolean {
   return syncMeta?.isChangeOrigin === true;
 }
 
-// UPSTREAM(@tiptap/extension-table@3.22.3): Table gives a non-editable editor no table node view until 3.23.0, whose Table.addNodeView installs this same View and takes precedence over this plugin, so remove this extension with that upgrade
-const ReadOnlyTableView = Extension.create({
-  name: 'readOnlyTableView',
-  addProseMirrorPlugins() {
-    if (this.editor.isEditable) return [];
-    const table = this.editor.extensionManager.extensions.find(
-      (extension) => extension.name === 'table',
-    );
-    const options: Pick<Required<ColumnResizingOptions>, 'View' | 'cellMinWidth'> | undefined =
-      table?.options;
-    if (!options?.View) return [];
-    const { View, cellMinWidth } = options;
-    return [
-      new Plugin({
-        props: { nodeViews: { table: (node, view) => new View(node, cellMinWidth, view) } },
-      }),
-    ];
-  },
-});
-
 export function buildExtensionList(args: BuildEditorOptionsArgs): AnyExtension[] {
   const { provider, placeholder, prebuiltMapping, onWedged } = args;
   const { collaboration, guard } = buildPrewarmBoundCollaboration(provider, prebuiltMapping);
   return [
     ...scopeExtensionsToDocument(sharedExtensions, provider.configuration.name ?? ''),
-    ReadOnlyTableView,
     createBareHtmlImageDecoration(provider.configuration.name ?? ''),
     Placeholder.configure({
       placeholder: () => placeholder ?? t`Type '/' for commands`,

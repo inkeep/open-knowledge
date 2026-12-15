@@ -358,6 +358,17 @@ export function consumeAutoOpen(pos?: number): boolean {
   return true;
 }
 
+export function selectForAutoOpen(editor: Editor, insertPos: number): void {
+  setPendingAutoOpen(insertPos);
+  requestAnimationFrame(() => {
+    if (editor.isDestroyed) {
+      pendingAutoOpen.delete(insertPos);
+      return;
+    }
+    editor.commands.setNodeSelection(insertPos);
+  });
+}
+
 export function focusInsertedComponent(
   editor: Editor,
   insertPos: number,
@@ -367,18 +378,10 @@ export function focusInsertedComponent(
     (p) => !('hidden' in p && p.hidden) && p.type !== 'reactnode',
   );
 
-  if (hasEditableProps) {
-    setPendingAutoOpen(insertPos);
-    requestAnimationFrame(() => {
-      editor.commands.setNodeSelection(insertPos);
-    });
-  } else if (descriptor.hasChildren) {
-    editor.commands.setTextSelection(insertPos + 2);
+  if (hasEditableProps || !descriptor.hasChildren) {
+    selectForAutoOpen(editor, insertPos);
   } else {
-    setPendingAutoOpen(insertPos);
-    requestAnimationFrame(() => {
-      editor.commands.setNodeSelection(insertPos);
-    });
+    editor.commands.setTextSelection(insertPos + 2);
   }
 }
 

@@ -1,8 +1,12 @@
 import { sharedExtensions as coreExtensions, MarkdownManager } from '@inkeep/openknowledge-core';
 import { extractHeadings } from '@inkeep/openknowledge-core/utils/heading-scan';
+import { cleanup } from '@testing-library/react';
 import { Editor, type JSONContent } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
+import { EditorContent } from '@tiptap/react';
+import { createElement } from 'react';
 import { afterEach, expect, test } from 'vitest';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { sharedExtensions } from './extensions/shared';
 import { outlineRowHeadings, withSlugOccurrences } from './outline-heading-target';
 import { getEditorView } from './utils/get-editor-view';
@@ -14,6 +18,7 @@ let editor: Editor | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(() => {
+  cleanup();
   editor?.destroy();
   editor = null;
   host?.remove();
@@ -24,6 +29,7 @@ function mount(content: JSONContent): EditorView {
   host = document.createElement('div');
   document.body.append(host);
   editor = new Editor({ element: host, extensions: sharedExtensions, content });
+  renderWithI18n(createElement(EditorContent, { editor }));
   const view = getEditorView(editor);
   if (!view) throw new Error('the editor view did not mount');
   return view;

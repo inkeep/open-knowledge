@@ -5,6 +5,7 @@
  */
 
 import { Extension } from '@tiptap/core';
+import { listHelpers } from '@tiptap/extension-list';
 import { joinTextblockBackward, joinTextblockForward } from '@tiptap/pm/commands';
 import type { Node as PmNode, ResolvedPos } from '@tiptap/pm/model';
 import { type EditorState, TextSelection } from '@tiptap/pm/state';
@@ -31,16 +32,13 @@ function cursorOf(state: EditorState): ResolvedPos | null {
   return selection instanceof TextSelection ? selection.$cursor : null;
 }
 
-function isNestedBoundaryBackspace(state: EditorState): boolean {
+function previousItemAtStart(state: EditorState): PmNode | null {
   const $cursor = cursorOf(state);
-  if ($cursor?.parentOffset !== 0) return false;
+  if ($cursor?.parentOffset !== 0) return null;
   const li = listItemDepth($cursor);
-  if (li === null) return false;
-  if ($cursor.depth !== li + 1 || $cursor.index(li) !== 0) return false;
+  if (li === null || $cursor.depth !== li + 1 || $cursor.index(li) !== 0) return null;
   const itemIndex = $cursor.index(li - 1);
-  if (itemIndex === 0) return false;
-  const prevItem = $cursor.node(li - 1).child(itemIndex - 1);
-  return itemContainsSublist(prevItem);
+  return itemIndex === 0 ? null : $cursor.node(li - 1).child(itemIndex - 1);
 }
 
 function nextListItemDepthAfter($cursor: ResolvedPos, li: number): number | null {
@@ -78,14 +76,17 @@ export const ListBoundaryMerge = Extension.create({
   addKeyboardShortcuts() {
     const backspace = () => {
       const { editor } = this;
-      if (!isNestedBoundaryBackspace(editor.state)) return false;
+      const previousItem = previousItemAtStart(editor.state);
+      if (!previousItem) return listHelpers.handleBackspace(editor, 'listItem', ['list']);
       if (editor.commands.undoInputRule()) return true;
+      if (!itemContainsSublist(previousItem)) return editor.commands.joinItemBackward();
       const { state, view } = editor;
       return joinTextblockBackward(state, view.dispatch, view);
     };
     const forwardDelete = () => {
       const { editor } = this;
-      if (!isNestedBoundaryDelete(editor.state)) return false;
+      if (!isNestedBoundaryDelete(editor.state))
+        return listHelpers.handleDelete(editor, 'listItem');
       const { state, view } = editor;
       return joinTextblockForward(state, view.dispatch, view);
     };

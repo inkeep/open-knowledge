@@ -1,8 +1,261 @@
 diff --git a/dist/y-tiptap.cjs b/dist/y-tiptap.cjs
-index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44da9f7f1c3 100644
+index 824431ff7f54b8883442bc063c5addaa781ed5c5..426aab0d6cca7734c6246efc66998a0d0711c6e8 100644
 --- a/dist/y-tiptap.cjs
 +++ b/dist/y-tiptap.cjs
-@@ -842,11 +842,11 @@ const createNodeFromYElement = (
+@@ -21,6 +21,7 @@ var map = require('lib0/map');
+ var sha256 = require('lib0/hash/sha256');
+ var buf = require('lib0/buffer');
+ var prosemirrorTransform = require('prosemirror-transform');
++var { GapCursor } = require('prosemirror-gapcursor');
+
+ function _interopNamespace(e) {
+   if (e && e.__esModule) return e;
+@@ -315,98 +316,108 @@ const ySyncPlugin = (yXmlFragment, {
+   return plugin
+ };
+
+-/**
+- * Resolves one text-selection endpoint after a remote update. Falls back to
+- * content-based matching when the Yjs resolution is missing or lands in the
+- * wrong block, and keeps the Yjs resolution when the fallback finds nothing.
+- *
+- * @param {import('prosemirror-model').Node} newDoc
+- * @param {import('prosemirror-model').Node} oldDoc
+- * @param {number|null|undefined} oldAbs
+- * @param {number|null} resolved
+- * @return {number|null}
+- */
+-const recoverSelectionEndpoint = (newDoc, oldDoc, oldAbs, resolved) => {
+-  if (oldAbs == null) {
+-    return resolved
++const deletionGap = ({ doc, type, mapping }, removed) => {
++  while (removed.parent._item?.deleted) {
++    removed = removed.parent;
++  }
++  const gap = createRelativePosition(removed.parent, removed._item);
++  return relativePositionToAbsolutePosition(doc, type, gap, mapping)
++};
++
++const resolveActiveEndpoint = (binding, relPos) => {
++  const decoded = Y__namespace.createAbsolutePositionFromRelativePosition(relPos, binding.doc);
++  const removed = decoded?.type._item?.deleted;
++  const pos = removed
++    ? deletionGap(binding, decoded.type)
++    : projectPosition(decoded, binding.type, binding.mapping);
++  return { pos, removed }
++};
++
++const liveItemFrom = (item) => {
++  while (item !== null && item.deleted) {
++    item = item.right;
+   }
+-  const misresolved = resolved === null ||
+-    (oldAbs > 1 && resolved <= 1) ||
+-    isMisresolvedAfterStructuralChange(oldDoc, newDoc, oldAbs, resolved);
+-  if (!misresolved) {
+-    return resolved
++  return item
++};
++
++const selectedNodeItem = (doc, relPos) => {
++  const { type, index } = Y__namespace.createAbsolutePositionFromRelativePosition(relPos, doc);
++  if (type instanceof Y__namespace.XmlText) return liveItemFrom(type._item.right)
++  let item = liveItemFrom(type._start);
++  for (let i = 0; i < index; i++) {
++    item = liveItemFrom(item.right);
+   }
+-  const recovered = findAbsolutePositionAfterStructuralChange(oldDoc, newDoc, oldAbs);
+-  return recovered !== null ? recovered : resolved
++  return item
+ };
+
+-/**
+- * @param {import('prosemirror-state').Transaction} tr
+- * @param {ReturnType<typeof getRelativeSelection>} relSel
+- * @param {ProsemirrorBinding} binding
+- * @param {import('prosemirror-model').Node} [oldDoc]
+- */
+-const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
++const resolveSelectedNode = (binding, item, start) => {
++  const node = resolveActiveEndpoint(binding, createRelativePosition(item.parent, item));
++  if (!item.deleted || node.removed) return node
++  const before = resolveActiveEndpoint(binding, start);
++  return { pos: before.removed ? node.pos : before.pos, removed: true }
++};
++
++const selectsOnlyNewBlocks = (selection, mapping, originalState) => {
++  const { from, to } = selection;
++  const selected = new Set();
++  selection.$from.doc.nodesBetween(from, to, (node, pos) => {
++    if (node.isTextblock) {
++      if (from < pos + node.nodeSize - 1 && to > pos + 1) selected.add(node);
++      return false
++    }
++    if (node.isBlock && node.isLeaf) selected.add(node);
++  });
++  if (selected.size === 0) return false
++  for (const [type, node] of mapping) {
++    if (!selected.has(node)) continue
++    const { client, clock } = type._item.id;
++    if (clock < (originalState.get(client) ?? 0)) return false
++    selected.delete(node);
++  }
++  return selected.size === 0
++};
++
++const restoreRelativeSelection = (tr, relSel, binding, beforeState) => {
+   if (relSel !== null && relSel.anchor !== null && relSel.head !== null) {
+     if (relSel.type === 'all') {
+       tr.setSelection(new prosemirrorState.AllSelection(tr.doc));
+-    } else if (relSel.type === 'node') {
+-      const anchor = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.anchor,
+-        binding.mapping
+-      );
+-      // anchor is null when the referenced node was deleted or moved out of
+-      // binding.type by a remote update; resolving null would throw.
+-      if (anchor !== null) {
+-        tr.setSelection(createSafeNodeSelection(tr, anchor));
++      return
++    }
++    const anchor = relSel.node
++      ? resolveSelectedNode(binding, relSel.node, relSel.anchor)
++      : resolveActiveEndpoint(binding, relSel.anchor);
++    const head = relSel.node || relSel.absAnchor === relSel.absHead
++      ? anchor
++      : resolveActiveEndpoint(binding, relSel.head);
++    const lost = anchor.removed || head.removed;
++    if (relSel.type === 'node' && !lost) {
++      if (anchor.pos !== null) {
++        tr.setSelection(createSafeNodeSelection(tr, anchor.pos));
+       }
+-    } else if (relSel.type === 'nodeRange') {
+-      const anchor = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.anchor,
+-        binding.mapping
+-      );
+-      const head = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.head,
+-        binding.mapping
+-      );
+-      const selection = createSafeNodeRangeSelection(tr, anchor, head, relSel.depth);
++    } else if (relSel.type === 'nodeRange' && !lost) {
++      const selection = createSafeNodeRangeSelection(tr, anchor.pos, head.pos, relSel.depth);
+       if (selection !== null) {
+         tr.setSelection(selection);
+       }
+     } else {
+-      let anchor = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.anchor,
+-        binding.mapping
+-      );
+-      let head = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.head,
+-        binding.mapping
+-      );
+-      if (oldDoc != null) {
+-        anchor = recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absAnchor, anchor);
+-        head = recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absHead, head);
+-      }
+-      // Collapse to the surviving endpoint instead of dropping the selection;
+-      // an unset selection maps through the full-doc replace to the doc start.
+-      if (anchor === null) {
+-        anchor = head;
+-      }
+-      if (head === null) {
+-        head = anchor;
+-      }
+-      if (anchor !== null && head !== null) {
+-        tr.setSelection(prosemirrorState.TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head)));
++      const a = anchor.pos ?? head.pos;
++      const h = head.pos ?? anchor.pos;
++      if (a === null || h === null) return
++      const $anchor = tr.doc.resolve(a);
++      let selection = prosemirrorState.TextSelection.between($anchor, tr.doc.resolve(h));
++      if (!(selection instanceof prosemirrorState.TextSelection)) {
++        if (!GapCursor.valid($anchor)) return
++        selection = new GapCursor($anchor);
++      } else if (!selection.empty) {
++        const origin = binding.rangeOrigins.get(binding.prosemirrorView.state.selection) ?? beforeState;
++        if (lost && selectsOnlyNewBlocks(selection, binding.mapping, origin)) {
++          selection = new prosemirrorState.TextSelection(anchor.removed ? selection.$head : selection.$anchor);
++        } else {
++          binding.rangeOrigins.set(selection, origin);
++        }
+       }
++      tr.setSelection(selection);
++      if (lost) binding.beforeTransactionSelection = getRelativeSelection(binding, tr);
+     }
+   }
+ };
+@@ -471,15 +482,17 @@ const createSafeNodeRangeSelection = (tr, anchor, head, depth) => {
+  */
+ const getRelativeSelection = (pmbinding, state) => {
+   const type = /** @type {any} */ (state.selection).jsonID;
++  const anchor = absolutePositionToRelativePosition(
++    state.selection.anchor,
++    pmbinding.type,
++    pmbinding.mapping
++  );
+   return {
+     type,
+     // `depth` is only meaningful for NodeRangeSelection; undefined for every other type.
+     depth: type === 'nodeRange' ? /** @type {any} */ (state.selection).depth : undefined,
+-    anchor: absolutePositionToRelativePosition(
+-      state.selection.anchor,
+-      pmbinding.type,
+-      pmbinding.mapping
+-    ),
++    node: type === 'node' ? selectedNodeItem(pmbinding.doc, anchor) : undefined,
++    anchor,
+     head: absolutePositionToRelativePosition(
+       state.selection.head,
+       pmbinding.type,
+@@ -525,6 +538,7 @@ class ProsemirrorBinding {
+      * current selection as relative positions in the Yjs model
+      */
+     this.beforeTransactionSelection = null;
++    this.rangeOrigins = new WeakMap();
+     this.beforeAllTransactions = () => {
+       if (this.beforeTransactionSelection === null && this.prosemirrorView != null) {
+         this.beforeTransactionSelection = getRelativeSelection(
+@@ -811,9 +825,6 @@ class ProsemirrorBinding {
+       );
+       transaction.changed.forEach(delType);
+       transaction.changedParentTypes.forEach(delType);
+-      // Rebuild the full Y↔PM mapping so relative cursor positions resolve against
+-      // current node sizes after structural changes (e.g. drag-and-drop block moves).
+-      this.mapping.clear();
+       const fragmentContent = this.type.toArray().map((t) =>
+         createNodeIfNotExists(
+           /** @type {Y.XmlElement | Y.XmlHook} */ (t),
+@@ -821,14 +832,13 @@ class ProsemirrorBinding {
+           this
+         )
+       ).filter((n) => n !== null);
+-      const oldDoc = this.prosemirrorView.state.doc;
+       // @ts-ignore
+       let tr = this._tr.replace(
+         0,
+         this.prosemirrorView.state.doc.content.size,
+         new PModel__namespace.Slice(PModel__namespace.Fragment.from(fragmentContent), 0, 0)
+       );
+-      restoreRelativeSelection(tr, this.beforeTransactionSelection, this, oldDoc);
++      restoreRelativeSelection(tr, this.beforeTransactionSelection, this, transaction.beforeState);
+       tr = tr.setMeta(ySyncPluginKey, { isChangeOrigin: true, isUndoRedoOperation: transaction.origin instanceof Y__namespace.UndoManager });
+       if (
+         this.beforeTransactionSelection !== null && this._isLocalCursorInView()
+@@ -950,11 +960,11 @@ const createNodeFromYElement = (
        // other.
        const nextytext = /** @type {Y.ContentType} */ (type._item.right?.content)?.type;
        if (nextytext instanceof Y__namespace.Text && !nextytext._item.deleted && nextytext._item.id.client === nextytext.doc.clientID) {
@@ -18,7 +271,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
            nextytext._item.delete(tr);
          });
        }
-@@ -875,7 +875,7 @@ const createNodeFromYElement = (
+@@ -983,7 +993,7 @@ const createNodeFromYElement = (
        .forEach(createChildren);
    }
    try {
@@ -27,7 +280,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
      if (snapshot !== undefined) {
        if (!isVisible(/** @type {Y.Item} */ (el._item), snapshot)) {
          attrs.ychange = computeYChange
-@@ -887,14 +887,31 @@ const createNodeFromYElement = (
+@@ -995,14 +1005,31 @@ const createNodeFromYElement = (
            : { type: 'added' };
        }
      }
@@ -64,7 +317,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
      meta.mapping.delete(el);
      return null
    }
-@@ -926,10 +943,10 @@ const createTextNodesFromYText = (
+@@ -1034,10 +1061,10 @@ const createTextNodesFromYText = (
        nodes.push(schema.text(delta.insert, attributesToMarks(delta.attributes, schema)));
      }
    } catch (e) {
@@ -79,7 +332,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
      return null
    }
    // @ts-ignore
-@@ -965,9 +982,18 @@ const createTypeFromElementNode = (node, meta) => {
+@@ -1073,9 +1100,18 @@ const createTypeFromElementNode = (node, meta) => {
    for (const key in node.attrs) {
      const val = node.attrs[key];
      if (val !== null && key !== 'ychange') {
@@ -99,7 +352,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
    type.insert(
      0,
      normalizePNodeContent(node).map((n) =>
-@@ -999,10 +1025,10 @@ const isObject = (val) => typeof val === 'object' && val !== null;
+@@ -1107,10 +1143,10 @@ const isObject = (val) => typeof val === 'object' && val !== null;
   * @param {any} yattrs
   */
  const equalAttrs = (pattrs, yattrs) => {
@@ -112,10 +365,10 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
    for (let i = 0; i < keys.length && eq; i++) {
      const key = keys[i];
      const l = pattrs[key];
-@@ -1013,6 +1039,248 @@ const equalAttrs = (pattrs, yattrs) => {
+@@ -1121,6 +1157,248 @@ const equalAttrs = (pattrs, yattrs) => {
    return eq
  };
- 
+
 +/**
 + * @param {any} l
 + * @param {any} r
@@ -361,10 +614,10 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
  /**
   * @typedef {Array<Array<PModel.Node>|PModel.Node>} NormalizedPNodeContent
   */
-@@ -1067,6 +1335,56 @@ const equalYTextPText = (ytext, ptexts) => {
+@@ -1175,6 +1453,56 @@ const equalYTextPText = (ytext, ptexts) => {
      )
  };
- 
+
 +/**
 + * Marks carried ON an element node are persisted as reserved attributes, so an
 + * element round-trips as faithfully as a marked text run already does. The
@@ -418,7 +671,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
  /**
   * @param {Y.XmlElement|Y.XmlText|Y.XmlHook} ytype
   * @param {any|Array<any>} pnode
-@@ -1077,8 +1395,13 @@ const equalYTypePNode = (ytype, pnode) => {
+@@ -1185,8 +1513,13 @@ const equalYTypePNode = (ytype, pnode) => {
      matchNodeName(ytype, pnode)
    ) {
      const normalizedContent = normalizePNodeContent(pnode);
@@ -433,10 +686,10 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
        ytype.toArray().every((ychild, i) =>
          equalYTypePNode(ychild, normalizedContent[i])
        )
-@@ -1087,6 +1410,25 @@ const equalYTypePNode = (ytype, pnode) => {
+@@ -1195,6 +1528,25 @@ const equalYTypePNode = (ytype, pnode) => {
      equalYTextPText(ytype, pnode)
  };
- 
+
 +const heldChildNodes = (yChildren, pChildren, meta) => {
 +  const present = new Set(pChildren);
 +  const held = [];
@@ -459,7 +712,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
  /**
   * @param {PModel.Node | Array<PModel.Node> | undefined} mapped
   * @param {PModel.Node | Array<PModel.Node>} pcontent
-@@ -1177,12 +1519,7 @@ const updateYText = (ytext, ptexts, meta) => {
+@@ -1285,12 +1637,7 @@ const updateYText = (ytext, ptexts, meta) => {
      insert: /** @type {any} */ (p).text,
      attributes: Object.assign({}, nAttrs, marksToAttributes(p.marks, meta))
    }));
@@ -473,7 +726,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
    ytext.applyDelta(
      content.map((c) => ({ retain: c.insert.length, attributes: c.attributes }))
    );
-@@ -1221,7 +1558,7 @@ const marksToAttributes = (marks, meta) => {
+@@ -1329,7 +1676,7 @@ const marksToAttributes = (marks, meta) => {
    marks.forEach((mark) => {
      if (mark.type.name !== 'ychange') {
        const isOverlapping = map__namespace.setIfUndefined(meta.isOMark, mark.type, () => !mark.type.excludes(mark.type));
@@ -482,7 +735,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
      }
    });
    return pattrs
-@@ -1254,8 +1591,14 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1362,8 +1709,14 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      const pAttrs = pNode.attrs;
      for (const key in pAttrs) {
        if (pAttrs[key] !== null) {
@@ -499,7 +752,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
          }
        } else {
          yDomFragment.removeAttribute(key);
-@@ -1263,7 +1606,23 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1371,7 +1724,23 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      }
      // remove all keys that are no longer in pAttrs
      for (const key in yDomAttrs) {
@@ -524,7 +777,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
          yDomFragment.removeAttribute(key);
        }
      }
-@@ -1274,6 +1633,12 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1382,6 +1751,12 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
    const yChildren = yDomFragment.toArray();
    const yChildCnt = yChildren.length;
    const minCnt = math__namespace.min(pChildCnt, yChildCnt);
@@ -537,7 +790,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
    let left = 0;
    let right = 0;
    // find number of matching elements from left
-@@ -1281,7 +1646,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1389,7 +1764,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      const leftY = yChildren[left];
      const leftP = pChildren[left];
      if (!mappedIdentity(meta.mapping.get(leftY), leftP)) {
@@ -546,7 +799,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
          // update mapping
          meta.mapping.set(leftY, leftP);
        } else {
-@@ -1294,7 +1659,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1402,7 +1777,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      const rightY = yChildren[yChildCnt - right - 1];
      const rightP = pChildren[pChildCnt - right - 1];
      if (!mappedIdentity(meta.mapping.get(rightY), rightP)) {
@@ -555,7 +808,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
          // update mapping
          meta.mapping.set(rightY, rightP);
        } else {
-@@ -1303,77 +1668,16 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1411,77 +1786,16 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      }
    }
    y.transact(() => {
@@ -642,19 +895,26 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
      if (
        yChildCnt === 1 && pChildCnt === 0 && yChildren[0] instanceof Y__namespace.XmlText
      ) {
-@@ -1381,18 +1685,210 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1489,20 +1803,212 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
        // Edge case handling https://github.com/yjs/y-prosemirror/issues/108
        // Only delete the content of the Y.Text to retain remote changes on the same Y.Text object
        yChildren[0].delete(0, yChildren[0].length);
 -    } else if (yDelLen > 0) {
 -      yDomFragment.slice(left, left + yDelLen).forEach(type => meta.mapping.delete(type));
 -      yDomFragment.delete(left, yDelLen);
+-    }
+-    if (left + right < pChildCnt) {
+-      const ins = [];
+-      for (let i = left; i < pChildCnt - right; i++) {
+-        ins.push(createTypeFromTextOrElementNode(pChildren[i], meta));
+-      }
+-      yDomFragment.insert(left, ins);
 +    } else {
 +      updateYChildRange(y, yDomFragment, yChildren, pChildren, left, yEnd, left, pEnd, meta);
-+    }
-+  }, ySyncPluginKey);
-+};
-+
+     }
+   }, ySyncPluginKey);
+ };
+
 +const MAX_CHILD_ALIGNMENT_EDITS = 128;
 +
 +const MIN_CHILD_ALIGNMENT_EVALUATIONS = 1024;
@@ -725,11 +985,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
 +      const pchild = pChildren[pStart + j];
 +      result = mappedIdentity(meta.mapping.get(ychild), pchild) || matchesByContent(ychild, pchild);
 +      memo.set(key, result);
-     }
--    if (left + right < pChildCnt) {
--      const ins = [];
--      for (let i = left; i < pChildCnt - right; i++) {
--        ins.push(createTypeFromTextOrElementNode(pChildren[i], meta));
++    }
 +    return result
 +  };
 +  const maxEdits = Math.min(yLen + pLen, MAX_CHILD_ALIGNMENT_EDITS);
@@ -754,10 +1010,8 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
 +      }
 +      if (memo.size > evaluationBudget) {
 +        return []
-       }
--      yDomFragment.insert(left, ins);
-     }
--  }, ySyncPluginKey);
++      }
++    }
 +  }
 +  return []
 +};
@@ -859,49 +1113,353 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44d
 +    }
 +    yDomFragment.insert(yStart + left, ins);
 +  }
- };
- 
++};
++
  /**
-@@ -1643,7 +2139,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
-         if (t instanceof Y__namespace.XmlText) {
-           pos += t._length;
-         } else {
--          pos += /** @type {any} */ (mapping.get(t)).nodeSize;
-+          const mapped = mapping.get(t);
-+          if (mapped == null) {
-+            return null
-+          }
-+          pos += mapped.nodeSize;
-         }
-       }
-       n = /** @type {Y.Item} */ (n.right);
-@@ -1667,7 +2167,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
-           if (contentType instanceof Y__namespace.XmlText) {
-             pos += contentType._length;
-           } else {
--            pos += /** @type {any} */ (mapping.get(contentType)).nodeSize;
-+            const mapped = mapping.get(contentType);
-+            if (mapped == null) {
-+              return null
-+            }
-+            pos += mapped.nodeSize;
-           }
-         }
-         n = n.right;
-@@ -1902,7 +2406,7 @@ function yXmlFragmentToProsemirrorJSON (xmlFragment) {
+  * @function
+  * @param {Y.XmlElement} yElement
+@@ -1754,6 +2260,10 @@ const createRelativePosition = (type, item) => {
+  */
+ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) => {
+   const decodedPos = Y__namespace.createAbsolutePositionFromRelativePosition(relPos, y);
++  return decodedPos?.type._item?.deleted ? null : projectPosition(decodedPos, documentType, mapping)
++};
++
++const projectPosition = (decodedPos, documentType, mapping) => {
+   if (decodedPos === null || (decodedPos.type !== documentType && !Y__namespace.isParentOf(documentType, decodedPos.type._item))) {
+     return null
+   }
+@@ -1811,11 +2321,7 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+     }
+     type = /** @type {Y.AbstractType} */ (parent);
+   }
+-  const absPos = pos - 1; // we don't count the most outer tag, because it is a fragment
+-  if (isMisresolvedTextPosition(y, relPos, absPos)) {
+-    return null
+-  }
+-  return absPos
++  return pos - 1
+ };
+
+ /**
+@@ -2310,7 +2816,7 @@ function yXmlFragmentToProsemirrorJSON (xmlFragment) {
          type: item.nodeName
        };
- 
+
 -      const attrs = item.getAttributes();
 +      const attrs = plainYAttrs(item.getAttributes());
        if (Object.keys(attrs).length) {
          response.attrs = attrs;
        }
+@@ -2688,45 +3194,17 @@ const yUndoPlugin = ({ protectedNodes = defaultProtectedNodes, trackedOrigins =
+     /**
+      * @returns {any}
+      */
+-    apply: (tr, val, oldState, state) => {
+-      const binding = ySyncPluginKey.getState(state).binding;
+-      const undoManager = val.undoManager;
++    apply: (tr, val) => {
++      const { undoManager } = val;
+       const hasUndoOps = undoManager.undoStack.length > 0;
+       const hasRedoOps = undoManager.redoStack.length > 0;
+-      if (binding) {
+-        return {
+-          undoManager,
+-          prevSel: getRelativeSelection(binding, oldState),
+-          hasUndoOps,
+-          hasRedoOps
+-        }
+-      } else {
+-        if (hasUndoOps !== val.hasUndoOps || hasRedoOps !== val.hasRedoOps) {
+-          return Object.assign({}, val, {
+-            hasUndoOps: undoManager.undoStack.length > 0,
+-            hasRedoOps: undoManager.redoStack.length > 0
+-          })
+-        } else { // nothing changed
+-          return val
+-        }
+-      }
++      return hasUndoOps === val.hasUndoOps && hasRedoOps === val.hasRedoOps
++        ? val
++        : { ...val, hasUndoOps, hasRedoOps }
+     }
+   },
+   view: view => {
+-    const ystate = ySyncPluginKey.getState(view.state);
+     const undoManager = yUndoPluginKey.getState(view.state).undoManager;
+-    undoManager.on('stack-item-added', ({ stackItem }) => {
+-      const binding = ystate.binding;
+-      if (binding) {
+-        stackItem.meta.set(binding, yUndoPluginKey.getState(view.state).prevSel);
+-      }
+-    });
+-    undoManager.on('stack-item-popped', ({ stackItem }) => {
+-      const binding = ystate.binding;
+-      if (binding) {
+-        binding.beforeTransactionSelection = stackItem.meta.get(binding) || binding.beforeTransactionSelection;
+-      }
+-    });
+     return {
+       destroy: () => {
+         undoManager.destroy();
 diff --git a/dist/y-tiptap.js b/dist/y-tiptap.js
-index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c9387808bfc5 100644
+index ed2c98f5c36967ae60c94ac51e0a10ebc81442c0..f3ed639c4281585b6ef172ea8aed30cc714d42a0 100644
 --- a/dist/y-tiptap.js
 +++ b/dist/y-tiptap.js
-@@ -808,11 +808,11 @@ const createNodeFromYElement = (
+@@ -19,6 +19,7 @@ import * as map from 'lib0/map';
+ import * as sha256 from 'lib0/hash/sha256';
+ import * as buf from 'lib0/buffer';
+ import { ReplaceStep } from 'prosemirror-transform';
++import { GapCursor } from 'prosemirror-gapcursor';
+
+ /**
+  * The unique prosemirror plugin key for syncPlugin
+@@ -281,98 +282,108 @@ const ySyncPlugin = (yXmlFragment, {
+   return plugin
+ };
+
+-/**
+- * Resolves one text-selection endpoint after a remote update. Falls back to
+- * content-based matching when the Yjs resolution is missing or lands in the
+- * wrong block, and keeps the Yjs resolution when the fallback finds nothing.
+- *
+- * @param {import('prosemirror-model').Node} newDoc
+- * @param {import('prosemirror-model').Node} oldDoc
+- * @param {number|null|undefined} oldAbs
+- * @param {number|null} resolved
+- * @return {number|null}
+- */
+-const recoverSelectionEndpoint = (newDoc, oldDoc, oldAbs, resolved) => {
+-  if (oldAbs == null) {
+-    return resolved
++const deletionGap = ({ doc, type, mapping }, removed) => {
++  while (removed.parent._item?.deleted) {
++    removed = removed.parent;
++  }
++  const gap = createRelativePosition(removed.parent, removed._item);
++  return relativePositionToAbsolutePosition(doc, type, gap, mapping)
++};
++
++const resolveActiveEndpoint = (binding, relPos) => {
++  const decoded = Y.createAbsolutePositionFromRelativePosition(relPos, binding.doc);
++  const removed = decoded?.type._item?.deleted;
++  const pos = removed
++    ? deletionGap(binding, decoded.type)
++    : projectPosition(decoded, binding.type, binding.mapping);
++  return { pos, removed }
++};
++
++const liveItemFrom = (item) => {
++  while (item !== null && item.deleted) {
++    item = item.right;
+   }
+-  const misresolved = resolved === null ||
+-    (oldAbs > 1 && resolved <= 1) ||
+-    isMisresolvedAfterStructuralChange(oldDoc, newDoc, oldAbs, resolved);
+-  if (!misresolved) {
+-    return resolved
++  return item
++};
++
++const selectedNodeItem = (doc, relPos) => {
++  const { type, index } = Y.createAbsolutePositionFromRelativePosition(relPos, doc);
++  if (type instanceof Y.XmlText) return liveItemFrom(type._item.right)
++  let item = liveItemFrom(type._start);
++  for (let i = 0; i < index; i++) {
++    item = liveItemFrom(item.right);
+   }
+-  const recovered = findAbsolutePositionAfterStructuralChange(oldDoc, newDoc, oldAbs);
+-  return recovered !== null ? recovered : resolved
++  return item
+ };
+
+-/**
+- * @param {import('prosemirror-state').Transaction} tr
+- * @param {ReturnType<typeof getRelativeSelection>} relSel
+- * @param {ProsemirrorBinding} binding
+- * @param {import('prosemirror-model').Node} [oldDoc]
+- */
+-const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
++const resolveSelectedNode = (binding, item, start) => {
++  const node = resolveActiveEndpoint(binding, createRelativePosition(item.parent, item));
++  if (!item.deleted || node.removed) return node
++  const before = resolveActiveEndpoint(binding, start);
++  return { pos: before.removed ? node.pos : before.pos, removed: true }
++};
++
++const selectsOnlyNewBlocks = (selection, mapping, originalState) => {
++  const { from, to } = selection;
++  const selected = new Set();
++  selection.$from.doc.nodesBetween(from, to, (node, pos) => {
++    if (node.isTextblock) {
++      if (from < pos + node.nodeSize - 1 && to > pos + 1) selected.add(node);
++      return false
++    }
++    if (node.isBlock && node.isLeaf) selected.add(node);
++  });
++  if (selected.size === 0) return false
++  for (const [type, node] of mapping) {
++    if (!selected.has(node)) continue
++    const { client, clock } = type._item.id;
++    if (clock < (originalState.get(client) ?? 0)) return false
++    selected.delete(node);
++  }
++  return selected.size === 0
++};
++
++const restoreRelativeSelection = (tr, relSel, binding, beforeState) => {
+   if (relSel !== null && relSel.anchor !== null && relSel.head !== null) {
+     if (relSel.type === 'all') {
+       tr.setSelection(new AllSelection(tr.doc));
+-    } else if (relSel.type === 'node') {
+-      const anchor = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.anchor,
+-        binding.mapping
+-      );
+-      // anchor is null when the referenced node was deleted or moved out of
+-      // binding.type by a remote update; resolving null would throw.
+-      if (anchor !== null) {
+-        tr.setSelection(createSafeNodeSelection(tr, anchor));
++      return
++    }
++    const anchor = relSel.node
++      ? resolveSelectedNode(binding, relSel.node, relSel.anchor)
++      : resolveActiveEndpoint(binding, relSel.anchor);
++    const head = relSel.node || relSel.absAnchor === relSel.absHead
++      ? anchor
++      : resolveActiveEndpoint(binding, relSel.head);
++    const lost = anchor.removed || head.removed;
++    if (relSel.type === 'node' && !lost) {
++      if (anchor.pos !== null) {
++        tr.setSelection(createSafeNodeSelection(tr, anchor.pos));
+       }
+-    } else if (relSel.type === 'nodeRange') {
+-      const anchor = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.anchor,
+-        binding.mapping
+-      );
+-      const head = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.head,
+-        binding.mapping
+-      );
+-      const selection = createSafeNodeRangeSelection(tr, anchor, head, relSel.depth);
++    } else if (relSel.type === 'nodeRange' && !lost) {
++      const selection = createSafeNodeRangeSelection(tr, anchor.pos, head.pos, relSel.depth);
+       if (selection !== null) {
+         tr.setSelection(selection);
+       }
+     } else {
+-      let anchor = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.anchor,
+-        binding.mapping
+-      );
+-      let head = relativePositionToAbsolutePosition(
+-        binding.doc,
+-        binding.type,
+-        relSel.head,
+-        binding.mapping
+-      );
+-      if (oldDoc != null) {
+-        anchor = recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absAnchor, anchor);
+-        head = recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absHead, head);
+-      }
+-      // Collapse to the surviving endpoint instead of dropping the selection;
+-      // an unset selection maps through the full-doc replace to the doc start.
+-      if (anchor === null) {
+-        anchor = head;
+-      }
+-      if (head === null) {
+-        head = anchor;
+-      }
+-      if (anchor !== null && head !== null) {
+-        tr.setSelection(TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head)));
++      const a = anchor.pos ?? head.pos;
++      const h = head.pos ?? anchor.pos;
++      if (a === null || h === null) return
++      const $anchor = tr.doc.resolve(a);
++      let selection = TextSelection.between($anchor, tr.doc.resolve(h));
++      if (!(selection instanceof TextSelection)) {
++        if (!GapCursor.valid($anchor)) return
++        selection = new GapCursor($anchor);
++      } else if (!selection.empty) {
++        const origin = binding.rangeOrigins.get(binding.prosemirrorView.state.selection) ?? beforeState;
++        if (lost && selectsOnlyNewBlocks(selection, binding.mapping, origin)) {
++          selection = new TextSelection(anchor.removed ? selection.$head : selection.$anchor);
++        } else {
++          binding.rangeOrigins.set(selection, origin);
++        }
+       }
++      tr.setSelection(selection);
++      if (lost) binding.beforeTransactionSelection = getRelativeSelection(binding, tr);
+     }
+   }
+ };
+@@ -437,15 +448,17 @@ const createSafeNodeRangeSelection = (tr, anchor, head, depth) => {
+  */
+ const getRelativeSelection = (pmbinding, state) => {
+   const type = /** @type {any} */ (state.selection).jsonID;
++  const anchor = absolutePositionToRelativePosition(
++    state.selection.anchor,
++    pmbinding.type,
++    pmbinding.mapping
++  );
+   return {
+     type,
+     // `depth` is only meaningful for NodeRangeSelection; undefined for every other type.
+     depth: type === 'nodeRange' ? /** @type {any} */ (state.selection).depth : undefined,
+-    anchor: absolutePositionToRelativePosition(
+-      state.selection.anchor,
+-      pmbinding.type,
+-      pmbinding.mapping
+-    ),
++    node: type === 'node' ? selectedNodeItem(pmbinding.doc, anchor) : undefined,
++    anchor,
+     head: absolutePositionToRelativePosition(
+       state.selection.head,
+       pmbinding.type,
+@@ -491,6 +504,7 @@ class ProsemirrorBinding {
+      * current selection as relative positions in the Yjs model
+      */
+     this.beforeTransactionSelection = null;
++    this.rangeOrigins = new WeakMap();
+     this.beforeAllTransactions = () => {
+       if (this.beforeTransactionSelection === null && this.prosemirrorView != null) {
+         this.beforeTransactionSelection = getRelativeSelection(
+@@ -777,9 +791,6 @@ class ProsemirrorBinding {
+       );
+       transaction.changed.forEach(delType);
+       transaction.changedParentTypes.forEach(delType);
+-      // Rebuild the full Y↔PM mapping so relative cursor positions resolve against
+-      // current node sizes after structural changes (e.g. drag-and-drop block moves).
+-      this.mapping.clear();
+       const fragmentContent = this.type.toArray().map((t) =>
+         createNodeIfNotExists(
+           /** @type {Y.XmlElement | Y.XmlHook} */ (t),
+@@ -787,14 +798,13 @@ class ProsemirrorBinding {
+           this
+         )
+       ).filter((n) => n !== null);
+-      const oldDoc = this.prosemirrorView.state.doc;
+       // @ts-ignore
+       let tr = this._tr.replace(
+         0,
+         this.prosemirrorView.state.doc.content.size,
+         new PModel.Slice(PModel.Fragment.from(fragmentContent), 0, 0)
+       );
+-      restoreRelativeSelection(tr, this.beforeTransactionSelection, this, oldDoc);
++      restoreRelativeSelection(tr, this.beforeTransactionSelection, this, transaction.beforeState);
+       tr = tr.setMeta(ySyncPluginKey, { isChangeOrigin: true, isUndoRedoOperation: transaction.origin instanceof Y.UndoManager });
+       if (
+         this.beforeTransactionSelection !== null && this._isLocalCursorInView()
+@@ -916,11 +926,11 @@ const createNodeFromYElement = (
        // other.
        const nextytext = /** @type {Y.ContentType} */ (type._item.right?.content)?.type;
        if (nextytext instanceof Y.Text && !nextytext._item.deleted && nextytext._item.id.client === nextytext.doc.clientID) {
@@ -917,7 +1475,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
            nextytext._item.delete(tr);
          });
        }
-@@ -841,7 +841,7 @@ const createNodeFromYElement = (
+@@ -949,7 +959,7 @@ const createNodeFromYElement = (
        .forEach(createChildren);
    }
    try {
@@ -926,7 +1484,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
      if (snapshot !== undefined) {
        if (!isVisible(/** @type {Y.Item} */ (el._item), snapshot)) {
          attrs.ychange = computeYChange
-@@ -853,14 +853,31 @@ const createNodeFromYElement = (
+@@ -961,14 +971,31 @@ const createNodeFromYElement = (
            : { type: 'added' };
        }
      }
@@ -963,7 +1521,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
      meta.mapping.delete(el);
      return null
    }
-@@ -892,10 +909,10 @@ const createTextNodesFromYText = (
+@@ -1000,10 +1027,10 @@ const createTextNodesFromYText = (
        nodes.push(schema.text(delta.insert, attributesToMarks(delta.attributes, schema)));
      }
    } catch (e) {
@@ -978,7 +1536,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
      return null
    }
    // @ts-ignore
-@@ -931,9 +948,18 @@ const createTypeFromElementNode = (node, meta) => {
+@@ -1039,9 +1066,18 @@ const createTypeFromElementNode = (node, meta) => {
    for (const key in node.attrs) {
      const val = node.attrs[key];
      if (val !== null && key !== 'ychange') {
@@ -998,7 +1556,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
    type.insert(
      0,
      normalizePNodeContent(node).map((n) =>
-@@ -965,10 +991,10 @@ const isObject = (val) => typeof val === 'object' && val !== null;
+@@ -1073,10 +1109,10 @@ const isObject = (val) => typeof val === 'object' && val !== null;
   * @param {any} yattrs
   */
  const equalAttrs = (pattrs, yattrs) => {
@@ -1011,10 +1569,10 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
    for (let i = 0; i < keys.length && eq; i++) {
      const key = keys[i];
      const l = pattrs[key];
-@@ -979,6 +1005,248 @@ const equalAttrs = (pattrs, yattrs) => {
+@@ -1087,6 +1123,248 @@ const equalAttrs = (pattrs, yattrs) => {
    return eq
  };
- 
+
 +/**
 + * @param {any} l
 + * @param {any} r
@@ -1260,10 +1818,10 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
  /**
   * @typedef {Array<Array<PModel.Node>|PModel.Node>} NormalizedPNodeContent
   */
-@@ -1033,6 +1301,56 @@ const equalYTextPText = (ytext, ptexts) => {
+@@ -1141,6 +1419,56 @@ const equalYTextPText = (ytext, ptexts) => {
      )
  };
- 
+
 +/**
 + * Marks carried ON an element node are persisted as reserved attributes, so an
 + * element round-trips as faithfully as a marked text run already does. The
@@ -1317,7 +1875,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
  /**
   * @param {Y.XmlElement|Y.XmlText|Y.XmlHook} ytype
   * @param {any|Array<any>} pnode
-@@ -1043,8 +1361,13 @@ const equalYTypePNode = (ytype, pnode) => {
+@@ -1151,8 +1479,13 @@ const equalYTypePNode = (ytype, pnode) => {
      matchNodeName(ytype, pnode)
    ) {
      const normalizedContent = normalizePNodeContent(pnode);
@@ -1332,10 +1890,10 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
        ytype.toArray().every((ychild, i) =>
          equalYTypePNode(ychild, normalizedContent[i])
        )
-@@ -1053,6 +1376,25 @@ const equalYTypePNode = (ytype, pnode) => {
+@@ -1161,6 +1494,25 @@ const equalYTypePNode = (ytype, pnode) => {
      equalYTextPText(ytype, pnode)
  };
- 
+
 +const heldChildNodes = (yChildren, pChildren, meta) => {
 +  const present = new Set(pChildren);
 +  const held = [];
@@ -1358,7 +1916,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
  /**
   * @param {PModel.Node | Array<PModel.Node> | undefined} mapped
   * @param {PModel.Node | Array<PModel.Node>} pcontent
-@@ -1143,12 +1485,7 @@ const updateYText = (ytext, ptexts, meta) => {
+@@ -1251,12 +1603,7 @@ const updateYText = (ytext, ptexts, meta) => {
      insert: /** @type {any} */ (p).text,
      attributes: Object.assign({}, nAttrs, marksToAttributes(p.marks, meta))
    }));
@@ -1372,7 +1930,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
    ytext.applyDelta(
      content.map((c) => ({ retain: c.insert.length, attributes: c.attributes }))
    );
-@@ -1187,7 +1524,7 @@ const marksToAttributes = (marks, meta) => {
+@@ -1295,7 +1642,7 @@ const marksToAttributes = (marks, meta) => {
    marks.forEach((mark) => {
      if (mark.type.name !== 'ychange') {
        const isOverlapping = map.setIfUndefined(meta.isOMark, mark.type, () => !mark.type.excludes(mark.type));
@@ -1381,7 +1939,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
      }
    });
    return pattrs
-@@ -1220,8 +1557,14 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1328,8 +1675,14 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      const pAttrs = pNode.attrs;
      for (const key in pAttrs) {
        if (pAttrs[key] !== null) {
@@ -1398,7 +1956,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
          }
        } else {
          yDomFragment.removeAttribute(key);
-@@ -1229,7 +1572,23 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1337,7 +1690,23 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      }
      // remove all keys that are no longer in pAttrs
      for (const key in yDomAttrs) {
@@ -1423,7 +1981,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
          yDomFragment.removeAttribute(key);
        }
      }
-@@ -1240,6 +1599,12 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1348,6 +1717,12 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
    const yChildren = yDomFragment.toArray();
    const yChildCnt = yChildren.length;
    const minCnt = math.min(pChildCnt, yChildCnt);
@@ -1436,7 +1994,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
    let left = 0;
    let right = 0;
    // find number of matching elements from left
-@@ -1247,7 +1612,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1355,7 +1730,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      const leftY = yChildren[left];
      const leftP = pChildren[left];
      if (!mappedIdentity(meta.mapping.get(leftY), leftP)) {
@@ -1445,7 +2003,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
          // update mapping
          meta.mapping.set(leftY, leftP);
        } else {
-@@ -1260,7 +1625,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1368,7 +1743,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      const rightY = yChildren[yChildCnt - right - 1];
      const rightP = pChildren[pChildCnt - right - 1];
      if (!mappedIdentity(meta.mapping.get(rightY), rightP)) {
@@ -1454,7 +2012,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
          // update mapping
          meta.mapping.set(rightY, rightP);
        } else {
-@@ -1269,77 +1634,16 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1377,77 +1752,16 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      }
    }
    y.transact(() => {
@@ -1541,19 +2099,26 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
      if (
        yChildCnt === 1 && pChildCnt === 0 && yChildren[0] instanceof Y.XmlText
      ) {
-@@ -1347,18 +1651,210 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1455,20 +1769,212 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
        // Edge case handling https://github.com/yjs/y-prosemirror/issues/108
        // Only delete the content of the Y.Text to retain remote changes on the same Y.Text object
        yChildren[0].delete(0, yChildren[0].length);
 -    } else if (yDelLen > 0) {
 -      yDomFragment.slice(left, left + yDelLen).forEach(type => meta.mapping.delete(type));
 -      yDomFragment.delete(left, yDelLen);
+-    }
+-    if (left + right < pChildCnt) {
+-      const ins = [];
+-      for (let i = left; i < pChildCnt - right; i++) {
+-        ins.push(createTypeFromTextOrElementNode(pChildren[i], meta));
+-      }
+-      yDomFragment.insert(left, ins);
 +    } else {
 +      updateYChildRange(y, yDomFragment, yChildren, pChildren, left, yEnd, left, pEnd, meta);
-+    }
-+  }, ySyncPluginKey);
-+};
-+
+     }
+   }, ySyncPluginKey);
+ };
+
 +const MAX_CHILD_ALIGNMENT_EDITS = 128;
 +
 +const MIN_CHILD_ALIGNMENT_EVALUATIONS = 1024;
@@ -1624,11 +2189,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
 +      const pchild = pChildren[pStart + j];
 +      result = mappedIdentity(meta.mapping.get(ychild), pchild) || matchesByContent(ychild, pchild);
 +      memo.set(key, result);
-     }
--    if (left + right < pChildCnt) {
--      const ins = [];
--      for (let i = left; i < pChildCnt - right; i++) {
--        ins.push(createTypeFromTextOrElementNode(pChildren[i], meta));
++    }
 +    return result
 +  };
 +  const maxEdits = Math.min(yLen + pLen, MAX_CHILD_ALIGNMENT_EDITS);
@@ -1653,10 +2214,8 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
 +      }
 +      if (memo.size > evaluationBudget) {
 +        return []
-       }
--      yDomFragment.insert(left, ins);
-     }
--  }, ySyncPluginKey);
++      }
++    }
 +  }
 +  return []
 +};
@@ -1758,41 +2317,92 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c938
 +    }
 +    yDomFragment.insert(yStart + left, ins);
 +  }
- };
- 
++};
++
  /**
-@@ -1609,7 +2105,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
-         if (t instanceof Y.XmlText) {
-           pos += t._length;
-         } else {
--          pos += /** @type {any} */ (mapping.get(t)).nodeSize;
-+          const mapped = mapping.get(t);
-+          if (mapped == null) {
-+            return null
-+          }
-+          pos += mapped.nodeSize;
-         }
-       }
-       n = /** @type {Y.Item} */ (n.right);
-@@ -1633,7 +2133,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
-           if (contentType instanceof Y.XmlText) {
-             pos += contentType._length;
-           } else {
--            pos += /** @type {any} */ (mapping.get(contentType)).nodeSize;
-+            const mapped = mapping.get(contentType);
-+            if (mapped == null) {
-+              return null
-+            }
-+            pos += mapped.nodeSize;
-           }
-         }
-         n = n.right;
-@@ -1868,7 +2372,7 @@ function yXmlFragmentToProsemirrorJSON (xmlFragment) {
+  * @function
+  * @param {Y.XmlElement} yElement
+@@ -1720,6 +2226,10 @@ const createRelativePosition = (type, item) => {
+  */
+ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) => {
+   const decodedPos = Y.createAbsolutePositionFromRelativePosition(relPos, y);
++  return decodedPos?.type._item?.deleted ? null : projectPosition(decodedPos, documentType, mapping)
++};
++
++const projectPosition = (decodedPos, documentType, mapping) => {
+   if (decodedPos === null || (decodedPos.type !== documentType && !Y.isParentOf(documentType, decodedPos.type._item))) {
+     return null
+   }
+@@ -1777,11 +2287,7 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+     }
+     type = /** @type {Y.AbstractType} */ (parent);
+   }
+-  const absPos = pos - 1; // we don't count the most outer tag, because it is a fragment
+-  if (isMisresolvedTextPosition(y, relPos, absPos)) {
+-    return null
+-  }
+-  return absPos
++  return pos - 1
+ };
+
+ /**
+@@ -2276,7 +2782,7 @@ function yXmlFragmentToProsemirrorJSON (xmlFragment) {
          type: item.nodeName
        };
- 
+
 -      const attrs = item.getAttributes();
 +      const attrs = plainYAttrs(item.getAttributes());
        if (Object.keys(attrs).length) {
          response.attrs = attrs;
        }
+@@ -2654,45 +3160,17 @@ const yUndoPlugin = ({ protectedNodes = defaultProtectedNodes, trackedOrigins =
+     /**
+      * @returns {any}
+      */
+-    apply: (tr, val, oldState, state) => {
+-      const binding = ySyncPluginKey.getState(state).binding;
+-      const undoManager = val.undoManager;
++    apply: (tr, val) => {
++      const { undoManager } = val;
+       const hasUndoOps = undoManager.undoStack.length > 0;
+       const hasRedoOps = undoManager.redoStack.length > 0;
+-      if (binding) {
+-        return {
+-          undoManager,
+-          prevSel: getRelativeSelection(binding, oldState),
+-          hasUndoOps,
+-          hasRedoOps
+-        }
+-      } else {
+-        if (hasUndoOps !== val.hasUndoOps || hasRedoOps !== val.hasRedoOps) {
+-          return Object.assign({}, val, {
+-            hasUndoOps: undoManager.undoStack.length > 0,
+-            hasRedoOps: undoManager.redoStack.length > 0
+-          })
+-        } else { // nothing changed
+-          return val
+-        }
+-      }
++      return hasUndoOps === val.hasUndoOps && hasRedoOps === val.hasRedoOps
++        ? val
++        : { ...val, hasUndoOps, hasRedoOps }
+     }
+   },
+   view: view => {
+-    const ystate = ySyncPluginKey.getState(view.state);
+     const undoManager = yUndoPluginKey.getState(view.state).undoManager;
+-    undoManager.on('stack-item-added', ({ stackItem }) => {
+-      const binding = ystate.binding;
+-      if (binding) {
+-        stackItem.meta.set(binding, yUndoPluginKey.getState(view.state).prevSel);
+-      }
+-    });
+-    undoManager.on('stack-item-popped', ({ stackItem }) => {
+-      const binding = ystate.binding;
+-      if (binding) {
+-        binding.beforeTransactionSelection = stackItem.meta.get(binding) || binding.beforeTransactionSelection;
+-      }
+-    });
+     return {
+       destroy: () => {
+         undoManager.destroy();

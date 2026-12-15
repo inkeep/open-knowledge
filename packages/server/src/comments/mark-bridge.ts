@@ -8,10 +8,10 @@ import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 
 /**
- * UPSTREAM(@tiptap/y-tiptap@3.0.3): `marksToAttributes` keys a mark as `<name>` or, for a
+ * UPSTREAM(@tiptap/y-tiptap@3.0.7): `marksToAttributes` keys a mark as `<name>` or, for a
  * self-overlapping mark such as this one, `<name>--<attrsHash>`; a mark carried on an element node
  * is that same key behind the `ymark:` attribute prefix added by
- * `patches/@tiptap%2Fy-tiptap@3.0.3.patch`. `mark-bridge.test.ts` pins both
+ * `patches/@tiptap%2Fy-tiptap@3.0.7.patch`. `mark-bridge.test.ts` pins both
  * encodings against a real `updateYFragment` round trip, so an upgrade that re-spells them fails
  * there rather than silently dropping every comment anchor on the next rebuild.
  */

@@ -94,6 +94,15 @@ const sharedPlugins: NonNullable<UserConfig['plugins']> = [
     },
   },
   {
+    name: 'exclude-unused-editor-types',
+    resolveId(id, importer) {
+      if (id.startsWith('@tiptap/') && importer && /\.d\.[cm]?ts$/.test(importer)) {
+        return { id, external: true, moduleSideEffects: false };
+      }
+      return null;
+    },
+  },
+  {
     // pino stays value-bundled (see `alwaysBundlePureJsDeps` — the packaged
     // DMG cannot resolve it as a bare specifier). Its VALUE inlines fine, but
     // its TYPES cannot be inlined into cli's .d.mts: pino ships `export = pino`

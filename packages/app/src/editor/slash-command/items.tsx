@@ -26,7 +26,7 @@ import {
   Table2,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { setPendingAutoOpen } from './component-items';
+import { selectForAutoOpen } from './component-items';
 import { openEmojiPickerForEditor } from './emoji-picker-event';
 
 export interface SlashCommandContext {
@@ -375,12 +375,7 @@ export function getSlashCommandItems(): SlashCommandItem[] {
       command: ({ chain, state, editor, afterCommit }) => {
         const insertPos = state.selection.from;
         chain().insertMathInline('').run();
-        afterCommit(() => {
-          setPendingAutoOpen(insertPos);
-          requestAnimationFrame(() => {
-            editor.commands.setNodeSelection(insertPos);
-          });
-        });
+        afterCommit(() => selectForAutoOpen(editor, insertPos));
       },
       aliases: ['math', 'latex', 'equation', 'formula', 'katex', 'inlinemath'],
       preview: {

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { readJsoncOrError } from '../../../scripts/read-jsonc.mjs';
@@ -31,7 +31,16 @@ type Tally = { signature: string; count: number };
 type MissingTally = Tally & { origin: string; mechanism: string };
 type Baseline = { anyCeiling: number; unknownCeiling: number; exportedSymbols: string[] };
 
-const PINS = PINNED_THIRD_PARTY_INLINING_ARTIFACTS as Pin[];
+const PINS: Pin[] = [
+  {
+    origin: '@tiptap/core',
+    mechanism: 'Bundling the editor declarations lost the NodeConfig storage default.',
+    file: 'dist/index.d.mts',
+    code: 'TS2314',
+    message: "Generic type 'NodeConfig<Options, Storage>' requires 2 type argument(s).",
+    count: 2,
+  },
+];
 const BASELINE = PUBLISHED_SURFACE_BASELINE as Baseline;
 
 const asDiagnostics = (pinned: Pin[]): Diagnostic[] =>
@@ -422,10 +431,6 @@ interface ZodValidation {
 
 describe('the pass condition main() routes through', () => {
   const cleanRun = { status: 0, signal: null, stdout: '', stderr: '' };
-  // A live clean run carries the pinned diagnostics. `cleanRun` above has none and
-  // is kept for the cases that assert on a pin going missing; the liveness floor
-  // refuses an empty-pins run with no diagnostics, since nothing in it proves tsc
-  // opened the declaration.
   const livePinnedRun = {
     status: 2,
     signal: null,
@@ -513,7 +518,7 @@ describe('the pass condition main() routes through', () => {
     expect(result.code).toBe(1);
     expect(result.missing).toHaveLength(1);
     expect(result.missing[0]?.signature).toContain('TS2636');
-    expect(result.err.join('\n')).toContain('add a positive liveness assertion in the same change');
+    expect(result.err.join('\n')).toContain('--listFiles must include the published declaration');
   });
 
   it('does not claim the surface changed when only the diagnostics failed', () => {
@@ -626,6 +631,25 @@ describe('checkProjectFences', () => {
 });
 
 describe('the liveness floor under evaluate', () => {
+  it('requires the compiler to list this package’s declaration and rejects old editor errors', () => {
+    const root = resolve('package with spaces');
+    const file = join(root, 'dist/index.d.mts');
+    const check = (stdout: string, status = 0) =>
+      evaluate({
+        root,
+        declarationText: exportStatement(BASELINE.exportedSymbols),
+        run: { status, signal: null, stdout, stderr: '' },
+        pins: PINNED_THIRD_PARTY_INLINING_ARTIFACTS,
+        baseline: BASELINE,
+      });
+
+    expect(check(`${join(root, 'dep.d.ts')}\n${file}\n`).code).toBe(0);
+    expect(check(`${join(root, 'another/dist/index.d.mts')}\n`).code).toBe(1);
+    expect(check(`${file}\nunknown compiler output\n`).code).toBe(1);
+    const diagnostic = `dist/index.d.mts(10,2): error TS2314: ${PINS[0].message}`;
+    expect(check(`${diagnostic}\n${diagnostic}\n${file}\n`, 2).unexpected).toHaveLength(1);
+  });
+
   it('refuses a run with no diagnostics and no pins, which proves nothing was read', () => {
     const result = evaluate({
       root: '/tree',

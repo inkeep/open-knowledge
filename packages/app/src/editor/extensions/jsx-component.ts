@@ -38,6 +38,7 @@ export const JsxComponent = BaseJsxComponent.extend<{ docName: string }>({
   addNodeView() {
     return rebuiltWhenSelfClosingChanges(
       ReactNodeViewRenderer(JsxComponentView, {
+        trackNodeViewPosition: true,
         attrs: ({ node }): Record<string, string> =>
           isSelfClosingComponent(node) ? { ...SELF_CLOSING_BLOCK_ROOT_ATTRIBUTES } : {},
       }),
