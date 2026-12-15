@@ -198,7 +198,7 @@ export { deprecatedEpochMillisSchema, timestampSchema } from './timestamps.ts';
 export const ClientErrorSchema = z
   .object({
     code: z.string().meta({
-      description: `Stable kebab-case machine code from the [error list](${ERROR_PAGES_URL}). A refused /v1 call answers the name in its problem type, \`error.data.type\`, such as \`doc-not-found\`, also on a 401, 429, 503, timeout or cancellation, whose \`retryable\` and message still follow that status. An answer from an earlier server with no type gets the name for its \`reason\`, or else its kind, such as \`not-found\`, \`conflict\` or \`internal\`; other codes name the step that failed.`,
+      description: `Stable kebab-case machine code from the [error list](${ERROR_PAGES_URL}). For a refused /v1 call it is the answer's cause code in kebab case, such as \`plan-limit\` for \`PLAN_LIMIT\`, or, when the answer's code names the HTTP error, the name in the answer's \`data.type\`, such as \`doc-not-found\`, also on a 401, 429, 503, timeout or cancellation, whose \`retryable\` and message still follow that status. A cause code this build does not know gets its kind, such as \`conflict\`. An answer from an earlier server with no type gets the name for its \`reason\`, on a 404 the name for its \`data.resource\`, such as \`doc-not-found\`, or else its kind, such as \`not-found\`, \`conflict\` or \`internal\`; other codes name the step that failed.`,
     }),
     message: z.string().meta({ description: 'What happened and what to do next.' }),
     retryable: z.boolean().optional().meta({
@@ -206,7 +206,7 @@ export const ClientErrorSchema = z
     }),
     status: z.number().int().optional().meta({
       description:
-        'The HTTP status of the error code a refused /v1 call answered, 500 for a code this build does not recognize, or 400 when the connection refused the arguments before sending the call. MCP tools send it only with that refusal’s own `code`, never with a connection code such as `api-unavailable`.',
+        'The HTTP status a refused /v1 call answered with, also for a code this build does not recognize, or 400 when the connection refused the arguments before sending the call. MCP tools send it only with that refusal’s own `code`, never with a connection code such as `api-unavailable`.',
     }),
     reference: z.string().optional().meta({
       description:
