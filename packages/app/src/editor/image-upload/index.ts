@@ -19,9 +19,16 @@ import { encodeHrefPath } from '@inkeep/openknowledge-core/utils/resolve-interna
 import { i18n } from '@lingui/core';
 import { msg, t } from '@lingui/core/macro';
 import type { Editor } from '@tiptap/core';
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { NodeSelection, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model';
+import {
+  type EditorState,
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  type Transaction,
+} from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { type AnchoredRange, anchorRange, moveAnchoredRange } from '@/comments/anchored-range';
 import { renderFilePath } from '@/components/entity-name';
 import { WAITING_TO_UPLOAD_MESSAGE } from '@/components/file-status-copy';
 import { noteUploadedAssetLinks } from '@/lib/arriving-asset-links';
@@ -43,6 +50,7 @@ import { getEditorDocName, getEditorPageId } from '../extensions/doc-context.ts'
 import { getEditorSingleFileMode } from '../extensions/editor-mode-context.ts';
 import { placeCaretAfterPastedImage } from '../selection/place-caret.ts';
 import { mediaSrcOfAssetPath } from '../utils/media-src.ts';
+import { isYSyncTransaction, ySyncPositions } from '../ysync-positions.ts';
 import {
   type CloudUploadResult,
   type CloudUploadTarget,
@@ -75,10 +83,16 @@ import { messageCopy, toastUploadFailure, type UploadFailureCopy } from './uploa
 
 const uploadPluginKey = new PluginKey<UploadPluginState>('imageUpload');
 
+interface OwnedUploadLink {
+  readonly label: AnchoredRange;
+  readonly wrapper: AnchoredRange | null;
+  readonly insertedText: string;
+}
+
 interface UploadPluginState {
   decorations: DecorationSet;
   uploads: Map<string, number>;
-  links: Map<string, number>;
+  links: Map<string, OwnedUploadLink>;
 }
 
 const SKELETON_CLASS = 'image-upload-skeleton w-full h-40 rounded-md bg-foreground/10 my-2';
@@ -114,31 +128,158 @@ function createSkeletonWidget(file?: File): HTMLElement {
 type UploadMeta =
   | { type: 'add'; id: string; pos: number; widget: HTMLElement }
   | { type: 'remove'; id: string }
-  | { type: 'link'; id: string; pos: number }
+  | { type: 'link'; id: string; owned: OwnedUploadLink }
   | { type: 'unlink'; id: string };
 
-function linkPosAfter(tr: Transaction, pos: number): number {
-  const mapped = tr.mapping.mapResult(pos);
-  return mapped.deleted && tr.getMeta('uiEvent') === 'drop' ? tr.selection.from : mapped.pos;
+function unanchored(from: number, to: number): AnchoredRange {
+  return { from, to, relative: null };
+}
+
+function rangeAfter(
+  range: AnchoredRange,
+  tr: Transaction,
+  oldState: EditorState,
+): AnchoredRange | null {
+  const anchorable =
+    range.relative === null &&
+    !isYSyncTransaction(tr) &&
+    tr.getMeta('appendedTransaction') === undefined;
+  return moveAnchoredRange(
+    anchorable ? anchorRange(oldState, range.from, range.to) : range,
+    tr,
+    oldState,
+  );
+}
+
+function droppedCopyOf(
+  label: AnchoredRange,
+  tr: Transaction,
+  oldState: EditorState,
+): AnchoredRange | null {
+  if (tr.getMeta('uiEvent') !== 'drop') return null;
+  const offset = offsetInDeletedRange(label, tr);
+  if (offset === null) return null;
+  const content = oldState.doc.slice(label.from, label.to).content;
+  const size = label.to - label.from;
+  let best: number | null = null;
+  for (const inserted of insertedRanges(tr)) {
+    const expected = inserted.from + offset;
+    for (let at = inserted.from; at + size <= inserted.to; at++) {
+      const closer = best === null || Math.abs(at - expected) < Math.abs(best - expected);
+      if (closer && tr.doc.slice(at, at + size).content.eq(content)) best = at;
+    }
+  }
+  return best === null ? null : unanchored(best, best + size);
+}
+
+function offsetInDeletedRange(label: AnchoredRange, tr: Transaction): number | null {
+  let offset: number | null = null;
+  tr.mapping.maps.forEach((stepMap, index) => {
+    if (offset !== null) return;
+    const before = tr.mapping.slice(0, index);
+    const from = before.map(label.from, 1);
+    const to = before.map(label.to, -1);
+    stepMap.forEach((oldStart, oldEnd) => {
+      if (offset === null && oldStart <= from && to <= oldEnd) offset = from - oldStart;
+    });
+  });
+  return offset;
+}
+
+function ownedLinkAfter(
+  owned: OwnedUploadLink,
+  tr: Transaction,
+  oldState: EditorState,
+): OwnedUploadLink | null {
+  const label = rangeAfter(owned.label, tr, oldState) ?? droppedCopyOf(owned.label, tr, oldState);
+  if (label === null) return null;
+  const wrapper = owned.wrapper === null ? null : rangeAfter(owned.wrapper, tr, oldState);
+  return {
+    label: withTextTypedAtItsEdges(label, tr, oldState),
+    wrapper,
+    insertedText: owned.insertedText,
+  };
+}
+
+function linkMarkOf(node: ProseMirrorNode | null | undefined): Mark | undefined {
+  return node?.marks.find((mark) => mark.type.name === 'link');
+}
+
+function isTextCarrying(doc: ProseMirrorNode, from: number, to: number, link: Mark): boolean {
+  if (from >= to || !doc.resolve(from).sameParent(doc.resolve(to))) return false;
+  let carries = true;
+  doc.nodesBetween(from, to, (node) => {
+    if (node.isBlock) return true;
+    carries &&= node.isText && link.isInSet(node.marks);
+    return false;
+  });
+  return carries;
+}
+
+function remotelyInsertedRange(
+  tr: Transaction,
+  oldState: EditorState,
+): { from: number; to: number }[] {
+  const from = oldState.doc.content.findDiffStart(tr.doc.content);
+  const end = oldState.doc.content.findDiffEnd(tr.doc.content);
+  if (from === null || end === null) return [];
+  return [{ from, to: end.a < from ? from + end.b - end.a : end.b }];
+}
+
+function withTextTypedAtItsEdges(
+  label: AnchoredRange,
+  tr: Transaction,
+  oldState: EditorState,
+): AnchoredRange {
+  if (!tr.docChanged || tr.getMeta(uploadPluginKey) !== undefined) return label;
+  let { from, to } = label;
+  const typedRanges = isYSyncTransaction(tr)
+    ? remotelyInsertedRange(tr, oldState)
+    : insertedRanges(tr);
+  for (const typed of typedRanges) {
+    const atEnd = typed.from === to ? linkMarkOf(tr.doc.resolve(to).nodeBefore) : undefined;
+    const atStart = typed.to === from ? linkMarkOf(tr.doc.resolve(from).nodeAfter) : undefined;
+    if (atEnd !== undefined && isTextCarrying(tr.doc, typed.from, typed.to, atEnd)) to = typed.to;
+    else if (atStart !== undefined && isTextCarrying(tr.doc, typed.from, typed.to, atStart))
+      from = typed.from;
+  }
+  return from === label.from && to === label.to ? label : unanchored(from, to);
+}
+
+function holdsUnanchoredLink(state: EditorState): boolean {
+  const links = uploadPluginKey.getState(state)?.links.values() ?? [];
+  for (const { label, wrapper } of links) {
+    if (label.relative === null || wrapper?.relative === null) return true;
+  }
+  return false;
 }
 
 export const uploadDecorationPlugin = new Plugin<UploadPluginState>({
   key: uploadPluginKey,
+
+  view: () => ({
+    update(view) {
+      if (ySyncPositions(view.state) !== null && holdsUnanchoredLink(view.state)) {
+        view.dispatch(view.state.tr);
+      }
+    },
+  }),
 
   state: {
     init() {
       return { decorations: DecorationSet.empty, uploads: new Map(), links: new Map() };
     },
 
-    apply(tr, prev) {
+    apply(tr, prev, oldState) {
       const mappedDecorations = prev.decorations.map(tr.mapping, tr.doc);
       const mappedUploads = new Map<string, number>();
       for (const [id, pos] of prev.uploads) {
         mappedUploads.set(id, tr.mapping.map(pos));
       }
-      const mappedLinks = new Map<string, number>();
-      for (const [id, pos] of prev.links) {
-        mappedLinks.set(id, linkPosAfter(tr, pos));
+      const mappedLinks = new Map<string, OwnedUploadLink>();
+      for (const [id, owned] of prev.links) {
+        const moved = ownedLinkAfter(owned, tr, oldState);
+        if (moved !== null) mappedLinks.set(id, moved);
       }
 
       const meta = tr.getMeta(uploadPluginKey) as UploadMeta | undefined;
@@ -147,7 +288,7 @@ export const uploadDecorationPlugin = new Plugin<UploadPluginState>({
       }
 
       if (meta.type === 'link') {
-        mappedLinks.set(meta.id, meta.pos);
+        mappedLinks.set(meta.id, meta.owned);
         const skeleton = mappedDecorations.find(
           undefined,
           undefined,
@@ -698,24 +839,45 @@ function pagePathOf(path: string): string | undefined {
   return isPagePath(path) ? path : undefined;
 }
 
-function insertedJsxPos(tr: Transaction, resolvedSrc: string): number | undefined {
-  let found: number | undefined;
+function insertedRanges(tr: Transaction): { from: number; to: number }[] {
+  const ranges: { from: number; to: number }[] = [];
   tr.mapping.maps.forEach((stepMap, index) => {
     const later = tr.mapping.slice(index + 1);
     stepMap.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-      const from = later.map(newStart, -1);
-      const to = later.map(newEnd, 1);
-      tr.doc.nodesBetween(from, to, (node, pos) => {
-        if (found !== undefined) return false;
-        if (pos < from || node.type.name !== 'jsxComponent') return true;
-        const props = node.attrs.props as Record<string, unknown> | null | undefined;
-        if (props?.src !== resolvedSrc) return true;
-        found = pos;
-        return false;
-      });
+      ranges.push({ from: later.map(newStart, -1), to: later.map(newEnd, 1) });
     });
   });
+  return ranges;
+}
+
+function insertedJsxNode(tr: Transaction, resolvedSrc: string): OwnedUploadLink | undefined {
+  let found: OwnedUploadLink | undefined;
+  for (const { from, to } of insertedRanges(tr)) {
+    tr.doc.nodesBetween(from, to, (node, pos) => {
+      if (found !== undefined) return false;
+      if (pos < from || node.type.name !== 'jsxComponent') return true;
+      const props = node.attrs.props as Record<string, unknown> | null | undefined;
+      if (props?.src !== resolvedSrc) return true;
+      found = { label: unanchored(pos, pos + node.nodeSize), wrapper: null, insertedText: '' };
+      return false;
+    });
+  }
   return found;
+}
+
+function insertedContent(tr: Transaction): OwnedUploadLink | undefined {
+  const [created] = insertedRanges(tr);
+  if (created === undefined) return undefined;
+  const { from, to } = created;
+  const node = tr.doc.nodeAt(from);
+  if (node?.isTextblock && node.content.size > 0 && from + node.nodeSize === to) {
+    return {
+      label: unanchored(from + 1, to - 1),
+      wrapper: unanchored(from, to),
+      insertedText: tr.doc.textBetween(from + 1, to - 1),
+    };
+  }
+  return { label: unanchored(from, to), wrapper: null, insertedText: tr.doc.textBetween(from, to) };
 }
 
 function insertUploadedLink(
@@ -737,8 +899,10 @@ function insertUploadedLink(
   const resolvedSrc = `/${assetContentPath}`;
   const mediaSrc = mediaSrcOfAssetPath(assetContentPath);
 
-  const trackAt = (target: Transaction, pos: number) => {
-    if (link.track) target.setMeta(uploadPluginKey, { type: 'link', id: uploadId, pos });
+  const track = (target: Transaction, owned: OwnedUploadLink | undefined) => {
+    if (link.track && owned !== undefined) {
+      target.setMeta(uploadPluginKey, { type: 'link', id: uploadId, owned });
+    }
   };
 
   if (shape.kind === 'jsx-file') {
@@ -780,8 +944,7 @@ function insertUploadedLink(
         if (inserted?.type.name === 'jsxComponent') {
           chainTr.setSelection(NodeSelection.create(chainTr.doc, realPos));
         }
-        const insertedPos = insertedJsxPos(chainTr, resolvedSrc);
-        if (insertedPos !== undefined) trackAt(chainTr, insertedPos);
+        track(chainTr, insertedJsxNode(chainTr, resolvedSrc));
         return true;
       })
       .run();
@@ -813,8 +976,7 @@ function insertUploadedLink(
           chainTr.setSelection(NodeSelection.create(chainTr.doc, realPos));
         }
         if (link.pasted) placeCaretAfterPastedImage(chainTr);
-        const insertedPos = insertedJsxPos(chainTr, mediaSrc);
-        if (insertedPos !== undefined) trackAt(chainTr, insertedPos);
+        track(chainTr, insertedJsxNode(chainTr, mediaSrc));
         return true;
       })
       .run();
@@ -859,43 +1021,77 @@ function insertUploadedLink(
       tr.insert(mappedPos, state.schema.text(escapeNameForDisplay(fileName)));
     }
   }
-  trackAt(tr, mappedPos);
+  track(tr, insertedContent(tr));
 
   editor.view.dispatch(tr);
 }
 
-function isOwnUploadLink(node: ProseMirrorNode, path: string, relPath: string): boolean {
-  if (node.type.name === 'jsxComponent') {
-    const props = node.attrs.props as Record<string, unknown> | null | undefined;
-    return props?.src === `/${path}` || props?.src === mediaSrcOfAssetPath(path);
-  }
-  if (node.type.name === 'wikiLinkEmbed') return node.attrs.resolvedSrc === `/${path}`;
-  if (node.isText)
-    return node.marks.some((mark) => mark.type.name === 'link' && mark.attrs.href === relPath);
-  return false;
-}
+type OwnUploadLinkHit =
+  | { readonly kind: 'linkedText'; readonly mark: Mark }
+  | {
+      readonly kind: 'jsxComponent' | 'wikiLinkEmbed';
+      readonly node: ProseMirrorNode;
+      readonly pos: number;
+    };
 
-function findOwnUploadLink(
-  doc: ProseMirrorNode,
-  trackedPos: number | undefined,
+function ownUploadLinkAt(
+  node: ProseMirrorNode,
+  pos: number,
   path: string,
   relPath: string,
-): { from: number; to: number } | undefined {
-  if (trackedPos !== undefined && trackedPos >= 0 && trackedPos < doc.content.size) {
-    const node = doc.nodeAt(trackedPos);
-    if (node && isOwnUploadLink(node, path, relPath))
-      return { from: trackedPos, to: trackedPos + node.nodeSize };
+): OwnUploadLinkHit | undefined {
+  if (node.type.name === 'jsxComponent') {
+    const props = node.attrs.props as Record<string, unknown> | null | undefined;
+    return props?.src === `/${path}` || props?.src === mediaSrcOfAssetPath(path)
+      ? { kind: 'jsxComponent', node, pos }
+      : undefined;
   }
-  let found: { from: number; to: number } | undefined;
-  doc.descendants((node, pos) => {
-    if (found !== undefined) return false;
-    if (isOwnUploadLink(node, path, relPath)) {
-      found = { from: pos, to: pos + node.nodeSize };
-      return false;
-    }
-    return true;
+  if (node.type.name === 'wikiLinkEmbed')
+    return node.attrs.resolvedSrc === `/${path}` ? { kind: 'wikiLinkEmbed', node, pos } : undefined;
+  if (!node.isText) return undefined;
+  const mark = node.marks.find(
+    (candidate) => candidate.type.name === 'link' && candidate.attrs.href === relPath,
+  );
+  return mark === undefined ? undefined : { kind: 'linkedText', mark };
+}
+
+function ownUploadLinkIn(
+  doc: ProseMirrorNode,
+  label: AnchoredRange,
+  path: string,
+  relPath: string,
+): OwnUploadLinkHit | undefined {
+  let hit: OwnUploadLinkHit | undefined;
+  doc.nodesBetween(label.from, label.to, (node, pos) => {
+    if (hit !== undefined) return false;
+    hit = ownUploadLinkAt(node, pos, path, relPath);
+    return hit === undefined;
   });
-  return found;
+  return hit;
+}
+
+function onlyShortens(text: string, original: string): boolean {
+  const kept = [...text];
+  let next = 0;
+  for (const char of original) if (kept[next] === char) next += 1;
+  return next === kept.length;
+}
+
+function removeOwnLabel(tr: Transaction, owned: OwnedUploadLink, hit: OwnUploadLinkHit): void {
+  if (hit.kind !== 'linkedText') {
+    tr.delete(hit.pos, hit.pos + hit.node.nodeSize);
+    return;
+  }
+  const { from, to } = owned.label;
+  if (onlyShortens(tr.doc.textBetween(from, to), owned.insertedText)) tr.delete(from, to);
+  else tr.removeMark(from, to, hit.mark);
+}
+
+function removeEmptyWrapper(tr: Transaction, wrapper: AnchoredRange | null): void {
+  if (wrapper === null) return;
+  const from = tr.mapping.map(wrapper.from, 1);
+  const node = tr.doc.nodeAt(from);
+  if (node?.isTextblock && node.content.size === 0) tr.delete(from, from + node.nodeSize);
 }
 
 function removeOwnUploadLink(
@@ -906,15 +1102,16 @@ function removeOwnUploadLink(
   { undoable = true }: { readonly undoable?: boolean } = {},
 ): void {
   const { state } = editor;
-  const trackedPos = uploadPluginKey.getState(state)?.links.get(uploadId);
-  const range = findOwnUploadLink(
-    state.doc,
-    trackedPos,
-    path,
-    uploadedFileHref(path, parentDocName),
-  );
+  const owned = uploadPluginKey.getState(state)?.links.get(uploadId);
   const tr = state.tr.setMeta(uploadPluginKey, { type: 'unlink', id: uploadId });
-  if (range !== undefined) tr.delete(range.from, range.to);
+  const hit =
+    owned === undefined
+      ? undefined
+      : ownUploadLinkIn(state.doc, owned.label, path, uploadedFileHref(path, parentDocName));
+  if (owned !== undefined && hit !== undefined) {
+    removeOwnLabel(tr, owned, hit);
+    removeEmptyWrapper(tr, owned.wrapper);
+  }
   if (!undoable) tr.setMeta('addToHistory', false);
   editor.view.dispatch(tr);
 }
@@ -927,36 +1124,48 @@ function retargetOwnUploadLink(
   toPath: string,
 ): void {
   const { state } = editor;
-  const trackedPos = uploadPluginKey.getState(state)?.links.get(uploadId);
-  if (trackedPos === undefined || trackedPos < 0 || trackedPos >= state.doc.content.size) return;
-  const node = state.doc.nodeAt(trackedPos);
-  if (!node || !isOwnUploadLink(node, fromPath, uploadedFileHref(fromPath, parentDocName))) return;
+  const owned = uploadPluginKey.getState(state)?.links.get(uploadId);
+  if (owned === undefined) return;
+  const hit = ownUploadLinkIn(
+    state.doc,
+    owned.label,
+    fromPath,
+    uploadedFileHref(fromPath, parentDocName),
+  );
+  if (hit === undefined) return;
   const tr = state.tr;
-  if (node.type.name === 'jsxComponent') {
-    const props: Record<string, unknown> = {
-      ...(node.attrs.props as Record<string, unknown>),
-      src: mediaSrcOfAssetPath(toPath),
-    };
-    if (node.attrs.componentName === 'WikiEmbedFile') {
-      props.src = `/${toPath}`;
-      props.target = toPath;
+  switch (hit.kind) {
+    case 'linkedText': {
+      const { from, to } = owned.label;
+      tr.removeMark(from, to, hit.mark).addMark(
+        from,
+        to,
+        hit.mark.type.create({ ...hit.mark.attrs, href: uploadedFileHref(toPath, parentDocName) }),
+      );
+      break;
     }
-    tr.setNodeMarkup(trackedPos, null, { ...node.attrs, props, sourceDirty: true });
-  } else if (node.type.name === 'wikiLinkEmbed') {
-    tr.setNodeMarkup(trackedPos, null, {
-      ...node.attrs,
-      target: toPath,
-      resolvedSrc: `/${toPath}`,
-    });
-  } else {
-    const linkMark = node.marks.find((mark) => mark.type.name === 'link');
-    if (linkMark === undefined) return;
-    const end = trackedPos + node.nodeSize;
-    tr.removeMark(trackedPos, end, linkMark.type).addMark(
-      trackedPos,
-      end,
-      linkMark.type.create({ ...linkMark.attrs, href: uploadedFileHref(toPath, parentDocName) }),
-    );
+    case 'jsxComponent': {
+      const { node, pos } = hit;
+      const props: Record<string, unknown> = {
+        ...(node.attrs.props as Record<string, unknown>),
+        src: mediaSrcOfAssetPath(toPath),
+      };
+      if (node.attrs.componentName === 'WikiEmbedFile') {
+        props.src = `/${toPath}`;
+        props.target = toPath;
+      }
+      tr.setNodeMarkup(pos, null, { ...node.attrs, props, sourceDirty: true });
+      break;
+    }
+    case 'wikiLinkEmbed':
+      tr.setNodeMarkup(hit.pos, null, {
+        ...hit.node.attrs,
+        target: toPath,
+        resolvedSrc: `/${toPath}`,
+      });
+      break;
+    default:
+      hit satisfies never;
   }
   editor.view.dispatch(tr);
 }
