@@ -572,7 +572,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.requestHeaders).toBeNull();
     expect(rig.clock.setTimeout).toHaveBeenCalledTimes(3);
@@ -606,7 +606,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.requestHeaders).toBeNull();
   });
@@ -659,7 +659,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).not.toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
@@ -684,7 +684,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
 
     const checkObservations: Array<{
@@ -717,7 +717,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(
       rig.updater.setFeedURL.mock.calls.filter(
@@ -741,7 +741,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).not.toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
@@ -770,7 +770,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).not.toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
@@ -821,7 +821,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).not.toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
@@ -1001,7 +1001,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
       expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
         provider: 'github',
         owner: 'inkeep',
-        repo: 'open-knowledge',
+        repo: 'openknowledge',
       });
 
       fireTimerFor(rig.clock, UPDATE_CHECK_INTERVAL_MS);
@@ -1368,7 +1368,7 @@ describe('major-version veto on update-available', () => {
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
     expect(rig.dispatches).toContain('major-version-blocked' as DispatchKind);
