@@ -849,6 +849,7 @@ jobs:
     name: Publish to npm (${{ github.event.action || github.event_name }})
     needs: [cut-commit, build, release]
     if: github.event.action == 'publish-stable' || needs.build.outputs.run_beta == 'true'
+    environment: npm-publish
     runs-on: ubuntu-26.04
     cache-mode: none
     timeout-minutes: 10

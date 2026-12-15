@@ -11,10 +11,10 @@ name: Draft release janitor
 # The gate must exceed desktop-release.yml's SEQUENTIAL CRITICAL PATH, not any
 # single job's timeout. build-macos deliberately does NOT need prepare (it is
 # self-contained, per its own comment), so those overlap and only the longer leg
-# counts: build-macos (75) -> publish-assets (20) -> finalize (15) = 110 minutes
+# counts: build-macos (75) -> publish-assets (25) -> finalize (15) = 115 minutes
 # worst case. publish-assets needs every build and finalize needs publish-assets;
 # build-windows and build-linux each finish at 30+45=75, inside the mac leg.
-# STUCK_DRAFT_MAX_AGE_SECONDS is 10800 (180 min), clearing 110 with margin for
+# STUCK_DRAFT_MAX_AGE_SECONDS is 10800 (180 min), clearing 115 with margin for
 # cold caches and build-macos's one retry. An earlier 5400 was derived from
 # build-macos's 75-minute timeout alone and did not cover the path.
 
