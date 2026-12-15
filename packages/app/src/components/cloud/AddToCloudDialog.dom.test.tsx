@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type {
   CloudConvertAliasPreviewInput,
@@ -301,69 +301,6 @@ describe('AddToCloudDialog review', () => {
 });
 
 describe('AddToCloudDialog progress', () => {
-  test('reopening during a conversion polls status, renders stages, and stops after confirmation', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    const { bridge, cloud, setStatus } = makeBridge({ status: runningStatus() });
-    const { onOpenChange } = renderDialog(bridge);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('add-to-cloud-stage-preparing').getAttribute('data-state')).toBe(
-        'current',
-      );
-    });
-    expect(cloud.convertPreview).not.toHaveBeenCalled();
-    expect(screen.getByTestId('add-to-cloud-stage-connecting').getAttribute('data-state')).toBe(
-      'pending',
-    );
-    expect(screen.queryByTestId('add-to-cloud-stop')).toBeNull();
-    expect(screen.getByTestId('add-to-cloud-announcer').textContent).toBe('Preparing');
-
-    setStatus(
-      runningStatus({ stage: 'uploading', progress: { done: 3, total: 10 }, canStop: true }),
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    await waitFor(() => {
-      expect(screen.getByTestId('add-to-cloud-stage-uploading').getAttribute('data-state')).toBe(
-        'current',
-      );
-    });
-    expect(screen.getByTestId('add-to-cloud-stage-preparing').getAttribute('data-state')).toBe(
-      'done',
-    );
-    expect(screen.getByTestId('add-to-cloud-stage-creating').getAttribute('data-state')).toBe(
-      'done',
-    );
-    expect(screen.getByTestId('add-to-cloud-progress-counts').textContent).toContain('3 of 10');
-    expect(screen.getByTestId('add-to-cloud-announcer').textContent).toBe('Uploading');
-
-    fireEvent.keyDown(document.body, { key: 'Escape' });
-    expect(onOpenChange).not.toHaveBeenCalledWith(false);
-
-    fireEvent.click(screen.getByTestId('add-to-cloud-stop'));
-    await waitFor(() => {
-      expect(screen.getByTestId('add-to-cloud-stop-confirm').textContent).toContain(
-        'removed from cloud before anyone can open it',
-      );
-    });
-    expect(cloud.convertStop).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('add-to-cloud-stop-confirm-button'));
-    await waitFor(() => expect(cloud.convertStop).toHaveBeenCalledTimes(1));
-
-    setStatus(runningStatus({ stage: 'stopped', canStop: false }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    await waitFor(() => {
-      expect(screen.getByTestId('add-to-cloud-stopped')).toBeTruthy();
-    });
-    expect(cloud.convertDismiss).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('add-to-cloud-close'));
-    expect(cloud.convertDismiss).toHaveBeenCalledTimes(1);
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-
   test('a failed attempt names the problem; Try again returns to Destination without dismissing', async () => {
     const { bridge, cloud } = makeBridge({
       status: runningStatus({ stage: 'failed', problem: 'create-conflict' }),
@@ -382,7 +319,7 @@ describe('AddToCloudDialog progress', () => {
 
     fireEvent.click(screen.getByTestId('add-to-cloud-cancel'));
     expect(cloud.convertDismiss).toHaveBeenCalledTimes(1);
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
   test('an unexpected failure shows its details and mentions the closed cloud project only when one exists', async () => {

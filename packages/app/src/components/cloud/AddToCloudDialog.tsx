@@ -192,12 +192,14 @@ export function AddToCloudDialog({
   const startErrorId = `${idPrefix}-start-error`;
   const stopErrorId = `${idPrefix}-stop-error`;
   const resumeErrorId = `${idPrefix}-resume-error`;
+  const closeErrorId = `${idPrefix}-close-error`;
 
   const [state, send] = useReducer(transitionAddToCloud, IDLE_ADD_TO_CLOUD);
   const [destination, setDestination] = useState<Destination>(EMPTY_DESTINATION);
   const [nameTouched, setNameTouched] = useState(false);
   const [destinationSubmitted, setDestinationSubmitted] = useState(false);
   const [reviewWhenChecked, setReviewWhenChecked] = useState(false);
+  const [closing, setClosing] = useState<'idle' | 'pending' | 'failed'>('idle');
   const openPhase = useBrainOpenState().phase;
 
   const titleRef = useRef<HTMLHeadingElement | null>(null);
@@ -207,6 +209,7 @@ export function AddToCloudDialog({
   const popupRef = useRef<HTMLDivElement | null>(null);
   const startButtonRef = useRef<HTMLButtonElement | null>(null);
   const checkingAgainRef = useRef(false);
+  const timesLeftRef = useRef(0);
   const focusReturn = useDialogFocusReturn(open, popupRef);
   const signedInOnOpenRef = useRef(false);
 
@@ -220,6 +223,7 @@ export function AddToCloudDialog({
       setNameTouched(false);
       setDestinationSubmitted(false);
       setReviewWhenChecked(false);
+      setClosing('idle');
     }
   }
 
@@ -315,6 +319,8 @@ export function AddToCloudDialog({
   const resuming = run?.handoff.kind === 'resuming';
   const resumeFailed = run?.handoff.kind === 'failed';
   const canStop = status?.canStop === true;
+  const closePending = closing === 'pending';
+  const closeFailed = closing === 'failed';
 
   const preview = setup !== null ? previewOf(setup.preview) : null;
   const workspaces = preview?.workspaces ?? [];
@@ -437,15 +443,31 @@ export function AddToCloudDialog({
   });
   useEffect(() => subscribeEditingResumed(askAgainOnceOpen), []);
 
-  const closeDialog = () => {
-    if (dismissesOnClose(state)) {
-      void bridge.cloud.convertDismiss().catch((error: unknown) => {
-        console.warn('[AddToCloudDialog] convertDismiss failed:', error);
-      });
-    }
+  const leave = () => {
+    timesLeftRef.current += 1;
     forgetAddToCloudResume();
     send({ kind: 'closed' });
     onOpenChange(false);
+  };
+
+  const closeDialog = async (leaveIfRefused = false) => {
+    if (dismissesOnClose(state)) {
+      const timesLeft = timesLeftRef.current;
+      let refused = false;
+      setClosing('pending');
+      try {
+        await bridge.cloud.convertDismiss();
+      } catch (error) {
+        console.warn('[AddToCloudDialog] convertDismiss failed:', error);
+        refused = true;
+      }
+      if (timesLeftRef.current !== timesLeft) return;
+      if (refused && !leaveIfRefused) {
+        setClosing('failed');
+        return;
+      }
+    }
+    leave();
   };
 
   const onDialogOpenChange = (next: boolean) => {
@@ -454,7 +476,8 @@ export function AddToCloudDialog({
       return;
     }
     if (starting || runActive) return;
-    closeDialog();
+    if (closePending) leave();
+    else void closeDialog(closeFailed);
   };
 
   const onReview = () => {
@@ -504,11 +527,17 @@ export function AddToCloudDialog({
   };
 
   const startable =
-    setup !== null && canStart(setup) && selectedWorkspace !== null && alias !== null && !blocked;
+    setup !== null &&
+    canStart(setup) &&
+    selectedWorkspace !== null &&
+    alias !== null &&
+    !blocked &&
+    !closePending;
 
   const onStart = async () => {
     if (!startable || preview === null || selectedWorkspace === null || alias === null) return;
     send({ kind: 'start-chosen' });
+    setClosing('idle');
     let result: CloudConvertStartResult | null = null;
     try {
       const branches =
@@ -539,13 +568,14 @@ export function AddToCloudDialog({
   };
 
   const onRetry = () => {
+    setClosing('idle');
     setDestinationSubmitted(false);
     focusNameOnReadyRef.current = true;
     aliasPreview.refresh();
     send({ kind: 'retry-chosen' });
   };
 
-  const resumable = run !== null && canResume(run);
+  const resumable = run !== null && canResume(run) && !closePending;
 
   const onResume = async () => {
     if (!resumable) return;
@@ -671,6 +701,10 @@ export function AddToCloudDialog({
   useFailureToast(startError === null ? null : t(START_FAILURE_COPY[startError]));
   useFailureToast(stopFailed ? t`Couldn't stop setup. Try again.` : null);
   useFailureToast(resumeFailed ? t(resumeFailedCopy) : null);
+  const closeFailure = closeFailed
+    ? t`Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again.`
+    : null;
+  useFailureToast(closeFailure);
   const startErrorBox =
     startError === null ? null : (
       <DialogFailureMessage>
@@ -967,6 +1001,18 @@ export function AddToCloudDialog({
               </p>
             </DialogFailureMessage>
           ) : null}
+          {closeFailure !== null ? (
+            <DialogFailureMessage>
+              <p
+                id={closeErrorId}
+                role="alert"
+                className="text-1sm text-destructive"
+                data-testid="add-to-cloud-close-error"
+              >
+                {closeFailure}
+              </p>
+            </DialogFailureMessage>
+          ) : null}
         </DialogBody>
 
         <DialogFooter>
@@ -975,10 +1021,17 @@ export function AddToCloudDialog({
               <Button
                 type="button"
                 variant="outline"
-                onClick={closeDialog}
+                onClick={() => void closeDialog()}
+                disabled={closePending}
+                focusableWhenDisabled
+                aria-describedby={closeFailed ? closeErrorId : undefined}
+                aria-busy={closePending || undefined}
                 data-testid="add-to-cloud-cancel"
               >
-                <Trans>Cancel</Trans>
+                {closePending ? <Spinner aria-hidden="true" role="presentation" /> : null}
+                <span>
+                  <Trans>Cancel</Trans>
+                </span>
               </Button>
               {signInOffered ? (
                 <Button
@@ -1067,10 +1120,17 @@ export function AddToCloudDialog({
                 <Button
                   type="button"
                   variant={terminalStage === 'ready' ? 'default' : 'outline'}
-                  onClick={closeDialog}
+                  onClick={() => void closeDialog()}
+                  disabled={closePending}
+                  focusableWhenDisabled
+                  aria-describedby={closeFailed ? closeErrorId : undefined}
+                  aria-busy={closePending || undefined}
                   data-testid="add-to-cloud-close"
                 >
-                  <Trans>Close</Trans>
+                  {closePending ? <Spinner aria-hidden="true" role="presentation" /> : null}
+                  <span>
+                    <Trans>Close</Trans>
+                  </span>
                 </Button>
               )}
               {handoffPending ? (
@@ -1088,12 +1148,22 @@ export function AddToCloudDialog({
                   </span>
                 </Button>
               ) : terminalStage === 'needs-attention' || terminalStage === 'failed' ? (
-                <Button type="button" onClick={onRetry} data-testid="add-to-cloud-retry">
+                <Button
+                  type="button"
+                  onClick={onRetry}
+                  disabled={closePending}
+                  data-testid="add-to-cloud-retry"
+                >
                   <Trans>Try again</Trans>
                 </Button>
               ) : null}
               {terminalStage === 'stopped' ? (
-                <Button type="button" onClick={onRetry} data-testid="add-to-cloud-start-again">
+                <Button
+                  type="button"
+                  onClick={onRetry}
+                  disabled={closePending}
+                  data-testid="add-to-cloud-start-again"
+                >
                   <Trans>Start again</Trans>
                 </Button>
               ) : null}

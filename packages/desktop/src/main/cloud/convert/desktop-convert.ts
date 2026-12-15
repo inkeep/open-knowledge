@@ -175,8 +175,7 @@ export function createDesktopConvertCoordinator(
     ...(input.branchProposal === undefined ? {} : { branchProposal: input.branchProposal }),
     closeWindow: input.closeWindow,
     reopenLocalBrain: async (source, recipient) => {
-      if (recipient !== 'folder') knownWindows.delete(source.windowId);
-      if (recipient === 'replace') await input.closeWindow(source.windowId);
+      if (recipient === 'origin') knownWindows.delete(source.windowId);
       await input.openLocalBrain(source.projectPath, recipient === 'origin' ? source : undefined);
     },
     forgetLocalRecent: input.forgetLocalRecent,

@@ -4888,6 +4888,9 @@ msgstr "Nie udało się zmienić nazwy {fileName}. Nadal jest zapisany na tym ur
 msgid "Couldn't rename {oldName} to {newName}."
 msgstr "Nie udało się zmienić nazwy {oldName} na {newName}."
 
+msgid "Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again."
+msgstr "Nie udało się ponownie otworzyć tego mózgu na tym komputerze. Zamknij każdą inną aplikację lub narzędzie, które go używa, a potem ponownie zamknij to okno."
+
 msgid "Couldn't resend the invitation to {email}. If it was accepted, declined or canceled, it leaves the list. Otherwise, try again."
 msgstr "Nie udało się ponownie wysłać zaproszenia do {email}. Jeśli zostało przyjęte, odrzucone lub anulowane, zniknie z listy. W przeciwnym razie spróbuj ponownie."
 

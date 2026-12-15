@@ -177,7 +177,7 @@ export interface CloudConvertCoordinatorDeps {
   readonly closeWindow: (webContentsId: number) => Promise<void>;
   readonly reopenLocalBrain: (
     source: ConvertWindowBrain,
-    recipient: 'origin' | 'folder' | 'replace',
+    recipient: 'origin' | 'folder',
   ) => Promise<void>;
   readonly forgetLocalRecent: (brainPath: string) => void;
   readonly journal: ConversionJournal;
@@ -1190,6 +1190,44 @@ export function createCloudConvertCoordinator(
     );
   }
 
+  async function clearMovingMarker(host: ConvertHostClient, attempt: Attempt): Promise<void> {
+    try {
+      await host.request({ kind: 'clear', project: attempt.project });
+    } catch (err) {
+      deps.logger.warn(
+        { attemptId: attempt.id, err: errorMessage(err) },
+        'cloud.convert.clear-markers-failed',
+      );
+      throw err;
+    }
+    send(attempt, { kind: 'local-restored' });
+    attempt.localAvailable = true;
+    deps.logger.info({ attemptId: attempt.id }, 'cloud.convert.markers-cleared');
+    dropSealedRecords(attempt);
+  }
+
+  function dropSealedRecords(attempt: Attempt): void {
+    try {
+      for (const entry of deps.journal.list()) {
+        if (entry.state !== 'sealed' || entry.projectPath !== attempt.projectPath) continue;
+        deps.journal.remove(entry.attemptId);
+        deps.logger.info(
+          {
+            attemptId: attempt.id,
+            droppedAttemptId: entry.attemptId,
+            brainId: entry.cloudProjectId,
+          },
+          'cloud.convert.sealed-record-dropped',
+        );
+      }
+    } catch (err) {
+      deps.logger.warn(
+        { attemptId: attempt.id, err: errorMessage(err) },
+        'cloud.convert.sealed-record-drop-failed',
+      );
+    }
+  }
+
   async function cleanupBeforeSeal(host: ConvertHostClient, attempt: Attempt): Promise<void> {
     let aborted = attempt.state.holds.cloud === 'none';
     if (attempt.state.holds.cloud === 'importing') {
@@ -1232,16 +1270,7 @@ export function createCloudConvertCoordinator(
       }
     }
     if (attempt.state.holds.local === 'moving') {
-      try {
-        await host.request({ kind: 'clear', project: attempt.project });
-        send(attempt, { kind: 'local-restored' });
-        attempt.localAvailable = true;
-      } catch (err) {
-        deps.logger.warn(
-          { attemptId: attempt.id, err: errorMessage(err) },
-          'cloud.convert.clear-markers-failed',
-        );
-      }
+      await clearMovingMarker(host, attempt).catch(() => {});
     } else if (attempt.state.holds.local === 'stopped') {
       try {
         attempt.localAvailable =
@@ -1774,13 +1803,23 @@ export function createCloudConvertCoordinator(
         return;
       }
       dismissing.add(attempt);
+      if (attempt.state.holds.local !== 'serving' && !attempt.localAvailable) {
+        const host = deps.host();
+        try {
+          await clearMovingMarker(host, attempt);
+        } catch (err) {
+          if (dismissing.delete(attempt)) current ??= attempt;
+          throw err;
+        } finally {
+          host.dispose();
+        }
+      }
       await releaseLeftover(attempt.account);
       if (!dismissing.delete(attempt) || attempt.state.holds.local === 'serving') return;
-      if (event.sender.id !== attempt.windowId) {
-        await deps.reopenLocalBrain(attempt, 'folder');
-        return;
-      }
-      await deps.reopenLocalBrain(attempt, attempt.localAvailable ? 'origin' : 'replace');
+      await deps.reopenLocalBrain(
+        attempt,
+        event.sender.id === attempt.windowId ? 'origin' : 'folder',
+      );
     },
 
     async resume(): Promise<void> {

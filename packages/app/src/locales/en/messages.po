@@ -4888,6 +4888,9 @@ msgstr "Couldn’t rename {fileName}. It’s still saved on this device under it
 msgid "Couldn't rename {oldName} to {newName}."
 msgstr "Couldn't rename {oldName} to {newName}."
 
+msgid "Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again."
+msgstr "Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again."
+
 msgid "Couldn't resend the invitation to {email}. If it was accepted, declined or canceled, it leaves the list. Otherwise, try again."
 msgstr "Couldn't resend the invitation to {email}. If it was accepted, declined or canceled, it leaves the list. Otherwise, try again."
 

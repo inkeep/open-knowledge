@@ -4888,6 +4888,9 @@ msgstr "{fileName}의 이름을 변경할 수 없습니다. 이 기기에 이전
 msgid "Couldn't rename {oldName} to {newName}."
 msgstr "{oldName}의 이름을 {newName}(으)로 바꿀 수 없습니다."
 
+msgid "Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again."
+msgstr "이 컴퓨터에서 이 브레인을 다시 열 수 없습니다. 이 브레인을 사용 중인 다른 앱이나 도구를 닫은 뒤 이 대화 상자를 다시 닫으세요."
+
 msgid "Couldn't resend the invitation to {email}. If it was accepted, declined or canceled, it leaves the list. Otherwise, try again."
 msgstr "{email}님에게 초대를 다시 보낼 수 없습니다. 초대가 수락, 거절 또는 취소되었다면 목록에서 사라집니다. 그렇지 않으면 다시 시도하세요."
 

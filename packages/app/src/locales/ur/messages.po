@@ -4888,6 +4888,9 @@ msgstr "{fileName} کا نام نہیں بدلا جا سکا۔ یہ اب بھی 
 msgid "Couldn't rename {oldName} to {newName}."
 msgstr "{oldName} کا نام بدل کر {newName} نہیں رکھا جا سکا۔"
 
+msgid "Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again."
+msgstr "یہ دماغ اس کمپیوٹر پر دوبارہ نہیں کھل سکا۔ اسے استعمال کرنے والی کوئی بھی دوسری ایپ یا ٹول بند کریں، پھر یہ ڈائیلاگ دوبارہ بند کریں۔"
+
 msgid "Couldn't resend the invitation to {email}. If it was accepted, declined or canceled, it leaves the list. Otherwise, try again."
 msgstr "{email} کو دعوت دوبارہ نہیں بھیجی جا سکی۔ اگر اسے قبول، مسترد یا منسوخ کر دیا گیا ہے تو یہ فہرست سے ہٹ جائے گی۔ ورنہ دوبارہ کوشش کریں۔"
 

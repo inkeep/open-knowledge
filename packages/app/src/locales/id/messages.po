@@ -4888,6 +4888,9 @@ msgstr "Tidak bisa mengganti nama {fileName}. File ini masih tersimpan di perang
 msgid "Couldn't rename {oldName} to {newName}."
 msgstr "Tidak dapat mengganti nama {oldName} menjadi {newName}."
 
+msgid "Couldn't reopen this brain on this computer. Close any other app or tool using it, then close this dialog again."
+msgstr "Tidak dapat membuka kembali otak ini di komputer ini. Tutup aplikasi atau alat lain yang sedang memakainya, lalu tutup dialog ini lagi."
+
 msgid "Couldn't resend the invitation to {email}. If it was accepted, declined or canceled, it leaves the list. Otherwise, try again."
 msgstr "Tidak dapat mengirim ulang undangan ke {email}. Jika undangan sudah diterima, ditolak, atau dibatalkan, undangan itu hilang dari daftar. Jika tidak, coba lagi."
 

@@ -519,7 +519,8 @@ interface RigOptions extends FakeCloudOptions {
   readonly seedFailures?: number;
   readonly opens?: readonly CloudOpenResult[];
   readonly missing?: readonly string[];
-  readonly clearFails?: Error;
+  readonly clearFails?: Error | readonly (Error | null)[];
+  readonly convertedMarkFails?: Error;
   readonly markedBy?: string;
   readonly cloud?: ReturnType<typeof createFakeCloud>;
 }
@@ -534,6 +535,7 @@ function createRig(options: RigOptions = {}) {
   const logs: LogRecord[] = [];
   let retires = 0;
   let opens = 0;
+  let clears = 0;
   let uuids = 0;
   let seedFailures = options.seedFailures ?? 0;
   let seeds = 0;
@@ -573,12 +575,19 @@ function createRig(options: RigOptions = {}) {
         case 'owner-ids':
           return { ids: [LOCAL_ID] } as never;
         case 'mark':
+          if (request.state === 'converted' && options.convertedMarkFails !== undefined)
+            throw options.convertedMarkFails;
           markedBy = request.attemptId;
           return null as never;
-        case 'clear':
-          if (options.clearFails !== undefined) throw options.clearFails;
+        case 'clear': {
+          const failure =
+            options.clearFails instanceof Error
+              ? options.clearFails
+              : options.clearFails?.[clears++];
+          if (failure) throw failure;
           markedBy = null;
           return null as never;
+        }
         case 'read-conversion':
           return (
             markedBy === null
@@ -668,6 +677,14 @@ function createRig(options: RigOptions = {}) {
       calls.push(`close-window:${id}`);
     },
     reopenLocalBrain: async (source, recipient) => {
+      if (markedBy !== null)
+        throw new BrainConvertedError(source.projectPath, {
+          state: 'converting',
+          projectUrl: BRAIN_URL,
+          cloudProjectId: BRAIN_ID,
+          attemptId: markedBy,
+          at: '2026-12-12T00:00:00.000Z',
+        });
       calls.push(
         `reopen:${source.projectPath}:${recipient === 'folder' ? null : source.windowId}:${source.project.kind}`,
       );
@@ -774,10 +791,19 @@ function localMoveWindows(folder: string) {
   return { landing, brain, moves, origin };
 }
 
+const FOLDER_HELD = Object.assign(
+  new Error("Refusing to bind '/work/notes': already held by another daemon (pid 4242)."),
+  { name: 'FolderLockedError' },
+);
+
 describe('local recovery on move dismissal', () => {
-  test.each(['stopped', 'failed'] as const)(
-    'returns the local brain to the initiating window after a %s import',
-    async (ending) => {
+  test.each([
+    { ending: 'stopped', problem: null },
+    { ending: 'failed', problem: 'receipt-mismatch' },
+    { ending: 'needs-attention', problem: 'local-busy' },
+  ] as const)(
+    'returns the local brain to the initiating window after a move that ended as $ending',
+    async ({ ending, problem }) => {
       const folder = await mkdtemp(join(tmpdir(), 'ok-move-recovery-'));
       onTestFinished(() => rm(folder, { recursive: true, force: true }));
       const manifestFile = join(folder, 'manifest.json');
@@ -789,6 +815,7 @@ describe('local recovery on move dismissal', () => {
       const rig = createRig({
         exported: { ...EXPORTED, manifestFile, batchFiles: [batchFile], attachments: [] },
         sealMismatch: ending === 'failed',
+        ...(ending === 'needs-attention' ? { convertedMarkFails: FOLDER_HELD } : {}),
         batchDelay: async () => {
           if (ending === 'stopped') await desktop.stop(event);
         },
@@ -826,19 +853,16 @@ describe('local recovery on move dismissal', () => {
       });
 
       expect(await desktop.start(event, INPUT)).toMatchObject({ ok: true });
-      await expect
-        .poll(() => desktop.status(event))
-        .toMatchObject({
-          stage: ending,
-          problem: ending === 'failed' ? 'receipt-mismatch' : null,
-        });
+      await expect.poll(() => desktop.status(event)).toMatchObject({ stage: ending, problem });
       expect(rig.calls).toContain('retire');
-      expect(rig.calls).toContain('host:clear');
-      expect(rig.cloud.log).toContainEqual(IMPORT_CANCELLED);
+      expect(
+        rig.cloud.log.filter((entry) => entry.startsWith(`DELETE ${IMPORTS_PATH}`)),
+      ).toHaveLength(ending === 'needs-attention' ? 0 : 1);
       expect(origin.window.isDestroyed()).toBe(false);
 
       await desktop.dismiss(event);
 
+      expect(await rig.deps.host().request({ kind: 'read-conversion', project: BRAIN })).toBeNull();
       expect({
         originStillOpen: !origin.window.isDestroyed(),
         recovered: landing.sent().at(-1),
@@ -2044,6 +2068,78 @@ describe('cloud convert coordinator', () => {
     expect(rig.coordinator.status(rig.event)).toBeNull();
   });
 
+  test('closing a move that sealed but could not mark the brain moved reopens the local brain, keeps the cloud copy and ends the move', async () => {
+    const rig = createRig({ convertedMarkFails: FOLDER_HELD });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'needs-attention',
+      problem: 'local-busy',
+      canResume: false,
+    });
+    const [own] = rig.deps.journal.list();
+    if (own === undefined) throw new Error('the sealed move was not recorded');
+    rig.deps.journal.upsert({
+      ...own,
+      attemptId: 'another-folder-release',
+      projectPath: '/work/other',
+      project: { ...own.project, projectDir: '/work/other', contentDir: '/work/other' },
+      projectUrl: `${own.projectUrl}-other`,
+      cloudProjectId: 'another-cloud-brain',
+    });
+
+    await rig.coordinator.dismiss(rig.event);
+
+    expect(rig.calls.filter((call) => /^(?:reopen|recipient|close-window):/.test(call))).toEqual([
+      `reopen:/work/notes:${WINDOW}:folder`,
+      'recipient:origin',
+    ]);
+    expect(rig.coordinator.status(rig.event)).toBeNull();
+    expect(rig.cloud.deleted).toBe(false);
+    expect(rig.deps.journal.list().map((entry) => entry.attemptId)).toEqual([
+      'another-folder-release',
+    ]);
+  });
+
+  test('a Close that frees the brain still reopens it when the journal cannot be written', async () => {
+    let journalWritable = true;
+    const rig = createRig({
+      convertedMarkFails: FOLDER_HELD,
+      writeJournal: () => {
+        if (!journalWritable) throw new Error('Cannot write conversion journal');
+      },
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'needs-attention', problem: 'local-busy' });
+    journalWritable = false;
+
+    await rig.coordinator.dismiss(rig.event);
+
+    expect(rig.calls).toContain('host:clear');
+    expect(rig.calls).toContain('recipient:origin');
+    expect(rig.coordinator.status(rig.event)).toBeNull();
+  });
+
+  test('a Close that cannot free the brain reports it, keeps the move, and works once the folder is free', async () => {
+    const rig = createRig({
+      convertedMarkFails: FOLDER_HELD,
+      clearFails: [FOLDER_HELD, null],
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    const failed = await rig.settle();
+
+    await expect(rig.coordinator.dismiss(rig.event)).rejects.toThrow(FOLDER_HELD.message);
+    expect(rig.calls.some((call) => /^(?:reopen|close-window):/.test(call))).toBe(false);
+    expect(rig.coordinator.status(rig.event)).toEqual(failed);
+    expect(rig.deps.journal.list()).toEqual([
+      expect.objectContaining({ state: 'sealed', cloudProjectId: BRAIN_ID }),
+    ]);
+
+    await rig.coordinator.dismiss(rig.event);
+    expect(rig.calls).toContain('recipient:origin');
+    expect(rig.coordinator.status(rig.event)).toBeNull();
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
   test('dismissal from another window leaves local recovery to ordinary folder landing', async () => {
     const rig = createRig({ sealMismatch: true });
     await rig.coordinator.start(rig.event, INPUT);
@@ -2235,23 +2331,32 @@ describe('cloud convert coordinator', () => {
       .toMatch(/^(ready|needs-attention|stopped|failed)$/);
   });
 
-  test('a failed clear keeps the existing replacement even if a retry inherits the stopped hold', async () => {
-    const rig = createRig({
-      clearFails: new Error('locator is read-only'),
-      sealMismatch: true,
-      accountStatusSequence: [200, 503, 503, 503, 503, 503],
-    });
-    await rig.coordinator.start(rig.event, INPUT);
-    expect(await rig.settle()).toMatchObject({ stage: 'failed', problem: 'receipt-mismatch' });
-    expect(rig.calls).toContain('host:clear');
-    await rig.coordinator.start(rig.event, INPUT);
-    expect(await rig.settle()).toMatchObject({ stage: 'failed', problem: 'cloud-unavailable' });
-    expect(rig.calls).toContain('host:read-conversion');
+  test.each([
+    { left: 'sealed', failure: { convertedMarkFails: FOLDER_HELD } },
+    {
+      left: 'failed and could not clear its marker',
+      failure: { sealMismatch: true, clearFails: [FOLDER_HELD, null] },
+    },
+  ])(
+    'closing a retry that failed early still frees a brain whose earlier move $left',
+    async ({ failure }) => {
+      const rig = createRig({
+        ...failure,
+        accountStatusSequence: [200, 503, 503, 503, 503, 503],
+      });
+      await rig.coordinator.start(rig.event, INPUT);
+      await rig.settle();
+      await rig.coordinator.start(rig.event, INPUT);
+      expect(await rig.settle()).toMatchObject({ stage: 'failed', problem: 'cloud-unavailable' });
+      expect(rig.calls.filter((call) => call === 'retire')).toHaveLength(1);
 
-    await rig.coordinator.dismiss(rig.event);
+      await rig.coordinator.dismiss(rig.event);
 
-    expect(rig.calls).toContain('recipient:replace');
-  });
+      expect(rig.calls).toContain('recipient:origin');
+      expect(rig.calls).not.toContain(`close-window:${WINDOW}`);
+      expect(rig.deps.journal.list()).toEqual([]);
+    },
+  );
 
   test('a failed attempt offers no Stop while it removes what it uploaded, and still ends as failed', async () => {
     const aborting = Promise.withResolvers<void>();
