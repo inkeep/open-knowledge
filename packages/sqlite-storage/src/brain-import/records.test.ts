@@ -558,6 +558,54 @@ describe('the import record codecs', () => {
     ).toBe(true);
   }, 60_000);
 
+  test('hashes an update into the receipt with the writer fields in published order', async () => {
+    const db = openNodeSqliteDb(':memory:');
+    opened.push(db);
+    await applyLocalBrainMigrations(db);
+    const brainId = randomUUID();
+    const docId = generateResourceId('document');
+    await db.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brainId, 'Receipt']);
+    await db.query(
+      "INSERT INTO docs (doc_id, brain_id, name, name_fold, current_epoch) VALUES (?, ?, 'Notes', 'notes', 'epoch-1')",
+      [docId, brainId],
+    );
+    const doc = new Y.Doc();
+    const bytes = textUpdate(doc, 'Hello');
+    doc.destroy();
+    await db.transaction((tx) =>
+      insertUpdateFixture(tx, {
+        docId,
+        brainId,
+        epoch: 'epoch-1',
+        seq: 1,
+        bytes,
+        principal: 'person-p',
+        session: 'command-1',
+        actorTimestamp: 5,
+        summary: 'Greeting',
+        attribution: {
+          principalId: 'person-p',
+          actorClientId: 'client-c',
+          actorConnectionType: 'cli',
+          actorSessionId: 'session-s',
+          actorSessionName: 'Tool N',
+        },
+      }),
+    );
+
+    const receipt = await db.transaction((tx) => computeBrainImportReceipt(tx));
+    const updateHash = createHash('sha256').update(bytes).digest('hex');
+    const sourceHash = createHash('sha256').update('Hello').digest('hex');
+    const digest = createHash('sha256')
+      .update(`D|"${docId}"|∅|"Notes"|"epoch-1"\n`)
+      .update(
+        `U|"epoch-1"|1|"${updateHash}"|"command-1"|5|"Greeting"|"person-p"|"client-c"|"cli"|"session-s"|"Tool N"\n`,
+      )
+      .update(`X|"${sourceHash}"\n`)
+      .digest('hex');
+    expect(receipt.documents).toEqual([{ documentId: docId, digest }]);
+  });
+
   test('hashes a catalog event into the receipt with the writer fields last, in their published order', async () => {
     const db = openNodeSqliteDb(':memory:');
     opened.push(db);

@@ -136,6 +136,7 @@ test('the real host releases only an expired caller and unpins every caller on t
     await expect.poll(first.keepalives).toBe(3);
     await expect.poll(second.keepalives).toBe(2);
     expect(ttl).toHaveLength(8);
+    expect((await heartbeat('')).status).toBe(400);
     expect((await heartbeat('caller-a')).status).toBe(204);
     expect((await heartbeat('caller-b')).status).toBe(204);
     expect(ttl).toHaveLength(8);

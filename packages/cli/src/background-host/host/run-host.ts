@@ -1153,9 +1153,8 @@ export async function runBackgroundHost(
     heartbeat: {
       path: AGENT_HEARTBEAT_PATH,
       record: (request, body) => {
-        const header = (name: string) => request.headers.get(name) || undefined;
-        const connection = header(MCP_SESSION_ID_HEADER);
-        if (connection === undefined) return new Response(null, { status: 400 });
+        const connection = request.headers.get(MCP_SESSION_ID_HEADER);
+        if (!connection) return new Response(null, { status: 400 });
         const sent = (body as { pipePid?: unknown } | null)?.pipePid;
         const pipePid =
           typeof sent === 'number' && Number.isInteger(sent) && sent > 1 ? sent : undefined;

@@ -9,19 +9,13 @@ import {
   type LocalApiInputs,
   localApiContract,
 } from '@inkeep/openknowledge-core/local-api';
-import {
-  normalizeAgentDisplayName,
-  SESSION_ID_HEADER,
-  SESSION_NAME_HEADER,
-  validateAgentConnectionId,
-  type Warnings,
-} from '@inkeep/openknowledge-core/public-api';
+import type { Warnings } from '@inkeep/openknowledge-core/public-api';
 import { implement, type ORPCErrorConstructorMap } from '@orpc/server';
 import { BrainOperationError } from '../brain-operation-error.ts';
 import { BrainOperationRefusal } from '../brain-request-refusal.ts';
 import { readListedSkillFile } from '../machine-skill-operations.ts';
 import { inboundRequestId } from '../public-api/boundary.ts';
-import { withRequestAgent } from '../public-api/request-agent-fields.ts';
+import { requestAgentForWrite } from '../public-api/request-agent-fields.ts';
 import { skillNamePage } from '../public-api/skill-list-page.ts';
 import { SkillMoveScopeFailure } from '../skill-operation-refusal.ts';
 import { type LocalCallSemantics, type LocalServerContext, localAdmission } from './implementer.ts';
@@ -152,6 +146,7 @@ export function createLocalSkillsApi(
           let input: SkillScopeMove;
           try {
             const { headers } = context.request;
+            const { identity, fields } = requestAgentForWrite(context);
             const connectionType = resolveConnectionType({
               client: undefined,
               headers: {
@@ -159,11 +154,12 @@ export function createLocalSkillsApi(
               },
             });
             input = {
-              ...withRequestAgent(call),
+              ...call.input,
+              ...fields,
               requestWriter: {
                 connectionType: typeof connectionType === 'string' ? connectionType : null,
-                sessionId: validateAgentConnectionId(headers.get(SESSION_ID_HEADER)),
-                sessionName: normalizeAgentDisplayName(headers.get(SESSION_NAME_HEADER)),
+                sessionId: identity.kind === 'identified' ? identity.connectionId : null,
+                sessionName: identity.kind === 'absent' ? null : (identity.agentName ?? null),
               },
               fromScope: managedArtifactScopeOf(call.input.fromScope),
               toScope: managedArtifactScopeOf(call.input.toScope),

@@ -397,7 +397,9 @@ export function createBrainHttp(
         headers: Object.fromEntries(request.headers),
       }));
     if (resolution.outcome === 'refused')
-      return problem(401, 'urn:openknowledge:error:identity-refused', 'Credential refused.');
+      return problem(401, 'urn:openknowledge:error:identity-refused', 'Authentication required.', {
+        detail: 'Credential refused.',
+      });
     if (resolution.outcome === 'unavailable')
       return problem(
         503,
@@ -486,7 +488,9 @@ export function createBrainHttp(
     const request = context.req.raw;
     const resolution = context.get('resolution');
     if (resolution.outcome !== 'resolved')
-      return problem(401, 'urn:openknowledge:error:identity-refused', 'Authentication required.');
+      return problem(401, 'urn:openknowledge:error:identity-refused', 'Authentication required.', {
+        detail: 'Anonymous requests cannot make changes.',
+      });
     const requestId = context.get('requestId');
     const parsed = await validateApiRequest(
       {

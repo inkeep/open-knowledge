@@ -4,8 +4,9 @@ import { afterEach, expect, test } from 'vitest';
 import {
   bootFolderHostRig,
   changeFolderOnDisk,
-  documentHistory,
+  documentIdOf,
   type FolderHostRig,
+  settledHistoryById,
 } from './folder-host-rig.test-helper.ts';
 
 const TEST_TIMEOUT_MS = 120_000;
@@ -64,7 +65,8 @@ test(
       })),
     );
 
-    const history = await documentHistory(rig.host, 'page.md');
+    const pageId = await documentIdOf(rig.host, 'page.md');
+    const history = await settledHistoryById(rig.host, pageId);
     expect(history.status).toBe(200);
     expect(history.versions).toHaveLength(1);
     expect(history.versions[0]?.contributors.map(({ userId }) => userId)).toEqual([person]);

@@ -280,7 +280,8 @@ describe('a brain MCP upload records the writer the documents API gives the same
 });
 
 describe('memberAgentAttribution session for a shared /v1 connection ID', () => {
-  const member = { id: 'principal-member', source: 'test' } as ResolvedPrincipal;
+  const member: ResolvedPrincipal = { id: 'principal-member', source: 'test' };
+  const otherMember: ResolvedPrincipal = { id: 'principal-other', source: 'test' };
   const signedIn: ResolvedClient = {
     id: 'client-cli',
     signIn: { sessionId: 'sign-in-1', resource: 'https://ok.example/v1' },
@@ -291,29 +292,27 @@ describe('memberAgentAttribution session for a shared /v1 connection ID', () => 
   };
   const agent = { connectionId: 'shell-1', agentName: 'claude-code' };
 
-  test.each([
-    {
-      case: 'another member',
-      principal: { id: 'principal-other', source: 'test' },
-      client: signedIn,
-    },
-    { case: 'another client', principal: member, client: { ...signedIn, id: 'client-other' } },
-    { case: 'an unidentified client', principal: member, client: undefined },
-  ])('gives $case its own session, and the same identity the same session again', (other) => {
-    const first = memberAgentAttribution({ principal: member, client: signedIn }, headers, agent);
-    const second = memberAgentAttribution(
-      {
-        principal: other.principal as ResolvedPrincipal,
-        ...(other.client === undefined ? {} : { client: other.client }),
-      },
-      headers,
-      agent,
-    );
-    expect(first.session).toMatch(/^api-caller-[\w-]{43}$/);
+  test('keeps two members separate when neither client is identified', () => {
+    const first = memberAgentAttribution({ principal: member }, headers, agent);
+    const second = memberAgentAttribution({ principal: otherMember }, headers, agent);
     expect(second.session).not.toBe(first.session);
-    expect(
-      memberAgentAttribution({ principal: member, client: signedIn }, headers, agent).session,
-    ).toBe(first.session);
-    expect(first).toMatchObject({ actor: 'agent-claude-code', onBehalfOf: member.id });
   });
+
+  test.each([
+    { case: 'another member', principal: otherMember, client: signedIn },
+    { case: 'another client', principal: member, client: { ...signedIn, id: 'client-other' } },
+    { case: 'an unidentified client', principal: member },
+  ] satisfies { case: string; principal: ResolvedPrincipal; client?: ResolvedClient }[])(
+    'gives $case its own session, and the same identity the same session again',
+    (other) => {
+      const first = memberAgentAttribution({ principal: member, client: signedIn }, headers, agent);
+      const second = memberAgentAttribution(other, headers, agent);
+      expect(first.session).toMatch(/^api-caller-[\w-]{43}$/);
+      expect(second.session).not.toBe(first.session);
+      expect(
+        memberAgentAttribution({ principal: member, client: signedIn }, headers, agent).session,
+      ).toBe(first.session);
+      expect(first).toMatchObject({ actor: 'agent-claude-code', onBehalfOf: member.id });
+    },
+  );
 });
