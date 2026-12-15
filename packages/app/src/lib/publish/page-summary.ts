@@ -14,7 +14,7 @@ const PAGE_TITLE_MAX_LENGTH = 200;
 const PAGE_DESCRIPTION_MAX_LENGTH = 200;
 
 const PERCENT_COMMENT = /%%[\s\S]*?%%/g;
-const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+const HTML_COMMENT = /<!--[\s\S]*?(?:-->|--!>)/g;
 const MENTION_TOKEN = /<@(usr_[a-z0-9]{12})>/g;
 const MENTION_RESIDUE = /@usr_[a-z0-9]{12}/;
 const COMMENT_OPENER = /<!--|%%/;
