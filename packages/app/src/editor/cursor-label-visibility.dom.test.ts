@@ -91,6 +91,7 @@ describe('temporary caret labels', () => {
     const grace = addCaret('cm-ySelectionCaret', 'cm-ySelectionInfo', 'Grace Hopper');
     const listeners = new Set<(change: AwarenessChange) => void>();
     const awareness = {
+      clientID: 0,
       getStates: () =>
         new Map([
           [1, { user: { name: 'Ada Lovelace' } }],
@@ -119,6 +120,7 @@ describe('temporary caret labels', () => {
     );
     const listeners = new Set<(change: AwarenessChange) => void>();
     const awareness = {
+      clientID: 0,
       getStates: () => new Map([[1, { user: { name: 'Ada Lovelace' } }]]),
       on: (_event: 'update', listener: (change: AwarenessChange) => void) =>
         listeners.add(listener),
@@ -161,6 +163,7 @@ describe('temporary caret labels', () => {
       },
     };
     const awareness = {
+      clientID: 0,
       getStates: () => new Map([[1, state]]),
       on: (_event: 'update', listener: (change: AwarenessChange) => void) =>
         listeners.add(listener),

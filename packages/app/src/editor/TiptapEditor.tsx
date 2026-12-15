@@ -1,3 +1,4 @@
+import { getOverflowAncestors } from '@floating-ui/dom';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import {
   FLASH_DEBOUNCE_MS,
@@ -17,6 +18,7 @@ import { initProseMirrorDoc, ySyncPluginKey } from '@tiptap/y-tiptap';
 import { type FC, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SelectionAnnouncer } from '@/components/editor/SelectionAnnouncer';
+import { createResizeThrottle } from '@/components/terminal-resize-throttle';
 import { currentRoute, subscribeRoute } from '@/lib/app-route';
 import { useEditorPaneOnScreen } from '@/lib/use-editor-pane-on-screen';
 import { canEditDocument, DocumentEditsContext, useDocumentAccess } from './document-access';
@@ -214,6 +216,7 @@ const ANCHOR_SCROLL_MAX_ATTEMPTS = 100;
 const ANCHOR_SCROLL_RETRY_MS = 100;
 
 const OUTLINE_NAV_SETTLE_MS = 600;
+const EDITOR_ACTIVITY_INTERVAL_MS = 50;
 
 interface TiptapEditorProps {
   provider: HocuspocusProvider;
@@ -448,6 +451,41 @@ function admitFocusedTextCaret(view: PMEditorView, event: KeyboardEvent): void {
   view.dispatch(view.state.tr.setSelection(nextSelection));
 }
 
+function caretBlockIsVisible(view: PMEditorView): boolean {
+  const { selection } = view.state;
+  if (!(selection instanceof TextSelection) || !selection.empty || selection.$head.depth !== 1)
+    return false;
+  const block = view.nodeDOM(selection.$head.before());
+  if (
+    !(block instanceof HTMLElement) ||
+    block.parentElement !== view.dom ||
+    block.childElementCount !== 0 ||
+    !block.matches('p,h1,h2,h3,h4,h5,h6')
+  )
+    return false;
+  const viewport = window.visualViewport;
+  if (viewport?.scale !== 1 || !editorScrollContainerOf(view.dom)) return false;
+  if (block.scrollWidth > block.clientWidth) return false;
+  const rect = block.getBoundingClientRect();
+  if (
+    rect.left <= 0 ||
+    rect.top <= 0 ||
+    rect.right >= viewport.width ||
+    rect.bottom >= viewport.height
+  )
+    return false;
+
+  for (const ancestor of getOverflowAncestors(block, [], false)) {
+    if (!(ancestor instanceof Element)) continue;
+    const bounds = ancestor.getBoundingClientRect();
+    const left = bounds.left + ancestor.clientLeft;
+    const top = bounds.top + ancestor.clientTop;
+    if (rect.left <= left || rect.right >= left + ancestor.clientWidth) return false;
+    if (rect.top <= top || rect.bottom >= top + ancestor.clientHeight) return false;
+  }
+  return true;
+}
+
 function buildEditorOptions(args: BuildEditorOptionsArgs): Partial<EditorOptions> {
   const { provider, placeholder, clipboard, ctorStart } = args;
   return {
@@ -476,6 +514,7 @@ function buildEditorOptions(args: BuildEditorOptionsArgs): Partial<EditorOptions
         ...(placeholder === undefined ? {} : { 'data-empty-placeholder': placeholder }),
       },
       ...clipboard.editorProps,
+      handleScrollToSelection: caretBlockIsVisible,
       handleDOMEvents: {
         ...clipboard.editorProps.handleDOMEvents,
         keydown: (view, event: Event) => {
@@ -1457,23 +1496,29 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     }
     const releaseBrainPresence = systemProvider && retainBrainHumanPresence(systemProvider);
     const user = buildAwarenessUser({ principal, identity });
-    const publishPresence = (lastActiveAt: number) => {
-      if (!isSourceMode) awareness.setLocalStateField('lastActiveAt', lastActiveAt);
+    let lastActiveAt = Date.now();
+    const publishBrainPresence = () => {
       systemProvider?.awareness?.setLocalState({
         user,
         humanPresence: { user, currentDoc: docName, lastActiveAt },
       });
     };
-    const lastActiveAt = Date.now();
     awareness.setLocalState(buildEditorAwarenessState(user, isSourceMode, lastActiveAt));
-    publishPresence(lastActiveAt);
+    publishBrainPresence();
+    const activity = createResizeThrottle(() => {
+      awareness.setLocalStateField('lastActiveAt', lastActiveAt);
+      publishBrainPresence();
+    }, EDITOR_ACTIVITY_INTERVAL_MS);
     const unregisterActivityPublisher = registerHumanPresenceActivityPublisher(docName, () => {
-      publishPresence(Date.now());
+      lastActiveAt = Date.now();
+      if (isSourceMode) publishBrainPresence();
+      else activity.request();
     });
     const heartbeat = getAwarenessHeartbeat();
     heartbeat.start();
     if (!isSourceMode) heartbeat.setAwareness(awareness);
     return () => {
+      activity.cancel();
       releaseBrainPresence?.();
       unregisterActivityPublisher();
       heartbeat.clearAwareness(awareness);

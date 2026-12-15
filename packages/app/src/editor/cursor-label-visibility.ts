@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 export const CARET_LABEL_VISIBLE_MS = 3_000;
 
 interface AwarenessLike {
+  readonly clientID: number;
   getStates(): Map<number, Record<string, unknown>>;
   on(event: 'update', listener: (change: AwarenessChange) => void): void;
   off(event: 'update', listener: (change: AwarenessChange) => void): void;
@@ -110,6 +111,7 @@ export function bindTemporaryCaretLabels(awareness: AwarenessLike): () => void {
   const onUpdate = ({ added, updated }: AwarenessChange) => {
     const states = awareness.getStates();
     for (const clientId of [...added, ...updated]) {
+      if (clientId === awareness.clientID) continue;
       const state = states.get(clientId);
       const user = awarenessUser(state);
       if (!user) continue;
