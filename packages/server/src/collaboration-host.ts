@@ -1,12 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Hocuspocus } from '@hocuspocus/server';
-import {
-  AGENT_ICON_COLORS,
-  colorFromSeed,
-  iconFromClientName,
-  LOCAL_COLLABORATION_MESSAGE_BYTE_LIMIT,
-} from '@inkeep/openknowledge-core';
+import { LOCAL_COLLABORATION_MESSAGE_BYTE_LIMIT, presenceMarkOf } from '@inkeep/openknowledge-core';
 import { WebSocketServer } from 'ws';
 import type { AcpThreadManager } from './acp/thread-manager.ts';
 import { attachAcpThreadSocket } from './acp/thread-socket.ts';
@@ -64,7 +59,6 @@ export interface CollaborationHost {
 export interface KeepaliveIdentity {
   displayName: string;
   clientName: string;
-  colorSeed: string;
 }
 
 export function parseKeepaliveConnectionId(url: string | undefined): string | null {
@@ -93,10 +87,7 @@ export function parseKeepaliveIdentity(url: string | undefined): KeepaliveIdenti
     const parsed = new URL(url, 'http://localhost');
     const displayName = sanitizeIdentityField(parsed.searchParams.get('displayName'));
     const clientName = sanitizeIdentityField(parsed.searchParams.get('clientName'));
-    const colorSeed = sanitizeIdentityField(parsed.searchParams.get('colorSeed'));
-    return displayName === null || clientName === null || colorSeed === null
-      ? null
-      : { displayName, clientName, colorSeed };
+    return displayName === null || clientName === null ? null : { displayName, clientName };
   } catch {
     return null;
   }
@@ -261,11 +252,9 @@ export function createCollaborationHost(options: CollaborationHostOptions): Coll
           agentPresenceBroadcaster.bumpPresenceTs(key);
         } else if (identity) {
           try {
-            const icon = iconFromClientName(identity.clientName);
             agentPresenceBroadcaster.setPresence(key, {
               displayName: identity.displayName,
-              icon,
-              color: AGENT_ICON_COLORS[icon] ?? colorFromSeed(identity.colorSeed),
+              ...presenceMarkOf(identity.clientName),
               currentDoc: '(connected)',
               mode: 'idle',
               ts: Date.now(),

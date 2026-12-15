@@ -1102,9 +1102,6 @@ msgstr "{name} terlalu lama. Periksa koneksi Anda."
 msgid "{name} trial"
 msgstr "Uji coba {name}"
 
-msgid "{name} via {client}"
-msgstr "{name} melalui {client}"
-
 msgid "{name} will also be able to open it."
 msgstr "{name} juga akan dapat membukanya."
 
@@ -1137,6 +1134,9 @@ msgstr "{name} tidak akan dapat membuka halaman ini."
 
 msgid "{name}? Bold."
 msgstr "{name}? Berani."
+
+msgid "{name}'s {client}"
+msgstr "{client} {name}"
 
 msgid "{name}'s agent"
 msgstr "Agen {name}"

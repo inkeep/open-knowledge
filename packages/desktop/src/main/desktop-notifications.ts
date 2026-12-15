@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { type CloudWindowDestination, DESKTOP_NOTIFICATION_TEXT } from '@inkeep/openknowledge-core';
+import {
+  type CloudWindowDestination,
+  DESKTOP_NOTIFICATION_TEXT,
+  GENERIC_AGENT_NAME,
+} from '@inkeep/openknowledge-core';
 import type {
   OkAgentSessionBannerState,
   OkDesktopNotificationContent,
@@ -22,8 +26,8 @@ import type { MenuTranslator } from './menu-translator.ts';
 import { cloudBrainOfUrl } from './url-scheme.ts';
 
 interface DesktopNotificationActor {
-  readonly kind: 'person' | 'agent';
   readonly name: string | null;
+  readonly agent: string | null;
 }
 
 export type DesktopNotificationContent =
@@ -177,12 +181,15 @@ function hostedSentence(
 }
 
 function actorLabel(actor: DesktopNotificationActor, translate: MenuTranslator): string {
-  if (actor.kind === 'agent') {
-    return actor.name === null
-      ? translate(DESKTOP_NOTIFICATION_TEXT.anAgent)
-      : translate(DESKTOP_NOTIFICATION_TEXT.personsAgent, { name: actor.name });
-  }
-  return actor.name ?? translate(DESKTOP_NOTIFICATION_TEXT.someone);
+  const { name, agent } = actor;
+  if (agent === null) return name ?? translate(DESKTOP_NOTIFICATION_TEXT.someone);
+  if (name === null) return translate(DESKTOP_NOTIFICATION_TEXT.anAgent);
+  return agent === GENERIC_AGENT_NAME
+    ? translate(DESKTOP_NOTIFICATION_TEXT.personsAgent, { name })
+    : translate(DESKTOP_NOTIFICATION_TEXT.personsNamedAgent, {
+        name,
+        client: escapeNameForDisplay(agent),
+      });
 }
 
 export function desktopNotificationText(
@@ -198,7 +205,10 @@ export function desktopNotificationText(
     case 'agent-reply':
       return {
         title: translate(DESKTOP_NOTIFICATION_TEXT.repliedIn, {
-          actors: content.agentName ?? translate(DESKTOP_NOTIFICATION_TEXT.anAgent),
+          actors:
+            content.agentName === null
+              ? translate(DESKTOP_NOTIFICATION_TEXT.anAgent)
+              : escapeNameForDisplay(content.agentName),
           title: content.title ?? translate(DESKTOP_NOTIFICATION_TEXT.aDocument),
         }),
         body: content.project,

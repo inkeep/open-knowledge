@@ -16,7 +16,8 @@ describe('RegisteredAgentIcon', () => {
 
     expect(container.querySelector('img')).toBeNull();
     const icon = container.querySelector('svg');
-    expect(icon?.getAttribute('class')).toContain('text-[#D97757]');
+    expect(icon?.querySelector('title')?.textContent).toBe('Claude icon');
+    expect(icon?.style.getPropertyValue('--ok-brand-color')).toBe('#D97757');
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
   });
 
@@ -46,31 +47,29 @@ describe('RegisteredAgentIcon', () => {
     );
 
     expect(container.querySelector('img')).toBeNull();
-    const icon = container.querySelector('svg');
-    expect(icon?.getAttribute('class')).toContain('text-[#1B1912]');
-    expect(icon?.getAttribute('class')).toContain('dark:text-white');
+    expect(container.querySelector('svg title')?.textContent).toBe('Cursor icon');
   });
 
   test('keeps the registry image for agents without a local treatment', () => {
     const { container } = render(
       <RegisteredAgentIcon
-        agentId="gemini"
-        iconUrl="https://example.com/gemini.svg"
+        agentId="goose"
+        iconUrl="https://example.com/goose.svg"
         className="size-4"
       />,
     );
 
     expect(container.querySelector('svg')).toBeNull();
     expect(container.querySelector('img')?.getAttribute('src')).toBe(
-      'https://example.com/gemini.svg',
+      'https://example.com/goose.svg',
     );
   });
 
   test('inverts the registry image on dark themes so black marks stay visible', () => {
     const { container } = render(
       <RegisteredAgentIcon
-        agentId="gemini"
-        iconUrl="https://example.com/gemini.svg"
+        agentId="goose"
+        iconUrl="https://example.com/goose.svg"
         className="size-4"
       />,
     );
@@ -81,7 +80,7 @@ describe('RegisteredAgentIcon', () => {
   test('falls back to the neutral glyph when the registry image fails to load', () => {
     const { container } = render(
       <RegisteredAgentIcon
-        agentId="gemini"
+        agentId="goose"
         iconUrl="https://example.com/gone.svg"
         className="size-4"
       />,

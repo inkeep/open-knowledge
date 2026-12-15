@@ -293,9 +293,19 @@ describe('banner text', () => {
     ],
     [
       {
+        kind: 'agent-reply',
+        agentName: "Sam Rivera's Evil‮txt",
+        title: 'Spec',
+        project: 'Roadmap',
+      },
+      "Sam Rivera's Evil\\u202etxt replied in Spec",
+      'Roadmap',
+    ],
+    [
+      {
         kind: 'hosted',
         eventName: 'comment_mention',
-        actor: { kind: 'person', name: 'Alex' },
+        actor: { name: 'Alex', agent: null },
         title: 'Roadmap',
         subjectKind: 'comment_thread',
         place: 'Acme · Wiki',
@@ -307,7 +317,31 @@ describe('banner text', () => {
       {
         kind: 'hosted',
         eventName: 'comment_reply',
-        actor: { kind: 'agent', name: 'Priya' },
+        actor: { name: 'Priya', agent: 'Claude' },
+        title: 'Roadmap',
+        subjectKind: 'comment_thread',
+        place: null,
+      },
+      "Priya's Claude replied in Roadmap",
+      '',
+    ],
+    [
+      {
+        kind: 'hosted',
+        eventName: 'comment_reply',
+        actor: { name: 'Priya', agent: 'Evil\u202Etxt' },
+        title: 'Roadmap',
+        subjectKind: 'comment_thread',
+        place: null,
+      },
+      "Priya's Evil\\u202etxt replied in Roadmap",
+      '',
+    ],
+    [
+      {
+        kind: 'hosted',
+        eventName: 'comment_reply',
+        actor: { name: 'Priya', agent: 'Agent' },
         title: 'Roadmap',
         subjectKind: 'comment_thread',
         place: null,
@@ -319,7 +353,7 @@ describe('banner text', () => {
       {
         kind: 'hosted',
         eventName: 'comment_reply',
-        actor: { kind: 'agent', name: null },
+        actor: { name: null, agent: 'Agent' },
         title: null,
         subjectKind: 'comment_thread',
         place: null,
@@ -331,7 +365,7 @@ describe('banner text', () => {
       {
         kind: 'hosted',
         eventName: 'membership_added',
-        actor: { kind: 'person', name: null },
+        actor: { name: null, agent: null },
         title: null,
         subjectKind: 'project',
         place: null,
@@ -343,7 +377,7 @@ describe('banner text', () => {
       {
         kind: 'hosted',
         eventName: 'membership_added',
-        actor: { kind: 'person', name: 'Alex' },
+        actor: { name: 'Alex', agent: null },
         title: null,
         subjectKind: 'workspace',
         place: null,
@@ -355,7 +389,7 @@ describe('banner text', () => {
       {
         kind: 'hosted',
         eventName: 'document_shared',
-        actor: { kind: 'person', name: 'Priya' },
+        actor: { name: 'Priya', agent: null },
         title: 'Q4 roadmap',
         subjectKind: 'document',
         place: null,
@@ -367,7 +401,7 @@ describe('banner text', () => {
       {
         kind: 'hosted',
         eventName: 'invitation_sent',
-        actor: { kind: 'person', name: 'Alex' },
+        actor: { name: 'Alex', agent: null },
         title: 'nora@acme.test',
         subjectKind: 'invitation',
         place: null,
@@ -379,7 +413,7 @@ describe('banner text', () => {
       {
         kind: 'hosted',
         eventName: 'invitation_sent',
-        actor: { kind: 'person', name: 'Alex' },
+        actor: { name: 'Alex', agent: null },
         title: null,
         subjectKind: 'invitation',
         place: null,
@@ -391,7 +425,7 @@ describe('banner text', () => {
       {
         kind: 'hosted',
         eventName: 'invitation_accepted',
-        actor: { kind: 'person', name: 'Nora' },
+        actor: { name: 'Nora', agent: null },
         title: 'nora@acme.test',
         subjectKind: 'invitation',
         place: null,
@@ -403,7 +437,7 @@ describe('banner text', () => {
       {
         kind: 'hosted',
         eventName: 'membership_joined',
-        actor: { kind: 'person', name: 'Nora' },
+        actor: { name: 'Nora', agent: null },
         title: null,
         subjectKind: 'member',
         place: null,
@@ -415,7 +449,7 @@ describe('banner text', () => {
       {
         kind: 'hosted',
         eventName: null,
-        actor: { kind: 'person', name: 'Alex' },
+        actor: { name: 'Alex', agent: null },
         title: 'Roadmap',
         subjectKind: 'comment_thread',
         place: null,

@@ -440,7 +440,7 @@ describe('each file version row credits who made it', () => {
         }),
         version('client', 3, {
           source: 'agent',
-          ...attributed('Ada Lovelace', { name: 'Claude Code' }),
+          ...attributed('Ada Lovelace', { name: 'Claude' }),
         }),
         version('agent', 4, {
           source: 'restored',
@@ -448,7 +448,7 @@ describe('each file version row credits who made it', () => {
         }),
         version('nameless-agent', 5, {
           source: 'agent',
-          ...attributed('', { name: 'Claude Code' }),
+          ...attributed('', { name: 'Claude' }),
         }),
         version('nameless', 6, { ...attributed('') }),
         uncredited(version('unrecorded-agent', 7, { source: 'agent' })),
@@ -470,16 +470,18 @@ describe('each file version row credits who made it', () => {
     expect(
       versionRows().map((row) => ({
         author: row.querySelector('[data-testid="file-version-author"]')?.textContent ?? null,
-        icon: [
-          ...(row.querySelector('[data-testid="file-version-author-icon"] svg')?.classList ?? []),
-        ].find((name) => /^lucide-(?!icon$)/.test(name)),
+        icon:
+          row.querySelector('[data-testid="file-version-author-icon"] svg title')?.textContent ??
+          [
+            ...(row.querySelector('[data-testid="file-version-author-icon"] svg')?.classList ?? []),
+          ].find((name) => /^lucide-(?!icon$)/.test(name)),
       })),
     ).toEqual([
       { author: 'Ada Lovelace', icon: 'lucide-user' },
       { author: 'Bo Chen', icon: 'lucide-hard-drive' },
-      { author: 'Ada Lovelace via Claude Code', icon: 'lucide-sparkles' },
+      { author: "Ada Lovelace's Claude", icon: 'Claude icon' },
       { author: "Ada Lovelace's agent", icon: 'lucide-sparkles' },
-      { author: "Someone's agent", icon: 'lucide-sparkles' },
+      { author: "Someone's agent", icon: 'Claude icon' },
       { author: 'Someone', icon: 'lucide-user' },
       { author: 'An agent', icon: 'lucide-sparkles' },
       { author: 'OpenKnowledge', icon: 'lucide-arrow-down-to-line' },
@@ -495,7 +497,7 @@ describe('each file version row credits who made it', () => {
         version('person', 1, { current: true, ...attributed('Ada Lovelace') }),
         version('client', 2, {
           source: 'agent',
-          ...attributed('Ada Lovelace', { name: 'Claude Code' }),
+          ...attributed('Ada Lovelace', { name: 'Claude' }),
         }),
         version('agent', 3, {
           source: 'agent',
@@ -512,7 +514,7 @@ describe('each file version row credits who made it', () => {
         versionRows().map(
           (row) => row.querySelector('[data-testid="file-version-author"]')?.textContent ?? null,
         ),
-      ).toEqual(['Ada King', 'Ada King via Claude Code', "Ada King's agent", 'Bo Chen']);
+      ).toEqual(['Ada King', "Ada King's Claude", "Ada King's agent", 'Bo Chen']);
     });
   });
 });

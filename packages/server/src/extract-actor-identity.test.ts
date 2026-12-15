@@ -20,7 +20,6 @@ describe('extractActorIdentity — agent branch', () => {
     expect(result.writerId).toBe('agent-claude-1');
     expect(result.displayName).toBe('Claude');
     expect(result.actor.principalId).toBeUndefined();
-    expect(result.actor.agentType).toBe('bot');
   });
 
   test('agent + principal loaded → kind=agent AND actor.principalId populated (D-A8)', () => {
@@ -32,7 +31,6 @@ describe('extractActorIdentity — agent branch', () => {
     if (result.kind !== 'agent') return;
     expect(result.writerId).toBe('agent-claude-2');
     expect(result.actor.principalId).toBe(fixturePrincipal.id);
-    expect(result.actor.agentType).toBe('claude');
     expect(result.actor.clientName).toBe('claude-code');
   });
 
@@ -47,7 +45,7 @@ describe('extractActorIdentity — agent branch', () => {
     const result = extractActorIdentity({ agentId: 'claude-1' }, () => null);
     expect(result.kind).toBe('agent');
     if (result.kind !== 'agent') return;
-    expect(result.displayName).toBe('Claude');
+    expect(result.displayName).toBe('Agent');
   });
 
   test('agent colorSeed defaults to rawAgentId when not set', () => {

@@ -236,7 +236,7 @@ test('two gateway agents retain distinct presence in two brains beyond expiry an
     expect(Object.keys(presence()).sort()).toEqual([pipeA, pipeB].sort());
     brains.release('pipe-a');
     await expect.poll(() => Object.keys(presence())).toEqual([pipeB]);
-    expect(presence()[pipeB]?.displayName).toBe('Claude Code');
+    expect(presence()[pipeB]?.displayName).toBe('Claude');
     await brains.close();
     await expect.poll(() => Object.keys(presence())).toEqual([]);
     await expect.poll(() => Object.keys(otherPresence())).toEqual([]);

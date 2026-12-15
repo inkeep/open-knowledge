@@ -104,6 +104,6 @@ describe('an inbox row', () => {
 
     await shownPicture('alex');
     expect(avatarOf('agent').querySelector('img')).toBeNull();
-    expect(avatarOf('agent').querySelector('svg')).not.toBeNull();
+    expect(avatarOf('agent').querySelector('svg title')?.textContent).toBe('Claude icon');
   });
 });

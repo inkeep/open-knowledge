@@ -5,6 +5,7 @@ import { useLayoutEffect } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ThreadRenderModel } from '@/lib/acp/thread-event-model';
+import { textWithoutIcons } from '@/test-utils/exact-text.test-helper';
 import {
   expectVisualClassTokens,
   expectVisualClassTokensAbsent,
@@ -136,7 +137,9 @@ describe('ACP thread empty state', () => {
   test('invites the user in once the agent is ready', () => {
     render(<ThreadView info={info()} />);
 
-    expect(screen.getByTestId('agent-thread-ready').textContent).toBe('What should we work on?');
+    expect(textWithoutIcons(screen.getByTestId('agent-thread-ready'))).toBe(
+      'What should we work on?',
+    );
   });
 
   test('skips the settle when an already-ready thread is re-opened', () => {

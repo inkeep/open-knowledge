@@ -5,14 +5,13 @@ import {
   colorFromSeed,
   computeInitials,
   deriveIconColor,
-  displayNameFromClientName,
   generateRandomColor,
   generateRandomName,
   getIdentity,
   HUMAN_COLORS,
   humanCaretColor,
-  iconFromClientName,
   isSystemWriterId,
+  presenceMarkOf,
 } from './identity';
 
 const storage = new Map<string, string>();
@@ -53,6 +52,15 @@ describe('generateRandomColor', () => {
   test('returns a color from the palette', () => {
     const color = generateRandomColor();
     expect((HUMAN_COLORS as readonly string[]).includes(color)).toBe(true);
+  });
+});
+
+describe('presenceMarkOf', () => {
+  test('a brand keeps its own color, and one without a color shares the generic agent color', () => {
+    expect(presenceMarkOf('claude-code')).toEqual({ icon: 'claude', color: '#D97757' });
+    const generic = presenceMarkOf(undefined).color;
+    for (const name of ['gemini-cli', 'opencode', 'pi-acp', 'openclaw', 'hermes', 'lm-studio'])
+      expect(presenceMarkOf(name).color).toBe(generic);
   });
 });
 
@@ -187,65 +195,6 @@ describe('computeInitials', () => {
 
   test('space-separated two-word name: John Bird → JB', () => {
     expect(computeInitials('John Bird')).toBe('JB');
-  });
-});
-
-describe('iconFromClientName', () => {
-  test('maps known clients to brand icons', () => {
-    expect(iconFromClientName('claude-code')).toBe('claude');
-    expect(iconFromClientName('claude-ai')).toBe('claude');
-    expect(iconFromClientName('cursor')).toBe('cursor');
-    expect(iconFromClientName('codex-mcp-client')).toBe('openai');
-  });
-  test.each(['Cursor', 'cursor-vscode'])('maps %s to the Cursor icon', (name) => {
-    expect(iconFromClientName(name)).toBe('cursor');
-  });
-  test('maps ACP registry agent ids to brand icons', () => {
-    expect(iconFromClientName('claude-acp')).toBe('claude');
-    expect(iconFromClientName('codex-acp')).toBe('openai');
-    expect(iconFromClientName('github-copilot-cli')).toBe('github');
-    expect(iconFromClientName('cursor')).toBe('cursor');
-  });
-  test('registry agents with no brand icon keep the generic mark', () => {
-    expect(iconFromClientName('gemini')).toBe('bot');
-    expect(iconFromClientName('opencode')).toBe('bot');
-    expect(iconFromClientName('pi-acp')).toBe('bot');
-  });
-  test('maps Claude Cowork local-agent-mode-* to claude', () => {
-    expect(iconFromClientName('local-agent-mode-open-knowledge')).toBe('claude');
-    expect(iconFromClientName('local-agent-mode-some-other-server')).toBe('claude');
-  });
-  test('maps the name the Claude.ai connector sends to claude', () => {
-    expect(iconFromClientName('Anthropic/ClaudeAI')).toBe('claude');
-  });
-  test("maps the name Claude's hosted tool client sends to claude", () => {
-    expect(iconFromClientName('Anthropic/Toolbox')).toBe('claude');
-  });
-  test('unknown or absent → bot', () => {
-    expect(iconFromClientName('mystery-client')).toBe('bot');
-    expect(iconFromClientName(undefined)).toBe('bot');
-    expect(iconFromClientName('')).toBe('bot');
-    expect(iconFromClientName('local-agent-mode')).toBe('bot');
-  });
-  test('a client named like an object property is unknown, not a brand', () => {
-    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty'])
-      expect(iconFromClientName(name), name).toBe('bot');
-  });
-});
-
-describe('displayNameFromClientName', () => {
-  test('known clients → brand name', () => {
-    expect(displayNameFromClientName('claude-code')).toBe('Claude');
-    expect(displayNameFromClientName('local-agent-mode-open-knowledge')).toBe('Claude');
-    expect(displayNameFromClientName('cursor')).toBe('Cursor');
-    expect(displayNameFromClientName('codex-mcp-client')).toBe('Codex');
-  });
-  test('unknown client → raw sanitized name preserved', () => {
-    expect(displayNameFromClientName('some-custom-agent')).toBe('some-custom-agent');
-  });
-  test('absent/empty → Agent', () => {
-    expect(displayNameFromClientName(undefined)).toBe('Agent');
-    expect(displayNameFromClientName('   ')).toBe('Agent');
   });
 });
 

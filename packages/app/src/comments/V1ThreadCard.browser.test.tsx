@@ -145,12 +145,12 @@ test('a Cloud thread whose audience this build does not know shows no audience b
 });
 
 test.each([
-  [null, 'P', 0],
-  [{ name: 'Claude Code' }, '', 1],
-  [{ name: 'Agent' }, '', 1],
+  [null, 'Pip', 'P', 0],
+  [{ name: 'Claude' }, "Pip's Claude", 'Claude icon', 1],
+  [{ name: 'Agent' }, "Pip's agent", '', 1],
 ] as const)(
-  'a message written through %o shows the avatar initial %j and %i agent icons',
-  (actor, initial, icons) => {
+  'a message written through %o reads %j, with the avatar text %j and %i agent icons',
+  (actor, author, avatarText, icons) => {
     const thread = soleMessageThread();
     const pip = { userId: 'principal-other', name: 'Pip', image: null, email: '' };
     const message = { ...thread.messages[0], createdBy: pip, actor };
@@ -161,11 +161,14 @@ test.each([
       messages: [message],
     });
     const avatar = within(container)
-      .getByText(actor === null ? 'Pip' : "Pip's agent")
+      .getByText(exactTextContent(author))
       .closest('[id]')
       ?.parentElement?.querySelector<HTMLElement>('[aria-hidden="true"]');
     if (!avatar) throw new Error('No avatar beside the author header');
-    expect([avatar.textContent, avatar.querySelectorAll('svg').length]).toEqual([initial, icons]);
+    expect([avatar.textContent, avatar.querySelectorAll('svg').length]).toEqual([
+      avatarText,
+      icons,
+    ]);
   },
 );
 
@@ -227,7 +230,7 @@ test('a message your agent wrote is headed with your agent’s name above it, no
   );
 });
 
-test('a byline reads an agent message as its person’s agent, an older one with no person as An agent, and a person with no name as Unknown', () => {
+test('a byline names the agent as its person’s, an older one with no person as An agent, and a person with no name as Unknown', () => {
   const thread = soleMessageThread();
   const reply = (
     id: string,
@@ -248,7 +251,7 @@ test('a byline reads an agent message as its person’s agent, an older one with
         'through-claude',
         { userId: 'principal-pip', name: 'Pip', image: null, email: '' },
         {
-          name: 'Claude Code',
+          name: 'Claude',
         },
       ),
       reply(
@@ -261,8 +264,8 @@ test('a byline reads an agent message as its person’s agent, an older one with
   });
 
   const messages = within(screen.getByRole('list')).getAllByRole('listitem');
-  expect(within(messages[1]).getByText(exactTextContent("Pip's agent"))).toBeTruthy();
-  expect(within(messages[1]).queryByText(/Claude Code/)).toBeNull();
+  expect(within(messages[1]).getByText(exactTextContent("Pip's Claude"))).toBeTruthy();
+  expect(within(messages[1]).getByTitle('Claude icon')).toBeTruthy();
   expect(within(messages[2]).getByText(exactTextContent('Unknown'))).toBeTruthy();
   expect(within(messages[2]).queryByText(/pat@example\.com/)).toBeNull();
   expect(within(messages[3]).getByText(exactTextContent('An agent'))).toBeTruthy();
@@ -281,14 +284,14 @@ test('an agent message byline follows the active language', () => {
         ...thread.messages[0],
         id: 'through-claude',
         createdBy: { userId: 'principal-pip', name: 'Pip', image: null, email: '' },
-        actor: { name: 'Claude Code' },
+        actor: { name: 'Claude' },
         body: 'through-claude',
       },
     ],
   });
 
   const messages = within(screen.getByRole('list')).getAllByRole('listitem');
-  expect(within(messages[1]).getByText(exactTextContent('Agente de Pip'))).toBeTruthy();
+  expect(within(messages[1]).getByText(exactTextContent('Claude de Pip'))).toBeTruthy();
 });
 
 test('edit and delete follow the credited person, and a private thread you can read is yours to delete', () => {

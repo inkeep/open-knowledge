@@ -1,5 +1,9 @@
 import type { Hocuspocus } from '@hocuspocus/server';
-import { type AgentPresenceEntry, SYSTEM_DOC_NAME } from '@inkeep/openknowledge-core';
+import {
+  type AgentPresenceEntry,
+  displayNameFromClientName,
+  SYSTEM_DOC_NAME,
+} from '@inkeep/openknowledge-core';
 import { isPresenceEligibleAgentId } from './agent-id.ts';
 import { incrementAgentPresenceMutationError } from './metrics.ts';
 import { getLogger } from './runtime-logger.ts';
@@ -45,7 +49,7 @@ export class AgentPresenceBroadcaster {
         }
         next[id] = e;
       }
-      next[agentId] = entry;
+      next[agentId] = { ...entry, displayName: displayNameFromClientName(entry.displayName) };
       return next;
     });
     if (mutated) {

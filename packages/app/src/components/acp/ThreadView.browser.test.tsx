@@ -36,6 +36,7 @@ import type {
 } from '@/lib/acp/thread-event-model';
 import { installPointerPositionTracker } from '@/lib/pointer-position';
 import { toast } from '@/lib/toast';
+import { textWithoutIcons } from '@/test-utils/exact-text.test-helper';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { recordLiveRegions } from '@/test-utils/live-region-frames.test-helper';
 import {
@@ -655,13 +656,13 @@ describe('ThreadView chat header', () => {
     render(<ThreadView info={headerInfo({ effort: 'max', fast: true })} />);
     const trigger = screen.getByRole('button', { name: /^Agent settings/ });
     expect(trigger.textContent).toContain('Opus 5');
-    expect(screen.getByTestId('agent-thread-effort').textContent).toBe('Max');
+    expect(textWithoutIcons(screen.getByTestId('agent-thread-effort'))).toBe('Max');
     expect(screen.getByTestId('agent-thread-fast').textContent).toBe('Fast');
   });
 
   test('Fast mode is shown by its presence, so it is absent when off', () => {
     render(<ThreadView info={headerInfo({ effort: 'max', fast: false })} />);
-    expect(screen.getByTestId('agent-thread-effort').textContent).toBe('Max');
+    expect(textWithoutIcons(screen.getByTestId('agent-thread-effort'))).toBe('Max');
     expect(screen.queryByTestId('agent-thread-fast')).toBeNull();
   });
 
@@ -673,9 +674,9 @@ describe('ThreadView chat header', () => {
 
   test('effort tracks the live value', () => {
     const { rerender } = render(<ThreadView info={headerInfo({ effort: 'max' })} />);
-    expect(screen.getByTestId('agent-thread-effort').textContent).toBe('Max');
+    expect(textWithoutIcons(screen.getByTestId('agent-thread-effort'))).toBe('Max');
     rerender(<ThreadView info={headerInfo({ effort: 'low' })} />);
-    expect(screen.getByTestId('agent-thread-effort').textContent).toBe('Low');
+    expect(textWithoutIcons(screen.getByTestId('agent-thread-effort'))).toBe('Low');
   });
 
   test('an agent with only a reasoning level shows it once, not as model and effort both', () => {
@@ -697,7 +698,7 @@ describe('ThreadView chat header', () => {
       />,
     );
     const trigger = screen.getByRole('button', { name: /^Agent settings/ });
-    expect(trigger.textContent).toBe('Max');
+    expect(textWithoutIcons(trigger)).toBe('Max');
   });
 
   test('a model_config boolean whose display name merely says fast is not the Fast badge', () => {
@@ -779,7 +780,7 @@ describe('ThreadView chat header', () => {
       />,
     );
     const trigger = screen.getByRole('button', { name: /^Agent settings/ });
-    expect(trigger.textContent).toBe('Bypass permissions');
+    expect(textWithoutIcons(trigger)).toBe('Bypass permissions');
     expect(screen.queryByTestId('agent-thread-permissive-mode')).toBeNull();
     expect(trigger.getAttribute('aria-label')).toBe('Agent settings — Claude, Bypass permissions');
   });
@@ -816,7 +817,7 @@ describe('ThreadView chat header', () => {
       screen.getByRole('button', { name: /^Agent settings/ }).getAttribute('aria-label') ?? '';
     expect(label).toContain('Opus 5');
     expect(label).toContain('Max');
-    expect(screen.getByTestId('agent-thread-effort').textContent).toBe('Max');
+    expect(textWithoutIcons(screen.getByTestId('agent-thread-effort'))).toBe('Max');
   });
 });
 

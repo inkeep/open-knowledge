@@ -1102,9 +1102,6 @@ msgstr "{name} में बहुत समय लगा। अपना कन
 msgid "{name} trial"
 msgstr "{name} ट्रायल"
 
-msgid "{name} via {client}"
-msgstr "{client} के ज़रिए {name}"
-
 msgid "{name} will also be able to open it."
 msgstr "{name} भी इसे खोल पाएँगे।"
 
@@ -1137,6 +1134,9 @@ msgstr "{name} यह पेज नहीं खोल पाएँगे।"
 
 msgid "{name}? Bold."
 msgstr "{name}? हिम्मत वाली बात।"
+
+msgid "{name}'s {client}"
+msgstr "{name} का {client}"
 
 msgid "{name}'s agent"
 msgstr "{name} का एजेंट"

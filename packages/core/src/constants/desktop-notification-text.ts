@@ -19,6 +19,7 @@ export const DESKTOP_NOTIFICATION_TEXT = {
   someone: 'Someone',
   anAgent: 'An agent',
   personsAgent: "{name}'s agent",
+  personsNamedAgent: "{name}'s {client}",
   aDocument: 'a document',
   aProject: 'a brain',
   aWorkspace: 'a workspace',

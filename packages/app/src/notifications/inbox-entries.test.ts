@@ -98,7 +98,7 @@ describe('inbox entries', () => {
     expect(row?.count).toBe(5);
   });
 
-  it('names two people who share a name apart, and one person through two agents once', () => {
+  it('names two people who share a name apart, and one person through two agents apart', () => {
     const otherAlex = person('usr_alex_two', 'Alex');
     const [row] = inboxEntries([
       comment('n4', 'comment.reply', 4_000, otherAlex),
@@ -106,7 +106,7 @@ describe('inbox entries', () => {
       comment('n2', 'comment.reply', 2_000, priyasAgent),
       comment('n1', 'comment.reply', 1_000, alex),
     ]);
-    expect(row?.actors).toEqual([otherAlex, { ...priya, actor: { name: 'Cursor' } }, alex]);
+    expect(row?.actors).toEqual([otherAlex, { ...priya, actor: { name: 'Cursor' } }, priyasAgent]);
   });
 
   it('counts a notification that two loaded pages both hold once', () => {

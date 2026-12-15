@@ -1,8 +1,7 @@
+import { iconFromClientName } from '@inkeep/openknowledge-core/utils/identity';
 import { Bot } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import ClaudeIcon from '@/components/icons/claude.svg?react';
-import CodexBrandIcon from '@/components/icons/codex-brand.svg?react';
-import CursorIcon from '@/components/icons/cursor.svg?react';
+import { NamedAgentIcon } from '@/components/icons/AgentIcon';
 import { cn } from '@/lib/utils';
 
 export function RegisteredAgentIcon({
@@ -15,28 +14,11 @@ export function RegisteredAgentIcon({
   className?: string;
 }): ReactNode {
   const [failed, setFailed] = useState(false);
-  const brandClassName = cn('shrink-0', className);
-  if (agentId === 'claude-acp') {
+  if (iconFromClientName(agentId) !== 'bot') {
     return (
-      <ClaudeIcon
-        className={cn(
-          'text-[#D97757] [--ok-brand-color:#D97757] [&_*]:![color:var(--ok-brand-color)]',
-          brandClassName,
-        )}
-        aria-hidden="true"
-      />
-    );
-  }
-  if (agentId === 'codex-acp') {
-    return <CodexBrandIcon className={brandClassName} aria-hidden="true" />;
-  }
-  if (agentId === 'cursor') {
-    return (
-      <CursorIcon
-        className={cn(
-          'text-[#1B1912] [--ok-brand-color:#1B1912] [&_*]:![color:var(--ok-brand-color)] dark:text-white dark:[--ok-brand-color:#FFFFFF]',
-          brandClassName,
-        )}
+      <NamedAgentIcon
+        agentName={agentId}
+        className={cn('shrink-0', className)}
         aria-hidden="true"
       />
     );

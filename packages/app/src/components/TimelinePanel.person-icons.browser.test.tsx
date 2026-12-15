@@ -81,13 +81,13 @@ describe('Timeline contributor icons', () => {
   test.each(['codex', 'cursor'])(
     'renders the person icon for %s beside an agent in a shared entry',
     async (name) => {
-      const row = await renderContributors([agent('codex'), person(name)]);
+      const row = await renderContributors([agent('Codex'), person(name)]);
       const lines = within(row).getAllByTestId('timeline-entry-contributor');
       expect(
         lines.map(
           (line) => within(line).getByTestId('timeline-entry-contributor-name').textContent,
         ),
-      ).toEqual(['person via codex', name]);
+      ).toEqual(["person's Codex", name]);
       const [agentLine, personLine] = lines;
       expect(within(agentLine).getByTitle('Codex icon')).toBeInTheDocument();
       const icon = within(personLine)
@@ -98,12 +98,18 @@ describe('Timeline contributor icons', () => {
   );
 
   test.each([
-    { client: 'codex', title: 'Codex icon' },
-    { client: 'cursor', title: 'Cursor icon' },
+    { client: 'Codex', title: 'Codex icon' },
+    { client: 'Cursor', title: 'Cursor icon' },
+    { client: 'Gemini', title: 'Gemini icon' },
+    { client: 'OpenCode', title: 'OpenCode icon' },
+    { client: 'OpenClaw', title: 'OpenClaw icon' },
+    { client: 'Pi', title: 'Pi icon' },
+    { client: 'Hermes', title: 'Hermes icon' },
+    { client: 'LM Studio', title: 'LM Studio icon' },
   ])('keeps the $client brand icon for an attributed agent', async ({ client, title }) => {
     const row = await renderContributors([agent(client)]);
     expect(within(row).getByTestId('timeline-entry-contributor-name')).toHaveTextContent(
-      `person via ${client}`,
+      `person's ${client}`,
     );
     const icon = within(row).getByTestId('timeline-entry-contributor-icon');
     expect(within(icon).getByTitle(title)).toBeInTheDocument();

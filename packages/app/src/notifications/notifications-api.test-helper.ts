@@ -106,7 +106,7 @@ export function personCredit(person: {
 
 export function agentCredit(
   person: { readonly userId: string; readonly name: string; readonly image?: string | null },
-  harness = 'Claude Code',
+  harness = 'Claude',
 ): WriterCredit {
   return { ...personCredit(person), actor: { name: harness } };
 }

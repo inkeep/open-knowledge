@@ -4,25 +4,13 @@ import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/c
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import type { WriterCredit } from '@inkeep/openknowledge-core/public-api/schemas';
 import type { TimelineEntry } from '@inkeep/openknowledge-core/types/timeline';
-import {
-  AGENT_ICON_COLORS,
-  AGENT_ICON_COLORS_DARK,
-  colorFromSeed,
-  GENERIC_AGENT_NAME,
-  iconFromClientName,
-  type PresenceIcon,
-  SERVICE_ACTOR_NAME,
-  SYSTEM_WRITER_DISPLAY_NAMES,
-} from '@inkeep/openknowledge-core/utils/identity';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg, plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftRight, ChevronDown, ChevronRight, Undo2 } from 'lucide-react';
-import { useTheme } from 'next-themes';
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { type ContributorKind, ContributorKindIcon } from '@/components/ContributorKindIcon';
-import { AgentIcon } from '@/components/icons/AgentIcon';
+import { ContributorKindIcon, contributorKindOf } from '@/components/ContributorKindIcon';
 import { TimelineLoadingRows } from '@/components/TimelineLoadingRows';
 import { TimelineRestoreConfirmation } from '@/components/TimelineRestoreConfirmation';
 import { TimelineTime } from '@/components/TimelineTime';
@@ -182,60 +170,14 @@ function shownCredit(credit: WriterCredit): WriterCredit {
 }
 
 function contributorLabel(credit: WriterCredit, translate: Translate): ProseMessage {
-  if (contributorIconKind(credit) === 'file-system') return translate(msg`Outside change`);
-  return writerCreditLabel(shownCredit(credit), 'history');
+  if (contributorKindOf(credit) === 'file-system') return translate(msg`Outside change`);
+  return writerCreditLabel(shownCredit(credit));
 }
 
 function displayAuthor(entry: TimelineEntry, translate: Translate): string {
   return entry.contributors
     .map((contributor) => messageText(contributorLabel(contributor, translate)))
     .join(', ');
-}
-
-export function contributorIconKind({
-  createdBy,
-  actor,
-}: WriterCredit): Extract<ContributorKind, 'file-system' | 'upstream' | 'agent' | 'person'> {
-  if (createdBy !== null) return actor === null ? 'person' : 'agent';
-  switch (actor?.name) {
-    case SYSTEM_WRITER_DISPLAY_NAMES.fileSystem:
-      return 'file-system';
-    case SERVICE_ACTOR_NAME:
-      return 'upstream';
-    case GENERIC_AGENT_NAME:
-      return 'agent';
-    default:
-      return 'person';
-  }
-}
-
-function iconOfSoftware(name: string | undefined): PresenceIcon {
-  const icon = iconFromClientName(name);
-  return icon === 'bot' && name !== undefined
-    ? iconFromClientName(name.trim().toLowerCase().replace(/\s+/g, '-'))
-    : icon;
-}
-
-function contributorIcon(credit: WriterCredit, isDark: boolean): ReactNode {
-  const clientName = credit.actor?.name;
-  const icon = iconOfSoftware(clientName);
-  if (clientName === undefined || icon === 'bot') {
-    return <ContributorKindIcon kind={contributorIconKind(credit)} />;
-  }
-  const brandColor = isDark
-    ? (AGENT_ICON_COLORS_DARK[icon] ?? AGENT_ICON_COLORS[icon])
-    : AGENT_ICON_COLORS[icon];
-  const color = brandColor ?? colorFromSeed(clientName);
-  return (
-    <AgentIcon
-      icon={icon}
-      width={14}
-      height={14}
-      className="shrink-0"
-      style={{ color }}
-      aria-hidden
-    />
-  );
 }
 
 interface SummaryBulletsProps {
@@ -321,7 +263,6 @@ function EntryDetail({ descriptor }: { descriptor: EntryDescriptor }) {
 
 interface EntryRowProps {
   entry: TimelineEntry;
-  isDark: boolean;
   docName: string;
   laterEdits: number;
   onRestoreSuccess: () => void;
@@ -331,7 +272,6 @@ interface EntryRowProps {
 
 function EntryRow({
   entry,
-  isDark,
   docName,
   laterEdits,
   onRestoreSuccess,
@@ -426,7 +366,12 @@ function EntryRow({
   const lines: { key: string; icon: ReactNode; label: ReactNode }[] = entry.contributors.map(
     (contributor, index) => ({
       key: `${index}:${contributor.createdBy?.userId ?? ''}:${contributor.actor?.name ?? ''}`,
-      icon: contributorIcon(contributor, isDark),
+      icon: (
+        <ContributorKindIcon
+          kind={contributorKindOf(contributor)}
+          agentName={contributor.actor?.name}
+        />
+      ),
       label: messageContent(contributorLabel(contributor, translate)),
     }),
   );
@@ -577,8 +522,6 @@ function EntryRow({
 
 export function TimelineContent({ docName, onScreen }: TimelineContentProps) {
   const { t } = useLingui();
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === 'dark';
   const scope = useBrainReadScope();
   const readable = docName !== '' && !isManagedArtifactDocName(docName);
   const historyOptions = documentVersionsOptions(scope, docName);
@@ -728,7 +671,6 @@ export function TimelineContent({ docName, onScreen }: TimelineContentProps) {
               <EntryRow
                 key={entry.version}
                 entry={entry}
-                isDark={isDark}
                 docName={docName}
                 laterEdits={index}
                 onRestoreSuccess={handleRestoreSuccess}

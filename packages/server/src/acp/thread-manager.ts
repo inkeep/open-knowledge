@@ -29,21 +29,20 @@ import {
   type WriteTextFileResponse,
 } from '@agentclientprotocol/sdk';
 import {
-  AGENT_ICON_COLORS,
   agentIdForAcpAgent,
   CONNECTION_TYPE_HEADER,
   changedBlockRange,
-  colorFromSeed,
   currentMcpServerName,
+  displayNameFromClientName,
   type EditorId,
   type HostSnapshot,
-  iconFromClientName,
   LOCAL_MCP_SERVER_NAME_IN_CLOUD_CHATS,
   OK_AGENT_NAME_ENV,
   OK_CONNECTION_ID_ENV,
   OK_HOSTED_AGENT_ENV,
   OK_THREAD_ID_ENV,
   OkCliCommand,
+  presenceMarkOf,
   threadAgentSessionId,
 } from '@inkeep/openknowledge-core';
 import type { ResolvedNewChatSettings } from '@inkeep/openknowledge-core/acp/new-chat-settings';
@@ -4873,14 +4872,13 @@ export class AcpThreadManager {
     const broadcaster = this.opts.agentPresenceBroadcaster;
     if (broadcaster === undefined || broadcaster === null) return;
     try {
-      const icon = iconFromClientName(t.info.agent.id);
+      const { id, name } = t.info.agent;
+      const listedName = displayNameFromClientName(id);
       const key = this.presenceKey(t);
       const owner = this.opts.presenceOwner;
-      const color = AGENT_ICON_COLORS[icon] ?? colorFromSeed(key);
       broadcaster.setPresence(key, {
-        displayName: t.info.agent.name,
-        icon,
-        color,
+        displayName: listedName === id ? name : listedName,
+        ...presenceMarkOf(id),
         currentDoc,
         mode: 'writing',
         ts: Date.now(),

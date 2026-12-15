@@ -1,7 +1,6 @@
 export { isAgentMentionId } from './comments/agent-mention-id.ts';
 export { isCommentAuthor, mayDeleteCommentThread } from './comments/authorship.ts';
 export {
-  commentAgentRequesterLabel,
   commentAuthorName,
   commentDisplayText,
   UNKNOWN_MENTIONED_USER,

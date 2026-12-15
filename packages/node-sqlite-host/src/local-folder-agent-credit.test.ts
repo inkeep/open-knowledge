@@ -187,13 +187,13 @@ test('a page change through the properties tool names the client it came through
     200,
     false,
   ]);
-  const credited = { person: principal.id, agent: FORWARDED_CLIENT };
+  const credited = { person: principal.id, agent: 'Codex' };
 
   expect(creditedAgents(await agentVersions(host, 'notes'))).toEqual([[credited]]);
   expect(creditedAgents(await agentVersions(host, 'fixme'))).toEqual([[credited]]);
 });
 
-test('a forwarded Claude.ai write is named by the session name it sent, as the writer credit reads it', async () => {
+test('a forwarded Claude.ai write shows as Claude', async () => {
   const { host, principal } = await bootFolder();
   const written = await callAsForwardedClient(
     host,
@@ -205,7 +205,7 @@ test('a forwarded Claude.ai write is named by the session name it sent, as the w
   expect([written.status, written.isError], JSON.stringify(written.body)).toEqual([200, false]);
 
   expect(creditedAgents(await agentVersions(host, 'notes'))).toEqual([
-    [{ person: principal.id, agent: 'Anthropic-ClaudeAI' }],
+    [{ person: principal.id, agent: 'Claude' }],
   ]);
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { type User, type WriterCredit, WriterCreditSchema } from '../public-api/schemas.ts';
-import { type AttributedWrite, presentCredit, type StoredCredit } from './identity';
+import { type AttributedWrite, presentCredit, type StoredCredit, writeGroupKey } from './identity';
 
 const omar: User = { userId: 'usr_omar', name: 'Omar', image: null, email: 'omar@example.com' };
 const people: Record<string, User> = { usr_omar: omar };
@@ -46,9 +46,9 @@ describe('presentCredit', () => {
       stored: write({
         actorClientId: 'ok-cli',
         actorConnectionType: 'cli',
-        actorSessionName: 'Claude Code',
+        actorSessionName: 'claude-code',
       }),
-      expected: via('Claude Code'),
+      expected: via('Claude'),
     },
     {
       case: 'no type and no session name is the person directly',
@@ -74,9 +74,9 @@ describe('presentCredit', () => {
       stored: write({
         actorClientId: 'ok-desktop',
         actorConnectionType: 'desktop_acp_cli',
-        actorSessionName: 'Claude Code',
+        actorSessionName: 'claude-code',
       }),
-      expected: via('Claude Code'),
+      expected: via('Claude'),
     },
     {
       case: 'Desktop chat over MCP names the harness',
@@ -92,14 +92,14 @@ describe('presentCredit', () => {
       stored: write({
         actorClientId: 'client_chatgpt',
         actorConnectionType: 'cloud_mcp',
-        actorSessionName: 'Claude Code',
+        actorSessionName: 'claude-code',
       }),
-      expected: via('Claude Code'),
+      expected: via('Claude'),
     },
     {
       case: 'hosted MCP with no session name falls back to the registered client name',
       stored: write({ actorClientId: 'client_chatgpt', actorConnectionType: 'cloud_mcp' }),
-      expected: via('ChatGPT'),
+      expected: via('Codex'),
     },
     {
       case: 'hosted MCP with no session name and no known client is a generic agent',
@@ -109,7 +109,7 @@ describe('presentCredit', () => {
     {
       case: 'a row stored as hosted_mcp before the rename is still the agent',
       stored: write({ actorClientId: 'client_chatgpt', actorConnectionType: 'hosted_mcp' }),
-      expected: via('ChatGPT'),
+      expected: via('Codex'),
     },
     {
       case: 'folder sync is the person directly',
@@ -161,14 +161,41 @@ describe('presentCredit', () => {
       const named = write({ actorClientId: 'client_chatgpt', actorConnectionType });
       const unnamed = write({ actorClientId: 'ok-cli', actorConnectionType });
 
-      expect(presentCredit(named, { personOf, clientNameOf })).toEqual(via('ChatGPT'));
+      expect(presentCredit(named, { personOf, clientNameOf })).toEqual(via('Codex'));
       expect(presentCredit(unnamed, { personOf, clientNameOf })).toEqual(via('Agent'));
     },
   );
+
+  test.for([
+    ['claude-code', 'Claude'],
+    ['Claude Code', 'Claude'],
+    ['Anthropic/ClaudeAI', 'Claude'],
+    ['codex-mcp-client', 'Codex'],
+    ['some-app', 'some-app'],
+  ])('an agent that sends %s is shown as %s', ([actorSessionName, shown]) => {
+    const stored = write({ actorConnectionType: 'cloud_mcp', actorSessionName });
+
+    expect(presentCredit(stored, { personOf })).toEqual(via(shown));
+  });
 
   test('without a client lookup, hosted MCP with no session name is a generic agent', () => {
     const stored = write({ actorClientId: 'client_chatgpt', actorConnectionType: 'cloud_mcp' });
 
     expect(presentCredit(stored, { personOf })).toEqual(via('Agent'));
+  });
+});
+
+describe('writeGroupKey', () => {
+  test('two apps shown under one name stay two writers', () => {
+    const keyOf = (actorSessionName: string) =>
+      writeGroupKey({
+        principalId: 'usr_omar',
+        actorClientId: null,
+        actorConnectionType: 'cloud_mcp',
+        actorSessionId: null,
+        actorSessionName,
+      });
+
+    expect(keyOf('claude-code')).not.toBe(keyOf('Anthropic/ClaudeAI'));
   });
 });

@@ -1104,9 +1104,6 @@ msgstr "Документ {name} открывается слишком долго
 msgid "{name} trial"
 msgstr "{name}: пробный период"
 
-msgid "{name} via {client}"
-msgstr "{name} через {client}"
-
 msgid "{name} will also be able to open it."
 msgstr "Пользователь {name} также сможет его открывать."
 
@@ -1139,6 +1136,9 @@ msgstr "Пользователь {name} больше не сможет откр�
 
 msgid "{name}? Bold."
 msgstr "{name}? Смело."
+
+msgid "{name}'s {client}"
+msgstr "{client} пользователя {name}"
 
 msgid "{name}'s agent"
 msgstr "Агент пользователя {name}"

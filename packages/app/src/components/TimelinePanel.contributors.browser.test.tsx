@@ -32,7 +32,7 @@ const SHARED: TimelineEntry = {
   startedAt: '2026-11-04T09:58:12.000Z',
   endedAt: '2026-11-04T10:00:41.000Z',
   rename: null,
-  contributors: [credit(BOB), credit(ALICE, 'Claude Code'), credit(ALICE)],
+  contributors: [credit(BOB), credit(ALICE, 'Claude'), credit(ALICE)],
   summaries: ['Fix typo'],
 };
 
@@ -118,7 +118,7 @@ describe('a timeline entry lists its contributors', () => {
     await expect.poll(() => rows().length).toBe(2);
     const [shared, solo] = rows();
 
-    expect(namesOf(shared)).toEqual(['Bob Builder', 'Alice Adams via Claude Code', 'Alice Adams']);
+    expect(namesOf(shared)).toEqual(['Bob Builder', "Alice Adams's Claude", 'Alice Adams']);
     expect(namesOf(solo)).toEqual(['Alice Adams']);
 
     expect(linesOf(shared).map(iconKindOf)).toEqual(['person', 'brand', 'person']);
@@ -156,7 +156,7 @@ describe('a timeline entry lists its contributors', () => {
     const escaped = time.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const opener = within(row).getByTestId('timeline-entry-open');
     expect(opener).toHaveAccessibleName(
-      new RegExp(`^${escaped} Bob Builder Alice Adams via Claude Code Alice Adams\\b`),
+      new RegExp(`^${escaped} Bob Builder Alice Adams's Claude Alice Adams\\b`),
     );
     expect(opener).not.toHaveAccessibleName(/Restore to this point/);
   });
@@ -185,7 +185,7 @@ describe('a timeline entry lists its contributors', () => {
     history = [
       {
         ...SOLO,
-        contributors: [credit(ALICE, 'claude-code'), credit(ALICE, 'Claude Code')],
+        contributors: [credit(ALICE, 'Claude'), credit(ALICE, 'Codex')],
       },
     ];
     renderPanel();
@@ -193,7 +193,7 @@ describe('a timeline entry lists its contributors', () => {
     const [row] = rows();
 
     expect(linesOf(row).map(iconKindOf)).toEqual(['brand', 'brand']);
-    expect(within(row).getByTestId('timeline-entry-open')).toHaveAccessibleName(/claude-code/);
+    expect(within(row).getByTestId('timeline-entry-open')).toHaveAccessibleName(/Claude/);
     expect(screen.queryByRole('button', { name: /Claude icon/ })).toBeNull();
   });
 
@@ -204,8 +204,8 @@ describe('a timeline entry lists its contributors', () => {
         ...SOLO,
         contributors: [
           credit(ADA),
-          credit(ADA, 'claude-code'),
-          credit(ADA, 'claude-code'),
+          credit(ADA, 'Claude'),
+          credit(ADA, 'Claude'),
           credit(null, 'OpenKnowledge'),
         ],
       },
@@ -214,12 +214,7 @@ describe('a timeline entry lists its contributors', () => {
     await expect.poll(() => rows().length).toBe(1);
     const [row] = rows();
 
-    expect(namesOf(row)).toEqual([
-      'Ada',
-      'Ada via claude-code',
-      'Ada via claude-code',
-      'OpenKnowledge',
-    ]);
+    expect(namesOf(row)).toEqual(['Ada', "Ada's Claude", "Ada's Claude", 'OpenKnowledge']);
     expect(linesOf(row).map(iconKindOf)).toEqual(['person', 'brand', 'brand', 'service']);
     expect(errors.mock.calls.flat().join('\n')).not.toMatch(/same key/);
   });

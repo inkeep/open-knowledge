@@ -112,7 +112,7 @@ export function useAgentFollow({
       setTarget({
         agentId: request.agentId,
         principalId: request.principalId,
-        name: request.name ?? agentTooltipName(entry ?? { displayName: '', icon: '' }),
+        name: request.name ?? agentTooltipName(entry ?? { displayName: '' }),
         color: entry?.color ?? UNSEEN_AGENT_COLOR,
         currentDoc: entry?.currentDoc ?? null,
         ...(entry === undefined ? {} : { shown: shownAgent(entry) }),

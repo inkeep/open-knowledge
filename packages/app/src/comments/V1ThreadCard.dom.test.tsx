@@ -579,14 +579,14 @@ describe('agent mentions', () => {
     hostAgentsInTheCloudDesktopApp();
     renderCard({ thread: agentRequestThread() });
 
-    expect(agentChips()).toEqual(['codex-acp:Codex', "codex-acp:Dana's agent"]);
+    expect(agentChips()).toEqual(['codex-acp:Codex', "codex-acp:Dana's Codex"]);
     expect(screen.queryByText('<@a:codex-acp>', { exact: false })).toBeNull();
   });
 
   test('in the browser, your own request reads as your agent', () => {
     renderCard({ thread: agentRequestThread() });
 
-    expect(agentChips()).toEqual(["codex-acp:Sheila's agent", "codex-acp:Dana's agent"]);
+    expect(agentChips()).toEqual(["codex-acp:Sheila's Codex", "codex-acp:Dana's Codex"]);
   });
 
   test('editing a request keeps the agent it asked', async () => {
@@ -872,7 +872,7 @@ describe('agent status lines', () => {
     renderCard({ thread: requestThread() });
 
     await waitFor(() =>
-      expect(statusLines()).toEqual(['Codex · Ready', "Sheila's agent · Needs approval"]),
+      expect(statusLines()).toEqual(['Codex · Ready', "Sheila's Claude · Needs approval"]),
     );
     expect(screen.getByText('Latest agent request: Needs approval')).toBeTruthy();
   });
@@ -888,14 +888,14 @@ describe('agent status lines', () => {
 
     renderCard({ thread: requestThread(), onRetryAgentRequest });
     await waitFor(() =>
-      expect(statusLines()).toEqual(['Codex · Working', "Sheila's agent · Stopped"]),
+      expect(statusLines()).toEqual(['Codex · Working', "Sheila's Claude · Stopped"]),
     );
     expect(retries()).toBe(0);
     cleanup();
 
     agentHost.chats.clear();
     renderCard({ thread: requestThread({ status: 'resolved' }), onRetryAgentRequest });
-    await waitFor(() => expect(statusLines()).toEqual(['Codex · Done', "Sheila's agent · Done"]));
+    await waitFor(() => expect(statusLines()).toEqual(['Codex · Done', "Sheila's Claude · Done"]));
     expect(retries()).toBe(0);
   });
 

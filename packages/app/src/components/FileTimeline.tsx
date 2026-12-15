@@ -5,18 +5,18 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import type { ProblemType } from '@inkeep/openknowledge-core/schemas/api';
 import type { AssetVersion } from '@inkeep/openknowledge-core/uploads';
-import {
-  GENERIC_AGENT_NAME,
-  SERVICE_ACTOR_NAME,
-  SYSTEM_WRITER_DISPLAY_NAMES,
-} from '@inkeep/openknowledge-core/utils/identity';
+import { SYSTEM_WRITER_DISPLAY_NAMES } from '@inkeep/openknowledge-core/utils/identity';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { RotateCcw } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { type ContributorKind, ContributorKindIcon } from '@/components/ContributorKindIcon';
+import {
+  type ContributorKind,
+  ContributorKindIcon,
+  contributorKindOf,
+} from '@/components/ContributorKindIcon';
 import { FileVersionPreview } from '@/components/FileVersionPreview';
 import {
   useCoversFileViewer,
@@ -253,13 +253,9 @@ function writerKindOf({
   createdBy,
   actor,
   source,
-}: AssetVersion): Extract<ContributorKind, 'agent' | 'file-system' | 'person' | 'upstream'> {
-  if (actor !== null && createdBy === null) {
-    if (actor.name === SYSTEM_WRITER_DISPLAY_NAMES.fileSystem) return 'file-system';
-    if (actor.name === SERVICE_ACTOR_NAME) return 'upstream';
-    return actor.name === GENERIC_AGENT_NAME ? 'agent' : 'person';
-  }
-  if (actor !== null || source === 'agent') return 'agent';
+}: AssetVersion): Exclude<ContributorKind, 'generated'> {
+  if (actor !== null) return contributorKindOf({ createdBy, actor });
+  if (source === 'agent') return 'agent';
   return source === 'synced_folder' ? 'file-system' : 'person';
 }
 
@@ -334,7 +330,7 @@ function VersionRow({
         )}
       >
         <span data-testid="file-version-author-icon" className="mt-0.5 shrink-0">
-          <ContributorKindIcon kind={writerKindOf(entry)} />
+          <ContributorKindIcon kind={writerKindOf(entry)} agentName={entry.actor?.name} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
@@ -656,7 +652,7 @@ export function FileTimeline({ path, onScreen, onPreviewShown }: FileTimelinePro
       createdBy === null || rosterName === undefined
         ? createdBy
         : { ...createdBy, name: rosterName };
-    return messageText(writerCreditLabel({ createdBy: shown, actor }, 'history'));
+    return messageText(writerCreditLabel({ createdBy: shown, actor }));
   }
 
   function renderVersion(assetId: string, entry: AssetVersion) {

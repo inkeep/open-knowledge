@@ -625,7 +625,7 @@ describe('the inbox from a brain window', () => {
     await waitFor(async () =>
       expect(await entrySummaries()).toEqual([
         'Unread: Priya and Alex mentioned you in Roadmap, Notes',
-        "Unread: Priya's agent replied in Launch plan, Specs",
+        "Unread: Priya's Claude replied in Launch plan, Specs",
       ]),
     );
     expect(api.listRequests[0]).toEqual({

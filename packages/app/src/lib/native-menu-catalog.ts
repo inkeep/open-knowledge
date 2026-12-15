@@ -114,6 +114,7 @@ export const DESKTOP_NOTIFICATION_MESSAGES = {
   someone: msg`Someone`,
   anAgent: msg`An agent`,
   personsAgent: msg`{name}'s agent`,
+  personsNamedAgent: msg`{name}'s {client}`,
   aDocument: msg`a document`,
   aProject: msg`a brain`,
   aWorkspace: msg`a workspace`,

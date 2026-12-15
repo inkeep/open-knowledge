@@ -51,11 +51,15 @@ function detectedIdentity(env: AgentEnvironment): ForwardedAgentIdentity {
   for (const [key, agentName] of [
     ['COPILOT_AGENT_SESSION_ID', 'copilot'],
     ['PI_SESSION_ID', 'pi'],
+    ['OPENCODE_SESSION_ID', 'opencode'],
   ] as const) {
     if (env[key] !== undefined) return { agentName, connectionId: env[key] };
   }
   if (env.GEMINI_CLI) return { agentName: 'gemini' };
   if (env.CURSOR_AGENT) return { agentName: 'cursor' };
+  if (env.ANTIGRAVITY_AGENT) return { agentName: 'antigravity' };
+  if (env.OPENCODE === '1') return { agentName: 'opencode' };
+  if (env.OPENCLAW_SHELL === 'exec') return { agentName: 'openclaw' };
   return {
     agentName: env.AI_AGENT?.trim()
       .toLowerCase()

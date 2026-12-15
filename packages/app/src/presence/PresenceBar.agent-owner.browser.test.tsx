@@ -126,8 +126,8 @@ function showPresence(participants: readonly AgentParticipant[]) {
 test("names each agent's owner in history's wording", () => {
   showPresence([agent('agent-omar-codex', 'usr_omar'), agent('agent-sheila-codex', 'usr_sheila')]);
 
-  expect(screen.getByRole('button', { name: 'Follow Omar via Codex' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Follow Sheila via Codex' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: "Follow Omar's Codex" })).toBeTruthy();
+  expect(screen.getByRole('button', { name: "Follow Sheila's Codex" })).toBeTruthy();
 });
 
 test('keeps the agent name alone when its owner is not a known member', () => {
@@ -150,8 +150,8 @@ test("the follow pill names the followed agent's owner, as its avatar does", () 
 
   renderWithI18n(<FollowFrame />);
 
-  expect(screen.getByRole('button', { name: 'Stop following Omar via Codex' })).toBeTruthy();
-  expect(screen.getByRole('status').textContent).toBe('Following Omar via Codex');
+  expect(screen.getByRole('button', { name: "Stop following Omar's Codex" })).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toBe("Following Omar's Codex");
 });
 
 test("a follow an agent's edit starts names the agent's owner in the pill", async () => {
@@ -159,17 +159,17 @@ test("a follow an agent's edit starts names the agent's owner in the pill", asyn
 
   act(() => followAgentEdit('agent-omar-codex'));
 
-  await expect.poll(followStatus).toBe('Following Omar via Codex');
-  expect(pillLabel()).toBe('Stop following Omar via Codex');
+  await expect.poll(followStatus).toBe("Following Omar's Codex");
+  expect(pillLabel()).toBe("Stop following Omar's Codex");
 });
 
 test('following your own agent from its avatar names you as its owner in the pill', async () => {
   signedInAs('usr_sheila');
   showFollowing([agent('agent-writer-sheila', 'usr_sheila', { threadId: 'thread-9' })]);
 
-  await userEvent.click(screen.getByRole('button', { name: 'Follow Sheila via Codex' }));
+  await userEvent.click(screen.getByRole('button', { name: "Follow Sheila's Codex" }));
 
-  await expect.poll(followStatus).toBe('Following Sheila via Codex');
+  await expect.poll(followStatus).toBe("Following Sheila's Codex");
 });
 
 test("the pill shows the owner's name as a name", async () => {
@@ -177,7 +177,7 @@ test("the pill shows the owner's name as a name", async () => {
 
   act(() => followAgentEdit('agent-omar-codex'));
 
-  await expect.poll(followStatus).toBe('Following Omar via Codex');
+  await expect.poll(followStatus).toBe("Following Omar's Codex");
   const names = [...document.querySelectorAll('[data-follow-pill] [data-slot="entity-name"]')].map(
     (name) => name.textContent,
   );

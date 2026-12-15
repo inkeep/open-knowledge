@@ -1,5 +1,6 @@
 import {
   agentPresenceKey,
+  GENERIC_AGENT_NAME,
   isPrincipalWriterId,
   PRINCIPAL_ANONYMOUS_WRITER_ID,
 } from '@inkeep/openknowledge-core';
@@ -22,18 +23,6 @@ export function agentWriteSession(rawAgentId: string | undefined): string {
 
 export function isPresenceEligibleAgentId(agentId: string): boolean {
   return !isPrincipalWriterId(agentId);
-}
-
-export function resolveAgentType(clientName: string | undefined): string {
-  if (!clientName) return 'bot';
-  const lower = clientName.toLowerCase();
-  if (lower.includes('claude')) return 'claude';
-  if (lower.startsWith('local-agent-mode-')) return 'claude';
-  if (lower.includes('cursor')) return 'cursor';
-  if (lower.includes('codex')) return 'codex';
-  if (lower.includes('cline')) return 'cline';
-  if (lower.includes('windsurf')) return 'windsurf';
-  return 'bot';
 }
 
 export const AGENT_NAME_MAX_LEN = 128;
@@ -90,7 +79,7 @@ export function parseAgentBodyFields(body: Record<string, unknown>): AgentBodyFi
     rawAgentId !== undefined ? brandWriterId(toBroadcasterKey(rawAgentId)) : undefined;
 
   const displayName =
-    typeof body.agentName === 'string' ? sanitizeGitIdentity(body.agentName) : 'Claude';
+    typeof body.agentName === 'string' ? sanitizeGitIdentity(body.agentName) : GENERIC_AGENT_NAME;
 
   const clientName =
     typeof body.clientName === 'string' ? sanitizeGitIdentity(body.clientName) : undefined;

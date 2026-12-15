@@ -1102,9 +1102,6 @@ msgstr "{name}耗時過久。請檢查你的網路連線。"
 msgid "{name} trial"
 msgstr "{name} 試用"
 
-msgid "{name} via {client}"
-msgstr "{name} 透過 {client}"
-
 msgid "{name} will also be able to open it."
 msgstr "{name} 也將能夠開啟它。"
 
@@ -1137,6 +1134,9 @@ msgstr "{name} 將無法再開啟此頁面。"
 
 msgid "{name}? Bold."
 msgstr "{name}？好大膽。"
+
+msgid "{name}'s {client}"
+msgstr "{name} 的 {client}"
 
 msgid "{name}'s agent"
 msgstr "{name} 的智慧代理"
