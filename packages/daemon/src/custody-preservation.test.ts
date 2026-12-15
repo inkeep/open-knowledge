@@ -1,11 +1,9 @@
 import {
-  closeSync,
   copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
-  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -13,23 +11,27 @@ import {
   symlinkSync,
   truncateSync,
   writeFileSync,
-  writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { persistBindingDisabled } from './binding-safety/retired-custody.ts';
 import { CustodyTooNewError } from './custody-errors.ts';
 import {
+  damageTablePage,
   fixtureSql,
   writeCustody,
   writeCustodyWithRowsOnlyInTheLog,
 } from './custody-fixtures.test-helper.ts';
 import {
-  discardCustody,
+  type CloudFolderRecords,
   FolderSyncBackupError,
   FolderSyncStateError,
+  type ListingVersion,
+  preserveAfterStartFailure,
 } from './custody-preservation.ts';
+import { CustodyStore, discardCustody } from './custody-store.ts';
 import { FolderLock, FolderLockedError } from './folder-lock.ts';
 import { createDaemonLogger } from './logger.ts';
 import { SyncCoordinator } from './sync-coordinator.ts';
@@ -96,16 +98,6 @@ async function healthyCustody(): Promise<void> {
   await coordinator.stop();
 }
 
-function damagePage(table: string): void {
-  const db = new DatabaseSync(custodyPath(), { readOnly: true });
-  const found = db.prepare('SELECT rootpage FROM sqlite_master WHERE name = ?').get(table);
-  const pageSize = Number(db.prepare('PRAGMA page_size').get()?.page_size);
-  db.close();
-  const file = openSync(custodyPath(), 'r+');
-  writeSync(file, Buffer.alloc(pageSize, 9), 0, pageSize, (Number(found?.rootpage) - 1) * pageSize);
-  closeSync(file);
-}
-
 function olderBetaCustody(): void {
   discardCustody(custodyPath());
   writeCustody(custodyPath(), fixtureSql('custody-v15'));
@@ -162,7 +154,7 @@ test.each([
 
 test('damage SQLite reports only after the database opened is backed up once too', async () => {
   await healthyCustody();
-  damagePage('conflict_record');
+  damageTablePage(custodyPath(), 'conflict_record');
 
   const refusal = await refusedStart();
 
@@ -315,4 +307,282 @@ test('a custody.db from a newer build is refused as before, without a backup', a
 
   await expect(start()).rejects.toBeInstanceOf(CustodyTooNewError);
   expect(keptBackups()).toEqual([]);
+});
+
+function cloudHolding(
+  pages: ReadonlyMap<string, string>,
+  { movesWhileChecked = 0 } = {},
+): CloudFolderRecords {
+  let version = 1;
+  let moves = movesWhileChecked;
+  return {
+    snapshot: async () => ({
+      kind: 'read',
+      snapshot: {
+        version: `etag-${version}` as ListingVersion,
+        textDocuments: true,
+        pages: [...pages.keys()].map((relPath) => ({
+          relPath,
+          docName: relPath.replace(/\.md$/, ''),
+          docId: `id-${relPath}`,
+          executable: false,
+        })),
+        attachments: [],
+        links: [],
+      },
+    }),
+    pageBytes: async (page) => {
+      const text = pages.get(page.relPath);
+      return text === undefined ? null : new TextEncoder().encode(text);
+    },
+    unchangedSince: async (seen) => {
+      if (moves > 0) {
+        moves -= 1;
+        version += 1;
+      }
+      return seen === `etag-${version}`;
+    },
+  };
+}
+
+const theFolder = () => new Map([['note.md', '# Not in Cloud yet\n']]);
+
+function unusableRecords(): unknown {
+  try {
+    CustodyStore.open(custodyPath(), { logger }).close();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('the records opened');
+}
+
+const rebuildAgainst = (records: CloudFolderRecords, failure: unknown = unusableRecords()) =>
+  preserveAfterStartFailure(failure, {
+    folder,
+    stateDir,
+    brainId: BRAIN,
+    backupsRoot,
+    whenUnusable: { kind: 'rebuild-if-cloud-matches', cloud: records },
+    logger,
+  });
+
+const rebuildLeftovers = () => readdirSync(stateDir).filter((name) => name.includes('rebuilt'));
+
+function rebuiltPages(): string[] {
+  const custody = CustodyStore.open(custodyPath(), { logger });
+  try {
+    return custody.allMappings(BRAIN).map((mapping) => mapping.relPath);
+  } finally {
+    custody.close();
+  }
+}
+
+test('older records whose rows live only in their WAL are rebuilt from the cloud, and none of those rows reach the new records', async () => {
+  olderBetaCustodyWithRowsOnlyInTheWal();
+
+  expect(await rebuildAgainst(cloudHolding(theFolder()))).toEqual({ kind: 'records-rebuilt' });
+
+  const [backup] = keptBackups();
+  expect(readdirSync(join(backupsRoot, BRAIN, String(backup)))).toContain('custody.db-wal');
+  expect(rebuiltPages()).toEqual(['note.md']);
+  const rebuilt = new DatabaseSync(custodyPath(), { readOnly: true });
+  try {
+    expect(rebuilt.prepare('PRAGMA quick_check').get()).toEqual({ quick_check: 'ok' });
+    expect(rebuilt.prepare('SELECT op_id FROM pending_op').all()).toEqual([]);
+  } finally {
+    rebuilt.close();
+  }
+  expect(rebuildLeftovers()).toEqual([]);
+  expect(readFileSync(join(folder, 'note.md'), 'utf8')).toBe('# Not in Cloud yet\n');
+});
+
+test.each([
+  ['moves once while it is compared, the folder is compared again and', 1, 'records-rebuilt'],
+  ['keeps moving while it is compared, nothing is rebuilt and', 2, 'refused'],
+] as const)('when the cloud %s the records are %s', async (_how, movesWhileChecked, expected) => {
+  olderBetaCustody();
+  const original = readFileSync(custodyPath());
+
+  const outcome = await rebuildAgainst(cloudHolding(theFolder(), { movesWhileChecked }));
+
+  expect(outcome.kind).toBe(expected);
+  if (outcome.kind === 'refused') {
+    expect(outcome.error).toBeInstanceOf(FolderSyncStateError);
+    expect(readFileSync(custodyPath())).toEqual(original);
+  } else expect(rebuiltPages()).toEqual(['note.md']);
+  expect(rebuildLeftovers()).toEqual([]);
+  expect(keptBackups()).toHaveLength(1);
+});
+
+test('a rebuild cut short before it replaced the records is redone on the next start, and what it left behind stays out of the backup', async () => {
+  olderBetaCustody();
+  expect((await rebuildAgainst(cloudHolding(theFolder(), { movesWhileChecked: 2 }))).kind).toBe(
+    'refused',
+  );
+  writeFileSync(join(stateDir, 'custody.rebuilt.db'), Buffer.alloc(4096, 3));
+  writeFileSync(join(stateDir, 'custody.rebuilt.db-wal'), Buffer.alloc(4096, 5));
+
+  expect(await rebuildAgainst(cloudHolding(theFolder()))).toEqual({ kind: 'records-rebuilt' });
+
+  const [backup] = keptBackups();
+  expect(keptBackups()).toHaveLength(1);
+  expect(readdirSync(join(backupsRoot, BRAIN, String(backup))).sort()).toEqual([
+    'custody.db',
+    'manifest.json',
+  ]);
+  expect(rebuildLeftovers()).toEqual([]);
+  expect(rebuiltPages()).toEqual(['note.md']);
+});
+
+test('when what a rebuild left behind cannot be removed, folder sync still reports the backup it kept', async () => {
+  olderBetaCustody();
+  const original = readFileSync(custodyPath());
+  mkdirSync(join(stateDir, 'custody.rebuilt.db'));
+  const busy: CloudFolderRecords = {
+    snapshot: async () => ({ kind: 'doubt', because: 'cloud-busy' }),
+    pageBytes: async () => null,
+    unchangedSince: async () => false,
+  };
+
+  const outcome = await rebuildAgainst(busy);
+
+  const [backup] = keptBackups();
+  expect(outcome).toMatchObject({
+    kind: 'refused',
+    error: expect.any(FolderSyncStateError),
+  });
+  expect(outcome).toMatchObject({ error: { backup: join(backupsRoot, BRAIN, String(backup)) } });
+  expect(readFileSync(join(backupsRoot, BRAIN, String(backup), 'custody.db'))).toEqual(original);
+  expect(readFileSync(custodyPath())).toEqual(original);
+});
+
+async function damagedRecordsThatStillRead(): Promise<unknown> {
+  await healthyCustody();
+  damageTablePage(custodyPath(), 'conflict_record');
+  return (await refusedStart()).cause;
+}
+
+test('damaged records that left a log beside them are rebuilt from the cloud, and the backup keeps that log', async () => {
+  const failure = await damagedRecordsThatStillRead();
+  writeFileSync(`${custodyPath()}-wal`, Buffer.alloc(4096, 5));
+  const log = readFileSync(`${custodyPath()}-wal`);
+
+  expect(await rebuildAgainst(cloudHolding(theFolder()), failure)).toEqual({
+    kind: 'records-rebuilt',
+  });
+
+  const withLog = keptBackups().filter((backup) =>
+    existsSync(join(backupsRoot, BRAIN, backup, 'custody.db-wal')),
+  );
+  expect(withLog).toHaveLength(1);
+  expect(readFileSync(join(backupsRoot, BRAIN, String(withLog[0]), 'custody.db-wal'))).toEqual(log);
+  expect(existsSync(`${custodyPath()}-wal`)).toBe(false);
+  expect(rebuiltPages()).toEqual(['note.md']);
+  expect(rebuildLeftovers()).toEqual([]);
+});
+
+test('records rebuilt once are used as they are on the next start, without another backup', async () => {
+  const failure = await damagedRecordsThatStillRead();
+  expect(await rebuildAgainst(cloudHolding(theFolder()), failure)).toEqual({
+    kind: 'records-rebuilt',
+  });
+
+  const coordinator = await start();
+  await coordinator.stop();
+
+  expect(keptBackups()).toHaveLength(1);
+  expect(rebuiltPages()).toEqual(['note.md']);
+});
+
+test.each([
+  ['hold folder sync off, they are kept and folder sync stays off', true, 'refused'],
+  ['hold nothing, they are rebuilt from the cloud', false, 'records-rebuilt'],
+] as const)('when damaged records that can still be read %s', async (_how, disabled, expected) => {
+  await healthyCustody();
+  if (disabled)
+    expect(
+      persistBindingDisabled({
+        stateDir,
+        serverUrl: 'http://127.0.0.1:1',
+        workspaceId: BRAIN,
+        principalId: null,
+        cause: 'person',
+      }),
+    ).toBe('held');
+  damageTablePage(custodyPath(), 'conflict_record');
+  const failure = (await refusedStart()).cause;
+  const damaged = readFileSync(custodyPath());
+
+  const outcome = await rebuildAgainst(cloudHolding(theFolder()), failure);
+
+  expect(outcome.kind).toBe(expected);
+  if (outcome.kind === 'refused') {
+    expect(outcome.error).toBeInstanceOf(FolderSyncStateError);
+    expect(readFileSync(custodyPath())).toEqual(damaged);
+  } else expect(rebuiltPages()).toEqual(['note.md']);
+  expect(rebuildLeftovers()).toEqual([]);
+});
+
+test.each([
+  ['hold folder sync off, they are kept and folder sync stays off', true, 'refused'],
+  ['hold nothing, they are rebuilt from the cloud', false, 'records-rebuilt'],
+] as const)(
+  'when outdated records that carry a safety-hold table %s',
+  async (_how, disabled, expected) => {
+    await healthyCustody();
+    if (disabled)
+      expect(
+        persistBindingDisabled({
+          stateDir,
+          serverUrl: 'http://127.0.0.1:1',
+          workspaceId: BRAIN,
+          principalId: null,
+          cause: 'person',
+        }),
+      ).toBe('held');
+    const db = new DatabaseSync(custodyPath());
+    db.exec('PRAGMA user_version = 20');
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    db.close();
+    const failure = await refusedStart();
+    expect(failure.kind).toBe('outdated');
+    const outdated = readFileSync(custodyPath());
+
+    const outcome = await rebuildAgainst(cloudHolding(theFolder()), failure.cause);
+
+    expect(outcome.kind).toBe(expected);
+    if (outcome.kind === 'refused') expect(readFileSync(custodyPath())).toEqual(outdated);
+    else expect(rebuiltPages()).toEqual(['note.md']);
+    expect(rebuildLeftovers()).toEqual([]);
+  },
+);
+
+test('records so damaged that their safety holds cannot be read are kept with their log, and folder sync stays off though the folder matches the cloud', async () => {
+  writeFileSync(custodyPath(), Buffer.alloc(8192, 7));
+  writeFileSync(`${custodyPath()}-wal`, Buffer.alloc(4096, 5));
+  const damaged = readFileSync(custodyPath());
+  const log = readFileSync(`${custodyPath()}-wal`);
+
+  const outcome = await rebuildAgainst(cloudHolding(theFolder()));
+
+  expect(outcome).toMatchObject({ kind: 'refused', error: expect.any(FolderSyncStateError) });
+  expect(readFileSync(custodyPath())).toEqual(damaged);
+  expect(readFileSync(`${custodyPath()}-wal`)).toEqual(log);
+  expect(readFileSync(join(folder, 'note.md'), 'utf8')).toBe('# Not in Cloud yet\n');
+  expect(rebuildLeftovers()).toEqual([]);
+  expect(keptBackups()).toHaveLength(1);
+});
+
+test('a file name that differs from the cloud only in Unicode normalization keeps the notice', async () => {
+  olderBetaCustody();
+  const original = readFileSync(custodyPath());
+  writeFileSync(join(folder, 'cafe\u0301.md'), '# Same text\n');
+
+  const outcome = await rebuildAgainst(
+    cloudHolding(new Map([...theFolder(), ['caf\u00e9.md', '# Same text\n']])),
+  );
+
+  expect(outcome.kind).toBe('refused');
+  expect(readFileSync(custodyPath())).toEqual(original);
+  expect(rebuildLeftovers()).toEqual([]);
 });

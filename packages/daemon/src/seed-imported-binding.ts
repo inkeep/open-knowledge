@@ -22,6 +22,7 @@ import { atomicWriteFileSync, statMtimeMs } from '@inkeep/openknowledge-core/ser
 import { unknownRecoveryEvidence } from '@inkeep/openknowledge-sqlite-storage/local-projection/recovery-state';
 import {
   type AssetId,
+  executableBitOf,
   parseAssetId,
   parseSha256Hex,
   pathFold,
@@ -31,8 +32,7 @@ import {
 } from './asset-model.ts';
 import { BindingSafetyStore } from './binding-safety/safety-store.ts';
 import { contentHash } from './content-hash.ts';
-import { discardCustody } from './custody-preservation.ts';
-import { CustodyStore, type DocKey, type DocMapping } from './custody-store.ts';
+import { CustodyStore, type DocKey, type DocMapping, discardCustody } from './custody-store.ts';
 import { classifyDiskEntry } from './disk-links.ts';
 import { type DocTarget, resolveDocTarget } from './doc-target.ts';
 import { isErrno, isMissingEntry } from './errno.ts';
@@ -73,6 +73,7 @@ export interface ImportedDocumentSeed {
   readonly docName: string;
   readonly replicaUpdate: Uint8Array;
   readonly baseBytes: Uint8Array;
+  readonly executable?: boolean;
   readonly hold?: CloudConvertWaitingCause;
   readonly deletedOnDisk?: boolean;
 }
@@ -133,13 +134,26 @@ export interface SeedLaneReport {
   readonly held: readonly string[];
 }
 
-export interface SeedImportedBindingResult {
-  readonly stateDir: string;
-  readonly stamp: ImportStamp;
+export interface CustodySeeds {
+  readonly workspaceId: string;
+  readonly folder: string;
+  readonly documents: readonly ImportedDocumentSeed[];
+  readonly assets: readonly ImportedAssetSeed[];
+  readonly links?: readonly ImportedLinkSeed[];
+  readonly stranded?: readonly StrandedFileSeed[];
+  readonly now?: () => number;
+}
+
+export interface CustodySeedReport {
   readonly documents: SeedLaneReport;
   readonly assets: SeedLaneReport;
   readonly links: SeedLaneReport;
   readonly stranded: readonly string[];
+}
+
+export interface SeedImportedBindingResult extends CustodySeedReport {
+  readonly stateDir: string;
+  readonly stamp: ImportStamp;
 }
 
 interface LaneTally {
@@ -179,6 +193,11 @@ function nonEmpty(value: string, field: string): string {
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.byteLength === b.byteLength && Buffer.compare(a, b) === 0;
+}
+
+function sameMode(mode: number, executable: boolean | undefined): boolean {
+  const local = executableBitOf(mode, process.platform);
+  return executable === undefined || local === undefined || local === executable;
 }
 
 function utf8Text(bytes: Uint8Array): string {
@@ -400,11 +419,12 @@ async function connectDocument(
   if (spelled === null) return { kind: 'skipped', reason: 'unreadable' };
   if (pathFold(spelled) !== pathFold(doc.relPath))
     return { kind: 'skipped', reason: 'spelling-mismatch' };
-  const unchanged = sameBytes(local.bytes, doc.baseBytes);
+  const unchanged = sameBytes(local.bytes, doc.baseBytes) && sameMode(local.mode, doc.executable);
   const mapping: DocMapping = {
     relPath: doc.relPath,
     contentHash: contentHash(utf8Text(doc.baseBytes)),
     ...docHints(local.absPath, before, unchanged),
+    ...(doc.executable === undefined ? {} : { executable: doc.executable }),
   };
   custody.commit({
     key,
@@ -590,6 +610,50 @@ function folderSyncRanOn(custodyPath: string, workspaceId: string): boolean {
   }
 }
 
+export async function seedCustody(
+  custodyPath: string,
+  seeds: CustodySeeds,
+): Promise<CustodySeedReport> {
+  const { workspaceId, folder } = seeds;
+  const canonicalFolder = await realpath(folder);
+  const now = seeds.now ?? Date.now;
+  discardCustody(custodyPath);
+  const custody = CustodyStore.open(custodyPath);
+  try {
+    const documents = await seedDocuments(
+      custody,
+      workspaceId,
+      folder,
+      canonicalFolder,
+      seeds.documents,
+      now,
+    );
+    const stranded = await seedStranded(
+      custody,
+      workspaceId,
+      folder,
+      seeds.stranded ?? [],
+      new Set(seeds.documents.map((doc) => pathFold(doc.relPath))),
+      now,
+    );
+    const documentFolds = new Set(
+      custody.allMappings(workspaceId).map((mapping) => pathFold(mapping.relPath)),
+    );
+    const assets = await seedAssets(
+      custody,
+      workspaceId,
+      folder,
+      canonicalFolder,
+      seeds.assets,
+      documentFolds,
+    );
+    const links = seedLinks(custody, workspaceId, canonicalFolder, seeds.links ?? []);
+    return { documents, assets, links, stranded };
+  } finally {
+    custody.close();
+  }
+}
+
 export async function seedImportedBinding(
   input: SeedImportedBindingInput,
 ): Promise<SeedImportedBindingResult> {
@@ -609,8 +673,6 @@ export async function seedImportedBinding(
   mkdirSync(input.stateDir, { recursive: true, mode: cloudStateDirectoryMode(input.stateDir) });
   const stateDir = realpathSync(input.stateDir);
   refuseStateInsideFolder(stateDir);
-
-  const canonicalFolder = await realpath(folder);
   const now = input.now ?? Date.now;
 
   const lock = FolderLock.acquire({ folder, stateDir });
@@ -619,44 +681,15 @@ export async function seedImportedBinding(
     if (folderSyncRanOn(custodyPath, workspaceId)) throw new FolderSyncAlreadyRanError();
     const stampPath = join(stateDir, IMPORT_STAMP_FILE);
     rmSync(stampPath, { force: true });
-    discardCustody(custodyPath);
-    const custody = CustodyStore.open(custodyPath);
-    let documents: LaneTally;
-    let assets: LaneTally;
-    let links: LaneTally;
-    let stranded: string[];
-    try {
-      documents = await seedDocuments(
-        custody,
-        workspaceId,
-        folder,
-        canonicalFolder,
-        input.documents,
-        now,
-      );
-      stranded = await seedStranded(
-        custody,
-        workspaceId,
-        folder,
-        input.stranded ?? [],
-        new Set(input.documents.map((doc) => pathFold(doc.relPath))),
-        now,
-      );
-      const documentFolds = new Set(
-        custody.allMappings(workspaceId).map((mapping) => pathFold(mapping.relPath)),
-      );
-      assets = await seedAssets(
-        custody,
-        workspaceId,
-        folder,
-        canonicalFolder,
-        input.assets,
-        documentFolds,
-      );
-      links = seedLinks(custody, workspaceId, canonicalFolder, input.links ?? []);
-    } finally {
-      custody.close();
-    }
+    const report = await seedCustody(custodyPath, {
+      workspaceId,
+      folder,
+      documents: input.documents,
+      assets: input.assets,
+      ...(input.links === undefined ? {} : { links: input.links }),
+      ...(input.stranded === undefined ? {} : { stranded: input.stranded }),
+      now,
+    });
     writeLocalOnlyFiles(
       stateDir,
       await describeLocalOnlyFiles(folder, input.localOnly ?? []),
@@ -668,11 +701,11 @@ export async function seedImportedBinding(
       workspaceId,
       folder,
       seededAt: new Date(now()).toISOString(),
-      documents: documents.seeded.length,
-      assets: assets.seeded.length,
+      documents: report.documents.seeded.length,
+      assets: report.assets.seeded.length,
     };
     atomicWriteFileSync(stampPath, `${JSON.stringify(stamp, null, 2)}\n`, { mode: 0o600 });
-    return { stateDir, stamp, documents, assets, links, stranded };
+    return { stateDir, stamp, ...report };
   } finally {
     lock.release();
   }

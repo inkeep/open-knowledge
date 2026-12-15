@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 export const BETA_FIXTURES = [
@@ -63,6 +63,23 @@ export function writeCustodyWithRowsOnlyInTheLog(path: string, sql: string): voi
     copyFileSync(source, path);
     copyFileSync(`${source}-wal`, `${path}-wal`);
   });
+}
+
+export function damageTablePage(path: string, table: string): void {
+  const { rootPage, pageSize } = withDatabase(path, (db) => {
+    const found = db.prepare('SELECT rootpage FROM sqlite_schema WHERE name = ?').get(table);
+    if (typeof found?.rootpage !== 'number') throw new Error(`${path} has no table ${table}`);
+    return {
+      rootPage: found.rootpage,
+      pageSize: Number(db.prepare('PRAGMA page_size').get()?.page_size),
+    };
+  });
+  const file = openSync(path, 'r+');
+  try {
+    writeSync(file, Buffer.alloc(pageSize, 9), 0, pageSize, (rootPage - 1) * pageSize);
+  } finally {
+    closeSync(file);
+  }
 }
 
 export function userVersion(db: DatabaseSync): number {

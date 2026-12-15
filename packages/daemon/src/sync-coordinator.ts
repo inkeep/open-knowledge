@@ -204,7 +204,15 @@ import {
   connectionCollisionClient,
   type ServerDocSnapshot,
 } from './create-collision.ts';
-import { preserveAfterStartFailure, recheckDamagedCustody } from './custody-preservation.ts';
+import {
+  type CloudAttachment,
+  type CloudFolderRecords,
+  type CloudSnapshotRead,
+  type ListingVersion,
+  preserveAfterStartFailure,
+  recheckDamagedCustody,
+  type UnusableRecords,
+} from './custody-preservation.ts';
 import {
   type CheckpointVersion,
   type ConflictRow,
@@ -212,6 +220,7 @@ import {
   type DocKey,
   type DocMapping,
   type DocMappingWithId,
+  EMPTY_REPLICA_UPDATE,
 } from './custody-store.ts';
 import {
   type DeleteServerClient,
@@ -524,7 +533,6 @@ import { HOST_NAME_RULES, type HostNameRules, refusesHostName } from './windows-
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
-const EMPTY_REPLICA_UPDATE = Y.encodeStateAsUpdate(new Y.Doc());
 
 class OriginalAdmissionRefused extends Error {
   readonly deferred: boolean;
@@ -965,6 +973,142 @@ class ListingKeptMovingError extends Error {
     super('the cloud listing kept changing while it was paged, so this pass is skipped');
     this.name = 'ListingKeptMovingError';
   }
+}
+
+interface RememberedListing {
+  readonly etag: string;
+  readonly body: unknown;
+}
+
+type ListingPass =
+  | { readonly kind: 'moved' }
+  | { readonly kind: 'remembered'; readonly body: unknown }
+  | { readonly kind: 'unassembled'; readonly body: unknown }
+  | { readonly kind: 'listed'; readonly body: unknown; readonly etag: string | undefined };
+
+async function listingPage(
+  api: DaemonPublicApi,
+  cursor: string | null,
+  ifNoneMatch: string | undefined,
+): Promise<
+  Awaited<ReturnType<DaemonPublicApi['client']['brains']['files']['list']>> | typeof LISTING_MOVED
+> {
+  try {
+    return await api.client.brains.files.list(
+      {
+        params: { brainId: api.projectId },
+        query: {
+          recursive: true,
+          limit: FILE_LIST_MAX_LIMIT,
+          ...(cursor === null ? {} : { cursor }),
+        },
+        headers:
+          cursor === null && ifNoneMatch !== undefined ? { 'if-none-match': ifNoneMatch } : {},
+      },
+      { signal: httpTimeoutSignal() },
+    );
+  } catch (err) {
+    if (cursor !== null && isListingChanged(err)) return LISTING_MOVED;
+    throw publicApiFailure(err, 'document list', api.requestId);
+  }
+}
+
+async function listingPass(
+  api: DaemonPublicApi,
+  known: RememberedListing | null,
+): Promise<ListingPass> {
+  const items: unknown[] = [];
+  let etag: string | undefined;
+  let cursor: string | null = null;
+  do {
+    const page = await listingPage(api, cursor, known?.etag);
+    if (page === LISTING_MOVED) return { kind: 'moved' };
+    if (page.status === 304) {
+      if (cursor !== null || known === null)
+        throw new Error(
+          `document list answered 304 to a request it could not match (request ${api.requestId})`,
+        );
+      return { kind: 'remembered', body: known.body };
+    }
+    const { body } = page;
+    if (!isRecord(body) || !Array.isArray(body.items)) return { kind: 'unassembled', body };
+    if (body.nextCursor !== null && typeof body.nextCursor !== 'string')
+      return { kind: 'unassembled', body: null };
+    if (cursor === null) etag = page.headers.etag;
+    items.push(...body.items);
+    cursor = body.nextCursor;
+  } while (cursor !== null);
+  return { kind: 'listed', body: { items }, etag };
+}
+
+function cloudFolderRecords(config: SyncCoordinatorConfig): CloudFolderRecords {
+  const base = config.serverUrl.endsWith('/') ? config.serverUrl.slice(0, -1) : config.serverUrl;
+  const fetchImpl: FetchLike = config.transport?.fetch ?? ((input, init) => fetch(input, init));
+  const textDocuments = cloudBrainApiAddress(config.serverUrl) !== null;
+  const hostNames = config.hostNames ?? HOST_NAME_RULES;
+  const unprovable: CloudSnapshotRead = { kind: 'doubt', because: 'unprovable' };
+  return {
+    async snapshot() {
+      const pass = await listingPass(daemonPublicApi(base, { fetch: fetchImpl }), null);
+      if (pass.kind === 'moved') return { kind: 'doubt', because: 'cloud-busy' };
+      if (pass.kind !== 'listed' || pass.etag === undefined) return unprovable;
+      const { listing, documentRowsComplete } = parseServerListingWithCompleteness(
+        pass.body,
+        createLaneRouter({ scope: NAME_ONLY_SCOPE, textDocuments }),
+        hostNames,
+      );
+      if (listing.uploads.length > 0) return { kind: 'doubt', because: 'cloud-busy' };
+      if (!documentRowsComplete || listing.outsideLaneDocuments.length > 0) return unprovable;
+      const leftOut = new Set([...listing.inboundFloor, ...listing.unsupportedNames]);
+      const attachments: CloudAttachment[] = [];
+      for (const asset of listing.assets) {
+        if (leftOut.has(asset.path)) continue;
+        if (asset.sha256 === null || asset.byteLength === undefined) return unprovable;
+        attachments.push({
+          relPath: asset.path,
+          assetId: asset.assetId,
+          sha256: asset.sha256,
+          byteLength: asset.byteLength,
+        });
+      }
+      return {
+        kind: 'read',
+        snapshot: {
+          version: pass.etag as ListingVersion,
+          textDocuments,
+          pages: listing.documents.map(({ docName, relPath, docId }) => ({
+            relPath,
+            docName,
+            docId,
+            executable: listing.executables.has(docName),
+          })),
+          attachments,
+          links: listing.symlinks.map(({ path, target }) => ({ relPath: path, target })),
+        },
+      };
+    },
+    async pageBytes(page) {
+      const read = await readServerDocument(config.serverUrl, page.relPath, config.transport);
+      if (read === null || (page.docId !== null && read.docId !== page.docId)) return null;
+      return encoder.encode(read.content);
+    },
+    async unchangedSince(version) {
+      const page = await listingPage(daemonPublicApi(base, { fetch: fetchImpl }), null, version);
+      return page !== LISTING_MOVED && page.status === 304;
+    },
+  };
+}
+
+function unusableRecordsPolicy(config: SyncCoordinatorConfig): UnusableRecords {
+  if (config.mode === 'upload-only') return { kind: 'discard' };
+  if (config.folderSync === 'legacy-local' || cloudBrainApiAddress(config.serverUrl) === null)
+    return { kind: 'refuse' };
+  return {
+    kind: 'rebuild-if-cloud-matches',
+    cloud: cloudFolderRecords(config),
+    ...(config.projectDir === undefined ? {} : { projectDir: config.projectDir }),
+    ...(config.gitCoverage === undefined ? {} : { git: config.gitCoverage }),
+  };
 }
 
 const UNSENDABLE_MODE_CHANGE_REASONS: ReadonlySet<string> = new Set([
@@ -1586,7 +1730,7 @@ export class SyncCoordinator {
   readonly #replaceTimers: SettlerTimers;
   #changeFeed: ServerChangeFeed | null = null;
   #unsubscribeLiveness: (() => void) | null = null;
-  #rememberedListing: { readonly etag: string; readonly body: unknown } | null = null;
+  #rememberedListing: RememberedListing | null = null;
   #initialScanDone: Promise<void> = Promise.resolve();
   #initialMaterialization = true;
   #bindingClock = 0;
@@ -3226,7 +3370,7 @@ export class SyncCoordinator {
       stateDir,
       brainId,
       backupsRoot,
-      holdsOnlyUploads: config.mode === 'upload-only',
+      whenUnusable: unusableRecordsPolicy(config),
       ...(logger === undefined ? {} : { logger }),
     };
     try {
@@ -11752,64 +11896,15 @@ export class SyncCoordinator {
     const api = daemonPublicApi(base, { fetch: fetchImpl });
     const known = this.#rememberedListing;
     for (let attempt = 1; ; attempt += 1) {
-      const items: unknown[] = [];
-      let etag: string | undefined;
-      let cursor: string | null = null;
-      let drifted = false;
-      do {
-        const page = await this.#listingPage(api, cursor, known?.etag);
-        if (page === LISTING_MOVED) {
-          drifted = true;
-          break;
-        }
-        if (page.status === 304) {
-          if (cursor !== null || known === null)
-            throw new Error(
-              `document list answered 304 to a request it could not match (request ${api.requestId})`,
-            );
-          return known.body;
-        }
-        const { body } = page;
-        if (!isRecord(body) || !Array.isArray(body.items)) return body;
-        if (body.nextCursor !== null && typeof body.nextCursor !== 'string') return null;
-        if (cursor === null) etag = page.headers.etag;
-        items.push(...body.items);
-        cursor = body.nextCursor;
-      } while (cursor !== null);
-      if (drifted) {
+      const pass = await listingPass(api, known);
+      if (pass.kind === 'moved') {
         if (attempt < LISTING_DRIFT_ATTEMPTS) continue;
         throw new ListingKeptMovingError();
       }
-      const listed = { items };
-      this.#rememberedListing = etag === undefined ? null : { etag, body: listed };
-      return listed;
-    }
-  }
-
-  async #listingPage(
-    api: DaemonPublicApi,
-    cursor: string | null,
-    ifNoneMatch: string | undefined,
-  ): Promise<
-    Awaited<ReturnType<DaemonPublicApi['client']['brains']['files']['list']>> | typeof LISTING_MOVED
-  > {
-    try {
-      return await api.client.brains.files.list(
-        {
-          params: { brainId: api.projectId },
-          query: {
-            recursive: true,
-            limit: FILE_LIST_MAX_LIMIT,
-            ...(cursor === null ? {} : { cursor }),
-          },
-          headers:
-            cursor === null && ifNoneMatch !== undefined ? { 'if-none-match': ifNoneMatch } : {},
-        },
-        { signal: httpTimeoutSignal() },
-      );
-    } catch (err) {
-      if (cursor !== null && isListingChanged(err)) return LISTING_MOVED;
-      throw publicApiFailure(err, 'document list', api.requestId);
+      if (pass.kind === 'listed')
+        this.#rememberedListing =
+          pass.etag === undefined ? null : { etag: pass.etag, body: pass.body };
+      return pass.body;
     }
   }
 

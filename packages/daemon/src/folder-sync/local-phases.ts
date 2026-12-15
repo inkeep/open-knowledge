@@ -6,7 +6,6 @@ import type {
   FolderSyncOperationKind,
   FolderSyncReceipt,
 } from '@inkeep/openknowledge-core/public-api';
-import * as Y from 'yjs';
 import {
   type AssetId,
   type AssetUploadRow,
@@ -21,14 +20,13 @@ import {
   wholeFileEtag,
 } from '../asset-model.ts';
 import { contentHash } from '../content-hash.ts';
-import type { CustodyStore, DocKey } from '../custody-store.ts';
+import { type CustodyStore, type DocKey, EMPTY_REPLICA_UPDATE } from '../custody-store.ts';
 import type { FileId } from '../file-id.ts';
 import { fileStatHints } from '../fs-identity.ts';
 import type { DaemonLogger } from '../logger.ts';
 import { serverDocName } from '../rename-sync.ts';
 import type { LocalPhase } from './journal.ts';
 
-const EMPTY_REPLICA_UPDATE = Y.encodeStateAsUpdate(new Y.Doc());
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 

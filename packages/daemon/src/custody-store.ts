@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { withSpanSync } from '@inkeep/openknowledge-server/telemetry';
 import { LEGACY_RECOVERY_EPISODES } from '@inkeep/openknowledge-sqlite-storage/local-projection/recovery-migration';
@@ -8,6 +9,7 @@ import {
   type RecoveryOperation,
   RecoveryOperationSchema,
 } from '@inkeep/openknowledge-sqlite-storage/local-projection/recovery-state';
+import * as Y from 'yjs';
 import { AssetCustody, type SettlementInput as AssetSettlementInput } from './asset-custody.ts';
 import { type AssetId, pathFold, sha256Bytes } from './asset-model.ts';
 import { BranchLockStore } from './binding-safety/branch-lock-store.ts';
@@ -33,7 +35,6 @@ import {
   PUBLICATION_OP_ID,
   type PublicationRecord,
 } from './publication.ts';
-
 import {
   decodePublicationAbsence,
   encodePublicationAbsence,
@@ -236,6 +237,16 @@ export interface StagingCopy {
   readonly runId: string;
   readonly ino: FileId | null;
   readonly recordedMs: number;
+}
+
+export const EMPTY_REPLICA_UPDATE = Y.encodeStateAsUpdate(new Y.Doc());
+
+export const CUSTODY_SIDE_FILE_SUFFIXES = ['-wal', '-shm', '-journal'] as const;
+
+export function discardCustody(custodyPath: string): void {
+  for (const suffix of CUSTODY_SIDE_FILE_SUFFIXES)
+    rmSync(`${custodyPath}${suffix}`, { force: true });
+  rmSync(custodyPath, { force: true });
 }
 
 export const MAX_TOMBSTONES_PER_WORKSPACE = 100;
