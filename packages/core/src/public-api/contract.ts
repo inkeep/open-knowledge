@@ -1145,13 +1145,13 @@ export const getBrain = procedure(
   .input(z.strictObject({ brainId: BrainApiIdSchema, includeUsage: BrainReadIncludeUsageSchema }))
   .output(BrainSchema);
 
-const getBrainByAlias = procedure(
+const getWorkspaceBrain = procedure(
   {
     method: 'GET',
     path: '/v1/workspaces/{workspaceId}/brains/{brainId}',
     operationId: 'workspaces_brains_get',
-    summary: 'Get a brain by alias',
-    description: `Looks up the workspace and brain by ID or alias. Exact IDs take precedence. Set \`by=alias\` to match only aliases, including former brain aliases that still resolve. If brain creation failed, this lookup returns \`404\`.\n\n${PROJECT_READ_DESCRIPTION}`,
+    summary: 'Get a brain by ID or alias',
+    description: `Both \`workspaceId\` and \`brainId\` accept an ID or alias. Exact IDs take precedence over aliases. If brain creation failed, this lookup returns \`404\`.\n\n${PROJECT_READ_DESCRIPTION}`,
   },
   {
     credentials: 'api-client',
@@ -1165,9 +1165,6 @@ const getBrainByAlias = procedure(
     z.strictObject({
       workspaceId: WorkspaceRefSchema,
       brainId: BrainIdOrAliasSchema,
-      by: z.literal('alias').optional().meta({
-        description: 'Treat both `workspaceId` and `brainId` as aliases.',
-      }),
       includeUsage: ProjectReadIncludeUsageSchema,
     }),
   )
@@ -2969,7 +2966,7 @@ const workspacesContract = {
     delete: deleteSentInvitation,
     resend: resendSentInvitation,
   },
-  brains: { get: getBrainByAlias },
+  brains: { get: getWorkspaceBrain },
   brainAliases: { preview: previewBrainAlias },
 };
 

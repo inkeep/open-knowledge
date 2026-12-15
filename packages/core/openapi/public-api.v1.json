@@ -41,7 +41,7 @@
     },
     {
       "name": "Addressing brains",
-      "description": "Each workspace and brain has an ID and an alias. App URLs use aliases. In `/acme/handbook`, `acme` identifies the workspace and `handbook` identifies the brain.\n\n| To reach | Use |\n| --- | --- |\n| A brain by ID | `/v1/brains/{brainId}/…`. This reference lists every brain route in this form. |\n| A cloud brain by alias | `GET /v1/workspaces/{workspaceId}/brains/{brainId}?by=alias`, for example `/v1/workspaces/acme/brains/handbook?by=alias`. |\n| A workspace | `/v1/workspaces/{workspaceId}/…`, with an ID or an alias. |\n\n- Brain aliases are unique within a workspace. Use `workspaces_brains_get` to look up an alias. The shorter `/v1/brains/{brainId}` path requires an ID.\n- Use IDs in request bodies and query parameters.\n- Every brain route also works under `/v1/workspaces/{workspaceId}/brains/{brainId}/…`, with IDs or aliases. Someone a page is shared with, who cannot read the brain, can open the page from its address there: `/acme/handbook/~/guides/setup.md` is `GET /v1/workspaces/acme/brains/handbook/documents/lookup?path=guides/setup.md`.\n- An exact ID takes precedence over an alias. Set `by=alias` on `workspaces_brains_get` to treat both path parameters as aliases.\n- Old workspace aliases still work after a rename. An old brain alias works until another brain claims it or the brain moves to another workspace. Store IDs for long-lived references.\n- On a local server, use `/v1/brains/local` or replace `local` with the brain ID."
+      "description": "Each workspace and brain has an ID and an alias. App URLs use aliases. In `/acme/handbook`, `acme` identifies the workspace and `handbook` identifies the brain.\n\n| To reach | Use |\n| --- | --- |\n| A brain by ID | `/v1/brains/{brainId}/…`. This reference lists every brain route in this form. |\n| A cloud brain by ID or alias | `GET /v1/workspaces/{workspaceId}/brains/{brainId}`, for example `/v1/workspaces/acme/brains/handbook`. |\n| A workspace | `/v1/workspaces/{workspaceId}/…`, with an ID or an alias. |\n\n- Brain aliases are unique within a workspace. Use `workspaces_brains_get` to look up an alias. The shorter `/v1/brains/{brainId}` path requires an ID.\n- Use IDs in request bodies and query parameters.\n- Every brain route also works under `/v1/workspaces/{workspaceId}/brains/{brainId}/…`, with IDs or aliases. Someone a page is shared with, who cannot read the brain, can open the page from its address there: `/acme/handbook/~/guides/setup.md` is `GET /v1/workspaces/acme/brains/handbook/documents/lookup?path=guides/setup.md`.\n- You can mix IDs and aliases in the same path. An exact ID takes precedence over an alias.\n- Old workspace aliases still work after a rename. An old brain alias works until another brain claims it or the brain moves to another workspace. Store IDs for long-lived references.\n- On a local server, use `/v1/brains/local` or replace `local` with the brain ID."
     },
     {
       "name": "Paths and methods",
@@ -42441,8 +42441,8 @@
     "/v1/workspaces/{workspaceId}/brains/{brainId}": {
       "get": {
         "operationId": "workspaces_brains_get",
-        "summary": "Get a brain by alias",
-        "description": "Looks up the workspace and brain by ID or alias. Exact IDs take precedence. Set `by=alias` to match only aliases, including former brain aliases that still resolve. If brain creation failed, this lookup returns `404`.\n\nReturns the brain’s ID, workspace, name, alias, status and available actions (`capabilities`). Each unavailable action includes a reason. Retry with backoff if the permissions check fails (`503`).\n\n### Required permissions\n\nRequires `can_discover` on the workspace and access to the brain. Without brain access, even workspace Owners and Admins receive `404`. Only the creator can read a `pending` brain. During `reopening`, only the returning account has access.",
+        "summary": "Get a brain by ID or alias",
+        "description": "Both `workspaceId` and `brainId` accept an ID or alias. Exact IDs take precedence over aliases. If brain creation failed, this lookup returns `404`.\n\nReturns the brain’s ID, workspace, name, alias, status and available actions (`capabilities`). Each unavailable action includes a reason. Retry with backoff if the permissions check fails (`503`).\n\n### Required permissions\n\nRequires `can_discover` on the workspace and access to the brain. Without brain access, even workspace Owners and Admins receive `404`. Only the creator can read a `pending` brain. During `reopening`, only the returning account has access.",
         "tags": ["workspaces"],
         "parameters": [
           {
@@ -42458,17 +42458,6 @@
               "maxLength": 200,
               "description": "Brain ID or alias within the workspace, such as `handbook` in `/acme/handbook`. An exact ID takes precedence. Use the ID for a stable reference because another brain can claim a former alias."
             }
-          },
-          {
-            "in": "query",
-            "name": "by",
-            "schema": {
-              "description": "Treat both `workspaceId` and `brainId` as aliases.",
-              "type": "string",
-              "const": "alias"
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
           },
           {
             "in": "query",
