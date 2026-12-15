@@ -416,6 +416,10 @@ const putLocalDeviceSkillFile = procedure(
     summary: 'Save a file of a Global skill',
     description:
       'Writes one file of the skill, creating it and its folders when missing. With `ifMatch`, it saves only if the file still has that `etag`, else answers `412` with the current `etag` (or for a missing file) and writes nothing. With `ifNoneMatch: *` it only creates, answering `412` with the `etag` of an existing file. With neither, it overwrites. It is a plain file write: other programs editing the file are not told. A missing skill answers `404`.',
+    successResponses: {
+      200: { description: 'The replaced file.' },
+      201: { description: 'The new file.' },
+    },
     tags,
   },
   { permission: localEndpoint(), stability: 'beta', effect: 'update', idempotent: true },
@@ -441,15 +445,7 @@ const putLocalDeviceSkillFile = procedure(
         }),
     }),
   )
-  .output(
-    z.strictObject({
-      path: skillFilePath,
-      etag: SkillFileEtagSchema,
-      created: z.boolean().meta({
-        description: 'True when this call created the file; false when it replaced it.',
-      }),
-    }),
-  );
+  .output(SkillFileSchema);
 
 const deleteLocalDeviceSkillFile = procedure(
   {
@@ -482,7 +478,7 @@ const moveLocalDeviceSkillFile = procedure(
     operationId: 'local_device_skills_files_move',
     summary: 'Move (rename) a file of a Global skill',
     description:
-      'Renames or moves one file inside the skill folder. `SKILL.md` cannot be moved, and neither path may leave the skill folder. A skill or a file that does not exist answers `404`, and a destination that already exists answers `400`.',
+      'Renames or moves one file inside the skill folder and answers the file at its new path. `SKILL.md` cannot be moved, and neither path may leave the skill folder. A skill or a file that does not exist answers `404`, and a destination that already exists answers `400`.',
     tags,
   },
   { permission: localEndpoint(), stability: 'beta', effect: 'action', idempotent: false },
@@ -497,12 +493,7 @@ const moveLocalDeviceSkillFile = procedure(
       to: skillFilePath.meta({ description: 'New path of the file inside the skill folder.' }),
     }),
   )
-  .output(
-    z.strictObject({
-      from: skillFilePath.meta({ description: 'Path of the file before the move.' }),
-      to: skillFilePath.meta({ description: 'Path of the file after the move.' }),
-    }),
-  );
+  .output(SkillFileSchema);
 
 const SkillPlaceSchema = z
   .discriminatedUnion('kind', [

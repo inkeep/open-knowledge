@@ -118,6 +118,8 @@ test('a Global skill is created, listed, read with its content, changed and dele
     listChanges: { tags: { add: ['documents', 'reading'] } },
   });
   expect(patched).toMatchObject({ status: 200, body: { skill: { name: 'pdf' } } });
+  expect(patched.body.skill).toEqual((await call('GET', '/pdf')).body);
+  expect(patched.body.skill).not.toHaveProperty('files');
   const afterPatch = readFileSync(join(home, '.agents/skills/pdf/SKILL.md'), 'utf-8');
   expect(afterPatch).toContain('documents');
   expect(afterPatch).toContain('# PDF');
@@ -157,6 +159,7 @@ test('a Global skill is renamed and duplicated', async () => {
     status: 201,
     body: { skill: { name: 'journal-two', filePaths: ['references/guide.md'] } },
   });
+  expect(copied.body.skill).toEqual((await call('GET', '/journal-two')).body);
   expect((await call('POST', '/journal/duplicate', { toName: 'journal-two' })).status).toBe(409);
   expect((await call('GET', '')).body.items.map((item: { name: string }) => item.name)).toEqual([
     'journal',
@@ -189,6 +192,7 @@ test('an inline bundle is imported once, replaced on request, and a folder path 
     files: [{ path: 'SKILL.md', text: skillMd('demo', 'A newer demo') }],
   });
   expect(replaced).toMatchObject({ status: 200, body: { outcome: 'replaced' } });
+  expect(replaced.body.skill).toEqual((await call('GET', '/demo')).body);
   expect(existsSync(join(home, '.agents/skills/demo/references/a.md'))).toBe(false);
 
   const fromFolder = await call('POST', '/import', { source: join(home, 'some/folder') });
@@ -272,7 +276,8 @@ test('a file of a Global skill is read, saved against its etag, created only onc
   expect(etag).toMatch(/^"sha256-[0-9a-f]{64}"$/);
 
   const saved = await call('PUT', file, { text: 'Second\n', ifMatch: etag });
-  expect(saved).toMatchObject({ status: 200, body: { created: false } });
+  expect(saved).toEqual({ status: 200, body: (await call('GET', file)).body });
+  expect(saved.body).toMatchObject({ path: 'references/guide.md', text: 'Second\n' });
   expect(saved.body.etag).not.toBe(etag);
 
   const stale = await call('PUT', file, { text: 'Third\n', ifMatch: etag });
@@ -290,10 +295,11 @@ test('a file of a Global skill is read, saved against its etag, created only onc
     text: 'New\n',
     ifNoneMatch: '*',
   });
-  expect(fresh).toMatchObject({
-    status: 200,
-    body: { path: 'references/new.md', created: true },
+  expect(fresh).toEqual({
+    status: 201,
+    body: (await call('GET', '/notes/files?path=references%2Fnew.md')).body,
   });
+  expect(fresh.body).toMatchObject({ path: 'references/new.md', text: 'New\n' });
   expect((await call('PUT', file, { text: 'x', ifMatch: etag, ifNoneMatch: '*' })).status).toBe(
     400,
   );
@@ -307,9 +313,20 @@ test('a file of a Global skill is read, saved against its etag, created only onc
   });
   expect(moved).toEqual({
     status: 200,
-    body: { from: 'references/new.md', to: 'references/renamed.md' },
+    body: { path: 'references/renamed.md', text: 'New\n', etag: fresh.body.etag },
   });
   expect(readFileSync(join(dir, 'references/renamed.md'), 'utf-8')).toBe('New\n');
+
+  mkdirSync(join(dir, 'references/folder'));
+  const folder = await call('POST', '/notes/files/move', {
+    from: 'references/folder',
+    to: 'references/elsewhere',
+  });
+  expect(folder.status).toBe(404);
+  expect([
+    existsSync(join(dir, 'references/folder')),
+    existsSync(join(dir, 'references/elsewhere')),
+  ]).toEqual([true, false]);
 
   expect((await call('DELETE', '/notes/files?path=references%2Frenamed.md')).body).toEqual({
     path: 'references/renamed.md',

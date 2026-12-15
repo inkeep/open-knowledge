@@ -186,6 +186,16 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
     signalFiles: () => catalog.bumpSkillsCatalogGen(),
   });
 
+  const skillFile = async (name: string, path: string) => {
+    const read = await operations.readFile(name, path);
+    if (!read.ok) throw refusal(read);
+    return {
+      path,
+      text: decodeWholeFileUtf8(read.bytes) ?? null,
+      etag: skillFileEtag(read.bytes),
+    };
+  };
+
   const entries = async (includeContent: boolean, only?: string): Promise<StudioSkillEntry[]> => {
     const pass = provenance.listPass();
     const seen = new Set<string>();
@@ -1089,61 +1099,54 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
         },
         files: {
           get: api.files.get.handler(({ input, errors }) =>
-            runOperation(errors, async () => {
-              const read = await operations.readFile(input.name, input.path);
-              if (!read.ok) throw refusal(read);
-              return {
-                path: input.path,
-                text: decodeWholeFileUtf8(read.bytes) ?? null,
-                etag: skillFileEtag(read.bytes),
-              };
-            }),
+            runOperation(errors, () => skillFile(input.name, input.path)),
           ),
-          update: api.files.update.handler(({ input, errors }) =>
-            runOperation(errors, async () => {
-              const { name } = input.params;
-              const { path } = input.query;
-              const { text, ifMatch, ifNoneMatch } = input.body;
-              const { dir, abs } = editableFile(name, path);
-              return changing(() => {
-                const current = existsSync(abs) ? readFileSync(abs) : undefined;
-                const tag = current === undefined ? undefined : skillFileEtag(current);
-                if (
-                  (ifNoneMatch !== undefined && tag !== undefined) ||
-                  (ifMatch !== undefined && tag !== ifMatch)
-                )
-                  throw errors.PRECONDITION_FAILED({
-                    message:
-                      tag === undefined
-                        ? 'The file no longer exists, so nothing was written.'
-                        : ifNoneMatch === undefined
-                          ? 'The file changed since it was read, so nothing was written.'
-                          : 'A file already exists at that path, so nothing was written.',
-                    ...(tag === undefined ? {} : { data: { etag: tag } }),
-                  });
-                if (path === 'SKILL.md') tracedWriteFileSync(abs, text);
-                else {
-                  const written = applySkillBundleFileWrite({
-                    boundary: home,
-                    skillsRoot: resolve(home, dirname(dir)),
-                    name,
-                    relPath: path,
-                    content: text,
-                  });
-                  if (!written.ok) {
-                    if (written.error.code === 'WRITE_ERROR')
-                      throw new Error(written.error.message);
-                    throw operationProblem(400, 'invalid-request', written.error.message);
+          update: api.files.update.handler(
+            answeringCreatedOrExisting(({ input, errors }) =>
+              runOperation(errors, async () => {
+                const { name } = input.params;
+                const { path } = input.query;
+                const { text, ifMatch, ifNoneMatch } = input.body;
+                const { dir, abs } = editableFile(name, path);
+                return changing(() => {
+                  const current = existsSync(abs) ? readFileSync(abs) : undefined;
+                  const tag = current === undefined ? undefined : skillFileEtag(current);
+                  if (
+                    (ifNoneMatch !== undefined && tag !== undefined) ||
+                    (ifMatch !== undefined && tag !== ifMatch)
+                  )
+                    throw errors.PRECONDITION_FAILED({
+                      message:
+                        tag === undefined
+                          ? 'The file no longer exists, so nothing was written.'
+                          : ifNoneMatch === undefined
+                            ? 'The file changed since it was read, so nothing was written.'
+                            : 'A file already exists at that path, so nothing was written.',
+                      ...(tag === undefined ? {} : { data: { etag: tag } }),
+                    });
+                  if (path === 'SKILL.md') tracedWriteFileSync(abs, text);
+                  else {
+                    const written = applySkillBundleFileWrite({
+                      boundary: home,
+                      skillsRoot: resolve(home, dirname(dir)),
+                      name,
+                      relPath: path,
+                      content: text,
+                    });
+                    if (!written.ok) {
+                      if (written.error.code === 'WRITE_ERROR')
+                        throw new Error(written.error.message);
+                      throw operationProblem(400, 'invalid-request', written.error.message);
+                    }
                   }
-                }
-                synced.wrote(abs, text);
-                return {
-                  path,
-                  etag: skillFileEtag(Buffer.from(text)),
-                  created: current === undefined,
-                };
-              });
-            }),
+                  synced.wrote(abs, text);
+                  return {
+                    created: current === undefined,
+                    answer: { path, text, etag: skillFileEtag(Buffer.from(text)) },
+                  };
+                });
+              }),
+            ),
           ),
           delete: api.files.delete.handler(({ input, errors }) =>
             runOperation(errors, async () => {
@@ -1174,7 +1177,11 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
               const to = input.to.replace(/\\/g, '/');
               const renamed = await operations.renameSkillFile(input.name, from, to);
               if (!renamed.ok) throw refusal(renamed);
-              return { from, to };
+              return {
+                path: to,
+                text: decodeWholeFileUtf8(renamed.bytes) ?? null,
+                etag: skillFileEtag(renamed.bytes),
+              };
             }),
           ),
         },

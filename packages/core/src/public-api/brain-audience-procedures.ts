@@ -16,10 +16,33 @@ import {
 
 const audiencePreview = z.string().min(1).max(200).meta({
   description:
-    'Pass the `preview` from `brains_audience_get` to change the audience. If access changed, review the new preview before trying again.',
+    'Pass the `preview` from `brains_audience_get`, or from the last `brains_audience_update` reply, to change the audience. If access changed, review the new preview before trying again.',
 });
 
 const inheritedMembers = z.array(z.object({ userId: UserIdSchema })).max(1000);
+
+export const BrainAudienceAccessSchema = z
+  .object({
+    brainId: BrainIdSchema,
+    audience: responseEnum(BRAIN_AUDIENCES, {
+      description:
+        'Team gives active workspace members Editor access. Restricted uses assigned roles.',
+    }),
+    workspaceId: WorkspaceIdSchema.meta({
+      description:
+        'The workspace this preview applies to. Check it before changing who can open the brain.',
+    }),
+    preview: audiencePreview,
+    inheritedMembers: inheritedMembers.meta({
+      description:
+        'Active workspace members who inherit access without an assigned brain role. Reflects the saved audience, even while access changes take effect. Empty for Restricted.',
+    }),
+  })
+  .meta({
+    id: 'BrainAudienceAccess',
+    description:
+      'The saved audience of a brain and the workspace members who inherit access under it.',
+  });
 
 export const getBrainAudience = procedure(
   {
@@ -42,24 +65,8 @@ export const getBrainAudience = procedure(
 )
   .errors({ NOT_FOUND: {}, ...causes('CONCURRENT_OPERATION') })
   .input(z.strictObject({ brainId: BrainPathIdSchema }))
-  .output(
-    z.object({
-      brainId: BrainIdSchema,
-      audience: responseEnum(BRAIN_AUDIENCES, {
-        description:
-          'Team gives active workspace members Editor access. Restricted uses assigned roles.',
-      }),
-      workspaceId: WorkspaceIdSchema.meta({
-        description:
-          'The workspace this preview applies to. Check it before changing who can open the brain.',
-      }),
-      preview: audiencePreview,
-      inheritedMembers: inheritedMembers.meta({
-        description:
-          'Active workspace members who inherit access without an assigned brain role. Reflects the saved audience, even while access changes take effect. Empty for Restricted.',
-      }),
-    }),
-  );
+  .output(BrainAudienceAccessSchema);
+
 export const updateBrainAudience = procedure(
   {
     method: 'PUT',
@@ -67,7 +74,7 @@ export const updateBrainAudience = procedure(
     operationId: 'brains_audience_update',
     summary: 'Change brain audience',
     description:
-      'Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `preview` from `brains_audience_get` (stale: `412`). A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.',
+      'Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `preview` from `brains_audience_get` or a previous update reply (stale: `412`). Returns the audience in the same format as `brains_audience_get`, with the `preview` for the next change. A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.',
   },
   {
     credentials: 'api-client',
@@ -106,12 +113,4 @@ export const updateBrainAudience = procedure(
       }),
     }),
   )
-  .output(
-    z.object({
-      brainId: BrainIdSchema,
-      audience: responseEnum(BRAIN_AUDIENCES, {
-        description:
-          'Saved audience after the update. Team gives active workspace members Editor access. Restricted uses assigned roles.',
-      }),
-    }),
-  );
+  .output(BrainAudienceAccessSchema);

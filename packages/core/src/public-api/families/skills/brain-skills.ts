@@ -255,7 +255,7 @@ export const BrainSkillsWithoutContentListSchema = z.strictObject({
 export type BrainSkillsListSuccess = z.infer<typeof BrainSkillsListSuccessSchema>;
 
 export const SkillWriteSuccessSchema = z.strictObject({
-  skill: BrainSkillSummarySchema.meta({
+  skill: BrainSkillSchema.meta({
     description: 'The skill after the change, as `brains_skills_get` returns it.',
   }),
   warnings: warningsField,
@@ -553,7 +553,7 @@ export const skillForkKeepField = SkillHostIdArgSchema.meta({
 });
 
 export const SkillResolveForkSuccessSchema = z.strictObject({
-  skill: BrainSkillSummarySchema.meta({
+  skill: BrainSkillSchema.meta({
     description: 'The skill afterward, as `brains_skills_get` returns it.',
   }),
   trashEntries: z.array(z.object({ trashEntryId: z.string() })).meta({

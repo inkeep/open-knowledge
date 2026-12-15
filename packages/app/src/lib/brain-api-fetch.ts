@@ -1235,7 +1235,7 @@ async function putDeviceSkillFile(skills: DeviceSkills, body: Body, options: Cal
     ifMatch = current.etag;
   }
   try {
-    const { created } = await skills.files.update(
+    const saved = await skills.files.update(
       sent({
         params: { name },
         query: { path },
@@ -1247,7 +1247,7 @@ async function putDeviceSkillFile(skills: DeviceSkills, body: Body, options: Cal
       }),
       options,
     );
-    return { path, created };
+    return { path: saved.path };
   } catch (error) {
     if (refusalOf(error)?.status !== 412) throw error;
     if (createOnly !== true) return skillFileChanged();
@@ -1338,9 +1338,10 @@ const DEVICE_SKILL_OPERATIONS = {
     );
     return { existed };
   },
-  fileMove: (skills, _q, body, options) => {
+  fileMove: async (skills, _q, body, options) => {
     const { name, from, to } = fields(body);
-    return skills.files.move(sent({ name, from, to }), options);
+    const moved = await skills.files.move(sent({ name, from, to }), options);
+    return { from, to: moved.path };
   },
   moveToAgents: async (skills, _q, body, options) => {
     const name = String(body.name);

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep, win32 } from 'node:path';
 import {
@@ -368,7 +368,9 @@ type MachineSkillRename =
       readonly contentEditError?: MachineSkillRenameContentError;
     };
 
-type MachineSkillFileRename = MachineSkillRefusal | { readonly ok: true };
+type MachineSkillFileRename =
+  | MachineSkillRefusal
+  | { readonly ok: true; readonly bytes: Buffer<ArrayBuffer> };
 
 function renamePatch(
   raw: string,
@@ -1285,16 +1287,20 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     });
     if (escapes !== undefined)
       return invalid('Both paths must stay inside the skill dir.', escapes);
-    const forget = synced.forgetting(join(skillDir, from));
-    const renamed = await changing(() =>
-      applySkillBundleFileRename({
+    const fromAbs = join(skillDir, from);
+    if (existsSync(fromAbs) && !statSync(fromAbs).isFile()) return missing('Skill file not found.');
+    const forget = synced.forgetting(fromAbs);
+    let bytes: Buffer<ArrayBuffer> = Buffer.alloc(0);
+    const renamed = await changing(() => {
+      if (existsSync(fromAbs)) bytes = readFileSync(fromAbs);
+      return applySkillBundleFileRename({
         boundary: home,
         skillsRoot: dirname(skillDir),
         name,
         relPath: from,
         toRelPath: to,
-      }),
-    );
+      });
+    });
     if (!renamed.ok) {
       if (renamed.error.code === 'RENAME_FAILED') {
         log.error(
@@ -1306,7 +1312,7 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
       return invalid(renamed.error.message, renamed.error.code);
     }
     forget();
-    return { ok: true };
+    return { ok: true, bytes };
   };
 
   return {

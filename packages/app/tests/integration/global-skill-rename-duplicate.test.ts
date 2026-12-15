@@ -301,8 +301,9 @@ describe('global skill duplicate and rename', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      from: 'references/notes.md',
-      to: 'references/renamed.md',
+      path: 'references/renamed.md',
+      text: '# Notes\n',
+      etag: expect.stringMatching(/^"sha256-[0-9a-f]{64}"$/),
     });
     for (const host of ['claude', 'cursor']) {
       expect(existsSync(join(hostDir(host, name), 'references', 'notes.md'))).toBe(false);
