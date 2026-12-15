@@ -15548,6 +15548,9 @@ msgstr "Ten plik przekroczyłby limit miejsca mózgu wynoszący {limit}, więc n
 msgid "This file would take the brain past its storage limit, so it was not uploaded."
 msgstr "Ten plik przekroczyłby limit miejsca mózgu, więc nie został wgrany."
 
+msgid "This file's link isn't a web address, so it can't be downloaded."
+msgstr "Link do tego pliku nie jest adresem internetowym, więc nie można go pobrać."
+
 msgid "This file's name differs from another file's only by letter case or accents"
 msgstr "Nazwa tego pliku różni się od nazwy innego pliku tylko wielkością liter lub akcentami"
 

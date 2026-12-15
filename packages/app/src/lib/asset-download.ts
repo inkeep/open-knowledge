@@ -12,8 +12,10 @@ import {
   toDesktopAssetHref,
 } from '@inkeep/openknowledge-core/utils/asset-href';
 import { msg } from '@lingui/core/macro';
+import type { ReactElement } from 'react';
 import { renderEntityName } from '@/components/entity-name';
 import { getPageListCache } from '@/editor/page-list-cache';
+import { isSafeNavigationUrl } from '@/editor/safe-navigation-url';
 import { getControlPlane } from '@/lib/brain-capabilities';
 import { openExternalUrl } from '@/lib/external-link';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
@@ -80,18 +82,23 @@ function savedFileSource(
     : { host: 'cloud', path: assetPath, version };
 }
 
+function showDownloadFailed(served: string, explanation?: ReactElement): void {
+  toast.show({
+    title: renderLocalizedMessage(msg({ message: "Couldn't download {name}" }), {
+      name: renderEntityName(served),
+    }),
+    description: explanation,
+    tone: 'error',
+  });
+}
+
 function saveThroughDesktop(
   desktop: NonNullable<typeof window.okDesktop>,
   served: string,
   source: SavedFileSource,
 ): void {
   const name = renderEntityName(served);
-  const failed = () => {
-    toast.show({
-      title: renderLocalizedMessage(msg({ message: "Couldn't download {name}" }), { name }),
-      tone: 'error',
-    });
-  };
+  const failed = () => showDownloadFailed(served);
   void desktop.shell.saveFile({ name: served, source }).then((result) => {
     if (result.status === 'failed') failed();
     else if (result.status === 'saved')
@@ -100,6 +107,18 @@ function saveThroughDesktop(
         tone: 'success',
       });
   }, failed);
+}
+
+function showDownloadRefused(served: string): void {
+  showDownloadFailed(
+    served,
+    renderLocalizedMessage(msg`This file's link isn't a web address, so it can't be downloaded.`),
+  );
+}
+
+export function resolvesToWebAddress(href: string): boolean {
+  const protocol = URL.parse(href, document.baseURI)?.protocol;
+  return protocol === 'http:' || protocol === 'https:';
 }
 
 type DownloadArguments =
@@ -113,10 +132,19 @@ export function triggerDownload(
   const desktop = window.okDesktop;
   if (desktop !== undefined) {
     if (assetPath === undefined || assetPath === null) {
-      openExternalUrl(new URL(href, window.location.href).href);
+      const address = URL.parse(href, window.location.href)?.href;
+      if (address === undefined || !isSafeNavigationUrl(address)) {
+        showDownloadRefused(served);
+        return;
+      }
+      openExternalUrl(address);
       return;
     }
     saveThroughDesktop(desktop, served, savedFileSource(href, assetPath, version));
+    return;
+  }
+  if (!resolvesToWebAddress(href)) {
+    showDownloadRefused(served);
     return;
   }
   const link = document.createElement('a');

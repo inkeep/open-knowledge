@@ -15550,6 +15550,9 @@ msgstr "С этим файлом мозг превысил бы лимит хр�
 msgid "This file would take the brain past its storage limit, so it was not uploaded."
 msgstr "С этим файлом мозг превысил бы лимит хранилища, поэтому файл не загружен."
 
+msgid "This file's link isn't a web address, so it can't be downloaded."
+msgstr "Ссылка на этот файл не является веб-адресом, поэтому скачать его невозможно."
+
 msgid "This file's name differs from another file's only by letter case or accents"
 msgstr "Имя этого файла отличается от имени другого файла только регистром букв или диакритическими знаками"
 

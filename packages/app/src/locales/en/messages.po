@@ -15548,6 +15548,9 @@ msgstr "This file would take the brain past its {limit} storage limit, so it was
 msgid "This file would take the brain past its storage limit, so it was not uploaded."
 msgstr "This file would take the brain past its storage limit, so it was not uploaded."
 
+msgid "This file's link isn't a web address, so it can't be downloaded."
+msgstr "This file's link isn't a web address, so it can't be downloaded."
+
 msgid "This file's name differs from another file's only by letter case or accents"
 msgstr "This file's name differs from another file's only by letter case or accents"
 

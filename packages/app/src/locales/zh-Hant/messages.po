@@ -15548,6 +15548,9 @@ msgstr "這個檔案會讓大腦超出 {limit} 的儲存空間上限，因此未
 msgid "This file would take the brain past its storage limit, so it was not uploaded."
 msgstr "這個檔案會讓大腦超出儲存空間上限，因此未上傳。"
 
+msgid "This file's link isn't a web address, so it can't be downloaded."
+msgstr "此檔案的連結不是網址，因此無法下載。"
+
 msgid "This file's name differs from another file's only by letter case or accents"
 msgstr "此檔案的名稱與另一個檔案僅在大小寫或重音上不同"
 

@@ -240,6 +240,19 @@ test('the toolbar still opens an external address in the system browser on a bra
   });
 });
 
+test('the toolbar says it could not download a file whose link does not parse on a brain on this computer', async () => {
+  const { reveals, saves, opened } = showDeviceBrain();
+  renderWithI18n(<BaseToaster />);
+  const { toolbar } = selectFileCard(
+    '<File src="https://files.example.test:99999/report.zip" name="report.zip" />',
+  );
+
+  await userEvent.click(await toolbar.findByRole('button', { name: 'Download file' }));
+
+  await expect.element(page.getByText("Couldn't download report.zip")).toBeVisible();
+  expect({ reveals, saves, opened }).toEqual({ reveals: [], saves: [], opened: [] });
+});
+
 test.each([
   {
     site: 'a Cloud brain in a browser tab',
@@ -278,6 +291,62 @@ test.each([
   await userEvent.click(button);
 
   expect(downloads).toEqual([{ href, name: 'Field notes.zip' }]);
+});
+
+function recordAnchorClicks() {
+  const clicked: string[] = [];
+  const record = (event: MouseEvent) => {
+    if (event.target instanceof HTMLAnchorElement) {
+      clicked.push(event.target.href);
+      event.preventDefault();
+    }
+  };
+  document.addEventListener('click', record, true);
+  onTestFinished(() => document.removeEventListener('click', record, true));
+  return clicked;
+}
+
+test.each([
+  { address: 'a javascript: address', src: 'javascript:void(0)' },
+  { address: 'a mixed-case javascript: address', src: 'JaVaScRiPt:void(0)' },
+  { address: 'a javascript: address after a space', src: ' javascript:void(0)' },
+  { address: 'a javascript: address split by a tab', src: 'java\tscript:void(0)' },
+  { address: 'a javascript: address after U+0001', src: '\u0001javascript:void(0)' },
+  { address: 'a vbscript: address', src: 'vbscript:msgbox(1)' },
+  { address: 'a data: address', src: 'data:text/plain,report' },
+  { address: 'a file: address', src: 'file:///tmp/report.zip' },
+  { address: 'a blob: address', src: 'blob:https://files.example.test/0b8f6c1e' },
+])('the toolbar refuses to download a file at $address in a browser tab', async ({ src }) => {
+  const clicked = recordAnchorClicks();
+  renderWithI18n(<BaseToaster />);
+  const { toolbar } = selectFileCard(`<File src="${src}" name="report.zip" />`);
+
+  await userEvent.click(await toolbar.findByRole('button', { name: 'Download file' }));
+
+  expect(clicked).toEqual([]);
+  await expect.element(page.getByText("Couldn't download report.zip")).toBeVisible();
+});
+
+test('the toolbar names a refused file by the name the page shows', async () => {
+  const clicked = recordAnchorClicks();
+  renderWithI18n(<BaseToaster />);
+  const { toolbar } = selectFileCard(
+    '<File src="javascript:alert(document.cookie)" name="report.zip" />',
+  );
+
+  await userEvent.click(await toolbar.findByRole('button', { name: 'Download file' }));
+
+  expect(clicked).toEqual([]);
+  await expect.element(page.getByText("Couldn't download report.zip")).toBeVisible();
+});
+
+test('the toolbar still downloads an https file in a browser tab', async () => {
+  const clicked = recordAnchorClicks();
+  const { toolbar } = selectFileCard(EXTERNAL_FILE);
+
+  await userEvent.click(await toolbar.findByRole('button', { name: 'Download file' }));
+
+  expect(clicked).toEqual(['https://files.example.test/field-notes.zip']);
 });
 
 test('the toolbar asks for a retired asset link of the shown Cloud brain under its stored name in a browser tab', async () => {

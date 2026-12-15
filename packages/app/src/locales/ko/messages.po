@@ -15548,6 +15548,9 @@ msgstr "이 파일은 브레인의 {limit} 저장 공간 한도를 넘게 하므
 msgid "This file would take the brain past its storage limit, so it was not uploaded."
 msgstr "이 파일은 브레인의 저장 공간 한도를 넘게 하므로 업로드하지 않았습니다."
 
+msgid "This file's link isn't a web address, so it can't be downloaded."
+msgstr "이 파일의 링크는 웹 주소가 아니어서 다운로드할 수 없습니다."
+
 msgid "This file's name differs from another file's only by letter case or accents"
 msgstr "이 파일의 이름은 다른 파일의 이름과 대소문자나 악센트만 다릅니다"
 

@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/base-button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/base-dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
-import { fileDownloadHref, triggerDownload } from '@/lib/asset-download';
+import { fileDownloadHref, resolvesToWebAddress, triggerDownload } from '@/lib/asset-download';
 import { openExternalUrl } from '@/lib/external-link';
 import { isOkDesktopHost } from '@/lib/ok-desktop-host';
 import { cn } from '@/lib/utils';
@@ -74,11 +74,6 @@ const restingView = (entry: string): ViewState => ({
 
 const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
-
-function isOpenableAddress(src: string): boolean {
-  const protocol = URL.parse(src, document.baseURI)?.protocol;
-  return protocol === 'http:' || protocol === 'https:';
-}
 
 const KEY_PAN: Readonly<Record<string, Point>> = {
   ArrowUp: { x: 0, y: KEY_PAN_PX },
@@ -413,7 +408,7 @@ export function ImageViewer({
 
   const downloadable =
     image !== undefined && image.assetPath !== null && image.authoredSrc !== null;
-  const openable = image !== undefined && !downloadable && isOpenableAddress(image.src);
+  const openable = image !== undefined && !downloadable && resolvesToWebAddress(image.src);
 
   const download = () => {
     if (!image) return;

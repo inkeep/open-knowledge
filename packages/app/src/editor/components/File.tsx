@@ -34,6 +34,8 @@ interface FileProps {
   targetState?: WikiEmbedFileTargetState;
 }
 
+const FILE_ADDRESS_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:', 'file:', 'ftp:']);
+
 export function basenameFromUrl(src: string | undefined): string {
   if (!src) return '';
   let pathname: string;
@@ -46,7 +48,7 @@ export function basenameFromUrl(src: string | undefined): string {
     const before = src.split('?')[0] ?? src;
     pathname = before;
   }
-  if (protocol === 'data:' || protocol === 'blob:') return '';
+  if (protocol !== null && !FILE_ADDRESS_PROTOCOLS.has(protocol)) return '';
   const segments = pathname.split('/');
   const last = segments[segments.length - 1] ?? '';
   try {

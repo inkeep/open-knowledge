@@ -15548,6 +15548,9 @@ msgstr "سيتجاوز هذا الملف حد التخزين للدماغ الب
 msgid "This file would take the brain past its storage limit, so it was not uploaded."
 msgstr "سيتجاوز هذا الملف حد التخزين للدماغ، لذلك لم يتم رفعه."
 
+msgid "This file's link isn't a web address, so it can't be downloaded."
+msgstr "رابط هذا الملف ليس عنوان ويب، لذا لا يمكن تنزيله."
+
 msgid "This file's name differs from another file's only by letter case or accents"
 msgstr "يختلف اسم هذا الملف عن اسم ملف آخر في حالة الأحرف أو علامات التشكيل فقط"
 

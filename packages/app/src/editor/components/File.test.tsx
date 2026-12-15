@@ -46,4 +46,10 @@ describe('basenameFromUrl', () => {
     expect(basenameFromUrl('blob:https://host.example.com/abc-def-123')).toBe('');
     expect(basenameFromUrl('blob:null/d3a1c2-9f8e-7b6c-1d4e')).toBe('');
   });
+
+  test('script and mail URLs — extract no filename (they address no file)', () => {
+    expect(basenameFromUrl('javascript:alert(document.cookie)')).toBe('');
+    expect(basenameFromUrl('vbscript:msgbox(1)')).toBe('');
+    expect(basenameFromUrl('mailto:files@example.com')).toBe('');
+  });
 });

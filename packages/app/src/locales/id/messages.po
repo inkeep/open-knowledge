@@ -15548,6 +15548,9 @@ msgstr "Berkas ini akan membuat otak melebihi batas penyimpanan {limit}, jadi ti
 msgid "This file would take the brain past its storage limit, so it was not uploaded."
 msgstr "Berkas ini akan membuat otak melebihi batas penyimpanannya, jadi tidak diunggah."
 
+msgid "This file's link isn't a web address, so it can't be downloaded."
+msgstr "Tautan berkas ini bukan alamat web, jadi tidak dapat diunduh."
+
 msgid "This file's name differs from another file's only by letter case or accents"
 msgstr "Nama file ini berbeda dari nama file lain hanya pada huruf besar-kecil atau aksen"
 

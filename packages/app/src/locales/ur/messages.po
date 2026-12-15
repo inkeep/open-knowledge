@@ -15548,6 +15548,9 @@ msgstr "یہ فائل دماغ کو اس کی {limit} اسٹوریج حد سے �
 msgid "This file would take the brain past its storage limit, so it was not uploaded."
 msgstr "یہ فائل دماغ کو اس کی اسٹوریج حد سے آگے لے جاتی، اس لیے اسے اپ لوڈ نہیں کیا گیا۔"
 
+msgid "This file's link isn't a web address, so it can't be downloaded."
+msgstr "اس فائل کا لنک ویب پتا نہیں ہے، اس لیے اسے ڈاؤن لوڈ نہیں کیا جا سکتا۔"
+
 msgid "This file's name differs from another file's only by letter case or accents"
 msgstr "اس فائل کا نام کسی دوسری فائل کے نام سے صرف حروف کے کیس یا اعراب میں مختلف ہے"
 
