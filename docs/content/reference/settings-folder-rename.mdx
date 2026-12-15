@@ -25,7 +25,7 @@ find .openknowledge/worktrees -type d -exec sh -c 'test -f "$1/.git"' sh {} \; -
 
 ## Your home folder
 
-Each app keeps its settings and sign-in in its own home folder and does not read its earlier one, so it starts with default settings and you sign in again. Skills are read from `~/.openknowledge/skills`, which every app shares, and skills in `~/.ok/skills` are not read.
+Each app keeps its settings and sign-in in its own home folder and does not read its earlier one, so it starts with default settings and you sign in again. New Global skills go in `~/.agents/skills/` by default. OpenKnowledge can still read skills in the shared legacy folder `~/.openknowledge/skills/`. Keep any skills in `~/.ok/skills/` until you move them to a folder OpenKnowledge reads.
 
 | App | Earlier home folder | Home folder now |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Each renamed variable keeps its suffix under `OPENKNOWLEDGE_`. An earlier name i
 | `OK_HOSTED_AGENT` | `OPENKNOWLEDGE_HOSTED_AGENT` | CLI |
 | `OK_LANG` | `OPENKNOWLEDGE_LANG` | CLI and desktop app |
 | `OK_LOG_LEVEL` | `OPENKNOWLEDGE_LOG_LEVEL` | CLI and desktop app |
-| `OK_MCP_AUTOSTART` | `OPENKNOWLEDGE_MCP_AUTOSTART` | CLI |
+| `OK_MCP_AUTOSTART`, `OPENKNOWLEDGE_MCP_AUTOSTART` | Removed without replacement. Brains start when a tool needs them. | CLI |
 | `OK_RECLAIM_DISABLE` | `OPENKNOWLEDGE_RECLAIM_DISABLE` | CLI and desktop app |
 | `OK_SHOWALL_MAX_ENTRIES` | `OPENKNOWLEDGE_SHOWALL_MAX_ENTRIES` | CLI and desktop app |
 | `OK_UPDATER_FEED_URL` | `OPENKNOWLEDGE_UPDATER_FEED_URL` | Desktop app |

@@ -45,7 +45,7 @@ It offers the `skills` tool. Its `list` operation returns each skill's name, des
 
 ### Skills that come with tool results
 
-On the connection that reaches every brain, a tool result that names a cloud brain or an imported folder brain also carries `brainSkills`: that brain's skills, each with its name, a short description and the path of its `SKILL.md`, which the agent reads with `cat` through `exec`. It comes back with every such result, so an agent sees a skill added mid-conversation on its next call. The agent reads a skill when the user asks to use it: `brainSkills` lists what the brain has, and does not tell the agent to follow a skill on its own.
+On the connection that reaches every brain, a tool result that names a cloud brain or an imported folder brain can include `brainSkills`: that brain's skills, each with its name, a short description and the path of its `SKILL.md`, which the agent reads with `cat` through `exec`. The agent reads a skill when the user asks to use it: `brainSkills` lists what the brain has, and does not tell the agent to follow a skill on its own.
 
 `brainSkills` is capped at about 1 KB. It lists OpenKnowledge's own skill first and the rest alphabetically. When they don't all fit, it names the ones it left out, or only says how many when even the names don't fit, and points to the `skills` tool's `list` operation.
 
@@ -96,7 +96,7 @@ The `skills` tool's `import` operation refuses names that start with `openknowle
 
 OpenKnowledge's skill, `openknowledge`, tells agents how to work in a brain. In OpenKnowledge Cloud it is a user-global skill that **Settings → This Mac → Agent connections** (the group is **This PC** on Windows and **This computer** on Linux) installs into your AI tools' skill folders on this computer. Skills Studio does not install a copy into the brain.
 
-In Skills Studio the skill opens read-only. To take it out of the brain, open it and click **Remove**. That deletes every copy in one history entry, and agents connected over MCP stop seeing it on their next call.
+In Skills Studio the skill opens read-only. To take it out of the brain, open it and click **Remove**. That deletes every copy in one history entry.
 
 When a cloud brain has no synced folder on your computer, the desktop app runs its agent chats in a temporary working folder. These temporary chats use the last copy of the brain's other skills, which the app refreshes in the background when a chat starts. A skill you add, edit or remove therefore reaches new temporary chats one chat later. These chats always use the app's current bundled `openknowledge` skill, even when the brain has an older or edited copy. Terminal agent CLIs started in such a brain get the same copy, as [What OpenKnowledge writes](../../reference/what-openknowledge-writes.mdx#openknowledge-cloud-uses-its-own-entry-and-home-folder) describes. That copy leaves out each brain skill's `hooks` and `allowed-tools`. Chats in a synced folder read the folder's skill files.
 

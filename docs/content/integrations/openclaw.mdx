@@ -6,7 +6,7 @@ icon: custom/OpenClaw
 
 [OpenClaw](https://openclaw.ai) is an open-source personal AI assistant framework.
 
-**Auto-sync your meetings.** The gateway has a built-in scheduler and a webhook listener, so once OpenKnowledge is connected it can run tasks against your knowledge base unattended. The headline example is keeping meeting notes flowing in on their own. See [Ingest meetings](../workflows/meeting-ingestion.mdx) for the cron recipe and the recorder list. The webhook mechanics, for running an agent the moment a meeting event fires, are documented below.
+Use the OpenClaw gateway to schedule tasks such as importing meeting notes into a brain.
 
 ## Install
 
@@ -16,7 +16,7 @@ icon: custom/OpenClaw
   here, since OpenClaw manages its own server lifecycle.
 </McpInstall>
 
-Connecting OpenClaw from the desktop app writes the OpenKnowledge server into `~/.openclaw/openclaw.json` under `mcp.servers`, using the same resilient launcher every other editor gets — it finds `openknowledge` whether you installed the desktop app or the npm CLI, so there's no PATH to configure.
+Connecting OpenClaw from the desktop app writes the OpenKnowledge server into `~/.openclaw/openclaw.json` under `mcp.servers`.
 
 To add the entry by hand, put it in the same place:
 
@@ -38,22 +38,13 @@ If the gateway can't find `openknowledge`, set `command` to the full path that `
 
 ## Verify
 
-Two complementary checks — the probe confirms the gateway can reach the server; the prompt confirms an agent can actually call its tools.
-
-**Server-side** — confirm OpenClaw launched the server and its tools enumerate:
-
-```bash
-openclaw mcp doctor --probe         # -> openknowledge: ok
-openclaw mcp probe openknowledge   # -> openknowledge: 15 tools
-```
-
-Unrelated config-health or plugin-version warnings for *other* servers don't block OpenKnowledge from probing.
-
-**Agent-side** — open the brain with an OpenClaw agent and ask:
+Open the brain with an OpenClaw agent and ask:
 
 <VerifyExec subject="OpenClaw" />
 
-If the agent doesn't see the tool, run tool discovery — some runtimes lazy-load MCP tools and only surface them after a search, so absence from the initial list means "not discovered yet," not "not registered" — then restart the gateway.
+If you connected over MCP and the tools don’t appear, run tool discovery and restart the gateway.
+
+For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
 
 ## Set up a knowledge base
 
@@ -66,82 +57,15 @@ openknowledge brains create_local --op.source existing --op.folder .
 
 See [Set up a brain](/docs/reference/cli#set-up-a-brain) for the folders OpenKnowledge won't make a brain in.
 
-## Smoke test
+## Ingest meetings
 
-Point an OpenClaw agent at a fresh knowledge base and have it do the following steps:
-
-```text
-Smoke-test the current OpenKnowledge brain, one step at a time:
-
-1. Discover your tools — if the openknowledge tools aren't listed yet, run tool discovery.
-2. Read the resolved config and list the brain root, to confirm you're pointed at the right brain.
-3. Write a notes folder, a README, and a note linking to a second doc you'll create next (its broken-link warning is expected).
-4. Create that second doc, so the link resolves.
-5. Read both docs back — you should get content plus frontmatter, backlinks, and a version token.
-6. List dead links with the `links` tool (the list should be empty now), then search for the two new docs.
-7. Return the preview URL for one of the docs.
-```
-
-That sequence exercises every layer — discovery, config, read, write, link graph, search, and preview — in one pass.
-
-## Trigger runs from external events
-
-Besides the cron poll (see [Ingest meetings](../workflows/meeting-ingestion.mdx)), the gateway can run an agent the moment something happens elsewhere. Enable the hooks listener in the gateway config:
-
-```json5
-{
-  hooks: {
-    enabled: true,
-    token: "shared-secret",
-    path: "/hooks",
-  },
-}
-```
-
-The `token` is a dedicated secret, separate from your gateway auth token. Every request must carry it as `Authorization: Bearer <token>` (recommended) or `x-openclaw-token: <token>`. Query-string tokens are rejected.
-
-| Endpoint | What it does |
-| --- | --- |
-| `POST /hooks/agent` | runs an isolated agent turn |
-| `POST /hooks/wake` | enqueues a system event into the main session |
-| `POST /hooks/<name>` | resolves through `hooks.mappings`, to reshape a vendor payload into a prompt |
-
-Ingest a meeting the moment its transcript is ready:
-
-```bash
-curl -X POST http://127.0.0.1:18789/hooks/agent \
-  -H 'Authorization: Bearer SECRET' \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"A meeting transcript is ready. Pull it from the recorder MCP and write it into the meetings/ folder of this brain as meetings/<source>-<source_meeting_id>.","name":"OK meeting ingest"}'
-```
-
-Prep a doc the moment a meeting starts:
-
-```bash
-curl -X POST http://127.0.0.1:18789/hooks/agent \
-  -H 'Authorization: Bearer SECRET' \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"A meeting just started. Create its doc in the meetings/ folder and link each attendee to their people/ dossier.","name":"OK meeting prep"}'
-```
-
-Which event you send matters more than the plumbing. [Ingest meetings](../workflows/meeting-ingestion.mdx) covers which recorder emits what, and why a transcript-ready event drives ingestion while `meeting.started` drives prep.
-
-One practical constraint: a vendor cannot POST to `127.0.0.1`. Keep hook endpoints behind loopback, a private network, or a trusted reverse proxy, which means a locally-run gateway needs a tunnel or a relay to receive vendor webhooks. That is why the cron poll is the default and webhooks are the upgrade. Restrict `hooks.allowedAgentIds` to limit which agents an external caller can target, and treat every inbound payload as untrusted.
+See [Ingest meetings](../workflows/meeting-ingestion.mdx) to schedule imports and save each transcript as `meetings/<source>-<source_meeting_id>.md`.
 
 ## Skill folder
 
-OpenClaw loads skills from `~/.agents/skills`, the shared folder several tools read rather than a `.openclaw/` directory of its own. That is the folder OpenKnowledge puts Global skills in, so OpenClaw loads them with no extra setup.
+OpenKnowledge puts new Global skills in `~/.agents/skills` by default. OpenClaw can read them there.
 
 In the desktop app, **Connect** for OpenClaw, under **Settings → This Mac → Agent connections** (the group is **This PC** on Windows and **This computer** on Linux), can add the `openknowledge` skill to `~/.agents/skills/openknowledge` once OpenClaw has created `~/.openclaw`. OpenKnowledge sets up OpenClaw's default profile only: a session under a named `OPENCLAW_PROFILE` or a custom `OPENCLAW_STATE_DIR` does not load skills from `~/.agents/skills`.
-
-## Agent contract
-
-Inside an OpenKnowledge brain, the contract for OpenClaw agents is these two reminders:
-
-- **Markdown is MCP-owned.** Inside an OK brain, read and write `.md` / `.mdx` through OK's tools (`exec`, `search`, `links`), not native shell or file tools: native access loses attribution and skips the frontmatter, backlinks, and version token OK returns.
-- **Discover before concluding the MCP is missing.** Not seeing `exec` in the initial tool list isn't the escape hatch; run tool discovery first.
-
-For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
 
 ## Troubleshooting
 
@@ -149,7 +73,7 @@ For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
 | --- | --- | --- |
 | The desktop app doesn't offer OpenClaw | `~/.openclaw/` doesn't exist yet, so OpenClaw wasn't detected | Launch OpenClaw once (it creates its home directory), then choose **Connect** for OpenClaw in **Settings → This Mac → Agent connections** (**This PC** on Windows, **This computer** on Linux) |
 | Connecting says OpenKnowledge left the file alone because it could not parse it safely | OpenKnowledge declined to edit `~/.openclaw/openclaw.json`, for example because the JSON is invalid or has a duplicated server block | Fix the file by hand, then connect OpenClaw again |
-| `openclaw mcp probe` shows 0 tools | server couldn't launch, or the folder isn't a KB yet | Confirm `openknowledge` is installed (desktop app or `npm i -g @inkeep/openknowledge`), and [set the folder up](#set-up-a-knowledge-base) as a knowledge base |
+| The gateway can’t start the MCP server | The launcher can’t find OpenKnowledge | Confirm `openknowledge` is installed (desktop app or `npm i -g @inkeep/openknowledge`) and restart the gateway |
 | Agent doesn't see the `openknowledge` tools | MCP tools lazy-loaded, or the agent's process predates the entry | Run tool discovery, then restart the gateway |
 | Broken-link warning on a just-written doc | forward link to a not-yet-created target | Create the target, then re-check with `links` `op.kind` `list_dead` |
 

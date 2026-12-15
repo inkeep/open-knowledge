@@ -4,8 +4,6 @@ icon: LuLanguages
 description: Community driven translations
 ---
 
-The app is natively written in English and we did our best to provide machine generated translations for some of the most spoken languages in the world.
-
 OpenKnowledge's interface is available in many languages. In OpenKnowledge Cloud, choose **Settings → Appearance and editing → Language** in the browser or desktop app.
 
 This changes the interface, not the languages used to check your writing. Desktop [spelling settings](/docs/features/editor#right-click-menu-and-spell-check) are separate.
@@ -20,8 +18,6 @@ Your [appearance and editing preferences](/docs/features/cloud-brains#preference
 ## Run OpenKnowledge in the language you're checking
 
 In OpenKnowledge Cloud, open **Settings → Appearance and editing → Language** and choose the language you are checking. The interface changes without a restart. With nobody signed in to the desktop app, the choice is this device's own setting, kept in `~/.openknowledge-cloud/settings.yml`; see [where OpenKnowledge keeps its settings](/docs/reference/what-openknowledge-writes#home-directory-and-credentials-open-knowledge).
-
-Reading the interface in your own language is the best review there is, and the one nobody here can do for you.
 
 In the OpenKnowledge Cloud desktop app, the `OPENKNOWLEDGE_LANG` environment variable additionally overrides the **native menus** for a single run, which is the quickest way to check menu translations without changing the app's language setting. The rest of the window follows **Language** on **Appearance and editing**, so choose it there too if you want everything in one language at once.
 
@@ -39,10 +35,10 @@ If you found the entry in `packages/app/src/locales/<locale>/messages.po`, inclu
 
 ## What is and isn't translated
 
-- **The application strings ARE translated.**
-- **User Generated content is NEVER translated:&#x20;**Document bodies, titles, file and folder names, frontmatter values and tags stay exactly as you wrote them, in every language.
-- **The CLI's commands, flags and machine-readable output REMAIN English ONLY** on purpose, so scripts keep working whatever the machine's locale is.
-- **This documentation site is English only** for now.
+- **The interface** uses the language you choose.
+- **Your content** stays as you wrote it, including document bodies, titles, file and folder names, frontmatter values and tags.
+- **CLI commands, flags and machine-readable output** stay in English so scripts work across locales.
+- **This documentation site** is in English.
 - **The embedded Excalidraw board follows the interface language wherever Excalidraw offers a translation for it.** The board's toolbar, menus and settings come from Excalidraw itself rather than from these catalogs, so translating them here is not possible. Hindi, Bengali and Urdu get an English board, because Excalidraw does not offer a translation for them that it considers complete enough to ship; every other supported language gets a translated one.
 
 ## A language that isn't on the list

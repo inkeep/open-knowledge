@@ -6,7 +6,7 @@ sidebarTitle: Overview
 footer: false
 ---
 
-A **skill** tells an AI tool when and how to do a task. Write one beside your notes, and every AI tool connected to your brain can use it.
+A **skill** tells an AI tool when and how to do a task. Write one beside your notes, and [supported tools can discover it](./cloud-brains.mdx#skills-that-come-with-tool-results).
 
 ```html preview
 <section class="skill-flow" aria-label="How one skill works across your AI tools">
@@ -28,10 +28,10 @@ A **skill** tells an AI tool when and how to do a task. Write one beside your no
       <div class="tool"><span>Claude Code</span><span class="status">Reads <b>meeting-notes</b></span></div>
       <div class="tool"><span>Cursor</span><span class="status">Reads <b>meeting-notes</b></span></div>
       <div class="tool"><span>Codex</span><span class="status">Reads <b>meeting-notes</b></span></div>
-      <p class="more">And any other tool connected to your brain.</p>
+      <p class="more">Other tools can read the same skill.</p>
     </div>
   </div>
-  <p class="caption">Change the skill once. Every tool reads the updated instructions.</p>
+  <p class="caption">One set of instructions for multiple tools.</p>
 </section>
 <style>
 .skill-flow{padding:24px;background:linear-gradient(135deg,var(--accent-soft),transparent 65%)}
@@ -85,7 +85,7 @@ Both start in the same place and use the same skills. They differ in who the ski
 
 ### You are teaching your own AI tools
 
-You explain the same thing to your AI every week: how you like meeting notes written, which folder research goes in. A skill is that explanation, written once and read by every AI tool you use.
+You explain the same thing to your AI every week: how you like meeting notes written, which folder research goes in. A skill is that explanation, written once and read by the tools that can access it.
 
 You edit it in the same editor as your docs. There is no publish step.
 
@@ -108,7 +108,7 @@ You edit it in the same editor as your docs. There is no publish step.
 
 Someone has been asked how the team should manage skills: where they live, how a person gets them, how a fix reaches everyone. The answer is a Git repository your team already knows how to review, plus a per-person install that takes a minute.
 
-Nothing is pushed onto anyone. Each person picks the skills they want and how updates arrive. A skill someone adapts stays adapted.
+Nothing is pushed onto anyone. Each person picks the skills they want and when to apply updates.
 
 <Cards>
   <Card title="Share skills with your team" href="/docs/features/skills/for-teams">
@@ -134,16 +134,16 @@ Every skill lives in one of two scopes. You pick when you create or add it, and 
 | **Brain** | Instructions tied to this knowledge base, such as how to write its meeting notes. Commit the skill's folder to share it through git. |
 | **Global** | Personal instructions available across brains on this machine, such as your writing style. These are not shared through git. |
 
-Moving between scopes starts a new history.
+Only **Brain** skills have version history. Moving a skill to **Global** does not transfer its history.
 
 ## Where to find Skills Studio
 
 **Skills Studio** sits at the bottom of the file sidebar, on the web and in the desktop app. On the web it lists the current brain's skills; the desktop app also lists your Global skills.
 
 
-Skills already in your AI tools appear there on their own, read and versioned where they live. Each row shows the icon of every agent folder that holds the skill. The **?** in the dock header explains how agents reach this brain's skills.
+Skills already in your AI tools appear there on their own, read from their own folders. Each row shows the icon of every agent folder that holds the skill. The **?** in the dock header explains how agents reach this brain's skills.
 
-In the desktop app and in OpenKnowledge Cloud in the browser, a skill's folder also shows in the file sidebar when **Hidden files** is on in its tree view options. Its `SKILL.md` opens there as a plain page with every file action. Open it from Skills Studio to find its skill controls in that pane's page actions, or under **More actions** when space is tight. For an imported skill, these can include **Update** and **Revert**. The status bar of the focused page shows the skill's source and marks local edits as **Modified**. The **Properties** panel shows the skill's fields.
+In the desktop app and in OpenKnowledge Cloud in the browser, a skill's folder also shows in the file sidebar when **Hidden files** is on in its tree view options. Its `SKILL.md` opens there as a plain page with every file action. Open it from Skills Studio to find its skill controls in that pane's page actions, or under **More actions** when space is tight. For a brain skill with a recorded import source, these can include **Update** and **Revert**. The status bar of the focused page shows the skill's source and marks local edits as **Modified**. The **Properties** panel shows the skill's fields.
 
 ## Where skills live
 

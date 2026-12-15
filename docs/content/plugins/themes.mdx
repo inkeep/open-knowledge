@@ -4,7 +4,7 @@ icon: LuPalette
 description: Recolor the editor with built-in palettes or your own base16 schemes, one palette per light mode and one per dark, saved as portable YAML files.
 ---
 
-Themes recolors the whole OpenKnowledge interface with a [base16](https://github.com/tinted-theming/schemes) palette. It's always on and never committed. While you are signed in to OpenKnowledge Cloud, your color choices and saved themes belong to your account, in the browser and in every OpenKnowledge Cloud desktop window. Signed out, the OpenKnowledge Cloud desktop app uses this computer's own choices and saved themes. See [Preferences that follow your account](/docs/features/cloud-brains#preferences-that-follow-your-account).
+Themes recolor the whole OpenKnowledge interface with a [base16](https://github.com/tinted-theming/schemes) palette. While you are signed in to OpenKnowledge Cloud, your color choices and saved themes belong to your account, in the browser and in every OpenKnowledge Cloud desktop window. Signed out, the OpenKnowledge Cloud desktop app uses this computer's own choices and saved themes. See [Preferences that follow your account](/docs/features/cloud-brains#preferences-that-follow-your-account).
 
 In OpenKnowledge Cloud, the **Theme** cards on **Appearance and editing** in **Settings** draw System, Light and Dark in the palettes assigned to each mode and name them, in the browser and in a desktop window alike. Choose **Change color themes** under the cards to pick palettes. The panel is a gallery of tiles: **Default**, the built-ins (Dracula, Catppuccin Frappé, Catppuccin Latte, Monokai, Gruvbox, Solarized), and your saved themes, plus a **Create new theme** tile. You can create, edit or pick a saved theme without opening a brain.
 
@@ -16,8 +16,6 @@ A palette forces its own light or dark variant wherever it sits. Put Dracula in 
 
 Palette colors never change your Light, Dark, or System preference. That preference controls the light/dark identity used by native window chrome and operating-system integration. The active palette also colors the window background on Windows and Linux, plus the title-bar controls on Windows.
 
-In OpenKnowledge Cloud, selections are saved in your account while you are signed in, and in this computer's own settings while you are signed out of the desktop app. See [Preferences that follow your account](/docs/features/cloud-brains#preferences-that-follow-your-account).
-
 ## Create your own
 
 Click **Create new theme**, name it, and the editor opens. Two ways to fill it in:
@@ -25,19 +23,7 @@ Click **Create new theme**, name it, and the editor opens. Two ways to fill it i
 - **Paste a scheme.** The paste box accepts any [Tinted Theming](https://github.com/tinted-theming/schemes) base16 scheme (hundreds are published), in either the current layout (`palette:` nested) or the original chriskempson one, YAML or JSON.
 - **Edit the sixteen slots by hand.** Each `base00`–`base0F` slot names its role. Edits apply live and save automatically.
 
-Status colors come from success (`base0B`), warnings (`base0A`), errors (`base08`) and information (`base0D`). They use the value you choose when it reaches 3:1 against the page and card backgrounds (`base00` and `base01`), so status icons stay visible. A color that falls short is drawn just darker or lighter enough to reach it. If the page and card are too far apart for any one color to reach 3:1 on both, it reaches 3:1 on the card, where notifications and menus draw status icons. Inactive sidebar labels use `base05`. Muted sidebar text at rest and the search bar's label in the top bar use `base04` as entered.
-
-Four other slots (`base0E`, `base0C`, `base09` and `base0F`) supply non-status identity accents such as comment agent mentions (`base0E`), graph clusters and skill tints. Links (`base0D`) shift darker or lighter to stay readable on the page, cards, menus and callouts, and unresolved links (`base08`) and code block title text (`base04`) shift too.
-
-General secondary text starts at `base04` and shifts as needed to target 4.5:1 contrast on the page (`base00`) and card (`base01`) backgrounds. Selected sidebar rows and the current row in a popover adjust their secondary text against their own backgrounds. In the command palette and the pickers that share its rows, a highlighted row's secondary text (`base04`) is also drawn darker or lighter, as far as it takes to read at 4.5:1 on its `base02` background, and its label uses whichever of `base00`, `base05` and `base07` reads best there, or black or white if none reaches 4.5:1.
-
-Deleted text in diffs (`base08`) shifts until it reads at 4.5:1 on the red wash behind it, and the comment highlight (`base0D`) until its resting underline reaches 3:1 against the page. The file tree's carets, guides and Markdown icons use `base03`, shifted as far as it takes to stay visible on the sidebar (`base01`). The graph colors its clusters with all eight accent slots, `base08` through `base0F`, and skill preview cards draw their tints from six of them. On the graph, an accent, or `base04` for default nodes and edges, that reads under 3:1 on the page background (`base00`) is drawn closer to the text color (`base05`) until it passes, so it can look darker or lighter than the hex you entered.
-
-Find highlights shift the other way: `base0A` for every match, and `base0D` for the editor's current match, move toward the page's end of the scale, darker on a dark page and lighter on a light one, until `base05` text reads at 4.5:1 through them. That can leave them close to the page color. In Solarized the editor's and the viewer's find highlights are faint, and the editor's current match shows mostly by its outline; in Catppuccin Frappé, Catppuccin Latte and Gruvbox the viewer's highlights are fainter than the Default theme's.
-
-Six slots also color workspace and account avatars when OpenKnowledge Cloud is open in the browser: `base0D`, `base0E`, `base0B`, `base09`, `base0C` and `base08`, each tinted over `base00`. The initials start from `base05` and move toward black or white until they read at 4.5:1 on all six; a tint too close to mid-tone for that is drawn darker or lighter first. The Default theme keeps its own avatar colors.
-
-Workspace plan badges use `base0D` for personal workspaces and `base0E` for team workspaces, each tinted over the menu background (`base01`). Their text shifts darker or lighter as needed to read at 4.5:1 on that tint, so it can differ from the hex you entered. Shared-only workspaces show a neutral **Guest** badge.
+OpenKnowledge adjusts some colors for contrast so text, links and icons stay readable against their backgrounds. Search highlights can look lighter or darker than the color you picked.
 
 **Copy as YAML** exports the scheme in the standard layout, so a theme you tuned here is pasteable anywhere else in the base16 ecosystem.
 

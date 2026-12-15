@@ -28,7 +28,7 @@ export const LAYERS: Layer[] = [
     Icon: FileText,
     title: 'Markdown Content',
     role: 'Source of truth',
-    desc: 'Your knowledge base stays as plain markdown or mdx files in your brain, version-controlled in git.',
+    desc: 'OpenKnowledge stores your pages as Markdown or MDX on your computer or in the cloud.',
   },
 ];
 

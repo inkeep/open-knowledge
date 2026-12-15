@@ -52,7 +52,7 @@ In a Cloud brain open in the desktop app, type `@` in a comment or a reply and p
 
 ## Agent access to comments
 
-On Cloud, `can_comment` follows edit access. Agents with this authority can view unresolved comments when they read a file via MCP. Viewers receive no comment content, comment counts or comment notifications. Thread anchors remain in synced documents, so Viewers can identify thread IDs and the passages under discussion. Each comment includes the note along with the passage it refers to. When an agent with this authority lists files, it can also see how many unresolved comments each file has.
+On Cloud, `can_comment` follows edit access. For agents with this permission, an MCP `exec` file read can include `commentCount`, the number of visible open threads. To read the messages, use the `comments` tool. Viewers receive no comment content, comment counts or comment notifications. Thread anchors remain in synced documents, so Viewers can identify thread IDs and the passages under discussion.
 
 Beyond reading, agents can manage comment threads through the MCP `comments` tool:
 
@@ -70,13 +70,9 @@ For the full tool reference, see [MCP — `comments`](/docs/reference/mcp).
 
 ## Where comments are kept
 
-Local comments are kept in the brain database on this computer, `~/.openknowledge/brains/<brainId>/` (Beta: `~/.openknowledge-beta/brains/<brainId>/`, Cloud: `~/.openknowledge-cloud/brains/<brainId>/`). Git operations leave comments on this computer. Read more on [what OpenKnowledge writes to your system](/docs/reference/what-openknowledge-writes).
+Local comments are kept in the brain database on this computer, by default under `~/.openknowledge/brains/<brainId>/` (Beta: `~/.openknowledge-beta/brains/<brainId>/`, Cloud: `~/.openknowledge-cloud/brains/<brainId>/`). Git operations leave comments on this computer. Read more on [what OpenKnowledge writes to your system](/docs/reference/what-openknowledge-writes).
 
 When you use [Move to cloud](/docs/features/cloud-brains), comments always move with the brain. Comments created with the local app’s **Add Comment** action arrive as **Only Me** for the account that moved the brain. Comments marked **Everyone** keep that audience, so everyone who can open the cloud brain can read them, which the move's **Who has access** choice decides.
-
-<Callout type="info">
-OpenKnowledge does not read comment files in `.ok/local/comments/` and leaves them on disk as they are. To review those files with an agent and decide which comments to recreate, see [Carry over a folder from an earlier version](/docs/reference/local-host-upgrade#carry-over-a-folder-from-an-earlier-version).
-</Callout>
 
 ## See also
 

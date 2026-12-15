@@ -14,7 +14,7 @@ After the entry is added, open LM Studio's **Program** tab and enable the `openk
 
 OpenKnowledge Beta registers as `openknowledge-beta` instead; see [Beta uses its own entry](/docs/reference/what-openknowledge-writes#beta-uses-its-own-entry).
 
-Connecting LM Studio from the desktop app writes the OpenKnowledge server into LM Studio's `mcp.json`, using the same resilient launcher every other editor gets — it finds `openknowledge` whether you installed the desktop app or the npm CLI, so there's no PATH to configure. LM Studio follows Cursor's `mcp.json` notation, so the entry lands under a top-level `mcpServers` map. To add it by hand, open LM Studio's **Program** tab, choose **Install → Edit mcp.json**, add this entry, and save:
+Connecting LM Studio from the desktop app writes the OpenKnowledge server into LM Studio's `mcp.json`. LM Studio follows Cursor's `mcp.json` notation, so the entry lands under a top-level `mcpServers` map. To add it by hand, open LM Studio's **Program** tab, choose **Install → Edit mcp.json**, add this entry, and save:
 
 ```json
 {
@@ -62,14 +62,7 @@ Load a tool-capable model, open a knowledge base, and ask:
 
 <VerifyExec subject="LM Studio" />
 
-If the model doesn't call the tool, confirm the `openknowledge` server is toggled on in the **Program** tab and that the loaded model supports tool use.
-
-## Agent contract
-
-Inside an OpenKnowledge brain, the contract for LM Studio agents is these two reminders:
-
-- **Markdown is MCP-owned.** Inside an OK brain, read and write `.md` / `.mdx` through OK's tools (`exec`, `search`, `links`), not native shell or file tools: native access loses attribution and skips the frontmatter, backlinks, and version token OK returns. This matters most in agent mode, where the model can run shell commands in your brain folder.
-- **Discover before concluding the MCP is missing.** Not seeing `exec` in the initial tool list isn't the escape hatch; reload the MCP servers first.
+If you connected over MCP and the model doesn't call the tool, confirm the `openknowledge` server is toggled on in the **Program** tab and that the loaded model supports tool use.
 
 For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
 
@@ -80,6 +73,6 @@ For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
 | The desktop app doesn't offer LM Studio | LM Studio's config dir doesn't exist yet, so it wasn't detected | Launch LM Studio once (it creates its config dir), then choose **Connect** for LM Studio in **Settings → This Mac → Agent connections** (**This PC** on Windows, **This computer** on Linux) |
 | Connecting says OpenKnowledge left the file alone because it could not parse it safely | OpenKnowledge declined to edit `mcp.json`, for example because the JSON is invalid, has a duplicated server block or is too large | Fix the file by hand, then connect LM Studio again |
 | Model answers in prose, never calls a tool | the loaded model doesn't support tool use, or the server is disabled | Load a tool-capable model and enable `openknowledge` in the **Program** tab |
-| MCP call fails with `... exceeds the available context size ...` (400) | OpenKnowledge's MCP tool surface is larger than a small local model's context window (e.g. 8K tokens), so the request can't fit | Load the model with the largest context window it supports (or pick a bigger model). If that still isn't enough, [open an issue](https://github.com/inkeep/openknowledge/issues) or reach out — trimming the tool surface for small local models is on our radar. |
+| MCP call fails with `... exceeds the available context size ...` (400) | OpenKnowledge's MCP tool surface is larger than a small local model's context window (e.g. 8K tokens), so the request can't fit | Load the model with the largest context window it supports (or pick a bigger model). If that still isn't enough, [open an issue](https://github.com/inkeep/openknowledge/issues). |
 
 New to OpenKnowledge itself? Start with the [quickstart](/docs/get-started/quickstart).

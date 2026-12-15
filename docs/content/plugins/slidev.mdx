@@ -16,7 +16,7 @@ Open desktop **Settings** and choose **Plugins** under **This Mac** on macOS, **
 
 Turning Slidev on starts the download in the background from any brain window, whether or not you're signed in to OpenKnowledge Cloud. You can leave Settings while it downloads.
 
-OpenKnowledge downloads Slidev again after an app update that changes its Slidev files, after you quit during a download, or after a damaged copy is removed. Desktop uses this copy, not a Slidev CLI installed on the computer or in a brain, and needs no hosted Slidev service. Slidev comes from the public npm registry (`registry.npmjs.org`) and is about 120 MB. If the app doesn't yet have its own copy of the Node.js version it uses, as after an update that changes that version, the download also fetches about 45 MB from `nodejs.org`. This computer must be able to reach both. Slidev then uses about 540 MB of disk in `plugins/slidev/` inside the app's home folder (`~/.openknowledge-cloud/` in the OpenKnowledge Cloud desktop app). Turning the plugin off keeps those files.
+OpenKnowledge downloads Slidev again after an app update that changes its Slidev files, after you quit during a download, or after a damaged copy is removed. Desktop uses this copy, not a Slidev CLI installed on the computer or in a brain, and needs no hosted Slidev service. Check **Settings → Plugins** for the estimated download size and disk space. Allow access to `registry.npmjs.org` for Slidev and `nodejs.org` if the app needs to download Node.js. Turning the plugin off keeps the installed files.
 
 While the switch is on, a **Slidev status** row appears once there is download progress, an installed copy, a failure, or a problem checking the status.
 

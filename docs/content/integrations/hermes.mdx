@@ -14,7 +14,7 @@ After the entry is added, restart Hermes (or run `/reload-mcp` in-session) so it
 
 </McpInstall>
 
-Connecting Hermes from the desktop app writes the OpenKnowledge server into `~/.hermes/config.yaml` under `mcp_servers`, using the same resilient launcher every other editor gets — it finds `openknowledge` whether you installed the desktop app or the npm CLI, so there's no PATH to configure. Hermes keeps its whole config (models, tool filters, other MCP servers) in that one YAML file, so OK edits only its own `openknowledge` entry and leaves the rest — your comments included — in place.
+Connecting Hermes from the desktop app writes the OpenKnowledge server into `~/.hermes/config.yaml` under `mcp_servers`. Hermes keeps its whole config (models, tool filters, other MCP servers) in that one YAML file, so OK edits only its own `openknowledge` entry and leaves the rest — your comments included — in place.
 
 To add the entry by hand, put it in the same place:
 
@@ -50,14 +50,7 @@ Start Hermes in the brain and ask it to exercise the server:
 
 <VerifyExec subject="Hermes" />
 
-If the agent doesn't see the tool, restart Hermes (or run `/reload-mcp`) — some runtimes lazy-load MCP tools and only surface them after discovery, so absence from the initial list means "not discovered yet," not "not registered."
-
-## Agent contract
-
-Inside an OpenKnowledge brain, the contract for Hermes agents is these two reminders:
-
-- **Markdown is MCP-owned.** Inside an OK brain, read and write `.md` / `.mdx` through OK's tools (`exec`, `search`, `links`), not native shell or file tools: native access loses attribution and skips the frontmatter, backlinks, and version token OK returns.
-- **Discover before concluding the MCP is missing.** Not seeing `exec` in the initial tool list isn't the escape hatch; restart Hermes or run `/reload-mcp` first.
+If the MCP tools don’t appear, restart Hermes or run `/reload-mcp`.
 
 For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
 
