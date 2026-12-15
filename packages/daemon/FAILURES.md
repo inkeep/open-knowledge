@@ -70,7 +70,17 @@ For a scheduled unreachable page, a sign-in refusal on its first metadata reques
 sign-in and restores the previous attempt count and due time when recovery storage can record
 the response. This covers both a resident page and one binding again after restart. The same
 transaction closes the rejected receipt. If the write stays blocked through shutdown, the
-open receipt is still charged as an interrupted start on reopen and can exhaust the incident.
+receipt stays open and the next start of folder sync treats it as cut off.
+
+A start of an `unreachable` incident can be cut off before its result is recorded: the daemon
+crashes, is force quit, or is stopped at its shutdown deadline while a request or a write is still
+pending. The start stays charged, and the incident stays `unreachable` and waits one full retry
+wait, counted from when folder sync starts again, so its automatic retries continue. A page waiting
+for an open document (`resident-limit`) is recorded as `internal` instead, with a budget of its own
+that can run out.
+
+A new file whose creation was cut off before its Cloud identity could be confirmed is held for
+comparison with no retry scheduled, whatever its incident's cause.
 
 When a due resident-page retry discovers that its Cloud page is missing or replaced, the same
 attempt goes through authoritative listing reconciliation. An incomplete confirmation leaves
