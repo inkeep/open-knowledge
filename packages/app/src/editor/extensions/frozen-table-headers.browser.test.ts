@@ -1,8 +1,37 @@
 import { sharedExtensions as coreExtensions, MarkdownManager } from '@inkeep/openknowledge-core';
 import { Editor } from '@tiptap/core';
-import { assert, expect, test } from 'vitest';
+import { assert, expect, test, vi } from 'vitest';
 import { FrozenTableHeaders } from './frozen-table-headers';
 import { sharedExtensions } from './shared';
+
+test('typing without a table skips header layout until a table appears', async ({
+  onTestFinished,
+}) => {
+  const pane = document.createElement('div');
+  pane.dataset.testid = 'editor-scroll-container';
+  document.body.append(pane);
+  const editor = new Editor({
+    element: pane.appendChild(document.createElement('div')),
+    extensions: [...sharedExtensions, FrozenTableHeaders],
+    content: '<p>Plain text</p>',
+  });
+  onTestFinished(() => {
+    editor.destroy();
+    pane.remove();
+  });
+  await new Promise(requestAnimationFrame);
+  const measure = vi.spyOn(pane, 'getBoundingClientRect');
+  editor.view.dispatch(editor.state.tr.insertText('x'));
+  expect(editor.state.doc.textContent).toBe('xPlain text');
+  expect(measure).not.toHaveBeenCalled();
+
+  const markdown = new MarkdownManager({ extensions: coreExtensions });
+  const table = editor.schema.nodeFromJSON(markdown.parse('| A |\n| --- |\n| B |')).firstChild;
+  assert(table);
+  editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, table));
+  expect(pane.querySelector('th')?.textContent).toBe('A');
+  expect(measure).toHaveBeenCalled();
+});
 
 test('pins the header when Find selects a match inside a previously skipped table', async ({
   onTestFinished,

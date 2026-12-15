@@ -4,7 +4,6 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 import { EditorState, type Plugin, type Transaction } from '@tiptap/pm/state';
 import type { DecorationSet } from '@tiptap/pm/view';
 import { describe, expect, test } from 'vitest';
-import { editsParagraphText } from './heading-anchors';
 import { TableRowEdges } from './table-row-edges';
 
 const schema = getSchema(sharedExtensions);
@@ -74,7 +73,6 @@ describe('TableRowEdges after the document changes', () => {
   test('typing in a paragraph before the table keeps the row edges on their rows', () => {
     const before = stateFor(docWithShortRows([['a', 'b', 'c'], ['d']]));
     const tr = before.tr.insertText('more ', 3);
-    expect(editsParagraphText(tr)).toBe(true);
 
     const after = before.apply(tr);
 
@@ -93,7 +91,6 @@ describe('TableRowEdges after the document changes', () => {
       ]),
     );
     const tr = lastCellRemoved(before, 2);
-    expect(editsParagraphText(tr)).toBe(false);
     expect(tr.doc.child(1).child(2).childCount).toBe(2);
 
     const after = before.apply(tr);

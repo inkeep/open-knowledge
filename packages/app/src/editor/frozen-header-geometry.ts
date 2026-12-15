@@ -43,6 +43,7 @@ export interface FreezableTable {
 
 export function freezableTables(editorDom: Element): FreezableTable[] {
   const tables: FreezableTable[] = [];
+  if (!editorDom.getElementsByClassName('tableWrapper').item(0)) return tables;
   for (const table of editorDom.querySelectorAll<HTMLTableElement>('.tableWrapper > table')) {
     const wrapper = table.parentElement;
     const headerRow = table.querySelector('tbody')?.rows[0];

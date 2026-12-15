@@ -380,6 +380,7 @@ export function locateCommentThreadRanges(
   doc: PMNode,
   threads: readonly CommentThread[],
 ): CommentThreadRange[] {
+  if (threads.length === 0) return [];
   const wanted = new Set(
     threads.filter((thread) => thread.target.kind !== 'unknown').map((thread) => thread.id),
   );

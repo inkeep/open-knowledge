@@ -2,6 +2,7 @@ import { findChildren } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import { editsParagraphText } from './edits-paragraph-text';
 
 interface HastTextNode {
   type: 'text';
@@ -133,7 +134,7 @@ export function LowlightPlugin(opts: {
         if (transaction.getMeta(key) === REHIGHLIGHT_META) {
           return decorate(transaction.doc);
         }
-        if (!transaction.docChanged) {
+        if (!transaction.docChanged || editsParagraphText(transaction)) {
           return decorationSet.map(transaction.mapping, transaction.doc);
         }
         const oldNodeName = oldState.selection.$head.parent.type.name;

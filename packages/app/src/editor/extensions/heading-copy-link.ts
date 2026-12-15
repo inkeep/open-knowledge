@@ -7,7 +7,8 @@ import { currentDocumentIndex } from '@/editor/page-list-cache';
 import { hashFromListedDoc } from '@/lib/doc-hash';
 import { copyLinkForHash } from '@/lib/document-link';
 import { OPT_OUT_ATTR } from '../clipboard/index.ts';
-import { editsParagraphText, headingAnchorTargets } from './heading-anchors';
+import { editsParagraphText } from './edits-paragraph-text';
+import { headingAnchorTargets } from './heading-anchors';
 
 function copyLinkMarker(docName: string, slug: string): HTMLElement {
   const marker = document.createElement('span');

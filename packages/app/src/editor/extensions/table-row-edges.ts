@@ -4,7 +4,7 @@ import { Plugin } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { OPT_OUT_ATTR } from '../clipboard/index.ts';
-import { editsParagraphText } from './heading-anchors';
+import { editsParagraphText } from './edits-paragraph-text';
 
 export const ROW_EDGE_CELL = 'ok-table-row-edge';
 
