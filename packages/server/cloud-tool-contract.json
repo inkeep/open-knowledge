@@ -362,7 +362,6 @@
                 "required": [
                   "kind",
                   "schemaVersion",
-                  "name",
                   "scheme"
                 ],
                 "type": "object"

@@ -8663,7 +8663,6 @@
                 "required": [
                   "kind",
                   "schemaVersion",
-                  "name",
                   "scheme"
                 ],
                 "type": "object"
@@ -73892,8 +73891,8 @@
   },
   "descriptions": {
     "cli": "47e0b2a71eed1909",
-    "cli account": "494b0aaaedd3554a",
-    "cli account create_my_theme": "4cfbb5f50bf28b59",
+    "cli account": "74236078d12ac00e",
+    "cli account create_my_theme": "6d20c1cf918aff53",
     "cli account delete_my_theme": "2f8dff1d00341a16",
     "cli account get_my": "a44b90cabc4d32c1",
     "cli account get_my_settings": "596088227e286eee",
@@ -74058,7 +74057,7 @@
     "cli workspaces list_plans": "8071e12f974923ea",
     "cli workspaces list_trial_offers": "4a3af1fbeae50d64",
     "cli workspaces update": "e130c5ed451fa6d4",
-    "mcp account": "85bdcca3c5a99a4f",
+    "mcp account": "8acaddb950e802f7",
     "mcp brains": "0f03b5a64ab75637",
     "mcp bug_report": "232cc2782ca24523",
     "mcp comments": "9cd4fde53f631e95",
@@ -74083,11 +74082,11 @@
   },
   "cliSchemas": {
     "cli account": {
-      "input": "09c18295ed013c7f",
+      "input": "5ca20d77941de9a6",
       "output": "92d37d1ec2550b08"
     },
     "cli account create_my_theme": {
-      "input": "b0d5c9d4d626441c",
+      "input": "e39435d286be7259",
       "output": "92d37d1ec2550b08"
     },
     "cli account delete_my_theme": {

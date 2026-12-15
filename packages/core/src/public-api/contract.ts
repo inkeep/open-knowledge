@@ -55,14 +55,13 @@ import {
   SETTINGS_THEMES_DEFAULT_ORDER,
   SETTINGS_THEMES_PAGING,
   SETTINGS_THEMES_PER_ACCOUNT,
-  SettingsThemeCreateSchema,
+  SettingsThemeCreateInputSchema,
   SettingsThemeCurrentEtagSchema,
   SettingsThemeIdSchema,
-  SettingsThemeIfMatchSchema,
   SettingsThemeListInputSchema,
   SettingsThemeListSchema,
   SettingsThemeSchema,
-  SettingsThemeUpdateSchema,
+  settingsThemeInputs,
 } from '../theme/settings-themes.ts';
 import { endMySession, getMySession, listMySessions } from './account-session-procedures.ts';
 import { AGENT_IDENTITY_HEADERS } from './agent-headers.ts';
@@ -334,10 +333,12 @@ import {
   updateWorkspaceTrial,
 } from './workspace-management-procedures.ts';
 
-const SettingsThemeIdParamSchema = SettingsThemeIdSchema.meta({
-  description:
-    'Custom theme ID. Starts with `saved-`. Use the `id` returned when you create or list themes.',
-});
+const themeInputs = settingsThemeInputs(
+  SettingsThemeIdSchema.meta({
+    description:
+      'Custom theme ID. Starts with `saved-`. Use the `id` returned when you create or list themes.',
+  }),
+);
 
 const workspaceScopedListInput = z.strictObject({
   workspaceId: WorkspaceRefSchema,
@@ -551,7 +552,10 @@ const markMyNotificationsRead = procedure(
   .input(NotificationMarkReadSchema)
   .output(NotificationsMarkedReadSchema);
 
-const ACCOUNT_SETTINGS_PERMISSION = 'Sign in to access your own settings.';
+const accountSettingsPermission = {
+  requires: { kind: 'authenticated-account' },
+  text: 'Sign in to access your own settings.',
+} as const;
 
 export const getMySettings = procedure(
   {
@@ -564,10 +568,7 @@ export const getMySettings = procedure(
   },
   {
     credentials: 'api-client',
-    permission: {
-      requires: { kind: 'authenticated-account' },
-      text: ACCOUNT_SETTINGS_PERMISSION,
-    },
+    permission: accountSettingsPermission,
     stability: 'beta',
     effect: 'read',
     mcp: { op: 'get_my_settings' },
@@ -585,10 +586,7 @@ export const updateMySettings = procedure(
   },
   {
     credentials: 'api-client',
-    permission: {
-      requires: { kind: 'authenticated-account' },
-      text: ACCOUNT_SETTINGS_PERMISSION,
-    },
+    permission: accountSettingsPermission,
     stability: 'beta',
     effect: 'update',
     idempotent: true,
@@ -610,10 +608,7 @@ export const listMySettingsThemes = procedure(
   {
     credentials: 'api-client',
     defaultOrder: SETTINGS_THEMES_DEFAULT_ORDER,
-    permission: {
-      requires: { kind: 'authenticated-account' },
-      text: ACCOUNT_SETTINGS_PERMISSION,
-    },
+    permission: accountSettingsPermission,
     stability: 'beta',
     effect: 'read',
     pagination: page,
@@ -633,16 +628,13 @@ export const createMySettingsTheme = procedure(
   },
   {
     credentials: 'api-client',
-    permission: {
-      requires: { kind: 'authenticated-account' },
-      text: ACCOUNT_SETTINGS_PERMISSION,
-    },
+    permission: accountSettingsPermission,
     stability: 'beta',
     effect: 'create',
   },
 )
   .errors(causes('NAME_TAKEN', 'ACCOUNT_LIMIT', 'SETTINGS_UNREADABLE'))
-  .input(SettingsThemeCreateSchema)
+  .input(SettingsThemeCreateInputSchema)
   .output(SettingsThemeSchema);
 
 export const getMySettingsTheme = procedure(
@@ -656,16 +648,13 @@ export const getMySettingsTheme = procedure(
   },
   {
     credentials: 'api-client',
-    permission: {
-      requires: { kind: 'authenticated-account' },
-      text: ACCOUNT_SETTINGS_PERMISSION,
-    },
+    permission: accountSettingsPermission,
     stability: 'beta',
     effect: 'read',
   },
 )
   .errors({ NOT_FOUND: {}, ...causes('SETTINGS_UNREADABLE') })
-  .input(z.strictObject({ themeId: SettingsThemeIdParamSchema }))
+  .input(themeInputs.get)
   .output(SettingsThemeSchema);
 
 export const updateMySettingsTheme = procedure(
@@ -679,10 +668,7 @@ export const updateMySettingsTheme = procedure(
   },
   {
     credentials: 'api-client',
-    permission: {
-      requires: { kind: 'authenticated-account' },
-      text: ACCOUNT_SETTINGS_PERMISSION,
-    },
+    permission: accountSettingsPermission,
     stability: 'beta',
     effect: 'update',
     idempotent: true,
@@ -693,12 +679,7 @@ export const updateMySettingsTheme = procedure(
     PRECONDITION_FAILED: { data: SettingsThemeCurrentEtagSchema },
     ...causes('SETTINGS_UNREADABLE'),
   })
-  .input(
-    SettingsThemeUpdateSchema.extend({
-      themeId: SettingsThemeIdParamSchema,
-      ifMatch: SettingsThemeIfMatchSchema,
-    }),
-  )
+  .input(themeInputs.update)
   .output(SettingsThemeSchema);
 
 export const deleteMySettingsTheme = procedure(
@@ -713,10 +694,7 @@ export const deleteMySettingsTheme = procedure(
   },
   {
     credentials: 'api-client',
-    permission: {
-      requires: { kind: 'authenticated-account' },
-      text: ACCOUNT_SETTINGS_PERMISSION,
-    },
+    permission: accountSettingsPermission,
     stability: 'beta',
     effect: 'delete',
     idempotent: true,
@@ -727,16 +705,7 @@ export const deleteMySettingsTheme = procedure(
     PRECONDITION_FAILED: { data: SettingsThemeCurrentEtagSchema },
     ...causes('SETTINGS_UNREADABLE'),
   })
-  .input(
-    z.strictObject({
-      params: z.strictObject({ themeId: SettingsThemeIdParamSchema }),
-      query: z.strictObject({
-        ifMatch: SettingsThemeIfMatchSchema,
-      }),
-      headers: detailedInputHeaders,
-      body: z.undefined().optional(),
-    }),
-  )
+  .input(themeInputs.deleteInput)
   .output(DeletedSettingsThemeSchema);
 
 const OpenedBrainIdSchema = BrainIdSchema.meta({

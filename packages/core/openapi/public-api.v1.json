@@ -3563,13 +3563,13 @@
             "description": "Version of the custom theme format. Always `1`."
           },
           "name": {
+            "description": "Overrides `scheme.name` for the saved name and generated ID. Use 1 to 200 characters after trimming.",
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "Theme name, 1 to 200 characters after trimming. OpenKnowledge generates the theme ID from the name. An existing ID returns `409`."
+            "maxLength": 200
           },
           "scheme": {
-            "description": "Base16 color scheme with a name, optional author, `dark` or `light` variant and a `#RRGGBB` color for each palette entry.",
+            "description": "Base16 color scheme for the new theme. Unless overridden by the top-level `name`, `scheme.name` must be 1 to 200 characters after trimming.",
             "type": "object",
             "properties": {
               "name": {
@@ -3602,9 +3602,9 @@
             "additionalProperties": {}
           }
         },
-        "required": ["schemaVersion", "name", "scheme"],
+        "required": ["schemaVersion", "scheme"],
         "additionalProperties": false,
-        "description": "Name and color scheme for a new custom theme."
+        "description": "A new custom theme. OpenKnowledge generates its ID from the saved name. An existing ID returns `409`."
       },
       "SavedThemePaletteInput": {
         "type": "object",

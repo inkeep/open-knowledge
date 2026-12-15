@@ -3,20 +3,18 @@ import { nullFilledIn } from '../public-api/answer.ts';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { InputValidationIssuesSchema } from '../public-api/families/shared.ts';
-import { detailedInputHeaders } from '../public-api/schemas.ts';
 import {
-  LocalSettingsThemeAnswerReader,
   LocalSettingsThemeResourceSchema,
   LocalSettingsThemeUnusableSchema,
+  SavedThemeRecordReader,
   SETTINGS_THEMES_DEFAULT_ORDER,
   SETTINGS_THEMES_PAGING,
-  SettingsThemeCreateSchema,
+  SettingsThemeCreateInputSchema,
   SettingsThemeCurrentEtagSchema,
   SettingsThemeIdSchema,
-  SettingsThemeIfMatchSchema,
   SettingsThemeListInputSchema,
   SettingsThemeListSchema,
-  SettingsThemeUpdateSchema,
+  settingsThemeInputs,
 } from '../theme/settings-themes.ts';
 import { localEndpoint } from './admission.ts';
 
@@ -46,7 +44,7 @@ export type LocalSettingsThemeList = z.infer<typeof LocalSettingsThemeListSchema
 
 export const LocalSettingsThemeListReader = z.object({
   ...LocalSettingsThemeListSchema.shape,
-  items: z.array(LocalSettingsThemeAnswerReader),
+  items: z.array(SavedThemeRecordReader),
   unusable: z.array(
     z.object({
       ...LocalSettingsThemeUnusableSchema.shape,
@@ -55,28 +53,16 @@ export const LocalSettingsThemeListReader = z.object({
   ),
 });
 
-export const LocalSettingsThemeGetSchema = z.strictObject({ themeId: ThemeIdParamSchema });
-
-export const LocalSettingsThemeUpdateSchema = SettingsThemeUpdateSchema.extend({
-  themeId: ThemeIdParamSchema,
-  ifMatch: SettingsThemeIfMatchSchema,
-});
+export const {
+  get: LocalSettingsThemeGetSchema,
+  update: LocalSettingsThemeUpdateSchema,
+  remove: LocalSettingsThemeDeleteSchema,
+  deleteInput: LocalSettingsThemeDeleteInputSchema,
+} = settingsThemeInputs(ThemeIdParamSchema);
 
 export type LocalSettingsThemeUpdate = z.infer<typeof LocalSettingsThemeUpdateSchema>;
 
-export const LocalSettingsThemeDeleteSchema = z.strictObject({
-  themeId: ThemeIdParamSchema,
-  ifMatch: SettingsThemeIfMatchSchema,
-});
-
 export type LocalSettingsThemeDelete = z.infer<typeof LocalSettingsThemeDeleteSchema>;
-
-export const LocalSettingsThemeDeleteInputSchema = z.strictObject({
-  params: LocalSettingsThemeDeleteSchema.pick({ themeId: true }),
-  query: LocalSettingsThemeDeleteSchema.pick({ ifMatch: true }),
-  headers: detailedInputHeaders,
-  body: z.undefined().optional(),
-});
 
 export const LocalSettingsThemeDeletedSchema = z.strictObject({
   deleted: z.literal(true).meta({ description: 'Always `true`: the theme was deleted.' }),
@@ -157,7 +143,7 @@ export const createLocalMySettingsTheme = procedure(
   },
 )
   .errors({ ...causes('NAME_TAKEN', 'SETTINGS_UNREADABLE'), GATEWAY_TIMEOUT: {} })
-  .input(SettingsThemeCreateSchema)
+  .input(SettingsThemeCreateInputSchema)
   .output(LocalSettingsThemeResourceSchema);
 
 export const updateLocalMySettingsTheme = procedure(
