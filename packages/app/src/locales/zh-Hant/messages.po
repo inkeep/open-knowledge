@@ -3197,6 +3197,9 @@ msgstr "可以編輯"
 msgid "Can open and edit it"
 msgstr "可以開啟和編輯它"
 
+msgid "Can still appear"
+msgstr "仍可能出現"
+
 msgid "Can view"
 msgstr "可以檢視"
 
@@ -3671,8 +3674,8 @@ msgstr "清除聊天記錄搜尋"
 msgid "Clear menu"
 msgstr "清除選單"
 
-msgid "Clear recorded detailed diagnostics"
-msgstr "清除已記錄的詳細診斷資訊"
+msgid "Clear recording so far"
+msgstr "清除目前的紀錄"
 
 msgid "Clear selection"
 msgstr "清除選擇"
@@ -5448,8 +5451,8 @@ msgstr "刪除檔案"
 msgid "Deletes or renames on disk that OpenKnowledge can't apply"
 msgstr "OpenKnowledge 無法套用的磁碟上的刪除或重新命名"
 
-msgid "Deletes what this browser has recorded so far"
-msgstr "刪除此瀏覽器到目前為止記錄的內容"
+msgid "Deletes what this browser has recorded"
+msgstr "刪除此瀏覽器記錄的內容"
 
 msgid "Deleting"
 msgstr "正在刪除"
@@ -6186,6 +6189,9 @@ msgstr "回報中包含錯誤詳細資料。只有在包含詳細診斷資訊時
 
 msgid "Error: {error}"
 msgstr "錯誤：{error}"
+
+msgid "Errors, sync events, timings, the screens you open, and clicks, shortcuts and scrolling. Edits are noted by kind, size and position, never their text."
+msgstr "錯誤、同步事件、耗時、你開啟的畫面，以及點擊、快捷鍵和捲動。編輯只記錄類型、大小和位置，從不記錄文字。"
 
 msgid "Escape"
 msgstr "Esc"
@@ -6986,6 +6992,9 @@ msgstr "來自你上次登入所用的帳號"
 
 msgid "From the brain"
 msgstr "來自大腦"
+
+msgid "Full details"
+msgstr "完整詳細資料"
 
 msgid "Full path"
 msgstr "完整路徑"
@@ -9174,6 +9183,9 @@ msgstr "網路錯誤——請再試一次"
 msgid "network error (is `{cliCommand} start` running?)"
 msgstr "網路錯誤（`{cliCommand} start` 有在執行嗎？）"
 
+msgid "Never recorded"
+msgstr "絕不記錄"
+
 msgid "New"
 msgstr "新增"
 
@@ -10843,6 +10855,9 @@ msgstr "已建立頁面"
 msgid "Page link"
 msgstr "頁面連結"
 
+msgid "Page names and words from a page inside messages and errors."
+msgstr "頁面名稱，以及訊息和錯誤中出現的頁面文字。"
+
 msgid "Page not found"
 msgstr "找不到頁面"
 
@@ -11585,8 +11600,8 @@ msgstr "在這部電腦上記錄診斷資訊"
 msgid "Record screen"
 msgstr "錄製螢幕"
 
-msgid "Recorded detailed diagnostics"
-msgstr "已記錄的詳細診斷資訊"
+msgid "Recorded"
+msgstr "會記錄"
 
 msgid "Recorded detailed diagnostics could not be deleted. Try again in a moment."
 msgstr "無法刪除已記錄的詳細診斷資訊。請稍後再試。"
@@ -11596,6 +11611,9 @@ msgstr "已刪除記錄的詳細診斷資訊"
 
 msgid "Recording {elapsed} / {limit}"
 msgstr "正在錄製 {elapsed} / {limit}"
+
+msgid "Recording so far"
+msgstr "目前的紀錄"
 
 msgid "Recording the screen"
 msgstr "正在錄製螢幕"
@@ -14761,9 +14779,6 @@ msgstr "發布未完成。請再試一次。"
 msgid "The recording could not be read, so it may not be added."
 msgstr "無法讀取記錄，因此可能不會加入。"
 
-msgid "The recording stays on this device unless you select it in a bug report. While it is on, in a browser built on Chromium 145 or later, such as Chrome or Edge, the tab's latest health, never its content, is added to the crash notice the browser may send OpenKnowledge Cloud if the tab crashes. Turning the recording off stops only that health entry: a browser built on Chromium 139 or later may send the crash notice itself either way."
-msgstr "這份記錄會保留在此裝置上，除非你在回報問題時選取它。開啟期間，在以 Chromium 145 或更新版本為基礎的瀏覽器（例如 Chrome 或 Edge）中，分頁當機時瀏覽器可能傳送給 OpenKnowledge Cloud 的當機通知中會附上分頁最新的健康狀況，但絕不包含其內容。關閉記錄只會停止這項健康狀況資訊：以 Chromium 139 或更新版本為基礎的瀏覽器無論如何都可能傳送當機通知本身。"
-
 msgid "The report could not be confirmed."
 msgstr "無法確認回報是否已送出。"
 
@@ -16250,14 +16265,11 @@ msgstr "待辦"
 msgid "To do."
 msgstr "待辦。"
 
-msgid "To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "為了協助區分當機與正常關閉，它也會記錄分頁的健康狀況。每 30 秒以及你切換到其他分頁或視窗時，它會記錄分頁的記憶體用量、元素數量和它在記憶體中保留的編輯器。它會記錄分頁何時被隱藏或顯示，瀏覽器何時凍結、恢復或還原它，以及你何時關閉它、重新載入它或在其中開啟其他位址。分頁載入時，它會記錄分頁是如何開啟的，以及瀏覽器是否曾為節省記憶體而將其卸載。它也會記錄分頁上一次載入是否在你未關閉、未重新載入也未前往別處的情況下就結束了，以及那次載入的開始時間、最後一次出現的時間和凍結時間，它最後一次出現時的記憶體用量，以及它在視覺化編輯器中最後一次「尋找」的搜尋長度、相符數、文件大小以及開始和結束時間。在視覺化編輯器、技能檢視器或技能預覽中每次使用「尋找」，都會依搜尋長度和相符數記錄（從不記錄搜尋的文字），同時記錄文件大小；在視覺化編輯器中還會記錄是否開啟了「區分大小寫」或「全字相符」。"
-
 msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
 msgstr "為了協助區分當機與正常關閉，它也會記錄視窗的健康狀況。每 30 秒以及視窗被隱藏時，它會記錄視窗的記憶體用量、元素數量和它在記憶體中保留的編輯器。它會記錄視窗何時被隱藏或顯示、凍結、恢復或還原，以及何時關閉、重新載入或前往其他位址。視窗載入時，它會記錄視窗是如何開啟的，以及是否曾為節省記憶體而被卸載。它也會記錄視窗上一次載入是否在未關閉、未重新載入也未前往別處的情況下就結束了，以及那次載入的開始時間、最後一次出現的時間和凍結時間，它最後一次出現時的記憶體用量，以及它在視覺化編輯器中最後一次「尋找」的搜尋長度、相符數、文件大小和耗時。在視覺化編輯器、技能檢視器或技能預覽中每次使用「尋找」，都會依搜尋長度和相符數記錄（從不記錄搜尋的文字），同時記錄文件大小；在視覺化編輯器中還會記錄是否開啟了「區分大小寫」或「全字相符」。"
 
-msgid "To help trace a bug, OpenKnowledge keeps a detailed recording of how it runs in this browser: the last half hour of console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. OpenKnowledge does not send it anywhere on its own, apart from the tab's latest health described below."
-msgstr "為了協助追查錯誤，OpenKnowledge 會詳細記錄它在此瀏覽器中的執行情形：最近半小時的主控台訊息和錯誤、連線和同步事件、耗時、顯示過的畫面、頁面中所做編輯的類型、大小和位置（不含文字）以及突然的捲動跳動，以及最近 10 分鐘的點按、快速鍵、Home、End、Page Up 與 Page Down 鍵、與修飾鍵一起按下的方向鍵、與 Control 或 Command 一起按下的 F 或 G 鍵、捲動、複製和貼上。輸入文字的按鍵、你點按項目的標籤以及剪貼簿內容絕不會被記錄。在訊息和錯誤中，辨識出的機密會被移除，此分頁中開啟過的頁面名稱在被辨識時會換成標籤，但頁面名稱和其他文字仍可能出現，而且標籤有時可以驗證猜測的頁面名稱。除了下文所述的分頁最新健康狀況外，OpenKnowledge 不會自行將其傳送到任何地方。"
+msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
+msgstr "為了協助追蹤問題，OpenKnowledge 會在此瀏覽器中保留一段 30 分鐘的執行紀錄。只有在你將其加入問題回報時才會傳送；分頁當機時也可能傳送一則簡短的狀態說明。"
 
 msgid "To install it, download the latest build from {releasesUrl}."
 msgstr "若要安裝，請從 {releasesUrl} 下載最新版本。"
@@ -17376,17 +17388,26 @@ msgstr "你想建立什麼？"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "你分享的內容會寄給 OpenKnowledge 團隊。"
 
+msgid "What you type, copy, paste or search for, or ask Ask AI."
+msgstr "你輸入、複製、貼上或搜尋的內容，以及你在問 AI 中提出的問題。"
+
 msgid "What's included"
 msgstr "包含哪些內容"
 
 msgid "What's new"
 msgstr "新功能"
 
+msgid "What's recorded"
+msgstr "記錄哪些內容"
+
 msgid "What's your email?"
 msgstr "你的電子郵件是什麼？"
 
 msgid "Wheee!"
 msgstr "哇嗚！"
+
+msgid "When it's sent"
+msgstr "何時傳送"
 
 msgid "When OpenKnowledge last looked, a different folder was at this location. Nothing syncs, and nothing is deleted in the cloud, until you choose what to do."
 msgstr "OpenKnowledge 上次檢查時，這個位置是另一個資料夾。在你選擇如何處理之前，不會同步任何內容，雲端也不會刪除任何內容。"
@@ -17399,6 +17420,9 @@ msgstr "OpenKnowledge 上次檢查時，這個大腦的資料夾不在這個位�
 
 msgid "When someone shares a page with you here, it will show up on this page."
 msgstr "有人在這裡與你分享頁面後，頁面會顯示在這裡。"
+
+msgid "When you tick Detailed diagnostics in Report a bug. If a tab crashes, a short health note, such as memory use, may be sent with the browser's crash notice."
+msgstr "當你在回報問題中勾選詳細診斷資訊時傳送。如果分頁當機，瀏覽器的當機通知中可能會附帶一則簡短的狀態說明，例如記憶體用量。"
 
 msgid "Where are we going?"
 msgstr "我們要去哪？"

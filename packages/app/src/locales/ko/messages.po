@@ -3197,6 +3197,9 @@ msgstr "편집 가능"
 msgid "Can open and edit it"
 msgstr "열고 편집할 수 있음"
 
+msgid "Can still appear"
+msgstr "그래도 포함될 수 있음"
+
 msgid "Can view"
 msgstr "보기 가능"
 
@@ -3671,8 +3674,8 @@ msgstr "기록 검색 지우기"
 msgid "Clear menu"
 msgstr "메뉴 지우기"
 
-msgid "Clear recorded detailed diagnostics"
-msgstr "기록된 상세 진단 지우기"
+msgid "Clear recording so far"
+msgstr "지금까지의 기록 지우기"
 
 msgid "Clear selection"
 msgstr "선택 해제"
@@ -5448,8 +5451,8 @@ msgstr "파일을 삭제합니다"
 msgid "Deletes or renames on disk that OpenKnowledge can't apply"
 msgstr "OpenKnowledge가 적용할 수 없는 디스크의 삭제 또는 이름 변경"
 
-msgid "Deletes what this browser has recorded so far"
-msgstr "이 브라우저가 지금까지 기록한 내용을 삭제합니다"
+msgid "Deletes what this browser has recorded"
+msgstr "이 브라우저가 기록한 내용을 삭제합니다"
 
 msgid "Deleting"
 msgstr "삭제 중"
@@ -6186,6 +6189,9 @@ msgstr "오류 세부 정보는 보고서에 포함됩니다. 문서 이름은 �
 
 msgid "Error: {error}"
 msgstr "오류: {error}"
+
+msgid "Errors, sync events, timings, the screens you open, and clicks, shortcuts and scrolling. Edits are noted by kind, size and position, never their text."
+msgstr "오류, 동기화 이벤트, 소요 시간, 여는 화면, 그리고 클릭, 단축키, 스크롤. 편집은 종류, 크기, 위치만 기록되며 텍스트는 기록되지 않습니다."
 
 msgid "Escape"
 msgstr "Escape"
@@ -6986,6 +6992,9 @@ msgstr "마지막으로 로그인한 계정에서 가져옴"
 
 msgid "From the brain"
 msgstr "브레인에서"
+
+msgid "Full details"
+msgstr "전체 세부 정보"
 
 msgid "Full path"
 msgstr "전체 경로"
@@ -9174,6 +9183,9 @@ msgstr "네트워크 오류입니다. 다시 시도하세요."
 msgid "network error (is `{cliCommand} start` running?)"
 msgstr "네트워크 오류 (`{cliCommand} start` 실행 중인가요?)"
 
+msgid "Never recorded"
+msgstr "절대 기록되지 않음"
+
 msgid "New"
 msgstr "새 항목"
 
@@ -10843,6 +10855,9 @@ msgstr "페이지를 만들었습니다"
 msgid "Page link"
 msgstr "페이지 링크"
 
+msgid "Page names and words from a page inside messages and errors."
+msgstr "페이지 이름과 메시지 및 오류 안에 포함된 페이지의 단어."
+
 msgid "Page not found"
 msgstr "페이지를 찾을 수 없습니다"
 
@@ -11585,8 +11600,8 @@ msgstr "이 컴퓨터에서 진단 기록"
 msgid "Record screen"
 msgstr "화면 녹화하기"
 
-msgid "Recorded detailed diagnostics"
-msgstr "기록된 상세 진단"
+msgid "Recorded"
+msgstr "기록됨"
 
 msgid "Recorded detailed diagnostics could not be deleted. Try again in a moment."
 msgstr "기록된 상세 진단을 삭제하지 못했습니다. 잠시 후 다시 시도하세요."
@@ -11596,6 +11611,9 @@ msgstr "기록된 상세 진단이 삭제되었습니다"
 
 msgid "Recording {elapsed} / {limit}"
 msgstr "녹화 중 {elapsed} / {limit}"
+
+msgid "Recording so far"
+msgstr "지금까지의 기록"
 
 msgid "Recording the screen"
 msgstr "화면 녹화 중"
@@ -14761,9 +14779,6 @@ msgstr "게시가 완료되지 않았습니다. 다시 시도하세요."
 msgid "The recording could not be read, so it may not be added."
 msgstr "기록을 읽을 수 없어 추가되지 않을 수 있습니다."
 
-msgid "The recording stays on this device unless you select it in a bug report. While it is on, in a browser built on Chromium 145 or later, such as Chrome or Edge, the tab's latest health, never its content, is added to the crash notice the browser may send OpenKnowledge Cloud if the tab crashes. Turning the recording off stops only that health entry: a browser built on Chromium 139 or later may send the crash notice itself either way."
-msgstr "버그 보고서에서 선택하기 전까지 녹화 기록은 이 기기에만 보관됩니다. 녹화가 켜져 있는 동안에는 Chrome이나 Edge 같은 Chromium 145 이상 기반 브라우저에서 탭이 비정상 종료되면 브라우저가 OpenKnowledge Cloud로 보낼 수 있는 비정상 종료 알림에 탭의 최신 상태가 추가되며, 탭의 내용은 추가되지 않습니다. 녹화를 끄면 그 상태 정보만 중단됩니다. Chromium 139 이상 기반 브라우저는 녹화 여부와 관계없이 비정상 종료 알림 자체를 보낼 수 있습니다."
-
 msgid "The report could not be confirmed."
 msgstr "보고서 접수를 확인할 수 없습니다."
 
@@ -16250,14 +16265,11 @@ msgstr "할 일"
 msgid "To do."
 msgstr "할 일"
 
-msgid "To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "비정상 종료와 정상 종료를 구별하는 데 도움이 되도록 탭의 상태도 기록합니다. 30초마다, 그리고 다른 탭이나 창으로 전환할 때 탭의 메모리 사용량, 요소 수, 메모리에 유지하는 편집기를 기록합니다. 탭이 숨겨지거나 표시될 때, 브라우저가 탭을 정지하거나 재개하거나 복원할 때, 그리고 탭을 닫거나 새로 고치거나 탭에서 다른 주소로 이동할 때를 기록합니다. 탭이 로드되면 탭이 어떻게 열렸는지와 브라우저가 메모리를 아끼려고 탭을 언로드했었는지를 기록합니다. 또한 탭의 마지막 로드가 닫기, 새로 고침, 다른 곳으로의 이동 없이 끝났는지와 그 로드가 시작된 시각, 마지막으로 확인된 시각, 정지된 시각, 마지막으로 확인되었을 때의 메모리 사용량, 그리고 비주얼 편집기에서 마지막으로 한 찾기의 검색어 길이, 일치 항목 수, 문서 크기, 시작 및 종료 시각도 기록합니다. 비주얼 편집기, 스킬 뷰어 또는 스킬 미리 보기에서 찾기를 할 때마다 검색어 길이와 일치 항목 수를 기록하며, 검색한 텍스트는 기록하지 않습니다. 이때 문서 크기도 함께 기록하며, 비주얼 편집기에서는 대소문자 구분 또는 전체 단어가 켜져 있었는지도 기록합니다."
-
 msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
 msgstr "비정상 종료와 정상 종료를 구별하는 데 도움이 되도록 창의 상태도 기록합니다. 30초마다, 그리고 창이 숨겨질 때 창의 메모리 사용량, 요소 수, 메모리에 유지하는 편집기를 기록합니다. 창이 숨겨지거나 표시되거나 정지되거나 재개되거나 복원될 때, 그리고 창이 닫히거나 새로 고쳐지거나 다른 주소로 이동할 때를 기록합니다. 창이 로드되면 창이 어떻게 열렸는지와 메모리를 아끼려고 언로드되었었는지를 기록합니다. 또한 창의 마지막 로드가 닫기, 새로 고침, 다른 곳으로의 이동 없이 끝났는지와 그 로드가 시작된 시각, 마지막으로 확인된 시각, 정지된 시각, 마지막으로 확인되었을 때의 메모리 사용량, 그리고 비주얼 편집기에서 마지막으로 한 찾기의 검색어 길이, 일치 항목 수, 문서 크기, 소요 시간도 기록합니다. 비주얼 편집기, 스킬 뷰어 또는 스킬 미리 보기에서 찾기를 할 때마다 검색어 길이와 일치 항목 수를 기록하며, 검색한 텍스트는 기록하지 않습니다. 이때 문서 크기도 함께 기록하며, 비주얼 편집기에서는 대소문자 구분 또는 전체 단어가 켜져 있었는지도 기록합니다."
 
-msgid "To help trace a bug, OpenKnowledge keeps a detailed recording of how it runs in this browser: the last half hour of console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. OpenKnowledge does not send it anywhere on its own, apart from the tab's latest health described below."
-msgstr "버그 추적을 돕기 위해 OpenKnowledge는 이 브라우저에서 어떻게 실행되는지 상세히 기록합니다. 최근 30분 동안의 콘솔 메시지와 오류, 연결 및 동기화 이벤트, 소요 시간, 표시된 화면, 페이지에서 이루어진 편집의 종류·크기·위치(텍스트는 제외), 갑작스러운 스크롤 이동과 함께 최근 10분 동안의 클릭, 단축키, Home·End·Page Up·Page Down 키, 보조 키와 함께 누른 화살표 키, Control 또는 Command와 함께 누른 F 또는 G 키, 스크롤, 복사 및 붙여넣기가 기록됩니다. 텍스트를 입력하는 키, 클릭한 항목의 레이블, 클립보드 내용은 기록하지 않습니다. 메시지와 오류에서 알려진 비밀 정보는 제거되고 이 탭에서 연 페이지의 이름은 인식되는 경우 레이블로 바뀌지만, 페이지 이름과 그 밖의 텍스트가 여전히 나타날 수 있으며, 레이블로 추측한 페이지 이름이 확인될 때도 있습니다. 아래에 설명된 탭의 최신 상태를 제외하면, OpenKnowledge는 이 기록을 스스로 어디에도 보내지 않습니다."
+msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
+msgstr "버그 추적을 돕기 위해 OpenKnowledge는 이 브라우저에서 앱이 실행되는 방식을 30분 동안 기록합니다. 버그 신고에 추가한 경우에만 전송되며, 탭이 비정상 종료되면 짧은 상태 메모가 전송될 수 있습니다."
 
 msgid "To install it, download the latest build from {releasesUrl}."
 msgstr "설치하려면 {releasesUrl}에서 최신 빌드를 다운로드하세요."
@@ -17376,17 +17388,26 @@ msgstr "무엇을 만들까요?"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "공유하신 내용은 OpenKnowledge 팀에 전송됩니다."
 
+msgid "What you type, copy, paste or search for, or ask Ask AI."
+msgstr "입력하거나 복사, 붙여넣기, 검색하는 내용과 AI에게 묻기에서 묻는 내용."
+
 msgid "What's included"
 msgstr "포함되는 항목"
 
 msgid "What's new"
 msgstr "새로운 기능"
 
+msgid "What's recorded"
+msgstr "기록되는 항목"
+
 msgid "What's your email?"
 msgstr "이메일 주소가 무엇인가요?"
 
 msgid "Wheee!"
 msgstr "야호!"
+
+msgid "When it's sent"
+msgstr "전송 시점"
 
 msgid "When OpenKnowledge last looked, a different folder was at this location. Nothing syncs, and nothing is deleted in the cloud, until you choose what to do."
 msgstr "OpenKnowledge가 마지막으로 확인했을 때 이 위치에 다른 폴더가 있었습니다. 어떻게 할지 선택할 때까지 아무것도 동기화되지 않으며 클라우드에서 아무것도 삭제되지 않습니다."
@@ -17399,6 +17420,9 @@ msgstr "OpenKnowledge가 마지막으로 확인했을 때 이 브레인의 폴�
 
 msgid "When someone shares a page with you here, it will show up on this page."
 msgstr "누군가 여기에서 나와 페이지를 공유하면 이 페이지에 표시됩니다."
+
+msgid "When you tick Detailed diagnostics in Report a bug. If a tab crashes, a short health note, such as memory use, may be sent with the browser's crash notice."
+msgstr "버그 신고에서 상세 진단을 선택하면 전송됩니다. 탭이 비정상 종료되면 메모리 사용량 같은 짧은 상태 메모가 브라우저의 비정상 종료 알림과 함께 전송될 수 있습니다."
 
 msgid "Where are we going?"
 msgstr "어디 가는 거야?"

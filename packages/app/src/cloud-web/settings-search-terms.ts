@@ -46,10 +46,7 @@ const SETTINGS_SEARCH_TERMS: Readonly<Record<string, readonly MessageDescriptor[
   ],
   'account:agent-connections': [msg`Connect an AI tool`, msg`MCP address`],
   'account:workspaces': [msg`Your workspaces`],
-  'account:diagnostics': [
-    msg`Record detailed diagnostics`,
-    msg`Clear recorded detailed diagnostics`,
-  ],
+  'account:diagnostics': [msg`Record detailed diagnostics`, msg`Clear recording so far`],
   'device:background-process': [msg`Start at login`],
   'device:device-agent-connections': [msg`MCP and Skill`, msg`Terminal command`],
   'device:local-diagnostics': [msg`Record diagnostics on this computer`],

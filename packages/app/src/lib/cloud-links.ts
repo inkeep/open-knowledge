@@ -4,4 +4,6 @@ export const CLOUD_LINKS = {
   comparePlans: 'https://openknowledge.com/pricing',
   talkToSales: 'mailto:sales@openknowledge.com',
   accountDeletion: 'https://openknowledge.com/docs/features/account-deletion',
+  detailedDiagnostics:
+    'https://openknowledge.com/docs/features/cloud-brains#detailed-diagnostics-in-the-browser',
 } as const;

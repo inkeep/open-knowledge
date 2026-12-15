@@ -17,6 +17,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Spinner } from '@/components/ui/spinner';
+import { TextLinkButton } from '@/components/ui/text-link';
 import { brainMembersReadOptions } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import { INVITED_BRAIN_ROLES, type InvitedBrainRole } from '@/lib/data/workspace-actions';
@@ -339,7 +340,7 @@ export function OpenToEveryoneNote({
     <Popover>
       <PopoverTrigger
         openOnHover
-        className="cursor-pointer font-medium text-foreground underline decoration-dotted underline-offset-4"
+        render={<TextLinkButton underline="dotted" className="font-medium text-foreground" />}
       >
         {counted}
       </PopoverTrigger>

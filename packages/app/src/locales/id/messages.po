@@ -3197,6 +3197,9 @@ msgstr "Dapat menyunting"
 msgid "Can open and edit it"
 msgstr "Dapat membuka dan mengeditnya"
 
+msgid "Can still appear"
+msgstr "Masih bisa muncul"
+
 msgid "Can view"
 msgstr "Dapat melihat"
 
@@ -3671,8 +3674,8 @@ msgstr "Hapus pencarian riwayat"
 msgid "Clear menu"
 msgstr "Kosongkan menu"
 
-msgid "Clear recorded detailed diagnostics"
-msgstr "Bersihkan diagnostik terperinci yang terekam"
+msgid "Clear recording so far"
+msgstr "Bersihkan rekaman sejauh ini"
 
 msgid "Clear selection"
 msgstr "Bersihkan pilihan"
@@ -5448,8 +5451,8 @@ msgstr "Menghapus berkas"
 msgid "Deletes or renames on disk that OpenKnowledge can't apply"
 msgstr "Penghapusan atau penggantian nama di disk yang tidak dapat diterapkan OpenKnowledge"
 
-msgid "Deletes what this browser has recorded so far"
-msgstr "Menghapus apa yang telah direkam browser ini sejauh ini"
+msgid "Deletes what this browser has recorded"
+msgstr "Menghapus apa yang telah direkam browser ini"
 
 msgid "Deleting"
 msgstr "Menghapus"
@@ -6186,6 +6189,9 @@ msgstr "Detail kesalahan disertakan dalam laporan. Nama dokumen hanya disertakan
 
 msgid "Error: {error}"
 msgstr "Kesalahan: {error}"
+
+msgid "Errors, sync events, timings, the screens you open, and clicks, shortcuts and scrolling. Edits are noted by kind, size and position, never their text."
+msgstr "Error, peristiwa sinkronisasi, durasi, layar yang Anda buka, serta klik, pintasan, dan gulir. Pengeditan dicatat berdasarkan jenis, ukuran, dan posisi, tidak pernah teksnya."
 
 msgid "Escape"
 msgstr "Escape"
@@ -6986,6 +6992,9 @@ msgstr "Dari akun yang terakhir Anda pakai untuk masuk"
 
 msgid "From the brain"
 msgstr "Dari otak"
+
+msgid "Full details"
+msgstr "Detail lengkap"
 
 msgid "Full path"
 msgstr "Jalur lengkap"
@@ -9174,6 +9183,9 @@ msgstr "Galat jaringan — silakan coba lagi"
 msgid "network error (is `{cliCommand} start` running?)"
 msgstr "kesalahan jaringan (apakah `{cliCommand} start` sedang berjalan?)"
 
+msgid "Never recorded"
+msgstr "Tidak pernah direkam"
+
 msgid "New"
 msgstr "Baru"
 
@@ -10843,6 +10855,9 @@ msgstr "Halaman dibuat"
 msgid "Page link"
 msgstr "Tautan halaman"
 
+msgid "Page names and words from a page inside messages and errors."
+msgstr "Nama halaman dan kata dari halaman di dalam pesan dan error."
+
 msgid "Page not found"
 msgstr "Halaman tidak ditemukan"
 
@@ -11585,8 +11600,8 @@ msgstr "Rekam diagnostik di komputer ini"
 msgid "Record screen"
 msgstr "Rekam layar"
 
-msgid "Recorded detailed diagnostics"
-msgstr "Diagnostik terperinci yang terekam"
+msgid "Recorded"
+msgstr "Direkam"
 
 msgid "Recorded detailed diagnostics could not be deleted. Try again in a moment."
 msgstr "Diagnostik terperinci yang terekam tidak dapat dihapus. Coba lagi sebentar lagi."
@@ -11596,6 +11611,9 @@ msgstr "Diagnostik terperinci yang terekam telah dihapus"
 
 msgid "Recording {elapsed} / {limit}"
 msgstr "Merekam {elapsed} / {limit}"
+
+msgid "Recording so far"
+msgstr "Rekaman sejauh ini"
 
 msgid "Recording the screen"
 msgstr "Sedang merekam layar"
@@ -14761,9 +14779,6 @@ msgstr "Penerbitan tidak selesai. Coba lagi."
 msgid "The recording could not be read, so it may not be added."
 msgstr "Rekaman tidak dapat dibaca, jadi mungkin tidak akan ditambahkan."
 
-msgid "The recording stays on this device unless you select it in a bug report. While it is on, in a browser built on Chromium 145 or later, such as Chrome or Edge, the tab's latest health, never its content, is added to the crash notice the browser may send OpenKnowledge Cloud if the tab crashes. Turning the recording off stops only that health entry: a browser built on Chromium 139 or later may send the crash notice itself either way."
-msgstr "Rekaman tetap tersimpan di perangkat ini kecuali Anda memilihnya dalam laporan bug. Selama rekaman aktif, di browser berbasis Chromium 145 atau yang lebih baru, seperti Chrome atau Edge, kondisi terbaru tab, tanpa pernah menyertakan isinya, ditambahkan ke pemberitahuan mogok yang mungkin dikirim browser ke OpenKnowledge Cloud jika tab mogok. Menonaktifkan rekaman hanya menghentikan data kondisi itu: browser berbasis Chromium 139 atau yang lebih baru mungkin tetap mengirim pemberitahuan mogok itu sendiri."
-
 msgid "The report could not be confirmed."
 msgstr "Laporan tidak dapat dikonfirmasi."
 
@@ -16250,14 +16265,11 @@ msgstr "Akan dikerjakan"
 msgid "To do."
 msgstr "Akan dikerjakan."
 
-msgid "To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "Untuk membantu membedakan tab yang mogok dari penutupan biasa, rekaman ini juga mencatat kondisi tab. Setiap 30 detik dan saat Anda beralih ke tab atau jendela lain, rekaman mencatat penggunaan memori tab, jumlah elemennya, dan editor yang disimpannya di memori. Rekaman mencatat kapan tab disembunyikan atau ditampilkan, kapan browser membekukan, melanjutkan, atau memulihkannya, dan kapan Anda menutupnya, memuatnya ulang, atau membuka alamat lain di dalamnya. Saat tab dimuat, rekaman mencatat cara tab dibuka dan apakah browser sebelumnya telah melepasnya dari memori untuk menghemat memori. Rekaman juga mencatat apakah pemuatan terakhir tab berakhir tanpa Anda menutup, memuat ulang, atau berpindah ke tempat lain, serta kapan pemuatan itu dimulai, terakhir terlihat, dan dibekukan, penggunaan memorinya saat terakhir terlihat, serta panjang pencarian, jumlah kecocokan, ukuran dokumen, dan waktu mulai dan selesai Cari terakhirnya di penyunting visual. Setiap Cari di penyunting visual, penampil keterampilan, atau pratinjau keterampilan dicatat berdasarkan panjang pencarian dan jumlah kecocokannya, tanpa pernah mencatat teks yang dicari, beserta ukuran dokumen dan, di penyunting visual, apakah Cocokkan huruf besar-kecil atau Kata utuh aktif."
-
 msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
 msgstr "Untuk membantu membedakan jendela yang mogok dari penutupan biasa, rekaman ini juga mencatat kondisi jendela. Setiap 30 detik dan saat jendela disembunyikan, rekaman mencatat penggunaan memorinya, jumlah elemennya, dan editor yang disimpannya di memori. Rekaman mencatat kapan jendela disembunyikan atau ditampilkan, dibekukan, dilanjutkan, atau dipulihkan, dan kapan jendela ditutup, dimuat ulang, atau berpindah ke alamat lain. Saat jendela dimuat, rekaman mencatat cara jendela dibuka dan apakah sebelumnya telah dilepas dari memori untuk menghemat memori. Rekaman juga mencatat apakah pemuatan terakhir jendela berakhir tanpa ditutup, dimuat ulang, atau berpindah ke tempat lain, serta kapan pemuatan itu dimulai, terakhir terlihat, dan dibekukan, penggunaan memorinya saat terakhir terlihat, serta panjang pencarian, jumlah kecocokan, ukuran dokumen, dan durasi Cari terakhirnya di penyunting visual. Setiap Cari di penyunting visual, penampil keterampilan, atau pratinjau keterampilan dicatat berdasarkan panjang pencarian dan jumlah kecocokannya, tanpa pernah mencatat teks yang dicari, beserta ukuran dokumen dan, di penyunting visual, apakah Cocokkan huruf besar-kecil atau Kata utuh aktif."
 
-msgid "To help trace a bug, OpenKnowledge keeps a detailed recording of how it runs in this browser: the last half hour of console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. OpenKnowledge does not send it anywhere on its own, apart from the tab's latest health described below."
-msgstr "Untuk membantu melacak bug, OpenKnowledge menyimpan rekaman terperinci tentang cara kerjanya di browser ini: setengah jam terakhir pesan konsol dan kesalahan, peristiwa koneksi dan sinkronisasi, pengukuran waktu, layar yang ditampilkan, suntingan pada halaman menurut jenis, ukuran, dan posisinya, tanpa teksnya, serta lompatan gulir yang tiba-tiba, ditambah 10 menit terakhir klik, pintasan, tombol Home, End, Page Up, dan Page Down, tombol panah yang ditekan bersama tombol pengubah, tombol F atau G yang ditekan bersama Control atau Command, gulir, serta salin dan tempel. Tombol yang mengetik teks, label dari yang Anda klik, dan isi papan klip tidak pernah direkam. Dalam pesan dan kesalahan, rahasia yang dikenali dihapus dan nama halaman yang dibuka di tab ini diganti dengan label jika dikenali, tetapi nama halaman dan teks lainnya masih dapat muncul, dan label terkadang dapat memastikan nama halaman yang ditebak. OpenKnowledge tidak mengirimkannya ke mana pun dengan sendirinya, kecuali kondisi terbaru tab yang dijelaskan di bawah."
+msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
+msgstr "Untuk membantu melacak bug, OpenKnowledge menyimpan rekaman 30 menit tentang cara aplikasi berjalan di browser ini. Rekaman hanya dikirim jika Anda menambahkannya ke laporan bug, atau sebagai catatan kondisi singkat jika tab mogok."
 
 msgid "To install it, download the latest build from {releasesUrl}."
 msgstr "Untuk memasangnya, unduh build terbaru dari {releasesUrl}."
@@ -17376,17 +17388,26 @@ msgstr "Apa yang ingin Anda buat?"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "Apa yang Anda bagikan dikirim ke tim OpenKnowledge."
 
+msgid "What you type, copy, paste or search for, or ask Ask AI."
+msgstr "Apa yang Anda ketik, salin, tempel, atau cari, dan apa yang Anda tanyakan di Tanya AI."
+
 msgid "What's included"
 msgstr "Yang disertakan"
 
 msgid "What's new"
 msgstr "Yang baru"
 
+msgid "What's recorded"
+msgstr "Apa yang direkam"
+
 msgid "What's your email?"
 msgstr "Apa email Anda?"
 
 msgid "Wheee!"
 msgstr "Wiii!"
+
+msgid "When it's sent"
+msgstr "Kapan dikirim"
 
 msgid "When OpenKnowledge last looked, a different folder was at this location. Nothing syncs, and nothing is deleted in the cloud, until you choose what to do."
 msgstr "Saat OpenKnowledge terakhir memeriksa, ada folder lain di lokasi ini. Tidak ada yang disinkronkan, dan tidak ada yang dihapus di cloud, sampai Anda memilih tindakan."
@@ -17399,6 +17420,9 @@ msgstr "Saat OpenKnowledge terakhir memeriksa, folder otak ini tidak ada di loka
 
 msgid "When someone shares a page with you here, it will show up on this page."
 msgstr "Saat seseorang membagikan halaman dengan Anda di sini, halaman itu akan muncul di sini."
+
+msgid "When you tick Detailed diagnostics in Report a bug. If a tab crashes, a short health note, such as memory use, may be sent with the browser's crash notice."
+msgstr "Saat Anda mencentang Diagnostik terperinci di Laporkan bug. Jika tab mogok, catatan kondisi singkat, seperti penggunaan memori, mungkin dikirim bersama pemberitahuan mogok dari browser."
 
 msgid "Where are we going?"
 msgstr "Kita mau ke mana?"

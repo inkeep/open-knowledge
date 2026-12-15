@@ -11,9 +11,13 @@ import { dispatchExternalLinkClick } from '@/lib/external-link';
 import { cn } from '@/lib/utils';
 
 const textLinkVariants = cva(
-  'inline cursor-pointer rounded-sm border-0 bg-transparent p-0 text-start underline decoration-muted-foreground/60 underline-offset-4 outline-none transition-colors hover:text-foreground hover:decoration-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50',
+  'inline cursor-pointer rounded-sm border-0 bg-transparent p-0 text-start underline underline-offset-4 outline-none transition-colors hover:text-foreground hover:decoration-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50',
   {
     variants: {
+      underline: {
+        solid: 'decoration-muted-foreground/60',
+        dotted: 'decoration-muted-foreground decoration-dotted',
+      },
       focusRing: {
         default: 'focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden',
         inset:
@@ -21,6 +25,7 @@ const textLinkVariants = cva(
       },
     },
     defaultVariants: {
+      underline: 'solid',
       focusRing: 'default',
     },
   },
@@ -39,6 +44,7 @@ export type TextLinkProps = TextLinkStyleProps<useRender.ComponentProps<'a'>> &
 
 export function TextLink({
   className,
+  underline = 'solid',
   focusRing = 'default',
   render,
   external = false,
@@ -82,7 +88,7 @@ export function TextLink({
     state: { slot: 'text-link' },
     props: mergeProps<'a'>(
       {
-        className: cn(textLinkVariants({ focusRing }), className),
+        className: cn(textLinkVariants({ underline, focusRing }), className),
         ...(href === undefined ? {} : { href }),
         ...(opensInNewTab ? { target: '_blank', rel: 'noopener noreferrer' } : {}),
         ...(describedBy === undefined ? {} : { 'aria-describedby': describedBy }),
@@ -127,6 +133,7 @@ export type TextLinkButtonProps = TextLinkStyleProps<ComponentProps<typeof BaseB
 
 export function TextLinkButton({
   className,
+  underline = 'solid',
   focusRing = 'default',
   type = 'button',
   ...props
@@ -135,7 +142,7 @@ export function TextLinkButton({
     <BaseButton
       data-slot="text-link"
       type={type}
-      className={cn(textLinkVariants({ focusRing }), 'whitespace-normal', className)}
+      className={cn(textLinkVariants({ underline, focusRing }), 'whitespace-normal', className)}
       {...props}
     />
   );

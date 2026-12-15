@@ -3197,6 +3197,9 @@ msgstr "সম্পাদনা করতে পারেন"
 msgid "Can open and edit it"
 msgstr "এটি খুলতে ও সম্পাদনা করতে পারেন"
 
+msgid "Can still appear"
+msgstr "তবুও দেখা যেতে পারে"
+
 msgid "Can view"
 msgstr "দেখতে পারেন"
 
@@ -3671,8 +3674,8 @@ msgstr "ইতিহাসের খোঁজ মুছুন"
 msgid "Clear menu"
 msgstr "মেনু মুছুন"
 
-msgid "Clear recorded detailed diagnostics"
-msgstr "রেকর্ড করা বিস্তারিত নির্ণয় মুছুন"
+msgid "Clear recording so far"
+msgstr "এ পর্যন্ত রেকর্ডিং মুছুন"
 
 msgid "Clear selection"
 msgstr "নির্বাচন মুছুন"
@@ -5448,8 +5451,8 @@ msgstr "একটি ফাইল মুছে ফেলে"
 msgid "Deletes or renames on disk that OpenKnowledge can't apply"
 msgstr "ডিস্কে মুছে ফেলা বা নাম বদলানো, যা OpenKnowledge প্রয়োগ করতে পারে না"
 
-msgid "Deletes what this browser has recorded so far"
-msgstr "এই ব্রাউজার এখন পর্যন্ত যা রেকর্ড করেছে তা মুছে ফেলে"
+msgid "Deletes what this browser has recorded"
+msgstr "এই ব্রাউজার যা রেকর্ড করেছে তা মুছে ফেলে"
 
 msgid "Deleting"
 msgstr "মুছে ফেলা হচ্ছে"
@@ -6186,6 +6189,9 @@ msgstr "ত্রুটির বিবরণ রিপোর্টে অন্
 
 msgid "Error: {error}"
 msgstr "ত্রুটি: {error}"
+
+msgid "Errors, sync events, timings, the screens you open, and clicks, shortcuts and scrolling. Edits are noted by kind, size and position, never their text."
+msgstr "ত্রুটি, সিঙ্ক ইভেন্ট, সময়, আপনার খোলা স্ক্রিন, এবং ক্লিক, শর্টকাট ও স্ক্রল। সম্পাদনা ধরন, আকার ও অবস্থান দিয়ে নথিভুক্ত হয়, তার লেখা কখনো নয়।"
 
 msgid "Escape"
 msgstr "Escape"
@@ -6986,6 +6992,9 @@ msgstr "যে অ্যাকাউন্ট দিয়ে আপনি শ�
 
 msgid "From the brain"
 msgstr "ব্রেইন থেকে"
+
+msgid "Full details"
+msgstr "সম্পূর্ণ বিবরণ"
 
 msgid "Full path"
 msgstr "পূর্ণ পথ"
@@ -9174,6 +9183,9 @@ msgstr "নেটওয়ার্ক ত্রুটি — অনুগ্র
 msgid "network error (is `{cliCommand} start` running?)"
 msgstr "নেটওয়ার্ক ত্রুটি (`{cliCommand} start` কি চলছে?)"
 
+msgid "Never recorded"
+msgstr "কখনো রেকর্ড করা হয় না"
+
 msgid "New"
 msgstr "নতুন"
 
@@ -10843,6 +10855,9 @@ msgstr "পৃষ্ঠা তৈরি হয়েছে"
 msgid "Page link"
 msgstr "পাতার লিংক"
 
+msgid "Page names and words from a page inside messages and errors."
+msgstr "পেজের নাম এবং বার্তা ও ত্রুটির ভেতরে কোনো পেজের শব্দ।"
+
 msgid "Page not found"
 msgstr "পাতা পাওয়া যায়নি"
 
@@ -11585,8 +11600,8 @@ msgstr "এই কম্পিউটারে নির্ণয় রেকর
 msgid "Record screen"
 msgstr "স্ক্রিন রেকর্ড করুন"
 
-msgid "Recorded detailed diagnostics"
-msgstr "রেকর্ড করা বিস্তারিত নির্ণয়"
+msgid "Recorded"
+msgstr "রেকর্ড করা হয়"
 
 msgid "Recorded detailed diagnostics could not be deleted. Try again in a moment."
 msgstr "রেকর্ড করা বিস্তারিত নির্ণয় মুছে ফেলা যায়নি। একটু পরে আবার চেষ্টা করুন।"
@@ -11596,6 +11611,9 @@ msgstr "রেকর্ড করা বিস্তারিত নির্ণ
 
 msgid "Recording {elapsed} / {limit}"
 msgstr "রেকর্ড হচ্ছে {elapsed} / {limit}"
+
+msgid "Recording so far"
+msgstr "এ পর্যন্ত রেকর্ডিং"
 
 msgid "Recording the screen"
 msgstr "স্ক্রিন রেকর্ড হচ্ছে"
@@ -14761,9 +14779,6 @@ msgstr "প্রকাশ শেষ হয়নি। আবার চেষ�
 msgid "The recording could not be read, so it may not be added."
 msgstr "রেকর্ডটি পড়া যায়নি, তাই এটি হয়তো যোগ করা হবে না।"
 
-msgid "The recording stays on this device unless you select it in a bug report. While it is on, in a browser built on Chromium 145 or later, such as Chrome or Edge, the tab's latest health, never its content, is added to the crash notice the browser may send OpenKnowledge Cloud if the tab crashes. Turning the recording off stops only that health entry: a browser built on Chromium 139 or later may send the crash notice itself either way."
-msgstr "বাগ রিপোর্টে বেছে না নিলে রেকর্ডিংটি এই ডিভাইসেই থাকে। এটি চালু থাকাকালীন, Chromium 145 বা তার পরের সংস্করণের উপর তৈরি কোনো ব্রাউজারে, যেমন Chrome বা Edge, ট্যাব ক্র্যাশ করলে ব্রাউজার যে ক্র্যাশ নোটিশ OpenKnowledge Cloud-এ পাঠাতে পারে, তাতে ট্যাবের সর্বশেষ অবস্থা যোগ করা হয়, কখনোই এর বিষয়বস্তু নয়। রেকর্ডিং বন্ধ করলে শুধু সেই অবস্থার তথ্যটুকুই বন্ধ হয়: Chromium 139 বা তার পরের সংস্করণের উপর তৈরি ব্রাউজার যেকোনো ক্ষেত্রেই ক্র্যাশ নোটিশটি পাঠাতে পারে।"
-
 msgid "The report could not be confirmed."
 msgstr "রিপোর্টটি নিশ্চিত করা যায়নি।"
 
@@ -16250,14 +16265,11 @@ msgstr "করণীয়"
 msgid "To do."
 msgstr "করণীয়।"
 
-msgid "To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "ক্র্যাশ আর স্বাভাবিকভাবে বন্ধ করার মধ্যে পার্থক্য বুঝতে সাহায্য করার জন্য, এটি ট্যাবের অবস্থাও নোট করে। প্রতি 30 সেকেন্ডে এবং আপনি অন্য ট্যাব বা উইন্ডোতে গেলে, এটি ট্যাবের মেমরি ব্যবহার, এলিমেন্টের সংখ্যা এবং মেমরিতে রাখা সম্পাদকগুলো নোট করে। ট্যাব কখন লুকানো বা দেখানো হয়, ব্রাউজার কখন সেটি ফ্রিজ করে, আবার চালু করে বা ফিরিয়ে আনে, এবং আপনি কখন সেটি বন্ধ করেন, রিলোড করেন বা তাতে অন্য ঠিকানা খোলেন, তা নোট করে। ট্যাব লোড হলে, সেটি কীভাবে খোলা হয়েছিল এবং মেমরি বাঁচাতে ব্রাউজার সেটি আনলোড করেছিল কি না, তা নোট করে। ট্যাবের শেষ লোডটি আপনি বন্ধ, রিলোড বা অন্য কোথাও না গিয়েই শেষ হয়েছিল কি না, এবং সেই লোড কখন শুরু হয়েছিল, শেষবার কখন দেখা গিয়েছিল ও কখন ফ্রিজ হয়েছিল, শেষবার দেখা যাওয়ার সময় এর মেমরি ব্যবহার, এবং দৃশ্য সম্পাদকে এর শেষ খুঁজুন-এর দৈর্ঘ্য, মিলের সংখ্যা, নথির আকার এবং সেটি কখন শুরু ও শেষ হয়েছিল, তাও নোট করে। দৃশ্য সম্পাদক, স্কিল ভিউয়ার বা কোনো স্কিলের প্রাকদর্শনে প্রতিটি খুঁজুন আপনার খোঁজের দৈর্ঘ্য ও মিলের সংখ্যা দিয়ে নোট করা হয়, কখনোই খোঁজা লেখা নয়, সঙ্গে নথির আকার এবং, দৃশ্য সম্পাদকে, অক্ষরের ছাঁদ মেলান বা পূর্ণ শব্দ চালু ছিল কি না।"
-
 msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
 msgstr "ক্র্যাশ আর স্বাভাবিকভাবে বন্ধ হওয়ার মধ্যে পার্থক্য বুঝতে সাহায্য করার জন্য, এটি উইন্ডোর অবস্থাও নোট করে। প্রতি 30 সেকেন্ডে এবং উইন্ডো লুকানো হলে, এটি উইন্ডোর মেমরি ব্যবহার, এলিমেন্টের সংখ্যা এবং মেমরিতে রাখা সম্পাদকগুলো নোট করে। উইন্ডো কখন লুকানো বা দেখানো, ফ্রিজ, আবার চালু বা ফিরিয়ে আনা হয়, এবং কখন সেটি বন্ধ হয়, রিলোড হয় বা অন্য ঠিকানায় যায়, তা নোট করে। উইন্ডো লোড হলে, সেটি কীভাবে খোলা হয়েছিল এবং মেমরি বাঁচাতে সেটি আনলোড করা হয়েছিল কি না, তা নোট করে। উইন্ডোর শেষ লোডটি বন্ধ, রিলোড বা অন্য কোথাও না গিয়েই শেষ হয়েছিল কি না, এবং সেই লোড কখন শুরু হয়েছিল, শেষবার কখন দেখা গিয়েছিল ও কখন ফ্রিজ হয়েছিল, শেষবার দেখা যাওয়ার সময় এর মেমরি ব্যবহার, এবং দৃশ্য সম্পাদকে এর শেষ খুঁজুন-এর দৈর্ঘ্য, মিলের সংখ্যা, নথির আকার ও সময়, তাও নোট করে। দৃশ্য সম্পাদক, স্কিল ভিউয়ার বা কোনো স্কিলের প্রাকদর্শনে প্রতিটি খুঁজুন খোঁজের দৈর্ঘ্য ও মিলের সংখ্যা দিয়ে নোট করা হয়, কখনোই খোঁজা লেখা নয়, সঙ্গে নথির আকার এবং, দৃশ্য সম্পাদকে, অক্ষরের ছাঁদ মেলান বা পূর্ণ শব্দ চালু ছিল কি না।"
 
-msgid "To help trace a bug, OpenKnowledge keeps a detailed recording of how it runs in this browser: the last half hour of console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. OpenKnowledge does not send it anywhere on its own, apart from the tab's latest health described below."
-msgstr "বাগ খুঁজে বের করতে সাহায্য করার জন্য, OpenKnowledge এই ব্রাউজারে কীভাবে চলে তার একটি বিস্তারিত রেকর্ড রাখে: শেষ আধ ঘণ্টার কনসোল বার্তা ও ত্রুটি, সংযোগ ও সিঙ্কের ঘটনা, সময়ের হিসাব, দেখানো স্ক্রিন, পাতায় করা সম্পাদনার ধরন, আকার ও অবস্থান (লেখা কখনো নয়), এবং হঠাৎ স্ক্রল লাফ, সঙ্গে শেষ 10 মিনিটের ক্লিক, শর্টকাট, Home, End, Page Up ও Page Down কী, মডিফায়ার কী-র সঙ্গে চাপা তির চিহ্নের কী, Control বা Command-এর সঙ্গে চাপা F বা G কী, স্ক্রল, এবং কপি ও পেস্ট। লেখা টাইপ করার কী, আপনি যেখানে ক্লিক করেন তার লেবেল এবং ক্লিপবোর্ডের বিষয়বস্তু কখনো রেকর্ড করা হয় না। বার্তা ও ত্রুটিতে চেনা গোপন তথ্য সরিয়ে ফেলা হয় এবং এই ট্যাবে খোলা পাতাগুলোর নাম যেখানে চেনা যায় সেখানে লেবেল বসানো হয়, তবে পাতার নাম ও বাকি লেখা তবুও থাকতে পারে, আর কোনো লেবেল কখনো কখনো অনুমান করা পাতার নাম নিশ্চিত করতে পারে। নিচে বর্ণিত ট্যাবের সর্বশেষ অবস্থা ছাড়া, OpenKnowledge নিজে থেকে এটি কোথাও পাঠায় না।"
+msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
+msgstr "বাগ খুঁজে পেতে সাহায্য করার জন্য, OpenKnowledge এই ব্রাউজারে এটি কীভাবে চলে তার 30 মিনিটের একটি রেকর্ডিং রাখে। এটি কেবল তখনই পাঠানো হয় যখন আপনি এটি বাগ রিপোর্টে যোগ করেন, অথবা কোনো ট্যাব ক্র্যাশ করলে একটি ছোট অবস্থা-নোট হিসেবে।"
 
 msgid "To install it, download the latest build from {releasesUrl}."
 msgstr "এটি ইনস্টল করতে {releasesUrl} থেকে সর্বশেষ বিল্ড ডাউনলোড করুন।"
@@ -17376,17 +17388,26 @@ msgstr "আপনি কী তৈরি করতে চান?"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "আপনি যা ভাগ করেন তা OpenKnowledge দলের কাছে পাঠানো হয়।"
 
+msgid "What you type, copy, paste or search for, or ask Ask AI."
+msgstr "আপনি যা টাইপ, কপি, পেস্ট বা খোঁজেন, এবং AI-কে জিজ্ঞেস করুন-এ যা জিজ্ঞেস করেন।"
+
 msgid "What's included"
 msgstr "যা অন্তর্ভুক্ত থাকে"
 
 msgid "What's new"
 msgstr "নতুন কী আছে"
 
+msgid "What's recorded"
+msgstr "কী রেকর্ড করা হয়"
+
 msgid "What's your email?"
 msgstr "আপনার ইমেল কী?"
 
 msgid "Wheee!"
 msgstr "ইয়াহু!"
+
+msgid "When it's sent"
+msgstr "কখন পাঠানো হয়"
 
 msgid "When OpenKnowledge last looked, a different folder was at this location. Nothing syncs, and nothing is deleted in the cloud, until you choose what to do."
 msgstr "OpenKnowledge শেষবার যখন দেখেছিল, তখন এই অবস্থানে অন্য একটি ফোল্ডার ছিল। আপনি কী করবেন তা বেছে না নেওয়া পর্যন্ত কিছুই সিঙ্ক হয় না, এবং ক্লাউডে কিছুই মোছা হয় না।"
@@ -17399,6 +17420,9 @@ msgstr "OpenKnowledge শেষবার যখন দেখেছিল, তখ
 
 msgid "When someone shares a page with you here, it will show up on this page."
 msgstr "কেউ এখানে আপনার সাথে কোনো পেজ শেয়ার করলে তা এই পেজে দেখা যাবে।"
+
+msgid "When you tick Detailed diagnostics in Report a bug. If a tab crashes, a short health note, such as memory use, may be sent with the browser's crash notice."
+msgstr "যখন আপনি একটি বাগ জানান-এ বিস্তারিত নির্ণয় টিক দেন। কোনো ট্যাব ক্র্যাশ করলে, ব্রাউজারের ক্র্যাশ নোটিশের সঙ্গে মেমরি ব্যবহারের মতো একটি ছোট অবস্থা-নোট পাঠানো হতে পারে।"
 
 msgid "Where are we going?"
 msgstr "কোথায় যাচ্ছি?"
