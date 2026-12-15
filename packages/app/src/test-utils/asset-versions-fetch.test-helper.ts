@@ -1,6 +1,7 @@
 import type { WriterCredit } from '@inkeep/openknowledge-core/public-api/schemas';
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { AssetSchema } from '@inkeep/openknowledge-core/schemas/api';
+import { AssetVersionRestoreSchema } from '@inkeep/openknowledge-core/uploads';
 import { brainApiQuery, brainApiRoute } from '@/test-utils/brain-api-fetch.test-helper';
 import { assetItem } from '@/test-utils/file-items.test-helper';
 
@@ -55,6 +56,18 @@ export function assetVersionsRequest(input: RequestInfo | URL): AssetVersionsReq
 
 export function assetLookupAnswer(path: string, assetId = assetIdOf(path)): Response {
   return Response.json(AssetSchema.parse(assetItem(path, { id: assetId })));
+}
+
+export function assetRestoreAnswer(
+  path: string,
+  restored: { readonly version: string | null; readonly etag: string },
+): Response {
+  return Response.json(
+    AssetVersionRestoreSchema.parse({
+      asset: assetItem(path, { id: assetIdOf(path), etag: restored.etag }),
+      ...restored,
+    }),
+  );
 }
 
 export function writtenBy(userId: string, name: string, actorName?: string): WriterCredit {

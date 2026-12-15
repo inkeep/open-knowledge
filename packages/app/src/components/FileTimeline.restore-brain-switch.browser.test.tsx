@@ -12,6 +12,7 @@ import { switchBrainScope } from '@/lib/brain-scope';
 import {
   assetIdOf,
   assetLookupAnswer,
+  assetRestoreAnswer,
   assetVersionsRequest,
   versionIdOf,
   writtenBy,
@@ -109,10 +110,9 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   }
   if (versions?.kind === 'restore') {
     restoreRequests.push(new URL(request.url).pathname);
-    return Response.json({
+    return assetRestoreAnswer(PATH, {
       etag: version(RESTORED_FROM, 0, true).etag,
       version: versionIdOf('brain-switch-restore'),
-      restoredAt: new Date().toISOString(),
     });
   }
   const { pathname } = new URL(request.url);

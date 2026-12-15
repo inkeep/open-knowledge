@@ -121,7 +121,7 @@ export const UploadRequestIdSchema = RequestIdSchema;
 export const UploadedAssetSchema = AssetSchema.omit({ link: true, expiresAt: true }).meta({
   id: 'UploadedAsset',
   description:
-    'The asset an upload stored or found, as `brains_assets_get` answers it without `includeDownloadLink`: the fields of `Asset`, without `link` and `expiresAt`.',
+    'An asset as `brains_assets_get` answers it without `includeDownloadLink`: the fields of `Asset`, without `link` and `expiresAt`.',
 });
 export type KnownUploadedAsset = z.input<typeof UploadedAssetSchema>;
 

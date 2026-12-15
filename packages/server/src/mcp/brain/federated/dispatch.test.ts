@@ -178,7 +178,6 @@ const FILE_VERSION = {
   current: false,
   restoredFrom: null,
 };
-const RESTORED = { version: FILE_VERSION.version, etag: '"restored"' };
 const ASSET_ID = 'ast_01jxk2m3n4p5q6r7s8t9v0w1x2';
 
 test.each([
@@ -191,11 +190,6 @@ test.each([
     op: { kind: 'get_asset', assetId: ASSET_ID, version: FILE_VERSION.version },
     older: { ...FILE_VERSION, timestamp: RECORDED_AT },
     advertised: { ...FILE_VERSION, createdAt: RECORDED_AT },
-  },
-  {
-    op: { kind: 'restore_asset', assetId: ASSET_ID, version: FILE_VERSION.version, ifMatch: '"e"' },
-    older: { ...RESTORED, timestamp: RECORDED_AT },
-    advertised: { ...RESTORED, restoredAt: RECORDED_AT },
   },
   {
     op: { kind: 'list_document', docName: 'notes' },

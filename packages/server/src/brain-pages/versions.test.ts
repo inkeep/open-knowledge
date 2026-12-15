@@ -32,6 +32,7 @@ describe('restoring a version from a page write', () => {
       ok: true as const,
       version: 'epoch-1.8',
       restoredAt: '2026-11-06T00:00:00.000Z',
+      source: '# Restored\n',
     }));
     const restored = await restoreBrainVersion(
       page({ rollbackDocument } as never, {
@@ -42,7 +43,11 @@ describe('restoring a version from a page write', () => {
       }),
       { docName: 'notes/a', version: 'v-1' },
     );
-    expect(restored).toEqual({ version: 'epoch-1.8', restoredAt: '2026-11-06T00:00:00.000Z' });
+    expect(restored).toEqual({
+      version: 'epoch-1.8',
+      restoredAt: '2026-11-06T00:00:00.000Z',
+      source: '# Restored\n',
+    });
     const [[{ attribution }]] = rollbackDocument.mock.calls;
     expect(attribution).toMatchObject({ actor: 'agent-claude-code', onBehalfOf: 'person' });
     expect(isRestoreSession(attribution.session)).toBe(true);

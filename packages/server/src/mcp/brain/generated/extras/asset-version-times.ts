@@ -15,7 +15,6 @@ function versionPage(answer: Answer): Answer {
 const ASSET_VERSION_TIMES: Readonly<Partial<Record<string, (answer: Answer) => Answer>>> = {
   list_asset: versionPage,
   get_asset: (answer) => timestampNamed('createdAt', answer),
-  restore_asset: (answer) => timestampNamed('restoredAt', answer),
 };
 
 export function fillRelayedAssetVersionTimes(

@@ -144,7 +144,7 @@ export const restoreAssetVersion = procedure(
     path: `${assetVersionsBase}/{version}/restore`,
     operationId: 'brains_assets_versions_restore',
     summary: 'Restore an asset version',
-    description: `Restores an earlier version, keeping all history, and returns the new \`version\`, or \`null\` when the bytes already match. Send the current \`etag\` as \`ifMatch\`: a malformed one returns \`400\`, a stale one \`412\` with the current \`etag\`. An unknown version returns \`404\` with \`data.resource\` \`version\`, and \`410\` means its bytes are gone. A \`503\` changes nothing; retry. ${fileRefusals}`,
+    description: `Restores an earlier version, keeping history, and returns the asset with the new \`version\`, or \`null\` if the bytes match. Send the current \`etag\` as \`ifMatch\`: a malformed one returns \`400\`, a stale one \`412\` with the current \`etag\`. An unknown version returns \`404\` with \`data.resource\` \`version\`, and \`410\` means its bytes are gone. Retry a \`503\` unless \`committed\` is \`true\`: it applied, so read the asset. ${fileRefusals}`,
   },
   {
     credentials: 'api-client',

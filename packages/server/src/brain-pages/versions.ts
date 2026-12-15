@@ -1,6 +1,4 @@
 import { storedFilePathOfSession } from '@inkeep/openknowledge-core/constants/cc1';
-import type { DocumentVersionRestoreSchema } from '@inkeep/openknowledge-core/public-api';
-import type { z } from 'zod';
 import { admittedName, linkedPath } from '../brain-document-name.ts';
 import { BrainOperationError, operationProblem } from '../brain-operation-error.ts';
 import { agentAppendFailure, historyRefusalProblem } from '../brain-responses.ts';
@@ -72,7 +70,11 @@ export type VersionWrite = Pick<
 export async function restoreBrainVersion(
   { application, attribution, actionAccess, requestId }: VersionWrite,
   requested: { readonly docName: string; readonly docId?: DocId; readonly version: string },
-): Promise<Omit<z.input<typeof DocumentVersionRestoreSchema>, 'summary'>> {
+): Promise<{
+  readonly version: string | null;
+  readonly restoredAt: string;
+  readonly source: string;
+}> {
   const input = { ...requested, docName: linkedPath(application.docRegistry, requested.docName) };
   refuseStoredFile(application, input.docName);
   const result = await application.rollbackDocument({
@@ -117,5 +119,5 @@ export async function restoreBrainVersion(
     }
   }
   application.signal('session-activity');
-  return { version: result.version, restoredAt: result.restoredAt };
+  return { version: result.version, restoredAt: result.restoredAt, source: result.source };
 }

@@ -52,6 +52,7 @@ export function fileRestoreRefusalOf(error: unknown): FileRestoreRefusal {
     case 'GONE':
       return data?.type === VERSION_UNREADABLE ? 'unreadable' : 'failed';
     case 'SERVICE_UNAVAILABLE':
+      if (data?.committed === true) return 'unconfirmed';
       return refusedAfterFailedOpen(error) ? 'project-open-failed' : 'unavailable';
     default:
       return 'failed';

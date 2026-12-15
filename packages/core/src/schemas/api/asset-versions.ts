@@ -5,6 +5,7 @@ import { ActorSchema, UserSchema } from '../../public-api/schemas.ts';
 import { timestampSchema } from '../../public-api/timestamps.ts';
 import { warningsField } from '../../public-api/warnings.ts';
 import { AssetIdSchema, parentBrainId } from './file-item-fields.ts';
+import { UploadedAssetSchema } from './uploads.ts';
 
 const ASSET_VERSION_SOURCES = [
   'upload',
@@ -95,13 +96,14 @@ export type AssetVersionPageHandlerOutput = z.input<typeof AssetVersionPageSchem
 
 export const AssetVersionRestoreSchema = z
   .object({
+    asset: UploadedAssetSchema.meta({
+      description:
+        'The asset after the restore, as `brains_assets_get` answers it without `includeDownloadLink`.',
+    }),
     version: AssetVersionIdSchema.nullable().meta({
       description:
         'ID of the new current version. Returns `null` if the current asset already matched the selected version.',
     }),
-    restoredAt: timestampSchema(
-      'When the server processed the restore, even if it made no changes.',
-    ),
     etag: z.string().min(1).meta({
       description: 'Current `etag`. Use it as `ifMatch` for the next restore or replacement.',
     }),
@@ -110,7 +112,6 @@ export const AssetVersionRestoreSchema = z
   .loose()
   .meta({
     id: 'AssetVersionRestore',
-    description: 'The result of restoring one version of an asset.',
+    description: 'The asset after restoring one of its versions, and the new version ID.',
   });
 export type AssetVersionRestore = z.infer<typeof AssetVersionRestoreSchema>;
-export type AssetVersionRestoreHandlerOutput = z.input<typeof AssetVersionRestoreSchema>;

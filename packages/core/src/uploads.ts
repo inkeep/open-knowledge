@@ -30,7 +30,6 @@ export {
   type AssetVersionPageHandlerOutput,
   AssetVersionPageSchema,
   type AssetVersionRestore,
-  type AssetVersionRestoreHandlerOutput,
   AssetVersionRestoreSchema,
   AssetVersionSchema,
   type AssetVersionSource,

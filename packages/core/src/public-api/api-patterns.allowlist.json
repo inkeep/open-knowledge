@@ -575,10 +575,6 @@
     "rules": ["reply-field-required"],
     "reason": "The public document's `brains_documents_undo`'s reply publishes `nextStep` at `responses/200/content/application~1json/schema/properties/nextStep` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
   },
-  "public field[\"nextStep\"][\"brains_documents_versions_restore\"][\"responses/200/content/application~1json/schema/properties/nextStep\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "The public document's `brains_documents_versions_restore`'s reply publishes `nextStep` at `responses/200/content/application~1json/schema/properties/nextStep` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
-  },
   "public field[\"outcome\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/outcome\"]": {
     "rules": ["reply-field-required"],
     "reason": "The public document's `brains_documents_content_findReplace`'s reply publishes `outcome` at `responses/200/content/application~1json/schema/properties/outcome` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
@@ -594,10 +590,6 @@
   "public field[\"outcome\"][\"brains_documents_undo\"][\"responses/200/content/application~1json/schema/properties/outcome\"]": {
     "rules": ["reply-field-required"],
     "reason": "The public document's `brains_documents_undo`'s reply publishes `outcome` at `responses/200/content/application~1json/schema/properties/outcome` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
-  },
-  "public field[\"outcome\"][\"brains_documents_versions_restore\"][\"responses/200/content/application~1json/schema/properties/outcome\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "The public document's `brains_documents_versions_restore`'s reply publishes `outcome` at `responses/200/content/application~1json/schema/properties/outcome` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
   },
   "public field[\"powershell\"][\"UploadCreated\"][\"properties/powershell\"]": {
     "rules": ["reply-field-required"],
@@ -626,10 +618,6 @@
   "public field[\"saved\"][\"brains_documents_undo\"][\"responses/200/content/application~1json/schema/properties/saved\"]": {
     "rules": ["reply-field-required"],
     "reason": "The public document's `brains_documents_undo`'s reply publishes `saved` at `responses/200/content/application~1json/schema/properties/saved` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
-  },
-  "public field[\"saved\"][\"brains_documents_versions_restore\"][\"responses/200/content/application~1json/schema/properties/saved\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "The public document's `brains_documents_versions_restore`'s reply publishes `saved` at `responses/200/content/application~1json/schema/properties/saved` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
   },
   "public field[\"savedThemesInUse\"][\"AccountSettings\"][\"properties/savedThemesInUse\"]": {
     "rules": ["reply-field-required"],

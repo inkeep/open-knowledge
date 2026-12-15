@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { agentContentField } from '../../schemas/api/_shared.ts';
-import { DocumentSchema } from '../../schemas/api/document-read.ts';
+import { DocumentEtagSchema, DocumentSchema } from '../../schemas/api/document-read.ts';
 import { DOCUMENT_IMPORT_MAX_BYTES, ImportedFileSchema } from '../../schemas/api/pages.ts';
 import { UploadChannelSchema } from '../../schemas/api/upload-state.ts';
 import { UploadRequestIdSchema } from '../../schemas/api/uploads.ts';
@@ -14,7 +14,6 @@ import { causes } from '../errors/causes/index.ts';
 import { FOLDER_SYNC_OPERATION_ROUTE_HEADERS } from '../folder-sync-refusals.ts';
 import { brainActionsLimitedByWrite } from '../permission.ts';
 import { REFERENCE_WITHHELD } from '../reference-withheld.ts';
-import { timestampSchema } from '../timestamps.ts';
 import { warningsField } from '../warnings.ts';
 import {
   DocumentCreatedSchema,
@@ -219,19 +218,25 @@ export const undoDocumentEdit = procedure(
 
 export const DocumentVersionRestoreSchema = z
   .object({
-    ...publicWriteOutcomeShape({ carriesDetail: false }),
+    document: DocumentSchema.meta({
+      description:
+        'The document after the restore, as `brains_documents_get` answers it. The size updates immediately. The title and version can take about 20 seconds to update.',
+    }),
     version: z.string().regex(URL_PATH_SAFE_VERSION_RE).nullable().meta({
       description:
         'New version after the restore, or `null` if the source already matched. To reverse the restore, restore the previous version.',
     }),
-    restoredAt: timestampSchema('When the restore was applied.'),
+    etag: DocumentEtagSchema.meta({
+      description:
+        'ETag for the source after the restore, including frontmatter. Use it as `ifMatch` on the next edit.',
+    }),
     summary: WriteSummarySchema.nullable().meta({
       description:
         'Change summary recorded for the restore, or `null` if none was sent or nothing was recorded because the source already matched (`version` is `null`).',
     }),
     warnings: warningsField,
   })
-  .meta({ description: 'The restored document.' });
+  .meta({ description: 'The document after the restore and its new version.' });
 
 export const restoreDocumentVersion = procedure(
   {
@@ -239,7 +244,7 @@ export const restoreDocumentVersion = procedure(
     path: `${documentIdBase}/versions/{version}/restore`,
     operationId: 'brains_documents_versions_restore',
     summary: 'Restore a document version',
-    description: `Restores the source at \`version\` as a new edit visible in open editors. The response includes the new version.\n\nFor \`404\`, \`data.resource\` can identify a missing brain, document or version. If the document is in the trash, restore it first. A \`410\` means the version’s history is no longer readable. A \`503\` leaves the document unchanged. Follow \`Retry-After\` if present.`,
+    description: `Restores the source at \`version\` as a new edit visible in open editors. The response includes the document and its new version.\n\nFor \`404\`, \`data.resource\` can identify a missing brain, document or version. If the document is in the trash, restore it first. A \`410\` means the version’s history is no longer readable. A \`503\` with \`committed: true\` restored it without an answer: read the document, don’t restore again. Other \`503\`s change nothing. Follow \`Retry-After\` if present.`,
   },
   {
     credentials: 'api-client',
