@@ -129,7 +129,7 @@ test('file duplication exposes copied content and active lifecycle at its reused
   const docName = `${source} copy`;
   const destinationPath = await moveLoadedDocument(docName);
   const copied = await fileActionsAt(server).duplicate({ kind: 'file', path: `${source}.md` });
-  expect(copied).toMatchObject({ status: 201, body: { document: { path: `${docName}.md` } } });
+  expect(copied).toMatchObject({ status: 201, body: { path: `${docName}.md` } });
   await assertAdmission(docName, COPIED, destinationPath);
 });
 

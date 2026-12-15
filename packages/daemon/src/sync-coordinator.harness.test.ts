@@ -1021,7 +1021,7 @@ describe('SyncCoordinator against the real server', () => {
     const copyName = `${doc} copy`;
     expect(
       await fileActionsAt(server).duplicate({ kind: 'file', path: `${doc}.md` }),
-    ).toMatchObject({ status: 201, body: { document: { path: `${copyName}.md` } } });
+    ).toMatchObject({ status: 201, body: { path: `${copyName}.md` } });
 
     await pollUntil(
       () =>

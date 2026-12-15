@@ -13414,18 +13414,85 @@
         },
         "additionalProperties": false
       },
-      "DocumentDuplicated": {
+      "DocumentOutput": {
         "type": "object",
         "properties": {
-          "document": {
-            "$ref": "#/components/schemas/Document"
+          "kind": {
+            "type": "string",
+            "const": "document",
+            "description": "Always `document`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
+          },
+          "brainId": {
+            "type": "string",
+            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path relative to the brain root, including the extension. Examples include `guides/setup.md` and `config.yaml`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the brain first recorded the document. Renames, moves and edits leave this time unchanged. An ISO 8601 UTC timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the document last changed. An ISO 8601 UTC timestamp."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Display title. For a Markdown document, OpenKnowledge uses the frontmatter `title`, then the first heading, then the document name. Changes can take about 20 seconds to appear."
+          },
+          "documentType": {
+            "type": "string",
+            "description": "Markdown documents use `markdown`. Editable text files such as `config.yaml` use `text`. Get the file extension from `path`. Treat unknown types as `text`.",
+            "x-extensible-enum": ["markdown", "text"],
+            "examples": ["markdown", "text"]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Size of the stored source in bytes. Changes can take about 20 seconds to appear."
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[^:.]+[.:][0-9]+$",
+            "description": "Current version in the document's history, in `<epoch>.<seq>` format. Compare versions only for equality. Use the document's `etag` for `ifMatch`."
+          },
+          "executable": {
+            "type": "boolean",
+            "description": "Whether the document is executable. Only sync with a linked folder can change this flag."
+          },
+          "capabilities": {
+            "description": "What you can do with this document and why not; a document share alone allows viewing (`document_share_only`). Cloud sends it on document reads, writes and `brains_documentShares_list` entries; local servers, file lists and upload answers omit it.",
+            "$ref": "#/components/schemas/DocumentCapabilities"
           },
           "warnings": {
             "$ref": "#/components/schemas/Warnings"
           }
         },
-        "required": ["document"],
-        "description": "The new copy of the document."
+        "required": [
+          "kind",
+          "id",
+          "brainId",
+          "path",
+          "createdAt",
+          "updatedAt",
+          "title",
+          "documentType",
+          "size",
+          "version",
+          "executable"
+        ],
+        "description": "Document metadata without the source text."
       },
       "DocumentDeleted": {
         "type": "object",
@@ -14952,18 +15019,47 @@
         "additionalProperties": false,
         "description": "The folder to create."
       },
-      "FolderCreated": {
+      "FolderOutput": {
         "type": "object",
         "properties": {
-          "folder": {
-            "$ref": "#/components/schemas/Folder"
+          "kind": {
+            "type": "string",
+            "const": "folder",
+            "description": "Always `folder`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Folder ID. Stays the same after a move or rename. Opaque; new IDs start with `fld_`."
+          },
+          "brainId": {
+            "type": "string",
+            "description": "ID of the brain containing the folder. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full brain-relative path of the folder, with no trailing slash."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the entry was created. Moving or renaming it preserves this timestamp. An ISO 8601 UTC timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the folder was last moved or renamed, or an entry was added, removed or moved in or out. An ISO 8601 UTC timestamp."
+          },
+          "hasChildren": {
+            "type": "boolean",
+            "description": "Whether the folder contains any entries, regardless of listing filters."
           },
           "warnings": {
             "$ref": "#/components/schemas/Warnings"
           }
         },
-        "required": ["folder"],
-        "description": "The new, empty folder."
+        "required": ["kind", "id", "brainId", "path", "createdAt", "updatedAt", "hasChildren"],
+        "description": "Folder in a brain. The root has no ID and never appears as a folder item."
       },
       "FolderMoved": {
         "type": "object",
@@ -16317,18 +16413,190 @@
         "description": "The request body or content exceeds a size limit. `data` contains `AssetMoveSizeLimit`.",
         "additionalProperties": false
       },
-      "AssetDuplicated": {
+      "AssetOutput": {
         "type": "object",
         "properties": {
-          "asset": {
-            "$ref": "#/components/schemas/Asset"
+          "kind": {
+            "type": "string",
+            "const": "asset",
+            "description": "Always `asset`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
+          },
+          "brainId": {
+            "type": "string",
+            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full brain-relative path of the asset, such as `docs/img/diagram.png`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the asset was created. For an incomplete upload, this is the start of the latest attempt. Completing, moving, renaming or replacing the file preserves this timestamp. An ISO 8601 UTC timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the contents last changed or the active upload last made progress. For active uploads, `brains_files_list` on Cloud can show an earlier time until the listing’s `ETag` changes. An ISO 8601 UTC timestamp."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "File size in bytes. For active uploads, this is the declared size of the full file."
+          },
+          "contentType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Media type, such as `image/png`, or `null` until the upload completes."
+          },
+          "assetClass": {
+            "type": "string",
+            "minLength": 1,
+            "description": "File type detected from the contents. Known types use their extension. Other values include `text` for UTF-8, `generic` for other files and `skillfile` for skill companions. Before completion, the request supplies a provisional type. New values may appear."
+          },
+          "mediaKind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-extensible-enum": [
+                  "image",
+                  "video",
+                  "audio",
+                  "pdf",
+                  "text",
+                  "mermaid",
+                  "excalidraw"
+                ],
+                "examples": ["image", "video", "audio", "pdf", "text", "mermaid", "excalidraw"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Preview format in the editor, such as `image`, `video`, `audio`, `pdf`, `text`, `mermaid` or `excalidraw`. Code uses `text`. Treat unknown values like `null`, with no preview."
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SHA-256 of the file in lowercase hexadecimal, or `null` if unavailable."
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`ETag` of the current file. Changes when the content changes. Returns `null` until the upload completes."
+          },
+          "executable": {
+            "type": "boolean",
+            "description": "Whether the file is executable. Only folder sync with a current binding can change this. Defaults to `false` until the upload completes."
+          },
+          "status": {
+            "type": "string",
+            "description": "Matches the upload’s `status`. `uploading` means the upload is in progress. `complete` means the asset is stored. `incomplete` means the upload stopped early. Treat unknown values as `uploading`.",
+            "x-extensible-enum": ["uploading", "incomplete", "complete"],
+            "examples": ["uploading", "incomplete", "complete"]
+          },
+          "assetReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-extensible-enum": [
+                  "over_edit_limit",
+                  "not_utf8",
+                  "svg",
+                  "page_collision",
+                  "protected_location",
+                  "conversion_failed",
+                  "retained_as_asset"
+                ],
+                "examples": [
+                  "over_edit_limit",
+                  "not_utf8",
+                  "svg",
+                  "page_collision",
+                  "protected_location",
+                  "conversion_failed",
+                  "retained_as_asset"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the text file was stored as a read-only asset, or `null` if inapplicable. Treat unknown reasons as read-only."
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Temporary download URL. Anyone with the link can download the current file until `expiresAt`. Only included for `includeDownloadLink=true`. Returns `null` on local servers or when `status` is `uploading` or `incomplete`."
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the link expires, up to 15 minutes after the request. Included with `link` and `null` when the link is `null`."
           },
           "warnings": {
             "$ref": "#/components/schemas/Warnings"
           }
         },
-        "required": ["asset"],
-        "description": "The new copy of the asset."
+        "required": [
+          "kind",
+          "id",
+          "brainId",
+          "path",
+          "createdAt",
+          "updatedAt",
+          "size",
+          "contentType",
+          "assetClass",
+          "mediaKind",
+          "sha256",
+          "etag",
+          "executable",
+          "status",
+          "assetReason"
+        ],
+        "description": "File stored in a brain, including uploads in progress."
       },
       "AssetDeleted": {
         "type": "object",
@@ -53460,7 +53728,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentDuplicated"
+                  "$ref": "#/components/schemas/DocumentOutput"
                 }
               }
             }
@@ -55092,7 +55360,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FolderCreated"
+                  "$ref": "#/components/schemas/FolderOutput"
                 }
               }
             }
@@ -58881,7 +59149,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AssetDuplicated"
+                  "$ref": "#/components/schemas/AssetOutput"
                 }
               }
             }

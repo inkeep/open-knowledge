@@ -388,7 +388,7 @@ test('a page or a folder duplicated beside a copy whose name folds onto its own 
 
   expect(await duplicateThroughApp(host, 'file', 'Straße')).toMatchObject({
     status: 201,
-    body: { document: { path: 'Straße copy 2.md' } },
+    body: { path: 'Straße copy 2.md' },
   });
   expect(await duplicateThroughApp(host, 'folder', 'Gaße')).toMatchObject({
     status: 201,

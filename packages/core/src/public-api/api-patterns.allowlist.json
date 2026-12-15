@@ -447,6 +447,10 @@
     "rules": ["reply-field-required"],
     "reason": "`Document.capabilities` is what the caller can do with the document. Cloud sends it on every document read reply. Upload replies that nest a `Document` (an upload `result` of kind `document` and a create answer of kind `existing_document`) leave it out because they do not resolve capabilities, and a local server has no roles or sharing, so it leaves it out."
   },
+  "public field[\"capabilities\"][\"DocumentOutput\"][\"properties/capabilities\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`DocumentOutput` is `Document` as `brains_documents_duplicate` answers it, with its optional `warnings`. Cloud sends `capabilities` on that reply; a local server has no roles or sharing, so it leaves it out, as on `Document`."
+  },
   "public field[\"capabilities\"][\"ImportedDocument\"][\"properties/capabilities\"]": {
     "rules": ["reply-field-required"],
     "reason": "ImportedDocument extends Document with import warnings. As on Document, Cloud sends the caller's capabilities and local servers omit them because they have no roles or sharing."
@@ -511,10 +515,6 @@
     "rules": ["reply-field-required"],
     "reason": "`brains_assets_delete` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
   },
-  "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_assets_duplicate\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "`brains_assets_duplicate` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
-  },
   "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_assets_move\"]": {
     "rules": ["reply-field-required"],
     "reason": "`brains_assets_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
@@ -526,6 +526,10 @@
   "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_folders_move\"]": {
     "rules": ["reply-field-required"],
     "reason": "`brains_folders_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"expiresAt\"][\"AssetOutput\"][\"properties/expiresAt\"][\"brains_assets_duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_assets_duplicate` answers the new `Asset` exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
   },
   "public field[\"fallbackTarget\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/fallbackTarget\"]": {
     "rules": ["reply-field-required"],
@@ -571,10 +575,6 @@
     "rules": ["reply-field-required"],
     "reason": "`brains_assets_delete` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
   },
-  "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_assets_duplicate\"]": {
-    "rules": ["reply-field-required"],
-    "reason": "`brains_assets_duplicate` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
-  },
   "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_assets_move\"]": {
     "rules": ["reply-field-required"],
     "reason": "`brains_assets_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
@@ -586,6 +586,10 @@
   "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_folders_move\"]": {
     "rules": ["reply-field-required"],
     "reason": "`brains_folders_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"link\"][\"AssetOutput\"][\"properties/link\"][\"brains_assets_duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_assets_duplicate` answers the new `Asset` exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
   },
   "public field[\"localTarget\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget\"]": {
     "rules": ["reply-field-required"],

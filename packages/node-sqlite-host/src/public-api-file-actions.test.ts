@@ -173,7 +173,7 @@ describe('file actions by ID on a local folder host', () => {
 
     const document = await send('POST', `documents/${encodeURIComponent(source.id)}/duplicate`, {});
     expect(document.status).toBe(201);
-    const { document: copy } = (await document.json()) as { document: FileEntry };
+    const copy = (await document.json()) as FileEntry;
     expect(copy).toMatchObject({ kind: 'document', brainId });
     expect(copy.id).not.toBe(source.id);
     expect(copy.path).not.toBe(source.path);
@@ -191,12 +191,10 @@ describe('file actions by ID on a local folder host', () => {
       params: { brainId, assetId: pic.id },
       body: {},
     });
-    expect(asset.asset).toMatchObject({ kind: 'asset', brainId, status: 'complete' });
-    expect(asset.asset.id).not.toBe(pic.id);
-    expect(asset.asset.path.startsWith('copies/')).toBe(true);
-    expect((await listAll(api, brainId)).find((item) => item.id === asset.asset.id)).toEqual(
-      asset.asset,
-    );
+    expect(asset).toMatchObject({ kind: 'asset', brainId, status: 'complete' });
+    expect(asset.id).not.toBe(pic.id);
+    expect(asset.path.startsWith('copies/')).toBe(true);
+    expect((await listAll(api, brainId)).find((item) => item.id === asset.id)).toEqual(asset);
   });
 
   test('a deleted document answers as it was with its trash entry, a repeat answers 404, and restoring the entry brings back the same ID', async () => {
@@ -272,7 +270,7 @@ describe('file actions by ID on a local folder host', () => {
   test('a folder is created by path and answers its folder item, and an occupied path answers 409', async () => {
     const created = await send('POST', 'folders', { path: 'made/here' });
     expect(created.status).toBe(201);
-    const { folder } = (await created.json()) as { folder: FileEntry };
+    const folder = (await created.json()) as FileEntry;
     expect(folder).toMatchObject({
       kind: 'folder',
       brainId,
@@ -430,11 +428,10 @@ describe('file actions by ID on a local folder host', () => {
   });
 
   test('a deleted asset answers as it was with its trash entry, and restoring the entry brings back the same ID', async () => {
-    const created = await api.brains.assets.duplicate({
+    const asset = await api.brains.assets.duplicate({
       params: { brainId, assetId: entryAt(listed, 'asset', 'copies/pic.png').id },
       body: {},
     });
-    const { asset } = created;
 
     const deleted = await api.brains.assets.delete({ params: { brainId, assetId: asset.id } });
 
@@ -718,7 +715,9 @@ describe('keys, summaries and delete options of file actions by ID on a local fo
       });
       const after = await listAll(api, brainId);
       const known = new Set(before.map((item) => item.id));
-      const item = answered.body[kind] as FileEntry;
+      const item = (
+        action === 'duplicate' && kind !== 'folder' ? answered.body : answered.body[kind]
+      ) as FileEntry;
       expect(
         after.filter((entry) => entry.kind === kind && !known.has(entry.id)).map(({ id }) => id),
       ).toEqual(action === 'move' ? [] : [item.id]);

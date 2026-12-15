@@ -155,7 +155,7 @@ async function openCreateWindow(
 }
 
 function folderCreated(path: string): Response {
-  return Response.json({ folder: fixtureFileItem('folder', path) }, { status: 201 });
+  return Response.json(fixtureFileItem('folder', path), { status: 201 });
 }
 
 const created: CreateAnswer = ({ path }, listed) => {
