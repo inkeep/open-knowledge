@@ -216,9 +216,10 @@ export function generatedToolOf(operationId: string): PrefixTool | undefined {
   return generatedToolRowOf(operationId)?.name;
 }
 
-const operationsByTool = groupApiOperations(listPublicApiProcedures(publicApiContract));
+let operationsByTool: ReadonlyMap<string, readonly FederatedApiOperation[]> | undefined;
 
 export function apiOperationsOf(tool: string): readonly FederatedApiOperation[] {
+  operationsByTool ??= groupApiOperations(listPublicApiProcedures(publicApiContract));
   return operationsByTool.get(tool) ?? [];
 }
 

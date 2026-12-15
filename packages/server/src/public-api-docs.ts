@@ -1,5 +1,3 @@
-import { localApiOpenApiDocument } from '@inkeep/openknowledge-core/local-api-openapi';
-import { publicApiOpenApiDocument } from '@inkeep/openknowledge-core/public-api-openapi';
 import { Hono } from 'hono';
 
 const PUBLIC_OPENAPI_PATH = '/v1/openapi.json';
@@ -46,12 +44,15 @@ const contentSecurityPolicy = [
 
 export function createPublicApiDocs(): Hono {
   const app = new Hono();
-  app.get(PUBLIC_OPENAPI_PATH, (context) =>
-    context.json(publicApiOpenApiDocument, 200, {
+  app.get(PUBLIC_OPENAPI_PATH, async (context) => {
+    const { publicApiOpenApiDocument } = await import(
+      '@inkeep/openknowledge-core/public-api-openapi'
+    );
+    return context.json(publicApiOpenApiDocument, 200, {
       'Cache-Control': 'public, max-age=300',
       'Access-Control-Allow-Origin': '*',
-    }),
-  );
+    });
+  });
   app.get(PUBLIC_SWAGGER_PATH, (context) =>
     context.html(page, 200, {
       'Cache-Control': 'public, max-age=300',
@@ -65,11 +66,14 @@ export function createPublicApiDocs(): Hono {
 
 export function createLocalApiDocs(): Hono {
   const app = new Hono();
-  app.get(LOCAL_OPENAPI_PATH, (context) =>
-    context.json(localApiOpenApiDocument, 200, {
+  app.get(LOCAL_OPENAPI_PATH, async (context) => {
+    const { localApiOpenApiDocument } = await import(
+      '@inkeep/openknowledge-core/local-api-openapi'
+    );
+    return context.json(localApiOpenApiDocument, 200, {
       'Cache-Control': 'public, max-age=300',
       'Access-Control-Allow-Origin': '*',
-    }),
-  );
+    });
+  });
   return app;
 }
