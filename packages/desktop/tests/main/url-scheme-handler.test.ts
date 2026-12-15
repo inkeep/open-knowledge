@@ -138,7 +138,7 @@ describe('registerProtocolHandler — setAsDefaultProtocolClient', () => {
     const brainUrl = `${CLOUD_SERVER}/projects/${brainId(1)}`;
     env.app.fireOpenUrl(
       buildCloudDesktopLink(brainUrl, {
-        path: storedDocumentPath('projects/ok-cloud/launch-tracker.md'),
+        path: storedDocumentPath('projects/atlas/launch-tracker.md'),
         anchor: 'launch-gates',
       }) ?? '',
     );
@@ -154,7 +154,7 @@ describe('registerProtocolHandler — setAsDefaultProtocolClient', () => {
         brain: cloudBrain(1),
         destination: {
           kind: 'doc',
-          path: 'projects/ok-cloud/launch-tracker.md',
+          path: 'projects/atlas/launch-tracker.md',
           anchor: 'launch-gates',
         },
       },

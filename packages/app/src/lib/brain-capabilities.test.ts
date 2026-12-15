@@ -225,7 +225,7 @@ type HostWindow = Parameters<typeof brainCapabilities>[0];
 
 const DESKTOP_PAGE_SHOWING_NO_BRAIN: HostWindow = { okDesktop: {} };
 const FOLDER_SERVER = 'http://127.0.0.1:5173';
-const LONE_FILE_PATH = '/Users/andrew/notes.md';
+const LONE_FILE_PATH = '/Users/tester/notes.md';
 const LONE_FILE_DIGEST = await loneFileDigest(LONE_FILE_PATH);
 
 function issued<T>(value: T | undefined): T {
@@ -244,11 +244,11 @@ function desktopShowingLocalBrain(server: string, folder: string | null): HostWi
 }
 
 const HOSTS = {
-  desktopFolder: () => desktopShowingLocalBrain(FOLDER_SERVER, '/Users/andrew/repo'),
+  desktopFolder: () => desktopShowingLocalBrain(FOLDER_SERVER, '/Users/tester/repo'),
   desktopSqlite: () =>
     desktopShowingLocalBrain(
       'http://127.0.0.1:52001',
-      '/Users/andrew/.openknowledge/projects/notes',
+      '/Users/tester/.openknowledge/projects/notes',
     ),
   desktopCloud: (): HostWindow => {
     enterBrain({

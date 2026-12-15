@@ -13,7 +13,7 @@ import {
 } from './credentials.ts';
 import type { CloudAuthLogger } from './native-account-auth.ts';
 
-const ISSUER = 'https://cp.preview.inkeep.com/auth';
+const ISSUER = 'https://cp.example.com/auth';
 const BRAIN = 'https://worker.example.com/projects/w1';
 
 function fakeLogger(): CloudAuthLogger & { warnings: string[] } {

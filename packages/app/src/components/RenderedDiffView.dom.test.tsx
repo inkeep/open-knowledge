@@ -67,14 +67,14 @@ describe('RenderedDiffView', () => {
 
   test('a relative link resolves against the changed document, not the project root', async () => {
     setPageListCache({
-      pages: new Set(['projects/ok-cloud/log', 'projects/ok-cloud/launch-scope', 'launch-dev']),
-      folderPaths: new Set(['projects', 'projects/ok-cloud']),
+      pages: new Set(['projects/atlas/log', 'projects/atlas/launch-scope', 'launch-dev']),
+      folderPaths: new Set(['projects', 'projects/atlas']),
       pagesBySlug: new Map(),
     });
     const pane = await mountDiff(
       'Intro.',
       'Intro.\n\nSee [scope](launch-scope.md) and [dev](launch-dev.md).',
-      'projects/ok-cloud/log',
+      'projects/atlas/log',
     );
 
     const stateOf = (text: string) =>
@@ -89,11 +89,11 @@ describe('RenderedDiffView', () => {
     const pane = await mountDiff(
       'Intro.',
       'Intro.\n\nSee ![diagram](diagram.png) here.',
-      'projects/ok-cloud/log',
+      'projects/atlas/log',
     );
 
     await waitFor(() =>
-      expect(pane.querySelector('img')?.getAttribute('src')).toBe('/projects/ok-cloud/diagram.png'),
+      expect(pane.querySelector('img')?.getAttribute('src')).toBe('/projects/atlas/diagram.png'),
     );
   });
 
@@ -101,7 +101,7 @@ describe('RenderedDiffView', () => {
     const pane = await mountDiff(
       'Intro.',
       'Intro.\n\n![diagram](diagram.png)',
-      'projects/ok-cloud/log',
+      'projects/atlas/log',
     );
 
     await waitFor(() =>
@@ -109,7 +109,7 @@ describe('RenderedDiffView', () => {
         pane
           .querySelector('.ok-diff-ins-block [data-component-name="CommonMarkImage"] img')
           ?.getAttribute('src'),
-      ).toBe('/projects/ok-cloud/diagram.png'),
+      ).toBe('/projects/atlas/diagram.png'),
     );
   });
 
@@ -117,12 +117,12 @@ describe('RenderedDiffView', () => {
     const pane = await mountDiff(
       'Intro.\n\n![diagram](diagram.png)',
       'Intro.',
-      'projects/ok-cloud/log',
+      'projects/atlas/log',
     );
 
     await waitFor(() =>
       expect(pane.querySelector('[data-diff-deleted] img')?.getAttribute('src')).toBe(
-        '/projects/ok-cloud/diagram.png',
+        '/projects/atlas/diagram.png',
       ),
     );
   });

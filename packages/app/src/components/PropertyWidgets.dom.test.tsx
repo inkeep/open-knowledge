@@ -192,12 +192,12 @@ describe('TextWidget — link-mode predicate', () => {
   test('http URL renders as link-widget with correct href + aria-label', () => {
     const { container } = renderTextWidget({
       keyName: 'linear',
-      value: 'https://linear.app/inkeep/issue/PRD-6781',
+      value: 'https://example.com/issues/123',
     });
     const link = container.querySelector('[data-testid="link-widget"]');
     expect(link).not.toBeNull();
     const anchor = link?.querySelector('a');
-    expect(anchor?.getAttribute('href')).toBe('https://linear.app/inkeep/issue/PRD-6781');
+    expect(anchor?.getAttribute('href')).toBe('https://example.com/issues/123');
     expect(anchor?.getAttribute('target')).toBe('_blank');
     expect(anchor?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(anchor?.getAttribute('aria-label')).toBe('Open linear in browser');

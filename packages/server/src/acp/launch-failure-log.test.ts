@@ -28,7 +28,7 @@ function entry(overrides: Partial<AcpLaunchFailureEntry> = {}): AcpLaunchFailure
     reason: 'connect',
     detail: 'initialize failed: ACP connection closed',
     machineDetail:
-      'npm error code ENOENT\nnpm error path /Users/andrew/.npm/_npx/4142609e2aa780f6/package.json',
+      'npm error code ENOENT\nnpm error path /Users/tester/.npm/_npx/0123456789abcdef/package.json',
     ...overrides,
   };
 }
@@ -49,9 +49,9 @@ test('appends one redacted entry per failure', async () => {
   );
   const text = readFileSync(acpLaunchFailureLogPath(localDir), 'utf8');
   expect(text).toContain(
-    '=== acp launch failure 2026-09-23T12:00:00.000Z thread=thread-1 agent=codex-acp source=registry reason=connect ===\ninitialize failed: ACP connection closed\n--- stderr tail ---\nnpm error code ENOENT\nnpm error path ~/.npm/_npx/4142609e2aa780f6/package.json\n\n',
+    '=== acp launch failure 2026-09-23T12:00:00.000Z thread=thread-1 agent=codex-acp source=registry reason=connect ===\ninitialize failed: ACP connection closed\n--- stderr tail ---\nnpm error code ENOENT\nnpm error path ~/.npm/_npx/0123456789abcdef/package.json\n\n',
   );
-  expect(text).not.toContain('/Users/andrew');
+  expect(text).not.toContain('/Users/tester');
   expect(text).toContain(
     '=== acp launch failure 2026-09-23T12:00:00.000Z thread=thread-2 agent=house-agent source=custom reason=session-setup ===\nsession setup failed: boom\n--- stderr tail ---\n',
   );

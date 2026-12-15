@@ -13,7 +13,7 @@ import {
 import { acceptEveryOrigin } from './trusted-origin.ts';
 
 const ORIGIN = 'https://worker.example.com';
-const ISSUER = 'https://cp.preview.inkeep.com/auth';
+const ISSUER = 'https://control.inkeep.com/auth';
 const SERVICE = 'test-host';
 const ACCOUNT = { accountId: 'usr_testaccount01', email: 'person@example.com' };
 

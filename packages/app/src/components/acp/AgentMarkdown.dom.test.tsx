@@ -106,7 +106,7 @@ describe('single newlines', () => {
 });
 
 const workspace: Brain = {
-  contentDir: '/Users/abraham/repo/public/openknowledge',
+  contentDir: '/Users/tester/repo/books/manual',
   pathSeparator: '/',
 };
 const documentIndex = documentIndexOf(
@@ -136,7 +136,7 @@ describe('AgentMarkdown doc-path links', () => {
 
   test('a markdown link the agent wrote to a doc opens in-app instead of being blocked', () => {
     const { container } = renderWithResolver(
-      'See [REPORT.md](public/openknowledge/reports/foo/REPORT.md) for the findings.',
+      'See [REPORT.md](books/manual/reports/foo/REPORT.md) for the findings.',
     );
 
     const anchor = container.querySelector('[data-testid="agent-thread-doc-link"]');
@@ -168,7 +168,7 @@ describe('AgentMarkdown doc-path links', () => {
 
   test('a markdown link to a file: URL of a workspace doc opens in-app too', () => {
     const { container } = renderWithResolver(
-      '[the report](file:///Users/abraham/repo/public/openknowledge/reports/foo/REPORT.md)',
+      '[the report](file:///Users/tester/repo/books/manual/reports/foo/REPORT.md)',
     );
 
     const anchor = container.querySelector('[data-testid="agent-thread-doc-link"]');
@@ -178,13 +178,13 @@ describe('AgentMarkdown doc-path links', () => {
 
   test('a repo-root-relative .md path in prose renders as an in-app hash link', () => {
     const { container } = renderWithResolver(
-      'Written to public/openknowledge/reports/foo/REPORT.md (458 lines)',
+      'Written to books/manual/reports/foo/REPORT.md (458 lines)',
     );
     const link = container.querySelector('a[data-testid="agent-thread-doc-link"]');
     expect(link).not.toBeNull();
     expect(link?.getAttribute('href')).toBe('#/reports/foo/REPORT.md');
     expect(link?.getAttribute('target')).toBeNull();
-    expect(link?.textContent).toContain('public/openknowledge/reports/foo/REPORT.md');
+    expect(link?.textContent).toContain('books/manual/reports/foo/REPORT.md');
   });
 
   test('a backticked path resolves too — the mono styling survives the wrap', () => {
@@ -267,7 +267,7 @@ describe('AgentMarkdown doc-path links', () => {
 
   test('a reference-style link stays literal text — the renderer never joins a definition to its reference', () => {
     const { container } = renderWithResolver(
-      'see [the report][r]\n\n[r]: public/openknowledge/reports/foo/REPORT.md',
+      'see [the report][r]\n\n[r]: books/manual/reports/foo/REPORT.md',
     );
     expect(container.querySelector('a')).toBeNull();
     expect(container.textContent).toContain('[the report][r]');
@@ -275,7 +275,7 @@ describe('AgentMarkdown doc-path links', () => {
 
   test('a heading fragment on a doc link survives onto the in-app route', () => {
     const { container } = renderWithResolver(
-      '[findings](public/openknowledge/reports/foo/REPORT.md#findings)',
+      '[findings](books/manual/reports/foo/REPORT.md#findings)',
     );
     const anchor = container.querySelector('[data-testid="agent-thread-doc-link"]');
     expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT.md#findings');
@@ -283,7 +283,7 @@ describe('AgentMarkdown doc-path links', () => {
 
   test('a fragment on a prose or backticked path lands on the in-app route as well', () => {
     const { container } = renderWithResolver(
-      'see public/openknowledge/reports/foo/REPORT.md#findings and `reports/foo/REPORT.md#root-cause`',
+      'see books/manual/reports/foo/REPORT.md#findings and `reports/foo/REPORT.md#root-cause`',
     );
     const hrefs = Array.from(
       container.querySelectorAll('[data-testid="agent-thread-doc-link"]'),

@@ -61,12 +61,12 @@ describe('Cloud macOS and Linux existing-handler admission', () => {
     const link = cloudDesktopHandoffUrl(
       'https://app.openknowledge.com',
       brainId,
-      storedDocumentPath('projects/ok-cloud/launch-tracker.mdx'),
+      storedDocumentPath('projects/atlas/launch-tracker.mdx'),
       'launch-gates',
     );
     expect(parseCloudDesktopLink(link ?? '')).toEqual({
       projectUrl: `https://app.openknowledge.com/brains/${brainId}`,
-      destination: { path: 'projects/ok-cloud/launch-tracker.mdx', anchor: 'launch-gates' },
+      destination: { path: 'projects/atlas/launch-tracker.mdx', anchor: 'launch-gates' },
     });
   });
   test('names the page by its file path, extension included, and never by a doc parameter', () => {

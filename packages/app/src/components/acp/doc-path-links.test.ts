@@ -11,12 +11,12 @@ import {
 } from './doc-path-links';
 
 const workspace: Brain = {
-  contentDir: '/Users/abraham/repo/public/openknowledge',
+  contentDir: '/Users/tester/repo/books/manual',
   pathSeparator: '/',
 };
 
 const windowsWorkspace: Brain = {
-  contentDir: 'C:\\Users\\abraham\\repo\\public\\openknowledge',
+  contentDir: 'C:\\Users\\tester\\repo\\books\\manual',
   pathSeparator: '\\',
 };
 
@@ -44,7 +44,7 @@ describe('buildDocPathResolver', () => {
       documentIndex: listedDocs('reports/foo/REPORT.md'),
     });
     expect(resolve).not.toBeNull();
-    expect(resolve?.('/Users/abraham/repo/public/openknowledge/reports/foo/REPORT.md')).toBe(
+    expect(resolve?.('/Users/tester/repo/books/manual/reports/foo/REPORT.md')).toBe(
       'reports/foo/REPORT.md',
     );
   });
@@ -54,7 +54,7 @@ describe('buildDocPathResolver', () => {
       workspace,
       documentIndex: listedDocs('reports/foo/REPORT.md'),
     });
-    expect(resolve?.('public/openknowledge/reports/foo/REPORT.md')).toBe('reports/foo/REPORT.md');
+    expect(resolve?.('books/manual/reports/foo/REPORT.md')).toBe('reports/foo/REPORT.md');
   });
 
   test('try 3a: bare-tail path resolves via exact match against the page set', () => {
@@ -111,9 +111,7 @@ describe('buildDocPathResolver', () => {
       documentIndex: listedDocs('reports/foo/REPORT.md'),
     });
     expect(resolve?.('reports/foo/DOES-NOT-EXIST.md')).toBeNull();
-    expect(
-      resolve?.('/Users/abraham/repo/public/openknowledge/reports/foo/DOES-NOT-EXIST.md'),
-    ).toBeNull();
+    expect(resolve?.('/Users/tester/repo/books/manual/reports/foo/DOES-NOT-EXIST.md')).toBeNull();
   });
 
   test('non-markdown paths never link — the editor cannot open them', () => {
@@ -212,9 +210,7 @@ describe('buildDocPathResolver', () => {
       workspace: windowsWorkspace,
       documentIndex: listedDocs('reports/foo/REPORT.md'),
     });
-    expect(resolve?.('.\\public\\openknowledge\\reports\\foo\\REPORT.md')).toBe(
-      'reports/foo/REPORT.md',
-    );
+    expect(resolve?.('.\\books\\manual\\reports\\foo\\REPORT.md')).toBe('reports/foo/REPORT.md');
   });
 
   test('a relative path with Windows separators resolves by its tail, as its / form does', () => {
@@ -241,9 +237,9 @@ describe('buildDocPathResolver', () => {
       workspace: windowsWorkspace,
       documentIndex: listedDocs('reports/foo/REPORT.md'),
     });
-    expect(
-      resolve?.('C:\\Users\\abraham\\repo\\public\\openknowledge\\reports\\foo\\REPORT.md'),
-    ).toBe('reports/foo/REPORT.md');
+    expect(resolve?.('C:\\Users\\tester\\repo\\books\\manual\\reports\\foo\\REPORT.md')).toBe(
+      'reports/foo/REPORT.md',
+    );
   });
 });
 
@@ -270,10 +266,10 @@ describe('an .html page in a reply', () => {
     expect(resolve?.('./report.html')).toBe('report.html');
     expect(resolve?.('/report.html')).toBe('report.html');
     expect(resolve?.('index.htm')).toBe('reports/index.htm');
-    expect(resolve?.('/Users/abraham/repo/public/openknowledge/reports/index.htm')).toBe(
+    expect(resolve?.('/Users/tester/repo/books/manual/reports/index.htm')).toBe(
       'reports/index.htm',
     );
-    expect(resolve?.('public/openknowledge/report.html')).toBe('report.html');
+    expect(resolve?.('books/manual/report.html')).toBe('report.html');
     expect(resolve?.('missing.html')).toBeNull();
     expect(resolve?.('notes.html')).toBeNull();
     expect(resolve?.('notes.md')).toBe('notes.md');
@@ -285,7 +281,7 @@ describe('an .html page in a reply', () => {
       documentIndex: listedDocs('reports/index.html'),
     });
 
-    expect(resolve?.('C:\\Users\\abraham\\repo\\public\\openknowledge\\reports\\index.html')).toBe(
+    expect(resolve?.('C:\\Users\\tester\\repo\\books\\manual\\reports\\index.html')).toBe(
       'reports/index.html',
     );
   });
@@ -518,10 +514,10 @@ describe('remarkDocPathLinks', () => {
 
   test('a link the agent wrote to a doc path becomes an in-app link, text untouched', () => {
     for (const href of [
-      'public/openknowledge/reports/foo/REPORT.md',
-      '/Users/abraham/repo/public/openknowledge/reports/foo/REPORT.md',
-      'file:///Users/abraham/repo/public/openknowledge/reports/foo/REPORT.md',
-      'public/openknowledge/reports/foo/REPORT%2Emd',
+      'books/manual/reports/foo/REPORT.md',
+      '/Users/tester/repo/books/manual/reports/foo/REPORT.md',
+      'file:///Users/tester/repo/books/manual/reports/foo/REPORT.md',
+      'books/manual/reports/foo/REPORT%2Emd',
     ]) {
       const tree = makeTree([
         {
@@ -539,7 +535,7 @@ describe('remarkDocPathLinks', () => {
 
   test('a link to a doc that is not in the workspace is left exactly as written', () => {
     for (const href of [
-      'public/openknowledge/reports/nope/REPORT.md',
+      'books/manual/reports/nope/REPORT.md',
       'mailto:someone@example.com',
       'javascript:alert(1)',
       'javascript%3Aalert(1)',
@@ -579,10 +575,7 @@ describe('remarkDocPathLinks', () => {
   test('a link fragment rides along onto the in-app route', () => {
     const cases: ReadonlyArray<readonly [string, string]> = [
       ['reports/foo/REPORT.md#findings', '#/reports/foo/REPORT.md#findings'],
-      [
-        'public/openknowledge/reports/foo/REPORT.md#root-cause',
-        '#/reports/foo/REPORT.md#root-cause',
-      ],
+      ['books/manual/reports/foo/REPORT.md#root-cause', '#/reports/foo/REPORT.md#root-cause'],
       ['reports/foo/REPORT.md#', '#/reports/foo/REPORT.md'],
     ];
     for (const [href, expected] of cases) {
@@ -714,8 +707,8 @@ describe('remarkDocPathLinks', () => {
       documentIndex: listedDocs('reports/foo/REPORT.md'),
     });
     for (const href of [
-      'C:\\Users\\abraham\\repo\\public\\openknowledge\\reports\\foo\\REPORT.md',
-      'file:///C:/Users/abraham/repo/public/openknowledge/reports/foo/REPORT.md',
+      'C:\\Users\\tester\\repo\\books\\manual\\reports\\foo\\REPORT.md',
+      'file:///C:/Users/tester/repo/books/manual/reports/foo/REPORT.md',
     ]) {
       const tree = makeTree([
         {
@@ -735,7 +728,7 @@ describe('remarkDocPathLinks', () => {
         type: 'paragraph',
         children: [{ type: 'linkReference', children: [{ type: 'text', value: 'the report' }] }],
       },
-      { type: 'definition', url: 'public/openknowledge/reports/foo/REPORT.md', title: null },
+      { type: 'definition', url: 'books/manual/reports/foo/REPORT.md', title: null },
     ]);
     setDocPathResolver(resolve);
     remarkDocPathLinks()()(tree);

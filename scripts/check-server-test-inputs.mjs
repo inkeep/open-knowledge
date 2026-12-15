@@ -193,7 +193,7 @@ function main() {
         `every round, in CI's open-knowledge / tier-guards (uncached) cell, and in every\n` +
         `whole-suite \`turbo run\` that names \`test:uncached\` beside \`test\`, such as\n` +
         `\`pnpm test\`; a --filter'ed run does not.\n` +
-        `Add a matching glob to \`${TASK}\`.inputs in public/openknowledge/turbo.json\n` +
+        `Add a matching glob to \`${TASK}\`.inputs in the OpenKnowledge workspace root's turbo.json\n` +
         `instead only if the whole server tier should re-run whenever that path changes.\n`,
     );
     process.exit(1);

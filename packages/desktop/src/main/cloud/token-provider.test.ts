@@ -167,7 +167,7 @@ test('a real provider deadline survives the wire as timeout before the client bu
   });
 });
 
-const API_RESOURCE = 'https://cp.preview.inkeep.com/v1';
+const API_RESOURCE = 'https://control.inkeep.com/v1';
 const pointer: FederatedMcpPointer = {
   resource: RESOURCE,
   issuer: ISSUER,
@@ -221,9 +221,9 @@ test.each([
   `${API_RESOURCE}?token=synthetic-secret`,
   `${API_RESOURCE}#fragment`,
   'https://foreign.example/v1',
-  'https://cp.preview.inkeep.com:444/v1',
-  'https://user:secret@cp.preview.inkeep.com/v1',
-  'http://cp.preview.inkeep.com/v1',
+  'https://control.inkeep.com:444/v1',
+  'https://user:secret@control.inkeep.com/v1',
+  'http://control.inkeep.com/v1',
   'file:///v1',
 ])('API resource matching rejects %s before authentication', async (resource) => {
   const h = harness();

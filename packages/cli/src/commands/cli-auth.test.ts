@@ -245,7 +245,7 @@ it('fails status with the keyring error and its cause, signed in before or not, 
   });
 });
 
-const PREVIEW_ISSUER = 'https://cp.preview.inkeep.com/auth';
+const ISSUER = 'https://control.inkeep.com/auth';
 
 function revocationStore(initial: Record<string, StoredCloudCredential>) {
   const records = new Map(Object.entries(initial));
@@ -260,7 +260,7 @@ function revocationStore(initial: Record<string, StoredCloudCredential>) {
       records.delete(resource);
     },
     list: async () =>
-      [...records.keys()].map((brainUrl) => ({ issuer: PREVIEW_ISSUER, projectUrl: brainUrl })),
+      [...records.keys()].map((brainUrl) => ({ issuer: ISSUER, projectUrl: brainUrl })),
   };
   return { records, store };
 }
@@ -271,7 +271,7 @@ function pendingRevocation(refreshToken: string): StoredCloudCredential {
     refreshToken,
     accessToken: null,
     session: null,
-    pendingRevocation: { endpoint: `${PREVIEW_ISSUER}/revoke` },
+    pendingRevocation: { endpoint: `${ISSUER}/revoke` },
   };
 }
 
@@ -290,11 +290,11 @@ async function writeCliPointer(directory: string, resource: string) {
   await mkdir(cliCloudStateDirectory(directory), { recursive: true });
   await writeFile(
     join(cliCloudStateDirectory(directory), 'account.json'),
-    JSON.stringify({ resource, issuer: PREVIEW_ISSUER, keyringService: 'cli' }),
+    JSON.stringify({ resource, issuer: ISSUER, keyringService: 'cli' }),
   );
 }
 
-function previewServer(revokeStatus: () => number) {
+function issuerServer(revokeStatus: () => number) {
   const revoked: string[] = [];
   let signInNonce: string | null = null;
   const fetchImpl: NonNullable<Parameters<typeof createNativeAccountAuth>[0]['fetchImpl']> = async (
@@ -305,29 +305,29 @@ function previewServer(revokeStatus: () => number) {
     if (discovered)
       return Response.json({
         resource: `${discovered[1]}/mcp`,
-        authorization_servers: [PREVIEW_ISSUER],
+        authorization_servers: [ISSUER],
       });
-    if (url === `${PREVIEW_ISSUER}/.well-known/openid-configuration`)
+    if (url === `${ISSUER}/.well-known/openid-configuration`)
       return Response.json({
-        issuer: PREVIEW_ISSUER,
-        authorization_endpoint: `${PREVIEW_ISSUER}/authorize`,
-        token_endpoint: `${PREVIEW_ISSUER}/token`,
-        revocation_endpoint: `${PREVIEW_ISSUER}/revoke`,
+        issuer: ISSUER,
+        authorization_endpoint: `${ISSUER}/authorize`,
+        token_endpoint: `${ISSUER}/token`,
+        revocation_endpoint: `${ISSUER}/revoke`,
         code_challenge_methods_supported: ['S256'],
       });
     const form = new URLSearchParams(String(init?.body));
-    if (url === `${PREVIEW_ISSUER}/revoke`) {
+    if (url === `${ISSUER}/revoke`) {
       revoked.push(form.get('token') ?? '');
       return new Response(null, { status: revokeStatus() });
     }
-    if (url === `${PREVIEW_ISSUER}/token`)
+    if (url === `${ISSUER}/token`)
       return Response.json({
         access_token: 'new-access',
         refresh_token: 'new-refresh',
         expires_in: 600,
         id_token: `header.${Buffer.from(
           JSON.stringify({
-            iss: PREVIEW_ISSUER,
+            iss: ISSUER,
             aud: form.get('client_id'),
             exp: Math.floor(Date.now() / 1000) + 3600,
             sub: 'usr_clisignin001',
@@ -339,17 +339,17 @@ function previewServer(revokeStatus: () => number) {
   };
   const openExternal = async (url: string) => {
     const authorization = new URL(url);
-    expect(`${authorization.origin}${authorization.pathname}`).toBe(`${PREVIEW_ISSUER}/authorize`);
+    expect(`${authorization.origin}${authorization.pathname}`).toBe(`${ISSUER}/authorize`);
     expect(authorization.searchParams.get('client_id')).toBe('ok-cli');
     signInNonce = authorization.searchParams.get('nonce');
   };
   return { fetchImpl, openExternal, revoked };
 }
 
-function previewCli(
+function issuerCli(
   directory: string,
   store: CloudCredentialStore,
-  { fetchImpl, openExternal }: ReturnType<typeof previewServer>,
+  { fetchImpl, openExternal }: ReturnType<typeof issuerServer>,
   clearRetiredSignIn: (service: string) => Promise<{ removed: number }> = async () => ({
     removed: 0,
   }),
@@ -382,14 +382,14 @@ it.each([200, 401, 503])(
     const resource = `${SERVER_A}/v1/mcp`;
     const { records, store } = revocationStore({ [resource]: signedIn('old-refresh') });
     await writeCliPointer(directory, resource);
-    const server = previewServer(() => status);
-    const auth = previewCli(directory, store, server);
+    const server = issuerServer(() => status);
+    const auth = issuerCli(directory, store, server);
     refreshDiscoverySkill(
       directory,
       () => undefined,
       {
         kind: 'complete',
-        account: `${PREVIEW_ISSUER}|${resource}|user-a`,
+        account: `${ISSUER}|${resource}|user-a`,
         projects: [{ name: 'wine' }],
       },
       brainCliProductName(),
@@ -411,12 +411,12 @@ it('signs in to another server while the previous server still holds a pending r
   const previous = `${SERVER_A}/v1/mcp`;
   const { records, store } = revocationStore({ [previous]: pendingRevocation('a-refresh') });
   await writeCliPointer(directory, previous);
-  const server = previewServer(() => 503);
-  const auth = previewCli(directory, store, server);
+  const server = issuerServer(() => 503);
+  const auth = issuerCli(directory, store, server);
   await expect(auth.login(SERVER_B)).resolves.toBe(true);
   expect(readCliCloudPointer(directory)?.resource).toBe(`${SERVER_B}/v1/mcp`);
   expect(records.get(previous)?.pendingRevocation).toEqual({
-    endpoint: `${PREVIEW_ISSUER}/revoke`,
+    endpoint: `${ISSUER}/revoke`,
   });
   expect(records.get(`${SERVER_B}/v1/mcp`)).toMatchObject({ refreshToken: 'new-refresh' });
   expect(server.revoked).toEqual(['a-refresh']);
@@ -432,8 +432,8 @@ it("a later status run retries another server's pending revocation and clears it
   });
   await writeCliPointer(directory, current);
   let revokeStatus = 503;
-  const server = previewServer(() => revokeStatus);
-  const auth = previewCli(directory, store, server);
+  const server = issuerServer(() => revokeStatus);
+  const auth = issuerCli(directory, store, server);
   expect(await auth.status()).toMatchObject({ status: 'signed-in' });
   expect(server.revoked).toEqual(['a-refresh']);
   expect(records.get(previous)?.pendingRevocation).toBeDefined();
@@ -453,8 +453,8 @@ it("token and pointer lookups, which brain commands and the MCP bridge make per 
     [current]: signedIn('b-refresh'),
   });
   await writeCliPointer(directory, current);
-  const server = previewServer(() => 200);
-  const auth = previewCli(directory, store, server);
+  const server = issuerServer(() => 200);
+  const auth = issuerCli(directory, store, server);
   expect(await auth.pointer()).toMatchObject({ resource: current });
   expect(await auth.token(current)).toMatchObject({ token: 'new-access' });
   expect(server.revoked).toEqual([]);
@@ -467,10 +467,10 @@ it.each(['token request', 'login'] as const)(
     const directory = await home();
     const resource = `${SERVER_B}/v1/mcp`;
     const { store } = revocationStore({ [resource]: signedIn('old-refresh') });
-    const auth = previewCli(
+    const auth = issuerCli(
       directory,
       store,
-      previewServer(() => 200),
+      issuerServer(() => 200),
     );
     expect(await auth.pointer()).toMatchObject({ resource });
     const path = cliCloudPointerPath(directory);
@@ -488,10 +488,10 @@ it('logout also deletes the sign-in an earlier version saved under the hyphenate
   const { store } = revocationStore({ [resource]: signedIn('old-refresh') });
   await writeCliPointer(directory, resource);
   const cleared: string[] = [];
-  const auth = previewCli(
+  const auth = issuerCli(
     directory,
     store,
-    previewServer(() => 200),
+    issuerServer(() => 200),
     async (service) => {
       cleared.push(service);
       return { removed: 1 };
@@ -514,8 +514,8 @@ it('logout keeps exiting pending while any revocation is still pending, and repo
   });
   await writeCliPointer(directory, current);
   let revokeStatus = 503;
-  const server = previewServer(() => revokeStatus);
-  const auth = previewCli(directory, store, server);
+  const server = issuerServer(() => revokeStatus);
+  const auth = issuerCli(directory, store, server);
   expect(await auth.logout()).toBe('pending');
   expect(readCliCloudPointer(directory)).toBeUndefined();
   expect(await auth.logout()).toBe('pending');
@@ -531,7 +531,7 @@ it('a pointer lookup returns the saved CLI pointer when the credential store can
   const resource = `${SERVER_B}/v1/mcp`;
   const { store } = revocationStore({ [resource]: signedIn('b-refresh') });
   await writeCliPointer(directory, resource);
-  const auth = previewCli(
+  const auth = issuerCli(
     directory,
     {
       ...store,
@@ -539,7 +539,7 @@ it('a pointer lookup returns the saved CLI pointer when the credential store can
         throw new CloudKeyringUnavailableError(new Error('no secret service'));
       },
     },
-    previewServer(() => 200),
+    issuerServer(() => 200),
   );
   expect(await auth.pointer()).toMatchObject({ resource });
 });
@@ -549,7 +549,7 @@ it('keeps a CLI pointer whose saved sign-in the credential store cannot read, as
   const resource = `${SERVER_B}/v1/mcp`;
   const { store } = revocationStore({});
   await writeCliPointer(directory, resource);
-  const auth = previewCli(
+  const auth = issuerCli(
     directory,
     {
       ...store,
@@ -557,7 +557,7 @@ it('keeps a CLI pointer whose saved sign-in the credential store cannot read, as
         throw new CloudKeyringReadError(new Error('keychain access denied'), true);
       },
     },
-    previewServer(() => 200),
+    issuerServer(() => 200),
   );
   expect(await auth.pointer()).toMatchObject({ resource });
 });
@@ -646,7 +646,7 @@ it('a CLI login clears cached brain names, so an account switch on the same Clou
 async function browserLoginFixture(launch: (done: (error: Error | null) => void) => () => void) {
   const directory = await home();
   const origin = 'https://cloud.example';
-  const issuer = 'https://cp.preview.inkeep.com/auth';
+  const issuer = 'https://control.inkeep.com/auth';
   const resource = `${origin}/v1/mcp`;
   const code = Promise.withResolvers<string>();
   const waiting = Promise.withResolvers<void>();
@@ -801,7 +801,7 @@ it.each([true, false])(
   'keeps deferred-logout state, without adopting it as the CLI sign-in, until revocation succeeds (available: %s)',
   async (available) => {
     const directory = await home();
-    const issuer = 'https://cp.preview.inkeep.com/auth';
+    const issuer = 'https://control.inkeep.com/auth';
     const resource = 'https://cloud.example/v1/mcp';
     let record: StoredCloudCredential | null = {
       clientId: 'cli-client',
@@ -866,7 +866,7 @@ it.each([false, true])(
   async (restart) => {
     const directory = await home();
     const origin = 'https://cloud.example';
-    const issuer = 'https://cp.preview.inkeep.com/auth';
+    const issuer = 'https://control.inkeep.com/auth';
     const legacyResource = `${origin}/projects/00000000-0000-0000-0000-000000000001`;
     const records = new Map<string, StoredCloudCredential>([
       [

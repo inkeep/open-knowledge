@@ -57,7 +57,7 @@ export default {
     'mkfifo', // named-pipe creation — keepalive-orphan-reaping.test.ts
     'swift',
     'xdg-mime', // Linux default-app query — desktop ipc-handlers.ts
-    'ssh-keygen', // ephemeral VM keypair — lume-qa lume-orchestrator.ts
+    'ssh-keygen',
     'mkcert',
     'rustup',
     'magick',

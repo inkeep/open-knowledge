@@ -28,7 +28,7 @@ run-name: ${{ inputs.sha && format('Beta cut at {0}', inputs.sha) || '' }}
 # repository_dispatch model, which suffered an off-by-one: the dispatch
 # from agents-private fired before Copybara's mirror push landed, so
 # inkeep/openknowledge/main HEAD was still the previous import when checkout resolved
-# `github.sha`, tagging the wrong commit (Linear PRD-6701).
+# `github.sha`, tagging the wrong commit.
 #
 # Inertia's dispatch does not reopen that off-by-one: it never tags the
 # HEAD the run happens to see. It names the commit in the `sha` input,
@@ -347,8 +347,7 @@ jobs:
           #   point release tags.
           # push / workflow_dispatch (beta path): no client_payload — fall
           #   through to cut-commit's ref: github.sha, which IS the
-          #   just-pushed Copybara import for `push` events (no race; this
-          #   is the off-by-one fix from Linear PRD-6701), or the sha input
+          #   just-pushed Copybara import for `push` events, or the sha input
           #   of a dispatch, already checked to be on main.
           ref: ${{ github.event.client_payload.ref || needs.cut-commit.outputs.ref || github.sha }}
 

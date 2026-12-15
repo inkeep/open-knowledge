@@ -30,7 +30,7 @@ import type { CloudRuntime } from './types.ts';
 
 const ORIGIN = 'https://worker.example.com';
 const RESOURCE = `${ORIGIN}/v1/mcp`;
-const ISSUER = 'https://cp.preview.inkeep.com/auth';
+const ISSUER = 'https://control.inkeep.com/auth';
 
 function idToken(claims: Record<string, unknown>): string {
   return `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;

@@ -17,7 +17,7 @@ function baseDeps(overrides: Partial<DetectDeps> = {}): DetectDeps {
     execPath: '/usr/local/bin/node',
     isTTY: true,
     statSync: () => null,
-    homeDir: '/Users/andrew',
+    homeDir: '/Users/tester',
     ...overrides,
   };
 }
@@ -27,10 +27,10 @@ function statForFile(path: string): DetectDeps['statSync'] {
 }
 
 const APP_EXEC = '/Applications/OpenKnowledge.app/Contents/MacOS/OpenKnowledge';
-const HOME_EXEC = '/Users/andrew/Applications/OpenKnowledge.app/Contents/MacOS/OpenKnowledge';
+const HOME_EXEC = '/Users/tester/Applications/OpenKnowledge.app/Contents/MacOS/OpenKnowledge';
 const BETA_APP_EXEC = '/Applications/OpenKnowledge Beta.app/Contents/MacOS/OpenKnowledge Beta';
 const HOME_BETA_APP_EXEC =
-  '/Users/andrew/Applications/OpenKnowledge Beta.app/Contents/MacOS/OpenKnowledge Beta';
+  '/Users/tester/Applications/OpenKnowledge Beta.app/Contents/MacOS/OpenKnowledge Beta';
 
 describe('detectDesktop — platform gate (FR10)', () => {
   test('unknown platform → unsupported-platform', () => {
@@ -361,7 +361,7 @@ describe('detectDesktop — bundle resolution (FR10 D2 a/b/c)', () => {
   test('darwin + bundle only in ~/Applications → available, home path', () => {
     const result = detectDesktop(baseDeps({ statSync: statForFile(HOME_EXEC) }));
     expect(result.available).toBe(true);
-    expect(result.bundlePath).toBe('/Users/andrew/Applications/OpenKnowledge.app');
+    expect(result.bundlePath).toBe('/Users/tester/Applications/OpenKnowledge.app');
   });
 
   test('darwin + only Beta in /Applications → available', () => {

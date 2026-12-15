@@ -442,7 +442,7 @@ jobs:
           rustup toolchain install --no-self-update
           rustc -vV
 
-      # PRD-6650: no release commits a version (release.yml's header
+      # No release commits a version (release.yml's header
       # describes the transient override), so workspace package.json
       # files on disk at the tagged SHA always lag the release tag.
       # `tsdown` inlines `import pkgJson from "../package.json"` into
@@ -619,7 +619,7 @@ jobs:
             echo "packages/app/package.json defines no i18n:compile script, so this build compiles no i18n catalogs"
           fi
 
-      # PRD-6650: same override as prepare, for the workspace build THIS job
+      # Same override as prepare, for the workspace build THIS job
       # does (the mac job stays self-contained on the proven signed-DMG path
       # rather than consuming the ubuntu-built bundle — see the prepare job's
       # header). Mirrors release.yml exactly so the workflows stay in lockstep.
@@ -891,7 +891,7 @@ jobs:
           # own metadata. But it does NOT reach the CLI bundle's
           # compile-time-inlined PACKAGE_VERSION, which is baked in at Build
           # time, so the workspace-wide on-disk override step above is what
-          # makes it match the tag. See PRD-6650.
+          # makes it match the tag.
           set -euo pipefail
           WRAPPER="${RUNNER_TEMP}/retry-transient.mjs"
           WRAPPER_TMP="${WRAPPER}.tmp.$$"

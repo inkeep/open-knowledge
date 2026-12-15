@@ -16,7 +16,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-const ISSUER = 'https://cp.preview.inkeep.com/auth';
+const ISSUER = 'https://cp.example.com/auth';
 const NOW = 1_000_000;
 
 function idToken(claims: Record<string, unknown>): string {
@@ -62,13 +62,13 @@ describe('buildAuthorizeUrl', () => {
     (clientId) => {
       const url = new URL(
         buildAuthorizeUrl({
-          authorizationEndpoint: 'https://cp.preview.inkeep.com/auth/oauth2/authorize',
+          authorizationEndpoint: 'https://cp.example.com/auth/oauth2/authorize',
           clientId,
           redirectUri: 'http://127.0.0.1:51234/callback',
           state: 'state-1',
           nonce: 'nonce-1',
           codeChallenge: 'challenge-1',
-          resource: 'https://cp.preview.inkeep.com/v1',
+          resource: 'https://cp.example.com/v1',
           scope: 'openid profile email offline_access',
         }),
       );
@@ -78,14 +78,14 @@ describe('buildAuthorizeUrl', () => {
       expect(url.searchParams.get('code_challenge')).toBe('challenge-1');
       expect(url.searchParams.get('state')).toBe('state-1');
       expect(url.searchParams.get('nonce')).toBe('nonce-1');
-      expect(url.searchParams.getAll('resource')).toEqual(['https://cp.preview.inkeep.com/v1']);
+      expect(url.searchParams.getAll('resource')).toEqual(['https://cp.example.com/v1']);
       expect(url.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:51234/callback');
     },
   );
 });
 
 describe('token requests', () => {
-  const tokenEndpoint = 'https://cp.preview.inkeep.com/auth/oauth2/token';
+  const tokenEndpoint = 'https://cp.example.com/auth/oauth2/token';
 
   const exchange = (answer: Record<string, unknown>) =>
     exchangeCode({
@@ -96,7 +96,7 @@ describe('token requests', () => {
       codeVerifier: 'verifier-1',
       nonce: 'nonce-1',
       redirectUri: 'http://127.0.0.1:5000/callback',
-      resource: 'https://cp.preview.inkeep.com/v1',
+      resource: 'https://cp.example.com/v1',
       now: () => NOW,
       fetchImpl: () => Promise.resolve(jsonResponse({ access_token: 'at', ...answer })),
     });
@@ -108,7 +108,7 @@ describe('token requests', () => {
       clientId: 'ok-desktop',
       accountId: 'usr_signedin0001',
       refreshToken: 'rt-old',
-      resource: 'https://cp.preview.inkeep.com/v1',
+      resource: 'https://cp.example.com/v1',
       now: () => NOW,
       fetchImpl: () => Promise.resolve(jsonResponse({ access_token: 'at-2', ...answer })),
     });
@@ -123,7 +123,7 @@ describe('token requests', () => {
       codeVerifier: 'verifier-1',
       nonce: 'nonce-1',
       redirectUri: 'http://127.0.0.1:5000/callback',
-      resource: 'https://cp.preview.inkeep.com/v1',
+      resource: 'https://cp.example.com/v1',
       now: () => NOW,
       fetchImpl: (_url, init) => {
         sentBody = String(init?.body ?? '');
@@ -142,7 +142,7 @@ describe('token requests', () => {
     expect(form.get('grant_type')).toBe('authorization_code');
     expect(form.get('client_id')).toBe('ok-desktop');
     expect(form.get('code_verifier')).toBe('verifier-1');
-    expect(form.get('resource')).toBe('https://cp.preview.inkeep.com/v1');
+    expect(form.get('resource')).toBe('https://cp.example.com/v1');
     expect(form.get('client_secret')).toBeNull();
     expect(tokens).toMatchObject({ accessToken: 'at', refreshToken: 'rt', expiresAt: 1_600_000 });
   });
@@ -224,7 +224,7 @@ describe('token requests', () => {
         clientId: 'ok-desktop',
         accountId: 'usr_signedin0001',
         refreshToken: 'rt',
-        resource: 'https://cp.preview.inkeep.com/v1',
+        resource: 'https://cp.example.com/v1',
         fetchImpl: () => Promise.resolve(jsonResponse({ error: 'invalid_grant' }, 400)),
       }),
     ).rejects.toMatchObject({ code: 'refresh-token-invalid' });
@@ -238,7 +238,7 @@ describe('token requests', () => {
         clientId: 'ok-desktop',
         accountId: 'usr_signedin0001',
         refreshToken: 'rt',
-        resource: 'https://cp.preview.inkeep.com/v1',
+        resource: 'https://cp.example.com/v1',
         fetchImpl: () => Promise.reject(new Error('ECONNRESET')),
       }),
     ).rejects.toMatchObject({ code: 'token-refresh-failed' });
@@ -251,7 +251,7 @@ describe('token requests', () => {
       clientId: 'ok-desktop',
       accountId: 'usr_signedin0001',
       refreshToken: 'rt-old',
-      resource: 'https://cp.preview.inkeep.com/v1',
+      resource: 'https://cp.example.com/v1',
       now: () => 0,
       fetchImpl: () =>
         Promise.resolve(
@@ -269,7 +269,7 @@ describe('token requests', () => {
       clientId: 'ok-desktop',
       accountId: 'usr_signedin0001',
       refreshToken: 'rt-old',
-      resource: 'https://cp.preview.inkeep.com/v1',
+      resource: 'https://cp.example.com/v1',
       now: () => 0,
       fetchImpl: () =>
         Promise.resolve(jsonResponse({ access_token: 'at-2', refresh_token: 'rt-new' })),
@@ -281,7 +281,7 @@ describe('token requests', () => {
 describe('revokeRefreshToken', () => {
   it('reports a skipped revocation when the server demands client auth', async () => {
     const outcome = await revokeRefreshToken({
-      revocationEndpoint: 'https://cp.preview.inkeep.com/auth/oauth2/revoke',
+      revocationEndpoint: 'https://cp.example.com/auth/oauth2/revoke',
       clientId: 'ok-desktop',
       refreshToken: 'rt',
       fetchImpl: () => Promise.resolve(new Response('', { status: 401 })),

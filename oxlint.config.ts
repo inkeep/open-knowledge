@@ -301,7 +301,7 @@ const REMOTE_PLACEHOLDER_IMAGE =
 const noRemotePlaceholderImages = {
   selector: `Literal[value=${REMOTE_PLACEHOLDER_IMAGE}], TemplateElement[value.raw=${REMOTE_PLACEHOLDER_IMAGE}]`,
   message:
-    'A remote placeholder image fails offline and its load time varies (PRD-8532). Write a local fixture under tests/stress/_fixtures and wait with waitForImageDecoded from the ./_helpers barrel instead.',
+    'A remote placeholder image fails offline and its load time varies. Write a local fixture under tests/stress/_fixtures and wait with waitForImageDecoded from the ./_helpers barrel instead.',
 };
 
 const playwrightFixedWaitBan = {

@@ -1870,14 +1870,14 @@ describe('staleNpxCacheEntry', () => {
   const npm11 = [
     'npm error code ENOENT',
     'npm error syscall open',
-    'npm error path /Users/andrew/.npm/_npx/4142609e2aa780f6/package.json',
+    'npm error path /Users/tester/.npm/_npx/0123456789abcdef/package.json',
     'npm error errno -2',
-    "npm error enoent Could not read package.json: Error: ENOENT: no such file or directory, open '/Users/andrew/.npm/_npx/4142609e2aa780f6/package.json'",
+    "npm error enoent Could not read package.json: Error: ENOENT: no such file or directory, open '/Users/tester/.npm/_npx/0123456789abcdef/package.json'",
     'npm error enoent This is related to npm not being able to find a file.',
   ].join('\n');
 
   test('names the npx cache entry npm could not read', () => {
-    expect(staleNpxCacheEntry(npm11)).toBe('/Users/andrew/.npm/_npx/4142609e2aa780f6');
+    expect(staleNpxCacheEntry(npm11)).toBe('/Users/tester/.npm/_npx/0123456789abcdef');
   });
 
   test('reads the older npm ERR! spelling and a Windows cache path', () => {
@@ -1897,27 +1897,27 @@ describe('staleNpxCacheEntry', () => {
   test.each([
     [
       'a failure other than ENOENT',
-      'npm error code E401\nnpm error path /Users/andrew/.npm/_npx/4142609e2aa780f6/package.json',
+      'npm error code E401\nnpm error path /Users/tester/.npm/_npx/0123456789abcdef/package.json',
     ],
     [
       'a path outside the npx cache',
-      'npm error code ENOENT\nnpm error path /Users/andrew/project/package.json',
+      'npm error code ENOENT\nnpm error path /Users/tester/project/package.json',
     ],
     [
       'a cache entry that is not a hash',
-      'npm error code ENOENT\nnpm error path /Users/andrew/.npm/_npx/not-a-hash/package.json',
+      'npm error code ENOENT\nnpm error path /Users/tester/.npm/_npx/not-a-hash/package.json',
     ],
     [
       'a file other than package.json',
-      'npm error code ENOENT\nnpm error path /Users/andrew/.npm/_npx/4142609e2aa780f6/package-lock.json',
+      'npm error code ENOENT\nnpm error path /Users/tester/.npm/_npx/0123456789abcdef/package-lock.json',
     ],
     [
       'a relative path',
-      'npm error code ENOENT\nnpm error path .npm/_npx/4142609e2aa780f6/package.json',
+      'npm error code ENOENT\nnpm error path .npm/_npx/0123456789abcdef/package.json',
     ],
     [
       'a parent segment',
-      'npm error code ENOENT\nnpm error path /tmp/../_npx/4142609e2aa780f6/package.json',
+      'npm error code ENOENT\nnpm error path /tmp/../_npx/0123456789abcdef/package.json',
     ],
   ])('ignores %s', (_label, detail) => {
     expect(staleNpxCacheEntry(detail)).toBeNull();
@@ -1959,7 +1959,7 @@ describe('npxInstallRefused', () => {
   test.each([
     [
       'a missing file',
-      "npm error code ENOENT\nnpm error syscall open\nnpm error path /Users/andrew/.npm/_npx/4142609e2aa780f6/package.json\nnpm error enoent Could not read package.json: Error: ENOENT: no such file or directory, open '/Users/andrew/.npm/_npx/4142609e2aa780f6/package.json'",
+      "npm error code ENOENT\nnpm error syscall open\nnpm error path /Users/tester/.npm/_npx/0123456789abcdef/package.json\nnpm error enoent Could not read package.json: Error: ENOENT: no such file or directory, open '/Users/tester/.npm/_npx/0123456789abcdef/package.json'",
     ],
     ['a missing version', 'npm error code ETARGET\nnpm error notarget No matching version found'],
   ])('ignores %s', (_label, detail) => {
@@ -1974,12 +1974,12 @@ test('diagnostic stderr hands each kept line to the raw inspector before redacti
     (line) => lines.push(line),
     (line) => raw.push(line),
   );
-  capture.write('npm error path /Users/andrew/.npm/_npx/4142609e2aa780f6/package.json\n');
+  capture.write('npm error path /Users/tester/.npm/_npx/0123456789abcdef/package.json\n');
   capture.write(`https://alice:${'x'.repeat(16_000)}\n`);
   capture.end();
-  expect(raw).toEqual(['npm error path /Users/andrew/.npm/_npx/4142609e2aa780f6/package.json']);
+  expect(raw).toEqual(['npm error path /Users/tester/.npm/_npx/0123456789abcdef/package.json']);
   expect(lines).toEqual([
-    'npm error path ~/.npm/_npx/4142609e2aa780f6/package.json',
+    'npm error path ~/.npm/_npx/0123456789abcdef/package.json',
     '[oversized diagnostic line omitted]',
   ]);
 });

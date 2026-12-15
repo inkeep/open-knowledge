@@ -24,8 +24,8 @@ function Tooltips({ children }: { children: ReactNode }) {
   return <TooltipProvider delayDuration={0}>{children}</TooltipProvider>;
 }
 
-const LAUNCH_TRACKER = 'projects/ok-cloud/launch-tracker';
-const LAUNCH_TRACKER_PATH = storedDocumentPath('projects/ok-cloud/launch-tracker.md');
+const LAUNCH_TRACKER = 'projects/atlas/launch-tracker';
+const LAUNCH_TRACKER_PATH = storedDocumentPath('projects/atlas/launch-tracker.md');
 
 function listDocument(docName: string, path: string): void {
   onTestFinished(showSoleDocument(docName, storedDocumentPath(path)));

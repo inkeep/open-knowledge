@@ -91,7 +91,7 @@ describe('brainPathPrefix', () => {
     expect(brainPathPrefix('')).toBeNull();
     expect(brainPathPrefix('/acme')).toBeNull();
     expect(brainPathPrefix('/projects')).toBeNull();
-    expect(brainPathPrefix('/Users/andrew/repo/dist/index.html')).toBeNull();
+    expect(brainPathPrefix('/Users/tester/repo/dist/index.html')).toBeNull();
   });
 });
 
