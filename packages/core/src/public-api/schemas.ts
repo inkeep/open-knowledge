@@ -961,6 +961,68 @@ export const InvitationCreationSchema = closedResponseUnion(
   ]),
 );
 
+const InvitedBySchema = UserSchema.meta({
+  description: 'The person who most recently sent, resent or changed the invitation.',
+});
+
+const SentWorkspaceInvitationSchema = z
+  .strictObject({
+    kind: z.literal('workspace').meta({ description: invitationKindDescription }),
+    id: InvitationIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    email: emailSchema('Invited email address, lowercased.'),
+    role: InvitationWorkspaceRoleSchema,
+    status: InvitationStatusSchema,
+    invitedBy: InvitedBySchema,
+    createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
+    expiresAt: InvitationExpirySchema,
+    brains: InvitationBrainsSchema,
+  })
+  .meta({
+    id: 'SentWorkspaceInvitation',
+    description: 'A workspace invitation, as the workspace that sent it sees it.',
+  });
+
+const SentDocumentInvitationSchema = FileInvitationManagementSchema.extend({
+  invitedBy: InvitedBySchema,
+}).meta({
+  id: 'SentDocumentInvitation',
+  description: 'A document invitation, as the workspace that sent it sees it.',
+});
+
+export const SentInvitationSchema = responseUnion(
+  z.discriminatedUnion('kind', [SentWorkspaceInvitationSchema, SentDocumentInvitationSchema]),
+  {
+    id: 'SentInvitation',
+    description:
+      'An invitation the workspace sent, to the workspace or to one document. `kind` says which. Keep invitations of unfamiliar kinds without offering actions for them.',
+  },
+);
+
+export const InvitationResendSchema = responseUnion(
+  z.discriminatedUnion('kind', [
+    SentWorkspaceInvitationSchema.extend({
+      invitationUrl: z.url().meta({
+        description: 'Browser link the invited person opens to review and accept.',
+        examples: ['https://example.com/invitations/opaque'],
+      }),
+      emailDelivery: InvitationEmailDeliverySchema,
+    }).meta({ id: 'WorkspaceInvitationResend', description: 'The resent workspace invitation.' }),
+    SentDocumentInvitationSchema.extend({
+      invitationUrl: z.url().meta({
+        description:
+          'Recipient-bound link containing a new secret token that replaces the old one. Do not log or publish it.',
+      }),
+      emailDelivery: InvitationEmailDeliverySchema,
+    }).meta({ id: 'DocumentInvitationResend', description: 'The resent document invitation.' }),
+  ]),
+  {
+    id: 'InvitationResend',
+    description:
+      'The resent invitation, with its link and the email outcome. Reads of the invitation never return the link.',
+  },
+);
+
 export const InvitationKindSchema = z.enum(['workspace', 'document', 'all']).meta({
   description: 'Workspace membership, document-only access, or both kinds.',
 });

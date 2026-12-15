@@ -375,6 +375,10 @@
     "rules": ["reply-enum-declared"],
     "reason": "The value list under `not` in `UnknownFileReference` names the kinds `FileReference` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
   },
+  "public enum[\"UnknownInvitationResend\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The enum under `not` excludes the known kinds from `UnknownInvitationResend`. It lists values that this branch cannot return."
+  },
   "public enum[\"UnknownListedInvitation\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The value list under `not` in `UnknownListedInvitation` names the kinds `ListedInvitation` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
@@ -386,6 +390,10 @@
   "public enum[\"UnknownSearchItem\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The value list under `not` in `UnknownSearchItem` names the kinds `SearchItem` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
+  },
+  "public enum[\"UnknownSentInvitation\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The enum under `not` excludes the known kinds from `UnknownSentInvitation`. It lists values that this branch cannot return."
   },
   "public enum[\"UnknownTrashEntry\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
@@ -739,6 +747,10 @@
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownFileReference` is the branch the open union `FileReference` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
   },
+  "public kind[\"UnknownInvitationResend\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownInvitationResend` accepts any future invitation kind outside the workspace and document variants of `InvitationResend`, so its kind cannot be a single literal."
+  },
   "public kind[\"UnknownListedInvitation\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownListedInvitation` is the branch the open union `ListedInvitation` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
@@ -750,6 +762,10 @@
   "public kind[\"UnknownSearchItem\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownSearchItem` is the branch the open union `SearchItem` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"UnknownSentInvitation\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownSentInvitation` accepts any future invitation kind outside the workspace and document variants of `SentInvitation`, so its kind cannot be a single literal."
   },
   "public kind[\"UnknownTrashEntry\"]": {
     "rules": ["kind-is-discriminator"],
@@ -799,6 +815,10 @@
     "rules": ["record-has-id"],
     "reason": "Each brain selection on `ReceivedInvitation` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this rule was added."
   },
+  "public record[\"brainId\"][\"SentWorkspaceInvitation\"][\"properties/brains/items\"]": {
+    "rules": ["record-has-id"],
+    "reason": "Each brain selection on `SentWorkspaceInvitation` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this schema was added."
+  },
   "public record[\"brainId\"][\"WorkspaceInvitation\"][\"properties/brains/items\"]": {
     "rules": ["record-has-id"],
     "reason": "Each brain selection on `WorkspaceInvitation` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this rule was added."
@@ -834,6 +854,10 @@
   "public repeated[\"schema\"][\"BrainSettings\"][\"properties/settings\"]": {
     "rules": ["shared-components"],
     "reason": "`BrainSettings` repeats its `properties/settings` schema elsewhere in the public document. Registering it would move a location another rule's backlog lists by place."
+  },
+  "public repeated[\"schema\"][\"WorkspaceInvitation\"][\"properties/brains\"]": {
+    "rules": ["shared-components"],
+    "reason": "`SentWorkspaceInvitation` and `WorkspaceInvitationResend` repeat the brain selections of `WorkspaceInvitation`, which the flat invitation routes and the invitation lists still answer. Sharing them as a component now would change those existing answers' published schemas; when `WorkspaceInvitation` retires with the flat routes, the two remaining copies are shared as one component."
   },
   "public repeated[\"schema\"][\"WorkspaceInvitationCreationRequest\"][\"properties/brains/items\"]": {
     "rules": ["shared-components"],
@@ -895,6 +919,10 @@
     "rules": ["union-kind-discriminator"],
     "reason": "`FileReference` is an open union: besides one branch per listed kind it has `UnknownFileReference`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
   },
+  "public union[\"InvitationResend\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`InvitationResend` is open. Its `UnknownInvitationResend` branch excludes both declared kinds so that a client can retain a later kind without treating it as either known variant."
+  },
   "public union[\"ListedInvitation\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`ListedInvitation` is an open union: besides one branch per listed kind it has `UnknownListedInvitation`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
@@ -907,6 +935,10 @@
     "rules": ["union-kind-discriminator"],
     "reason": "`SearchItem` is an open union: besides one branch per listed kind it has `UnknownSearchItem`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
   },
+  "public union[\"SentInvitation\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`SentInvitation` is open. Its `UnknownSentInvitation` branch excludes both declared kinds so that a client can retain a later kind without treating it as either known variant."
+  },
   "public union[\"TrashEntry\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`TrashEntry` is an open union: besides one branch per listed kind it has `UnknownTrashEntry`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
@@ -918,6 +950,10 @@
   "public workspaces_companyDomains_get": {
     "rules": ["get-has-id"],
     "reason": "Answers `WorkspaceCompanyDomain`, the record `workspaces_companyDomains_list` lists, which is named by its `domain`, with no `id`. Listed when this operation was added."
+  },
+  "public workspaces_invitations_get": {
+    "rules": ["get-has-list"],
+    "reason": "Answers `SentInvitation`, the sender's view with `role`, `workspaceId` and `invitedBy`, while `workspaces_invitations_list` still lists `ListedInvitation` with `workspaceRole`. The list moves to the same view in the follow-up that retires the flat invitation routes. Listed when this operation was added."
   },
   "public workspaces_invitations_list": {
     "rules": ["list-has-get"],
