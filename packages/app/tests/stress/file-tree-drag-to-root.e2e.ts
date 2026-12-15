@@ -54,21 +54,21 @@ test.describe('file-tree drag-to-root (PRD-7043)', () => {
         const id = session.panes?.[0]?.activeTabId;
         return { id, name: session.tabAddresses?.[id] };
       }, sessionKey);
-    await expect.poll(active).toMatchObject({ name: 'parent/child/note' });
+    await expect.poll(active).toMatchObject({ name: 'parent/child/note.md' });
     const before = await active();
 
     await dragTreeRowToEmptyRootArea(page, 'parent/child', true);
 
     await expectDocNames(workerServer.baseURL, {
-      present: 'child/note',
-      absent: 'parent/child/note',
+      present: 'child/note.md',
+      absent: 'parent/child/note.md',
     });
 
     await expect(page).toHaveURL(/#\/child\/note\.md$/);
-    await expect.poll(active).toEqual({ id: before.id, name: 'child/note' });
+    await expect.poll(active).toEqual({ id: before.id, name: 'child/note.md' });
     await page.reload();
     await expect(page).toHaveURL(/#\/child\/note\.md$/);
-    await expect.poll(active).toEqual({ id: before.id, name: 'child/note' });
+    await expect.poll(active).toEqual({ id: before.id, name: 'child/note.md' });
 
     await expect(sidebar.locator('[role="treeitem"][data-item-path="child/"]')).toBeVisible({
       timeout: 10_000,
@@ -100,7 +100,7 @@ test.describe('file-tree drag-to-root (PRD-7043)', () => {
 
     await dragTreeRowToEmptyRootArea(page, 'folder/note', false);
 
-    await expectDocNames(workerServer.baseURL, { present: 'note', absent: 'folder/note' });
+    await expectDocNames(workerServer.baseURL, { present: 'note.md', absent: 'folder/note.md' });
 
     await expect(sidebar.locator('[role="treeitem"][data-item-path="note.md"]')).toBeVisible({
       timeout: 10_000,

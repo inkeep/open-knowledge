@@ -508,8 +508,8 @@ describe('cross-consumer divergence ledger', () => {
   ])('the inner link wins in %s', (line, definition, use, target, outer) => {
     const markdown = definition ? `${line}\n\n${definition}` : line;
     expect
-      .soft(extractMarkdownLinksFromMarkdown(markdown, 'Index').map((link) => link.target))
-      .toEqual([target]);
+      .soft(extractMarkdownLinksFromMarkdown(markdown, 'Index.md').map((link) => link.target))
+      .toEqual([`${target}.md`]);
     expect
       .soft(
         extractLocalTargetOccurrences(markdown).map(({ href, range }) => [
@@ -519,10 +519,16 @@ describe('cross-consumer divergence ledger', () => {
       )
       .toEqual([[`${target}.md`, use]]);
     expect
-      .soft(rewriteMarkdownLinksForDocumentRename(markdown, 'Index', outer, 'Moved').markdown)
+      .soft(
+        rewriteMarkdownLinksForDocumentRename(markdown, 'Index.md', `${outer}.md`, 'Moved.md')
+          .markdown,
+      )
       .toBe(markdown);
     expect
-      .soft(rewriteMarkdownLinksForDocumentRename(markdown, 'Index', target, 'Moved').markdown)
+      .soft(
+        rewriteMarkdownLinksForDocumentRename(markdown, 'Index.md', `${target}.md`, 'Moved.md')
+          .markdown,
+      )
       .toBe(markdown.replace(`${target}.md`, 'Moved.md'));
   });
 
@@ -535,8 +541,8 @@ describe('cross-consumer divergence ledger', () => {
   ])('unresolved brackets belong to the outer link in %s with "%s"', (line, definition) => {
     const markdown = definition ? `${line}\n\n${definition}` : line;
     expect
-      .soft(extractMarkdownLinksFromMarkdown(markdown, 'Index').map((link) => link.target))
-      .toEqual(['Guide']);
+      .soft(extractMarkdownLinksFromMarkdown(markdown, 'Index.md').map((link) => link.target))
+      .toEqual(['Guide.md']);
     expect
       .soft(
         extractLocalTargetOccurrences(markdown).map(({ href, range }) => [
@@ -546,10 +552,16 @@ describe('cross-consumer divergence ledger', () => {
       )
       .toEqual([['Guide.md', line]]);
     expect
-      .soft(rewriteMarkdownLinksForDocumentRename(markdown, 'Index', 'Guide', 'Moved').markdown)
+      .soft(
+        rewriteMarkdownLinksForDocumentRename(markdown, 'Index.md', 'Guide.md', 'Moved.md')
+          .markdown,
+      )
       .toBe(markdown.replace('Guide.md', 'Moved.md'));
     expect
-      .soft(rewriteMarkdownLinksForDocumentRename(markdown, 'Index', 'Draft', 'Moved').markdown)
+      .soft(
+        rewriteMarkdownLinksForDocumentRename(markdown, 'Index.md', 'Draft.md', 'Moved.md')
+          .markdown,
+      )
       .toBe(markdown);
   });
 

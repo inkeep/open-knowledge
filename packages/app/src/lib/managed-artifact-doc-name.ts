@@ -2,7 +2,6 @@ import {
   parseBrainSkillBundleDoc,
   skillFileLiveDocName,
   skillLiveDocName,
-  stripMdExt,
 } from '@inkeep/openknowledge-core/constants/cc1';
 import type { SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
 
@@ -12,7 +11,7 @@ export function skillEntryLiveDocName(
   skill: Pick<SkillsListEntry, 'scope' | 'name' | 'path' | 'canonicalPath' | 'hostQualifier'>,
 ): string {
   return skill.scope === 'project'
-    ? stripMdExt(skillEntryDocPath(skill))
+    ? skillEntryDocPath(skill)
     : skillLiveDocName(skill.scope, skill.name, skill.hostQualifier);
 }
 
@@ -30,8 +29,7 @@ export function skillEntryFileLiveDocName(
 }
 
 export function brainSkillFileDocName(skillMdPath: string, rel: string): string {
-  const dir = skillMdPath.replace(/(?:^|\/)SKILL(?:\.mdx?)?$/i, '');
-  return dir === '' ? stripMdExt(rel) : `${dir}/${stripMdExt(rel)}`;
+  return `${skillMdPath.slice(0, skillMdPath.lastIndexOf('/') + 1)}${rel}`;
 }
 
 export function parseBrainSkillContentDocName(docName: string): string | null {

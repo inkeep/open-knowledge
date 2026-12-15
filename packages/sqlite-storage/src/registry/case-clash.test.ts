@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type ExecCatalogPlan,
   type ExecCatalogRequest,
@@ -145,11 +146,15 @@ function exec(
 
 describe('document and import destinations', () => {
   test('missing folders never replace a document or an asset and a document cannot replace a folder', async () => {
-    expect(await registry.create('one', '.md', attribution)).toMatchObject({ ok: true });
+    expect(await registry.create(storedDocumentPath('one.md'), attribution)).toMatchObject({
+      ok: true,
+    });
     await storeFile('two.png');
-    expect(await registry.createFolder({ name: 'three.md', attribution })).toEqual({ ok: true });
+    expect(await registry.createFolder({ path: 'three.md', attribution })).toEqual({ ok: true });
     for (const path of ['one.md', 'two.png']) {
-      expect(await registry.create(`${path}/nested/page`, '.md', attribution)).toEqual({
+      expect(
+        await registry.create(storedDocumentPath(`${path}/nested/page.md`), attribution),
+      ).toEqual({
         ok: false,
         reason: 'parent-collision',
       });
@@ -157,9 +162,11 @@ describe('document and import destinations', () => {
         kind: 'name-collision',
       });
     }
-    expect(await registry.create('three', '.md', attribution)).toMatchObject({ ok: false });
+    expect(await registry.create(storedDocumentPath('three.md'), attribution)).toMatchObject({
+      ok: false,
+    });
     expect(folders()).toEqual(['three.md']);
-    expect(registry.list()).toEqual(['one']);
+    expect(registry.list()).toEqual(['one.md']);
   });
 
   test('an import reuses matching bytes only up to the first available name', async () => {
@@ -225,38 +232,44 @@ describe('a name that differs from a sibling only by letter case or Unicode form
   });
 
   test('pages, text documents and folders refuse a case or form variant of any sibling', async () => {
-    expect(await registry.create('Notes', '.md', attribution)).toMatchObject({ ok: true });
-    expect(await registry.create('notes', '.md', attribution)).toEqual({
+    expect(await registry.create(storedDocumentPath('Notes.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    expect(await registry.create(storedDocumentPath('notes.md'), attribution)).toEqual({
       ok: false,
       reason: 'case-clash',
       clashesWith: 'Notes.md',
     });
-    expect(await registry.create('notes', '.mdx', attribution)).toMatchObject({ ok: true });
+    expect(await registry.create(storedDocumentPath('notes.mdx'), attribution)).toMatchObject({
+      ok: true,
+    });
 
     await storeFile('Config.json');
-    expect(await registry.create('config.json', '', attribution)).toEqual({
+    expect(await registry.create(storedDocumentPath('config.json'), attribution)).toEqual({
       ok: false,
       reason: 'case-clash',
       clashesWith: 'Config.json',
     });
 
-    expect(await registry.create(NFC, '.md', attribution)).toMatchObject({ ok: true });
-    expect(await registry.create(NFD, '.md', attribution)).toEqual({
+    expect(await registry.create(storedDocumentPath(`${NFC}.md`), attribution)).toMatchObject({
+      ok: true,
+    });
+    expect(await registry.create(storedDocumentPath(`${NFD}.md`), attribution)).toEqual({
       ok: false,
       reason: 'case-clash',
       clashesWith: `${NFC}.md`,
     });
 
-    expect(await registry.createFolder({ name: 'Docs', attribution })).toEqual({ ok: true });
+    expect(await registry.createFolder({ path: 'Docs', attribution })).toEqual({ ok: true });
     for (const refused of [
-      registry.createFolder({ name: 'docs', attribution }),
-      registry.createFolder({ name: 'docs/deeper', attribution }),
-      registry.create('docs/page', '.md', attribution),
+      registry.createFolder({ path: 'docs', attribution }),
+      registry.createFolder({ path: 'docs/deeper', attribution }),
+      registry.create(storedDocumentPath('docs/page.md'), attribution),
       createFile('docs/a.png'),
     ])
       expect(await refused).toEqual({ ok: false, reason: 'case-clash', clashesWith: 'Docs' });
 
-    expect([...registry.list()].sort()).toEqual(['Notes', NFC, 'notes'].sort());
+    expect([...registry.list()].sort()).toEqual(['Notes.md', `${NFC}.md`, 'notes.mdx'].sort());
     expect(folders()).toEqual(['Docs']);
     expect(storedFiles()).toEqual(['Config.json']);
   });
@@ -272,20 +285,25 @@ describe('a name that differs from a sibling only by letter case or Unicode form
       }),
     ).toEqual({ ok: false, reason: 'case-clash', clashesWith: 'img/Photo.png' });
 
-    await registry.create('Notes', '.md', attribution);
-    await registry.create('draft', '.md', attribution);
+    await registry.create(storedDocumentPath('Notes.md'), attribution);
+    await registry.create(storedDocumentPath('draft.md'), attribution);
     expect(
-      await registry.rename({ scope: 'doc', from: 'draft', to: 'notes', attribution }),
+      await registry.rename({
+        scope: 'doc',
+        from: storedDocumentPath('draft.md'),
+        to: storedDocumentPath('notes.md'),
+        attribution,
+      }),
     ).toEqual({ ok: false, reason: 'case-clash', clashesWith: 'Notes.md' });
 
-    await registry.createFolder({ name: 'Docs', attribution });
-    await registry.createFolder({ name: 'archive', attribution });
+    await registry.createFolder({ path: 'Docs', attribution });
+    await registry.createFolder({ path: 'archive', attribution });
     expect(
       await registry.rename({ scope: 'subtree', from: 'archive', to: 'docs', attribution }),
     ).toEqual({ ok: false, reason: 'case-clash', clashesWith: 'Docs' });
 
     expect(storedFiles()).toEqual(['img/Photo.png', 'img/other.png']);
-    expect([...registry.list()].sort()).toEqual(['Notes', 'draft']);
+    expect([...registry.list()].sort()).toEqual(['Notes.md', 'draft.md']);
     expect(folders()).toEqual(['Docs', 'archive', 'img']);
   });
 
@@ -300,11 +318,16 @@ describe('a name that differs from a sibling only by letter case or Unicode form
     ).toEqual({ ok: true, from: 'img/Photo.png', to: 'img/photo.png' });
     expect(storedFiles()).toEqual(['img/photo.png']);
 
-    await registry.create('README', '.md', attribution);
+    await registry.create(storedDocumentPath('README.md'), attribution);
     expect(
-      await registry.rename({ scope: 'doc', from: 'README', to: 'Readme', attribution }),
-    ).toMatchObject({ ok: true, renamed: [{ from: 'README', to: 'Readme' }] });
-    expect(registry.list()).toEqual(['Readme']);
+      await registry.rename({
+        scope: 'doc',
+        from: storedDocumentPath('README.md'),
+        to: storedDocumentPath('Readme.md'),
+        attribution,
+      }),
+    ).toMatchObject({ ok: true, renamed: [{ from: 'README.md', to: 'Readme.md' }] });
+    expect(registry.list()).toEqual(['Readme.md']);
 
     expect(
       await registry.rename({ scope: 'subtree', from: 'img', to: 'IMG', attribution }),
@@ -316,10 +339,10 @@ describe('a name that differs from a sibling only by letter case or Unicode form
   test('an exec command refuses a case or form variant of a sibling, and renames a file to its own case variant', async () => {
     await storeFile('img/Photo.png');
     await storeFile('img/other.png');
-    await registry.create('Notes', '.md', attribution);
-    await registry.createFolder({ name: 'Docs', attribution });
+    await registry.create(storedDocumentPath('Notes.md'), attribution);
+    await registry.createFolder({ path: 'Docs', attribution });
 
-    expect(await exec({ createdDocs: [{ name: 'img/photo.png', suffix: '' }] })).toEqual({
+    expect(await exec({ createdDocs: [storedDocumentPath('img/photo.png')] })).toEqual({
       reason: 'case-clash',
       subject: 'img/photo.png',
       clashesWith: 'img/Photo.png',
@@ -330,9 +353,9 @@ describe('a name that differs from a sibling only by letter case or Unicode form
     expect(await exec({ renamedAssets: [{ from: 'img/other.png', to: 'img/photo.png' }] })).toEqual(
       { reason: 'case-clash', subject: 'img/photo.png', clashesWith: 'img/Photo.png' },
     );
-    expect(await exec({ createdDocs: [{ name: 'notes', suffix: '.md' }] })).toEqual({
+    expect(await exec({ createdDocs: [storedDocumentPath('notes.md')] })).toEqual({
       reason: 'case-clash',
-      subject: 'notes',
+      subject: 'notes.md',
       clashesWith: 'Notes.md',
     });
     expect(await exec({ createdFolders: ['docs'] })).toEqual({
@@ -340,9 +363,9 @@ describe('a name that differs from a sibling only by letter case or Unicode form
       subject: 'docs',
       clashesWith: 'Docs',
     });
-    expect(await exec({ createdDocs: [{ name: 'docs/page', suffix: '.md' }] })).toEqual({
+    expect(await exec({ createdDocs: [storedDocumentPath('docs/page.md')] })).toEqual({
       reason: 'case-clash',
-      subject: 'docs/page',
+      subject: 'docs/page.md',
       clashesWith: 'Docs',
     });
     expect(storedFiles()).toEqual(['img/Photo.png', 'img/other.png']);
@@ -359,31 +382,35 @@ describe('a name that a Mac folds onto a sibling once case is fully folded, as S
   const LONG = 'noteſ';
 
   test('creating a page, a folder or a page inside a new folder at such a name is refused and names the sibling', async () => {
-    expect(await registry.create('strasse', '.md', attribution)).toMatchObject({ ok: true });
-    expect(await registry.create('notes', '.md', attribution)).toMatchObject({ ok: true });
-    expect(await registry.createFolder({ name: 'gasse', attribution })).toEqual({ ok: true });
+    expect(await registry.create(storedDocumentPath('strasse.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    expect(await registry.create(storedDocumentPath('notes.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    expect(await registry.createFolder({ path: 'gasse', attribution })).toEqual({ ok: true });
 
-    expect(await registry.create(SHARP, '.md', attribution)).toEqual({
+    expect(await registry.create(storedDocumentPath(`${SHARP}.md`), attribution)).toEqual({
       ok: false,
       reason: 'case-clash',
       clashesWith: 'strasse.md',
     });
-    expect(await registry.create(LONG, '.md', attribution)).toEqual({
+    expect(await registry.create(storedDocumentPath(`${LONG}.md`), attribution)).toEqual({
       ok: false,
       reason: 'case-clash',
       clashesWith: 'notes.md',
     });
-    expect(await registry.createFolder({ name: 'GAßE', attribution })).toEqual({
+    expect(await registry.createFolder({ path: 'GAßE', attribution })).toEqual({
       ok: false,
       reason: 'case-clash',
       clashesWith: 'gasse',
     });
-    expect(await registry.create('gaße/page', '.md', attribution)).toEqual({
+    expect(await registry.create(storedDocumentPath('gaße/page.md'), attribution)).toEqual({
       ok: false,
       reason: 'case-clash',
       clashesWith: 'gasse',
     });
-    expect([...registry.list()].sort()).toEqual(['notes', 'strasse']);
+    expect([...registry.list()].sort()).toEqual(['notes.md', 'strasse.md']);
     expect(folders()).toEqual(['gasse']);
   });
 
@@ -407,12 +434,19 @@ describe('a name that a Mac folds onto a sibling once case is fully folded, as S
   });
 
   test('renaming a page or a folder onto such a name is refused, and nothing moves', async () => {
-    await registry.create('strasse', '.md', attribution);
-    await registry.create('draft', '.md', attribution);
-    await registry.createFolder({ name: 'gasse', attribution });
-    await registry.createFolder({ name: 'archive', attribution });
+    await registry.create(storedDocumentPath('strasse.md'), attribution);
+    await registry.create(storedDocumentPath('draft.md'), attribution);
+    await registry.createFolder({ path: 'gasse', attribution });
+    await registry.createFolder({ path: 'archive', attribution });
 
-    expect(await registry.rename({ scope: 'doc', from: 'draft', to: SHARP, attribution })).toEqual({
+    expect(
+      await registry.rename({
+        scope: 'doc',
+        from: storedDocumentPath('draft.md'),
+        to: storedDocumentPath(`${SHARP}.md`),
+        attribution,
+      }),
+    ).toEqual({
       ok: false,
       reason: 'case-clash',
       clashesWith: 'strasse.md',
@@ -420,34 +454,45 @@ describe('a name that a Mac folds onto a sibling once case is fully folded, as S
     expect(
       await registry.rename({ scope: 'subtree', from: 'archive', to: 'Gaße', attribution }),
     ).toEqual({ ok: false, reason: 'case-clash', clashesWith: 'gasse' });
-    expect([...registry.list()].sort()).toEqual(['draft', 'strasse']);
+    expect([...registry.list()].sort()).toEqual(['draft.md', 'strasse.md']);
     expect(folders()).toEqual(['archive', 'gasse']);
   });
 
   test('a page renamed to such a spelling of its own name is renamed', async () => {
-    await registry.create('strasse', '.md', attribution);
+    await registry.create(storedDocumentPath('strasse.md'), attribution);
     expect(
-      await registry.rename({ scope: 'doc', from: 'strasse', to: SHARP, attribution }),
-    ).toMatchObject({ ok: true, renamed: [{ from: 'strasse', to: SHARP }] });
-    expect(registry.list()).toEqual([SHARP]);
+      await registry.rename({
+        scope: 'doc',
+        from: storedDocumentPath('strasse.md'),
+        to: storedDocumentPath(`${SHARP}.md`),
+        attribution,
+      }),
+    ).toMatchObject({ ok: true, renamed: [{ from: 'strasse.md', to: `${SHARP}.md` }] });
+    expect(registry.list()).toEqual([`${SHARP}.md`]);
   });
 
   test('an exec command that creates or moves a page onto such a name is refused', async () => {
-    await registry.create('strasse', '.md', attribution);
-    await registry.create('notes', '.md', attribution);
-    await registry.create('draft', '.md', attribution);
+    await registry.create(storedDocumentPath('strasse.md'), attribution);
+    await registry.create(storedDocumentPath('notes.md'), attribution);
+    await registry.create(storedDocumentPath('draft.md'), attribution);
 
-    expect(await exec({ renamedDocs: [{ from: 'draft', to: SHARP, suffix: '.md' }] })).toEqual({
+    expect(
+      await exec({
+        renamedDocs: [
+          { from: storedDocumentPath('draft.md'), to: storedDocumentPath(`${SHARP}.md`) },
+        ],
+      }),
+    ).toEqual({
       reason: 'case-clash',
-      subject: SHARP,
+      subject: `${SHARP}.md`,
       clashesWith: 'strasse.md',
     });
-    expect(await exec({ createdDocs: [{ name: LONG, suffix: '.md' }] })).toEqual({
+    expect(await exec({ createdDocs: [storedDocumentPath(`${LONG}.md`)] })).toEqual({
       reason: 'case-clash',
-      subject: LONG,
+      subject: `${LONG}.md`,
       clashesWith: 'notes.md',
     });
-    expect([...registry.list()].sort()).toEqual(['draft', 'notes', 'strasse']);
+    expect([...registry.list()].sort()).toEqual(['draft.md', 'notes.md', 'strasse.md']);
   });
 
   test.each([
@@ -487,7 +532,7 @@ describe('a name that a Mac folds onto a sibling once case is fully folded, as S
     },
     {
       lane: 'page create',
-      request: { createdDocs: [{ name: `img/${SHARP}.png`, suffix: '' }] },
+      request: { createdDocs: [storedDocumentPath(`img/${SHARP}.png`)] },
       subject: `img/${SHARP}.png`,
       clashesWith: 'img/strasse.png',
     },
@@ -499,8 +544,8 @@ describe('a name that a Mac folds onto a sibling once case is fully folded, as S
   }[])(
     'an exec $lane onto such a name beside a stored sibling is refused, names the sibling, and changes nothing',
     async ({ request, subject, clashesWith }) => {
-      await registry.createFolder({ name: 'gasse', attribution });
-      await registry.createFolder({ name: 'archive', attribution });
+      await registry.createFolder({ path: 'gasse', attribution });
+      await registry.createFolder({ path: 'archive', attribution });
       await storeFile('img/strasse.png');
       await storeFile('img/other.png');
 
@@ -516,15 +561,12 @@ describe('a name that a Mac folds onto a sibling once case is fully folded, as S
 
     expect(
       await exec({
-        createdDocs: [
-          { name: 'strasse', suffix: '.md' },
-          { name: SHARP, suffix: '.md' },
-        ],
+        createdDocs: [storedDocumentPath('strasse.md'), storedDocumentPath(`${SHARP}.md`)],
       }),
-    ).toEqual({ reason: 'case-clash', subject: SHARP, clashesWith: 'strasse.md' });
+    ).toEqual({ reason: 'case-clash', subject: `${SHARP}.md`, clashesWith: 'strasse.md' });
     expect(
       await exec({
-        createdDocs: [{ name: `img/${SHARP}.png`, suffix: '' }],
+        createdDocs: [storedDocumentPath(`img/${SHARP}.png`)],
         createdAssets: [{ from: 'img/other.png', to: 'img/strasse.png' }],
       }),
     ).toEqual({
@@ -604,7 +646,7 @@ describe('a name that a Mac folds onto a sibling once case is fully folded, as S
       await storeFile(`img/${SHARP}.png`);
       await storeFileNamedBeforeTheRefusal('img/placeholder.png', 'img/strasse.png');
       await storeFile('img/other.png');
-      await registry.createFolder({ name: 'img/box', attribution });
+      await registry.createFolder({ path: 'img/box', attribution });
 
       for (const toPath of ['img/strasse.png', `img/${SHARP}.png`])
         expect(
@@ -678,17 +720,19 @@ describe('a name that a Mac folds onto a sibling once case is fully folded, as S
   ])(
     'restoring a deleted page named $deleted beside a page created since as $live is refused as a duplicate, and the page stays deleted',
     async ({ deleted, live }) => {
-      expect(await registry.create(deleted, '.md', attribution)).toMatchObject({ ok: true });
-      const removed = await registry.delete({ scope: 'doc', name: deleted, attribution });
+      const deletedPath = storedDocumentPath(`${deleted}.md`);
+      const livePath = storedDocumentPath(`${live}.md`);
+      expect(await registry.create(deletedPath, attribution)).toMatchObject({ ok: true });
+      const removed = await registry.delete({ scope: 'doc', path: deletedPath, attribution });
       if (!removed.ok || removed.tombstone === undefined)
         throw new Error('the delete left no tombstone');
-      expect(await registry.create(live, '.md', attribution)).toMatchObject({ ok: true });
+      expect(await registry.create(livePath, attribution)).toMatchObject({ ok: true });
 
       expect(await registry.restoreDeleted({ tombstone: removed.tombstone, attribution })).toEqual({
         ok: false,
         reason: 'duplicate',
       });
-      expect(registry.list()).toEqual([live]);
+      expect(registry.list()).toEqual([livePath]);
     },
   );
 
@@ -699,13 +743,15 @@ describe('a name that a Mac folds onto a sibling once case is fully folded, as S
   ])(
     'restoring a deleted folder named $deleted beside a folder created since as $live is refused as a duplicate, and the folder stays deleted',
     async ({ deleted, live }) => {
-      expect(await registry.create(`${deleted}/page`, '.md', attribution)).toMatchObject({
+      expect(
+        await registry.create(storedDocumentPath(`${deleted}/page.md`), attribution),
+      ).toMatchObject({
         ok: true,
       });
-      const removed = await registry.delete({ scope: 'subtree', name: deleted, attribution });
+      const removed = await registry.delete({ scope: 'subtree', path: deleted, attribution });
       if (!removed.ok || removed.tombstone === undefined)
         throw new Error('the delete left no tombstone');
-      expect(await registry.createFolder({ name: live, attribution })).toEqual({ ok: true });
+      expect(await registry.createFolder({ path: live, attribution })).toEqual({ ok: true });
 
       expect(await registry.restoreDeleted({ tombstone: removed.tombstone, attribution })).toEqual({
         ok: false,

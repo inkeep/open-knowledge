@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
-import {
-  type DocFileSuffix,
-  type LeaseHandle,
-  parseDocId,
-} from '@inkeep/openknowledge-server/storage-runtime';
+import { type LeaseHandle, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { ARCHIVE_OFF } from './archive/archive-mode.ts';
@@ -56,14 +54,10 @@ interface WrittenDoc {
   readonly seq: number;
 }
 
-async function writeDoc(
-  name: string,
-  edits: readonly string[],
-  suffix: DocFileSuffix = '.md',
-): Promise<WrittenDoc> {
-  const created = await storage.docRegistry.create(name, suffix);
+async function writeDoc(name: DocumentPath, edits: readonly string[]): Promise<WrittenDoc> {
+  const created = await storage.docRegistry.create(name);
   if (!created.ok) throw new Error(`could not create ${name}`);
-  const epoch = storage.docRegistry.currentEpochForName(name);
+  const epoch = storage.docRegistry.currentEpochForPath(name);
   if (epoch === undefined) throw new Error(`no epoch for ${name}`);
   const source = new Y.Doc();
   source.clientID = SOURCE_CLIENT_ID;
@@ -129,8 +123,8 @@ async function keyframe(doc: WrittenDoc): Promise<number> {
   return Number(rows[0]?.bytes);
 }
 
-async function trash(name: string): Promise<void> {
-  const deleted = await storage.docRegistry.delete({ scope: 'doc', name, attribution });
+async function trash(name: DocumentPath): Promise<void> {
+  const deleted = await storage.docRegistry.delete({ scope: 'doc', path: name, attribution });
   if (!deleted.ok) throw new Error(`could not delete ${name}`);
 }
 
@@ -187,12 +181,16 @@ async function upload(
 }
 
 test('the breakdown splits live text, live history and trash', async () => {
-  const plan = await writeDoc('notes/plan', ['# Plan\n', 'step one\n', 'step two\n']);
+  const plan = await writeDoc(storedDocumentPath('notes/plan.md'), [
+    '# Plan\n',
+    'step one\n',
+    'step two\n',
+  ]);
   const planKeyframe = await keyframe(plan);
-  const script = await writeDoc('scripts/run.sh', ['echo hi\n'], '');
-  const gone = await writeDoc('gone', ['soon deleted\n', 'really\n']);
+  const script = await writeDoc(storedDocumentPath('scripts/run.sh'), ['echo hi\n']);
+  const gone = await writeDoc(storedDocumentPath('gone.md'), ['soon deleted\n', 'really\n']);
   const goneKeyframe = await keyframe(gone);
-  await trash('gone');
+  await trash(storedDocumentPath('gone.md'));
 
   const measured = await storage.spaceReader.measure();
 
@@ -208,23 +206,31 @@ test('the breakdown splits live text, live history and trash', async () => {
 
 test('a measurement reports the database growth from a write before it', async () => {
   const before = (await storage.spaceReader.measure()).capacity.bytes;
-  await writeDoc('big', ['x'.repeat(200_000)]);
+  await writeDoc(storedDocumentPath('big.md'), ['x'.repeat(200_000)]);
 
   expect((await storage.spaceReader.measure()).capacity.bytes).toBeGreaterThan(before + 200_000);
 });
 
 test('documents list live documents by ID and path with extension, largest first, ties by ID, leaving out trash and the SKILL file of a skill', async () => {
   const before = Date.now();
-  const plan = await writeDoc('notes/plan', ['# Plan\n', 'step one\n']);
+  const plan = await writeDoc(storedDocumentPath('notes/plan.md'), ['# Plan\n', 'step one\n']);
   const planKeyframe = await keyframe(plan);
-  const script = await writeDoc('scripts/run.sh', ['echo hi\n'], '');
-  const slides = await writeDoc('deck', ['---\ntitle: Deck\n---\n', '<Slide />\n'], '.mdx');
-  const twinA = await writeDoc('twins/a', ['same\n']);
-  const twinB = await writeDoc('twins/b', ['same\n']);
-  await writeDoc('.claude/skills/helper/SKILL', ['---\nname: helper\n---\n']);
-  const reference = await writeDoc('.claude/skills/helper/references/usage', ['Use it.\n']);
-  await writeDoc('gone', ['soon deleted\n']);
-  await trash('gone');
+  const script = await writeDoc(storedDocumentPath('scripts/run.sh'), ['echo hi\n']);
+  const slides = await writeDoc(storedDocumentPath('deck.mdx'), [
+    '---\ntitle: Deck\n---\n',
+    '<Slide />\n',
+  ]);
+  const twinA = await writeDoc(storedDocumentPath('twins/a.md'), ['same\n']);
+  const twinB = await writeDoc(storedDocumentPath('twins/b.md'), ['same\n']);
+  await writeDoc(storedDocumentPath('.claude/skills/helper/SKILL.md'), [
+    '---\nname: helper\n---\n',
+  ]);
+  const reference = await writeDoc(
+    storedDocumentPath('.claude/skills/helper/references/usage.md'),
+    ['Use it.\n'],
+  );
+  await writeDoc(storedDocumentPath('gone.md'), ['soon deleted\n']);
+  await trash(storedDocumentPath('gone.md'));
   const after = Date.now();
 
   const items = await storage.spaceReader.largestDocuments({ limit: 50 });
@@ -276,12 +282,19 @@ async function everyPage<Item extends { bytes: number; historyBytes: number; id:
 }
 
 test('documents read page after page continue after the last one read, full pages past the SKILL file and trash, and never repeat', async () => {
-  await writeDoc('.claude/skills/helper/SKILL', ['---\nname: helper\n---\n', 'x'.repeat(5_000)]);
-  await writeDoc('.claude/skills/writer/SKILL', ['---\nname: writer\n---\n', 'x'.repeat(4_000)]);
-  for (const name of ['a', 'b', 'c', 'd', 'e']) await writeDoc(`same/${name}`, ['same\n']);
-  await writeDoc('big', ['b'.repeat(2_000)]);
-  await writeDoc('gone', ['g'.repeat(3_000)]);
-  await trash('gone');
+  await writeDoc(storedDocumentPath('.claude/skills/helper/SKILL.md'), [
+    '---\nname: helper\n---\n',
+    'x'.repeat(5_000),
+  ]);
+  await writeDoc(storedDocumentPath('.claude/skills/writer/SKILL.md'), [
+    '---\nname: writer\n---\n',
+    'x'.repeat(4_000),
+  ]);
+  for (const name of ['a', 'b', 'c', 'd', 'e'])
+    await writeDoc(storedDocumentPath(`same/${name}.md`), ['same\n']);
+  await writeDoc(storedDocumentPath('big.md'), ['b'.repeat(2_000)]);
+  await writeDoc(storedDocumentPath('gone.md'), ['g'.repeat(3_000)]);
+  await trash(storedDocumentPath('gone.md'));
 
   const all = await storage.spaceReader.largestDocuments({ limit: 100 });
   expect(all).toHaveLength(6);
@@ -315,15 +328,14 @@ function recordingDocumentReads(source: BrainDb) {
 
 test('a small document page sizes the documents once and reads about a page of rows, even past many SKILL files', async () => {
   for (const name of ['a', 'b', 'c', 'd', 'e', 'f'])
-    await writeDoc(`.claude/skills/${name}/SKILL`, [
+    await writeDoc(storedDocumentPath(`.claude/skills/${name}/SKILL.md`), [
       `---\nname: ${name}\n---\n`,
       'x'.repeat(5_000),
     ]);
-  const kept = await writeDoc('kept', ['k'.repeat(2_000)]);
+  const kept = await writeDoc(storedDocumentPath('kept.md'), ['k'.repeat(2_000)]);
   for (let index = 0; index < 260; index += 1) {
     const created = await storage.docRegistry.create(
-      `empty/${String(index).padStart(3, '0')}`,
-      '.md',
+      storedDocumentPath(`empty/${String(index).padStart(3, '0')}.md`),
     );
     if (!created.ok) throw new Error(`could not create empty/${index}`);
   }
@@ -339,8 +351,11 @@ test('a small document page sizes the documents once and reads about a page of r
 
 test('a document page keeps reading past more SKILL files than one read takes, and still sizes the documents only a few times', async () => {
   for (let index = 0; index < 205; index += 1)
-    await writeDoc(`.claude/skills/s${String(index).padStart(3, '0')}/SKILL`, ['x'.repeat(200)]);
-  const kept = await storage.docRegistry.create('kept', '.md');
+    await writeDoc(
+      storedDocumentPath(`.claude/skills/s${String(index).padStart(3, '0')}/SKILL.md`),
+      ['x'.repeat(200)],
+    );
+  const kept = await storage.docRegistry.create(storedDocumentPath('kept.md'));
   if (!kept.ok) throw new Error('could not create kept');
   const { reader, reads } = recordingDocumentReads(db);
 
@@ -357,16 +372,16 @@ test('a document page continues after a last document that was trashed since, an
     ['three', 700],
     ['four', 600],
   ] as const)
-    await writeDoc(name, ['x'.repeat(size)]);
+    await writeDoc(storedDocumentPath(`${name}.md`), ['x'.repeat(size)]);
 
   const pages = await everyPage(
     (request) => storage.spaceReader.largestDocuments(request),
     2,
     async (page) => {
       if (page !== 1) return;
-      await trash('two');
-      await writeDoc('added-above', ['x'.repeat(950)]);
-      await writeDoc('added-below', ['x'.repeat(650)]);
+      await trash(storedDocumentPath('two.md'));
+      await writeDoc(storedDocumentPath('added-above.md'), ['x'.repeat(950)]);
+      await writeDoc(storedDocumentPath('added-below.md'), ['x'.repeat(650)]);
     },
   );
   expect(pages.map((page) => page.map((item) => item.path))).toEqual([
@@ -377,16 +392,19 @@ test('a document page continues after a last document that was trashed since, an
 });
 
 test('the document count is what a walk at either limit lists, leaving out SKILL files, trash and a trashed folder', async () => {
-  await writeDoc('.claude/skills/helper/SKILL', ['---\nname: helper\n---\n']);
-  await writeDoc('.claude/skills/helper/references/usage', ['Use it.\n']);
-  for (const name of ['a', 'b', 'c', 'd']) await writeDoc(`notes/${name}`, [`${name}\n`]);
-  await writeDoc('scripts/run.sh', ['echo hi\n'], '');
-  await writeDoc('gone', ['soon deleted\n']);
-  await trash('gone');
-  await writeDoc('archive/old', ['in a trashed folder\n']);
+  await writeDoc(storedDocumentPath('.claude/skills/helper/SKILL.md'), [
+    '---\nname: helper\n---\n',
+  ]);
+  await writeDoc(storedDocumentPath('.claude/skills/helper/references/usage.md'), ['Use it.\n']);
+  for (const name of ['a', 'b', 'c', 'd'])
+    await writeDoc(storedDocumentPath(`notes/${name}.md`), [`${name}\n`]);
+  await writeDoc(storedDocumentPath('scripts/run.sh'), ['echo hi\n']);
+  await writeDoc(storedDocumentPath('gone.md'), ['soon deleted\n']);
+  await trash(storedDocumentPath('gone.md'));
+  await writeDoc(storedDocumentPath('archive/old.md'), ['in a trashed folder\n']);
   const folder = await storage.docRegistry.delete({
     scope: 'subtree',
-    name: 'archive',
+    path: 'archive',
     attribution,
   });
   if (!folder.ok) throw new Error('could not delete archive');
@@ -424,17 +442,22 @@ test('the uploaded file count is what a walk at either limit lists, leaving out 
 });
 
 test('one document read by its ID matches its row in the list, and a trashed, skill-entry or unknown ID reads nothing, as does one in a trashed folder', async () => {
-  const plan = await writeDoc('notes/plan', ['# Plan\n', 'step one\n']);
+  const plan = await writeDoc(storedDocumentPath('notes/plan.md'), ['# Plan\n', 'step one\n']);
   await keyframe(plan);
-  await writeDoc('scripts/run.sh', ['echo hi\n'], '');
-  const skill = await writeDoc('.claude/skills/helper/SKILL', ['---\nname: helper\n---\n']);
-  const reference = await writeDoc('.claude/skills/helper/references/usage', ['Use it.\n']);
-  const gone = await writeDoc('gone', ['soon deleted\n']);
-  await trash('gone');
-  const filed = await writeDoc('archive/old', ['in a trashed folder\n']);
+  await writeDoc(storedDocumentPath('scripts/run.sh'), ['echo hi\n']);
+  const skill = await writeDoc(storedDocumentPath('.claude/skills/helper/SKILL.md'), [
+    '---\nname: helper\n---\n',
+  ]);
+  const reference = await writeDoc(
+    storedDocumentPath('.claude/skills/helper/references/usage.md'),
+    ['Use it.\n'],
+  );
+  const gone = await writeDoc(storedDocumentPath('gone.md'), ['soon deleted\n']);
+  await trash(storedDocumentPath('gone.md'));
+  const filed = await writeDoc(storedDocumentPath('archive/old.md'), ['in a trashed folder\n']);
   const folder = await storage.docRegistry.delete({
     scope: 'subtree',
-    name: 'archive',
+    path: 'archive',
     attribution,
   });
   if (!folder.ok) throw new Error('could not delete archive');
@@ -456,8 +479,8 @@ test('one document read by its ID matches its row in the list, and a trashed, sk
 
 test('one document read by its ID answers it when it ranks below the longest list', async () => {
   for (let index = 0; index < 100; index += 1)
-    await writeDoc(`filler/${String(index).padStart(3, '0')}`, ['filler\n']);
-  const last = await storage.docRegistry.create('zz/last', '.md');
+    await writeDoc(storedDocumentPath(`filler/${String(index).padStart(3, '0')}.md`), ['filler\n']);
+  const last = await storage.docRegistry.create(storedDocumentPath('zz/last.md'));
   if (!last.ok) throw new Error('could not create zz/last');
 
   const listed = await storage.spaceReader.largestDocuments({ limit: 100 });
@@ -474,15 +497,15 @@ test('one document read by its ID answers it when it ranks below the longest lis
 
 test('a document keeps the time it was added to the brain when it is renamed', async () => {
   const before = Date.now();
-  const plan = await writeDoc('notes/plan', ['# Plan\n']);
+  const plan = await writeDoc(storedDocumentPath('notes/plan.md'), ['# Plan\n']);
   const after = Date.now();
   const [added] = await storage.spaceReader.largestDocuments({ limit: 1 });
   if (added === undefined) throw new Error('the new document is not listed');
 
   const renamed = await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/plan',
-    to: 'archive/plan',
+    from: storedDocumentPath('notes/plan.md'),
+    to: storedDocumentPath('archive/plan.md'),
     attribution,
   });
   if (!renamed.ok) throw new Error('could not rename notes/plan');

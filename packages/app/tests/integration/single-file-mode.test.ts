@@ -101,9 +101,9 @@ describe('single-file mode — content scope (D3)', () => {
       expect(contentFilter.isExcluded('journal.md')).toBe(true);
 
       const docNames = await readListedDocumentNames(server.port);
-      expect(docNames).toContain('notes');
-      expect(docNames).not.toContain('secret');
-      expect(docNames).not.toContain('journal');
+      expect(docNames).toContain('notes.md');
+      expect(docNames).not.toContain('secret.md');
+      expect(docNames).not.toContain('journal.md');
     } finally {
       await server.cleanup();
     }
@@ -141,7 +141,7 @@ describe('single-file mode — sibling-asset embeds (D9)', () => {
       keepContentDir: true,
       singleDocRelPath: 'notes.md',
     });
-    const client = await createTestClient(server.port, 'notes');
+    const client = await createTestClient(server.port, 'notes.md');
     try {
       const { items } = await readBrainListing(server.port, {});
       const pathsOf = (kind: string) =>
@@ -154,7 +154,7 @@ describe('single-file mode — sibling-asset embeds (D9)', () => {
         const props = node.getAttribute('props') as unknown as { src: unknown; target: unknown };
         rendered.set(
           String(props.target),
-          resolveUnresolvedWikiEmbedSrc(props.src, props.target, 'notes', listing) ?? props.src,
+          resolveUnresolvedWikiEmbedSrc(props.src, props.target, 'notes.md', listing) ?? props.src,
         );
       }
       expect(Object.fromEntries(rendered)).toEqual({
@@ -226,7 +226,7 @@ describe('single-file mode — write-back (FR3)', () => {
       singleDocRelPath: 'notes.md',
       debounce: 100,
     });
-    const client = await createTestClient(server.port, 'notes');
+    const client = await createTestClient(server.port, 'notes.md');
     try {
       typeParagraph(client.fragment, 'PERSISTED-EDIT');
       await pollUntil(
@@ -252,7 +252,7 @@ describe('single-file mode — no rewrite on open (FR4 / G8)', () => {
       singleDocRelPath: 'notes.md',
       debounce: 100,
     });
-    const client = await createTestClient(server.port, 'notes');
+    const client = await createTestClient(server.port, 'notes.md');
     try {
       await awaitConvergedServerText(server, client);
       await settleStores(server);
@@ -285,7 +285,7 @@ describe('single-file mode — no rewrite on open (FR4 / G8)', () => {
       singleDocRelPath: 'todo.md',
       debounce: 100,
     });
-    const client = await createTestClient(server.port, 'todo');
+    const client = await createTestClient(server.port, 'todo.md');
     try {
       setSource(client.ytext, RENUMBERED);
       await awaitConvergedServerText(server, client);
@@ -319,7 +319,7 @@ describe('single-file mode — no rewrite on open (FR4 / G8)', () => {
       singleDocRelPath: 'todo.md',
       debounce: 100,
     });
-    const client = await createTestClient(server.port, 'todo');
+    const client = await createTestClient(server.port, 'todo.md');
     try {
       if (store !== undefined) setSource(client.ytext, store);
       await awaitConvergedServerText(server, client);
@@ -333,7 +333,7 @@ describe('single-file mode — no rewrite on open (FR4 / G8)', () => {
         files: readdirSync(contentDir).sort(),
         disk: readUnlessMissing(path),
         served,
-        replica: served.includes('todo') ? await awaitConvergedServerText(server, client) : null,
+        replica: served.includes('todo.md') ? await awaitConvergedServerText(server, client) : null,
       };
     } finally {
       await client.cleanup();
@@ -344,7 +344,7 @@ describe('single-file mode — no rewrite on open (FR4 / G8)', () => {
   test('an outside edit after a store of the file’s own canonical form is taken whole, as with no store', async () => {
     const OUTSIDE = '# Todo\n\n1. first\n1. second, edited outside\n';
     const edit = (path: string) => writeFileSync(path, OUTSIDE);
-    const expected = { files: ['todo.md'], disk: OUTSIDE, served: ['todo'], replica: OUTSIDE };
+    const expected = { files: ['todo.md'], disk: OUTSIDE, served: ['todo.md'], replica: OUTSIDE };
     expect(await afterOutsideChange(LISTED, undefined, edit)).toEqual(expected);
     expect(await afterOutsideChange(LISTED, RENUMBERED, edit)).toEqual(expected);
   });
@@ -371,7 +371,7 @@ describe('single-file mode — no rewrite on open (FR4 / G8)', () => {
       expect(result).toEqual({
         files: ['todo.md'],
         disk: outside,
-        served: ['todo'],
+        served: ['todo.md'],
         replica: outside,
       });
     }
@@ -403,7 +403,7 @@ describe('single-file mode — no rewrite on open (FR4 / G8)', () => {
       debounce: 100,
       ...publication.options,
     });
-    const client = await createTestClient(server.port, 'todo');
+    const client = await createTestClient(server.port, 'todo.md');
     try {
       await awaitConvergedServerText(server, client);
       await recheckLocalFiles(server);
@@ -422,7 +422,7 @@ describe('single-file mode — no rewrite on open (FR4 / G8)', () => {
         files: readdirSync(contentDir).sort(),
         disk: readUnlessMissing(path),
         served,
-        replica: served.includes('todo') ? await awaitConvergedServerText(server, client) : null,
+        replica: served.includes('todo.md') ? await awaitConvergedServerText(server, client) : null,
       };
     } finally {
       publication.release();
@@ -439,7 +439,7 @@ describe('single-file mode — no rewrite on open (FR4 / G8)', () => {
       await whileStoreWaits(file, stored, (path) =>
         writeFileSync(path, file.replace('second line', 'second line, edited outside')),
       ),
-    ).toEqual({ files: ['todo.md'], disk: merged, served: ['todo'], replica: merged });
+    ).toEqual({ files: ['todo.md'], disk: merged, served: ['todo.md'], replica: merged });
   });
 
   test('an outside delete while a stored edit the bridge normal form folds waits to publish keeps the document and its edit', async () => {
@@ -447,7 +447,7 @@ describe('single-file mode — no rewrite on open (FR4 / G8)', () => {
     expect(await whileStoreWaits('\\*literal\\* note\n', stored, rmSync)).toEqual({
       files: ['todo.md'],
       disk: stored,
-      served: ['todo'],
+      served: ['todo.md'],
       replica: stored,
     });
   });
@@ -535,7 +535,7 @@ describe('single-file mode — zero user-dir artifacts (FR2 / G4)', () => {
       singleDocRelPath: 'notes.md',
       debounce: 100,
     });
-    const client = await createTestClient(server.port, 'notes');
+    const client = await createTestClient(server.port, 'notes.md');
     typeParagraph(client.fragment, 'EDIT');
     await pollUntil(() => readUnlessMissing(join(contentDir, 'notes.md')).includes('EDIT'), 4000);
     await client.cleanup();

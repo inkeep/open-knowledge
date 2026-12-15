@@ -7,7 +7,6 @@ import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
 import * as tracedFs from '../fs-traced.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import { waitWithinTestBudget } from '../wait-within-test-budget.test-helper.ts';
 import {
@@ -78,7 +77,6 @@ function chatHarness(
     });
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir: home,
     localDir,
     projectSkillSourceDir: null,

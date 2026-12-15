@@ -130,7 +130,7 @@ describe('SyncCoordinator under durable safety holds', () => {
   }
 
   async function seedServerDoc(docName: string, body: string): Promise<void> {
-    writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
+    writeFileSync(join(server.contentDir, docName), body, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
   }
 
@@ -139,11 +139,11 @@ describe('SyncCoordinator under durable safety holds', () => {
     body: string,
     overrides: Pick<SyncCoordinatorConfig, 'retryBackoffMs'> = {},
   ): Promise<SyncCoordinator> {
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     await seedServerDoc(doc, body);
     const coordinator = await startCoordinator(prefix, overrides);
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body);
     return coordinator;
   }
 
@@ -170,7 +170,7 @@ describe('SyncCoordinator under durable safety holds', () => {
 
   test('a folder missing at start keeps the daemon up and paused; the folder returning and a restart do not resume it, reconnect-root does', async () => {
     const prefix = `missing-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Missing\n\nseeded body\n';
     const first = await syncedDoc(prefix, body);
     await stopCoordinator(first);
@@ -195,10 +195,10 @@ describe('SyncCoordinator under durable safety holds', () => {
     const restored = await startCoordinator(prefix);
     expect(holdKinds(restored)).toEqual(['root-missing']);
     const edited = '# Missing\n\nedited after the folder came back\n';
-    writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+    writeFileSync(join(folder, doc), edited, 'utf-8');
     const before = deferrals('local-change');
     await restored.handleBatch([
-      { kind: 'change', relPath: `${doc}.md`, absPath: join(folder, `${doc}.md`), content: edited },
+      { kind: 'change', relPath: doc, absPath: join(folder, doc), content: edited },
     ]);
     expect(deferrals('local-change')).toBeGreaterThan(before);
     await restored.reconcileServerIndex();
@@ -219,7 +219,7 @@ describe('SyncCoordinator under durable safety holds', () => {
     try {
       custody.startOriginalOperation({
         workspaceId: `ws-${prefix}`,
-        docId: `${prefix}-doc`,
+        docId: `${prefix}-doc.md`,
         accountId: 'account',
         bindingId: join(base, 'state-it-moved-from'),
         operationId: 'operation',
@@ -259,11 +259,11 @@ describe('SyncCoordinator under durable safety holds', () => {
 
   test('a watched folder that disappears is held as missing by the running daemon, and once reconnected its edits are watched again', async () => {
     const prefix = `gone-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const coordinator = await syncedDoc(prefix, '# Gone\n\nseeded body\n');
 
     renameSync(folder, moved);
-    writeFileSync(join(moved, `${doc}.md`), '# Gone\n\nwritten while away\n', 'utf-8');
+    writeFileSync(join(moved, doc), '# Gone\n\nwritten while away\n', 'utf-8');
     await pollUntil(() => holdKinds(coordinator).includes('root-missing'));
     expect(
       events.filter((event) => event.kind === 'error').map((event) => event.message),
@@ -273,13 +273,13 @@ describe('SyncCoordinator under durable safety holds', () => {
     expect(coordinator.reconnectRoot(expectation(coordinator))).toMatchObject({ ok: true });
     await coordinator.releaseSettled;
     const later = '# Gone\n\nedited once reconnected\n';
-    writeFileSync(join(folder, `${doc}.md`), later, 'utf-8');
+    writeFileSync(join(folder, doc), later, 'utf-8');
     await pollUntil(async () => (await serverText(doc)) === later, 30_000);
   }, 120_000);
 
   test('a different, empty folder at the same path is a replacement that reconnect refuses, and confirming it restores the synced files from the cloud without deleting cloud content or holding for review', async () => {
     const prefix = `replaced-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Replaced\n\nseeded body\n';
     const first = await syncedDoc(prefix, body);
     await stopCoordinator(first);
@@ -298,7 +298,7 @@ describe('SyncCoordinator under durable safety holds', () => {
     const confirmed = replaced.confirmRootReplacement(expectation(replaced));
     expect(confirmed.ok).toBe(true);
     expect(replaced.safety.replacementRestorePending).toBe(true);
-    await pollUntil(() => fileText(`${doc}.md`) === body, 30_000);
+    await pollUntil(() => fileText(doc) === body, 30_000);
     await replaced.releaseSettled;
     expect(holdKinds(replaced)).toEqual([]);
     expect(replaced.safety.replacementRestorePending).toBe(false);
@@ -310,7 +310,7 @@ describe('SyncCoordinator under durable safety holds', () => {
 
   test('a held binding neither lands an incoming cloud edit nor uploads a local one, reconnect clears only its own hold, and clearing the last hold reconciles both', async () => {
     const prefix = `incoming-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Held\n\nline one\n\nline two\n';
     const coordinator = await syncedDoc(prefix, body);
 
@@ -339,15 +339,15 @@ describe('SyncCoordinator under durable safety holds', () => {
     });
     await pollUntil(async () => (await serverText(doc)) === fromCloud);
     await pollUntil(() => deferrals('incoming-change', doc) > incomingBefore, 15_000);
-    expect(fileText(`${doc}.md`)).toBe(body);
+    expect(fileText(doc)).toBe(body);
 
     const localBefore = deferrals('local-change');
     const fromDisk = '# Held\n\nline one\n\nline two from disk\n';
-    writeFileSync(join(folder, `${doc}.md`), fromDisk, 'utf-8');
+    writeFileSync(join(folder, doc), fromDisk, 'utf-8');
     await pollUntil(() => deferrals('local-change') > localBefore, 15_000);
     await coordinator.reconcileServerIndex();
     expect(await serverText(doc)).toBe(fromCloud);
-    expect(fileText(`${doc}.md`)).toBe(fromDisk);
+    expect(fileText(doc)).toBe(fromDisk);
 
     renameSync(folder, moved);
     expect(coordinator.safety.checkRoot()).toBe('held');
@@ -357,12 +357,12 @@ describe('SyncCoordinator under durable safety holds', () => {
     expect(holdKinds(coordinator)).toEqual(['branch-mismatch']);
     await coordinator.reconcileServerIndex();
     expect(await serverText(doc)).toBe(fromCloud);
-    expect(fileText(`${doc}.md`)).toBe(fromDisk);
+    expect(fileText(doc)).toBe(fromDisk);
 
     expect(coordinator.safety.clear('branch-mismatch')).toBe(true);
     const merged = '# Held\n\nline one from the cloud\n\nline two from disk\n';
     await pollUntil(
-      async () => (await serverText(doc)) === merged && fileText(`${doc}.md`) === merged,
+      async () => (await serverText(doc)) === merged && fileText(doc) === merged,
       30_000,
     );
   }, 120_000);
@@ -428,7 +428,7 @@ describe('SyncCoordinator under durable safety holds', () => {
     body: string,
     edited: string,
   ): Promise<{ held: SyncCoordinator; doc: string }> {
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const first = await syncedDoc(prefix, body);
     await stopCoordinator(first);
     recordUnackedPush(prefix, doc, edited);
@@ -444,7 +444,7 @@ describe('SyncCoordinator under durable safety holds', () => {
     const body = '# Unsent\n\nseeded body\n';
     const edited = `${body}unsent line\n`;
     const { held, doc } = await heldWithUnackedPush(prefix, body, edited);
-    expect(fileText(`${doc}.md`)).toBe(body);
+    expect(fileText(doc)).toBe(body);
     await held.reconcileServerIndex();
     expect(await serverText(doc)).toBe(body);
 
@@ -456,7 +456,7 @@ describe('SyncCoordinator under durable safety holds', () => {
     await held.releaseSettled;
 
     expect(await serverText(doc)).toBe(body);
-    expect(fileText(`${doc}.md`)).toBe(body);
+    expect(fileText(doc)).toBe(body);
     expect(unsentKept(prefix)).toEqual([edited]);
     expect(holdKinds(held)).toEqual([]);
   }, 120_000);
@@ -466,9 +466,9 @@ describe('SyncCoordinator under durable safety holds', () => {
     const body = '# Unsent\n\nseeded body\n';
     const edited = `${body}unsent line\n`;
     const { held, doc } = await heldWithUnackedPush(prefix, body, edited);
-    writeFileSync(join(folder, `${doc}.md`), '# Other branch\n\nits own text\n', 'utf-8');
+    writeFileSync(join(folder, doc), '# Other branch\n\nits own text\n', 'utf-8');
     await held.reconcileServerIndex();
-    writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+    writeFileSync(join(folder, doc), edited, 'utf-8');
     await held.reconcileServerIndex();
     expect(await serverText(doc)).toBe(body);
 
@@ -479,14 +479,14 @@ describe('SyncCoordinator under durable safety holds', () => {
     await held.releaseSettled;
 
     expect(await serverText(doc)).toBe(edited);
-    expect(fileText(`${doc}.md`)).toBe(edited);
+    expect(fileText(doc)).toBe(edited);
     expect(fencedDocs(prefix)).toEqual([]);
     expect(unsentKept(prefix)).toEqual([edited]);
   }, 120_000);
 
   test('a live edit refusal whose recovery runs after a hold appears leaves custody unclaimed; once released the refusal is retained', async () => {
     const prefix = `refused-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Refused\n\naccepted body\n';
     const coordinator = await syncedDoc(prefix, body, { retryBackoffMs: [10_000] });
     const mappedHash = (): unknown => {
@@ -526,7 +526,7 @@ describe('SyncCoordinator under durable safety holds', () => {
     extensions.unshift(extension);
     try {
       const refused = '# Refused\n\nrefused local body\n';
-      writeFileSync(join(folder, `${doc}.md`), refused, 'utf-8');
+      writeFileSync(join(folder, doc), refused, 'utf-8');
       await coordinator.rescan();
       await pollUntil(
         () =>
@@ -536,14 +536,14 @@ describe('SyncCoordinator under durable safety holds', () => {
       await coordinator.reconcileServerIndex();
       expect(holdKinds(coordinator)).toEqual(['branch-mismatch']);
       expect(mappedHash()).toBe(contentHash(body));
-      expect(fileText(`${doc}.md`)).toBe(refused);
+      expect(fileText(doc)).toBe(refused);
       expect(await serverText(doc)).toBe(body);
 
       const refusalsWhileHeld = refusals;
       expect(coordinator.safety.clear('branch-mismatch')).toBe(true);
       await pollUntil(() => refusals > refusalsWhileHeld, 30_000);
       await pollUntil(() => mappedHash() === contentHash(refused), 15_000);
-      expect(fileText(`${doc}.md`)).toBe(refused);
+      expect(fileText(doc)).toBe(refused);
       expect(await serverText(doc)).toBe(body);
     } finally {
       extensions.splice(extensions.indexOf(extension), 1);

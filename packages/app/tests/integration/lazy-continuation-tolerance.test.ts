@@ -13,7 +13,7 @@ import {
 describe('paragraph lazy-continuation indent — doc settles within tolerance', () => {
   test('leading-space continuation line converges and the invariant holds', async () => {
     const server = await createTestServer();
-    const docName = `stall-repro-${Date.now()}`;
+    const docName = `stall-repro-${Date.now()}.md`;
     try {
       await agentWriteMd(server.port, 'seed paragraph\n', { docName, position: 'replace' });
       await wait(200);

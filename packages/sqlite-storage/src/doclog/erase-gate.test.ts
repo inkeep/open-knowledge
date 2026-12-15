@@ -1,4 +1,6 @@
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { BrainDb, BrainTransaction } from '../db/contract.ts';
@@ -61,11 +63,11 @@ async function passUntilIdle(gate: EraseGate | undefined = LOCAL_ERASE_GATE): Pr
   throw new Error('the pass never went idle');
 }
 
-async function deletedPage(name: string): Promise<string> {
+async function deletedPage(name: DocumentPath): Promise<string> {
   const doc = await createSealDoc(fixture, name);
   const deleted = await fixture.registry.delete({
     scope: 'doc',
-    name,
+    path: name,
     attribution,
     permanent: true,
   });
@@ -114,7 +116,7 @@ async function custodyMapping(docId: string): Promise<void> {
 describe('the local erase gate holds a page until its delete settles', () => {
   test('a permanently deleted page with no local projection rows is erased at once', async () => {
     await open();
-    const docId = await deletedPage('plan');
+    const docId = await deletedPage(storedDocumentPath('plan.md'));
 
     await passUntilIdle();
 
@@ -123,7 +125,7 @@ describe('the local erase gate holds a page until its delete settles', () => {
 
   test('an unsettled projection obligation keeps the page, and it is erased once the obligation settles', async () => {
     await open();
-    const docId = await deletedPage('plan');
+    const docId = await deletedPage(storedDocumentPath('plan.md'));
     await unsettledObligation(docId);
 
     const held = await passUntilIdle();
@@ -141,7 +143,7 @@ describe('the local erase gate holds a page until its delete settles', () => {
 
   test('an unsettled obligation from an earlier binding generation does not hold the page', async () => {
     await open();
-    const docId = await deletedPage('plan');
+    const docId = await deletedPage(storedDocumentPath('plan.md'));
     await unsettledObligation(docId, 'g0');
 
     await passUntilIdle();
@@ -151,7 +153,7 @@ describe('the local erase gate holds a page until its delete settles', () => {
 
   test('a deleted page whose only unsettled obligation is superseded is erased', async () => {
     await open();
-    const docId = await deletedPage('plan');
+    const docId = await deletedPage(storedDocumentPath('plan.md'));
     await unsettledObligation(docId, 'g1', 2);
 
     await passUntilIdle();
@@ -163,7 +165,7 @@ describe('the local erase gate holds a page until its delete settles', () => {
     'a custody publication record %s keeps the page until it is gone',
     async (opId) => {
       await open();
-      const docId = await deletedPage('plan');
+      const docId = await deletedPage(storedDocumentPath('plan.md'));
       await publicationRecord(docId, opId);
 
       await passUntilIdle();
@@ -177,7 +179,7 @@ describe('the local erase gate holds a page until its delete settles', () => {
 
   test('a custody pending operation that is not a publication does not hold the page', async () => {
     await open();
-    const docId = await deletedPage('plan');
+    const docId = await deletedPage(storedDocumentPath('plan.md'));
     await publicationRecord(docId, 'ok:other:v1');
 
     await passUntilIdle();
@@ -187,7 +189,7 @@ describe('the local erase gate holds a page until its delete settles', () => {
 
   test('a custody file mapping keeps the page until the projector commits its deletion', async () => {
     await open();
-    const docId = await deletedPage('plan');
+    const docId = await deletedPage(storedDocumentPath('plan.md'));
     await custodyMapping(docId);
 
     await passUntilIdle();
@@ -200,9 +202,9 @@ describe('the local erase gate holds a page until its delete settles', () => {
 
   test('a held page does not stop a settled page deleted after it from being erased', async () => {
     await open();
-    const held = await deletedPage('first');
+    const held = await deletedPage(storedDocumentPath('first.md'));
     now += 1;
-    const settled = await deletedPage('second');
+    const settled = await deletedPage(storedDocumentPath('second.md'));
     await unsettledObligation(held);
 
     await passUntilIdle();
@@ -213,7 +215,7 @@ describe('the local erase gate holds a page until its delete settles', () => {
 
   test('the plan re-checks the gate in the transaction that starts the job, so a page unsettled since it was picked gets no job', async () => {
     await open();
-    const docId = await deletedPage('plan');
+    const docId = await deletedPage(storedDocumentPath('plan.md'));
     await unsettledObligation(docId);
 
     const run = await cleanupDocument({
@@ -232,7 +234,7 @@ describe('the local erase gate holds a page until its delete settles', () => {
 
   test('a job started before the page became unsettled is resumed, not re-gated', async () => {
     await open();
-    const docId = await deletedPage('plan');
+    const docId = await deletedPage(storedDocumentPath('plan.md'));
     await run('INSERT INTO doc_cleanup (doc_id) VALUES ($1)', [docId]);
     await unsettledObligation(docId);
 
@@ -243,8 +245,12 @@ describe('the local erase gate holds a page until its delete settles', () => {
 
   test('a page restored inside its window with an unsettled obligation left over is not erased after the window would have ended', async () => {
     await open();
-    await createSealDoc(fixture, 'plan');
-    const deleted = await fixture.registry.delete({ scope: 'doc', name: 'plan', attribution });
+    await createSealDoc(fixture, storedDocumentPath('plan.md'));
+    const deleted = await fixture.registry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('plan.md'),
+      attribution,
+    });
     if (!deleted.ok || deleted.tombstone === undefined) throw new Error('delete failed');
     const docId = deleted.tombstone.scope === 'doc' ? deleted.tombstone.id : '';
     await settleProjection();
@@ -335,10 +341,10 @@ describe('the local erase gate holds an attachment until the asset lane has proc
 describe('the local erase gate erases folders once childless', () => {
   test('a childless deleted folder is erased by the first local pass, with no wait on the file sync', async () => {
     await open();
-    await createSealDoc(fixture, 'docs/plan');
+    await createSealDoc(fixture, storedDocumentPath('docs/plan.md'));
     const deleted = await fixture.registry.delete({
       scope: 'subtree',
-      name: 'docs',
+      path: 'docs',
       attribution,
       permanent: true,
     });
@@ -397,13 +403,13 @@ describe('a pass with no gate is the pass Cloud runs', () => {
   async function statementsOf(gate: EraseGate | undefined): Promise<string[]> {
     await open();
     const statements: string[] = [];
-    await deletedPage('plan');
+    await deletedPage(storedDocumentPath('plan.md'));
     now += 1;
-    await deletedPage('notes');
-    await createSealDoc(fixture, 'docs/draft');
+    await deletedPage(storedDocumentPath('notes.md'));
+    await createSealDoc(fixture, storedDocumentPath('docs/draft.md'));
     const folder = await fixture.registry.delete({
       scope: 'subtree',
-      name: 'docs',
+      path: 'docs',
       attribution,
       permanent: true,
     });

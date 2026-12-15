@@ -117,14 +117,14 @@ test('a subscription authenticated before its page was renamed is refused at att
   const scenario = await startDeletionScenario(registerCleanup);
   const original = scenario.lineage();
   expect(original?.docId).toEqual(expect.any(String));
-  const movedName = `${scenario.docName}-moved`;
+  const movedName = scenario.docName.replace(/\.md$/, '-moved.md');
   const authentication = holdFirstAuthentication(scenario.server, scenario.docName);
   const tab = openTab(scenario.server, scenario.docName);
   await tab.open();
   await authentication.reached;
   renameSync(
-    join(scenario.server.contentDir, `${scenario.docName}.md`),
-    join(scenario.server.contentDir, `${movedName}.md`),
+    join(scenario.server.contentDir, scenario.docName),
+    join(scenario.server.contentDir, movedName),
   );
   await scenario.finishDeletion();
   expect(scenario.lineage()).toBeUndefined();

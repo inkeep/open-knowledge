@@ -16,7 +16,7 @@ interface Row {
   readonly id: string;
   readonly name: string;
   readonly fold: string | null;
-  readonly extension?: '.mdx';
+  readonly extension?: '.mdx' | '.MD' | '.Mdx';
   readonly folder?: string;
 }
 
@@ -183,6 +183,28 @@ test.each([
 
     expect(await observedAt(db, `${NFC}/notes.md`)).toEqual({
       occupant: { kind: 'document', itemId: 'in-nfd' },
+      contested: undefined,
+    });
+  },
+);
+
+test.each([
+  ['.MD', 'scripts/Guide.MD'],
+  ['.Mdx', 'scripts/Guide.Mdx'],
+] as const)(
+  'a path names the page stored with its extension spelled %s, and so does the same stem under another spelling of a page extension',
+  async (extension, path) => {
+    const db = await brainWith(
+      [{ id: 'doc-guide', name: 'Guide', fold: 'Guide', extension, folder: 'folder-scripts' }],
+      [{ id: 'folder-scripts', name: 'scripts', fold: 'scripts' }],
+    );
+
+    expect(await observedAt(db, path)).toEqual({
+      occupant: { kind: 'document', itemId: 'doc-guide' },
+      contested: undefined,
+    });
+    expect(await observedAt(db, 'scripts/Guide.md')).toEqual({
+      occupant: { kind: 'document', itemId: 'doc-guide' },
       contested: undefined,
     });
   },

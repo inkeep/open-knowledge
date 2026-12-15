@@ -107,9 +107,9 @@ async function move(fromPath: string, toPath: string): Promise<unknown> {
   return body;
 }
 
-async function storedHead(name: string): Promise<string | null> {
+async function storedHead(path: string): Promise<string | null> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${name}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   if (response.status === 404) return null;
@@ -117,45 +117,45 @@ async function storedHead(name: string): Promise<string | null> {
   return (await response.json()).content;
 }
 
-function onDisk(name: string): Promise<string | null> {
-  return readFile(join(folder, `${name}.md`), 'utf8').catch(() => null);
+function onDisk(path: string): Promise<string | null> {
+  return readFile(join(folder, path), 'utf8').catch(() => null);
 }
 
 test('a page moved right after a live edit added its image link rewrites that link', async () => {
   await host.opening;
-  const editor = await openEditor('docs/page', '# Page\n\nBefore the move.\n');
+  const editor = await openEditor('docs/page.md', '# Page\n\nBefore the move.\n');
   editor.insertAfter('Before the move.\n', '\n![](pic.png)\n');
   await expect.poll(() => editor.pendingUpdates(), POLL).toBe(0);
 
-  await move('docs/page', 'archive/page.md');
+  await move('docs/page.md', 'archive/page.md');
 
   const expected = '# Page\n\nBefore the move.\n\n![](../docs/pic.png)\n';
-  await expect.poll(() => storedHead('archive/page'), POLL).toBe(expected);
-  await expect.poll(() => onDisk('archive/page'), POLL).toBe(expected);
-  expect(await onDisk('docs/page')).toBeNull();
+  await expect.poll(() => storedHead('archive/page.md'), POLL).toBe(expected);
+  await expect.poll(() => onDisk('archive/page.md'), POLL).toBe(expected);
+  expect(await onDisk('docs/page.md')).toBeNull();
 });
 
 test('a link a live edit added to another page just before the move is rewritten', async () => {
   await host.opening;
-  const editor = await openEditor('notes', '# Notes\n\nSee below.\n');
+  const editor = await openEditor('notes.md', '# Notes\n\nSee below.\n');
   editor.insertAfter('See below.\n', '\n[Page](docs/page.md)\n');
   await expect.poll(() => editor.pendingUpdates(), POLL).toBe(0);
   editor.close();
 
-  await move('docs/page', 'archive/page.md');
+  await move('docs/page.md', 'archive/page.md');
 
   const expected = '# Notes\n\nSee below.\n\n[Page](archive/page.md)\n';
-  await expect.poll(() => storedHead('notes'), POLL).toBe(expected);
-  await expect.poll(() => onDisk('notes'), POLL).toBe(expected);
+  await expect.poll(() => storedHead('notes.md'), POLL).toBe(expected);
+  await expect.poll(() => onDisk('notes.md'), POLL).toBe(expected);
 });
 
 test('a page written to disk after boot that links to the moved page is rewritten', async () => {
   await writeFile(join(folder, 'later.md'), '# Later\n\n[Page](docs/page.md)\n');
-  await expect.poll(() => storedHead('later'), POLL).toBe('# Later\n\n[Page](docs/page.md)\n');
+  await expect.poll(() => storedHead('later.md'), POLL).toBe('# Later\n\n[Page](docs/page.md)\n');
 
-  await move('docs/page', 'archive/page.md');
+  await move('docs/page.md', 'archive/page.md');
 
   const expected = '# Later\n\n[Page](archive/page.md)\n';
-  await expect.poll(() => storedHead('later'), POLL).toBe(expected);
-  await expect.poll(() => onDisk('later'), POLL).toBe(expected);
+  await expect.poll(() => storedHead('later.md'), POLL).toBe(expected);
+  await expect.poll(() => onDisk('later.md'), POLL).toBe(expected);
 });

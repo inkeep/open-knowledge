@@ -1,9 +1,10 @@
 import type { WebSocketLike } from '@hocuspocus/server';
 import { MessageType } from '@hocuspocus/server';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import { afterEach, expect, test } from 'vitest';
-import { createBrainRuntime, createDocExtensions } from './brain-runtime.ts';
+import { createBrainRuntime } from './brain-runtime.ts';
 import { makeConformingProviderBundle } from './storage/conforming-provider-bundle.test-helper.ts';
 import { parseDocId } from './storage/doc-id.ts';
 
@@ -20,8 +21,8 @@ async function authenticate(
   claim: Record<string, string | null | undefined>,
 ) {
   const storage = makeConformingProviderBundle();
-  storage.docRegistry.list = () => ['page'];
-  storage.docRegistry.idForName = (name) => parseDocId(name);
+  storage.docRegistry.list = () => [storedDocumentPath('page.md')];
+  storage.docRegistry.idForPath = (name) => parseDocId(name);
   const runtime = await createBrainRuntime({
     projectId: BRAIN_ID,
     websiteTransport: { fetch: globalThis.fetch },
@@ -32,7 +33,6 @@ async function authenticate(
         principal: { id: 'person', sessionId: 'session', source: 'test' },
       }),
     },
-    docExtensions: createDocExtensions(),
     storage,
     maxResidentDocuments: 10,
     serverInstanceId: 'this-instance',
@@ -69,16 +69,19 @@ async function authenticate(
   return answers[0];
 }
 
-test.each(['page', '__system__'])('refuses a different brain before opening %s', async (name) => {
-  expect(await authenticate(name, { expectedBrainId: OTHER_BRAIN_ID })).toEqual({
-    kind: 1,
-    reason: 'brain-mismatch',
-  });
-});
+test.each(['page.md', '__system__'])(
+  'refuses a different brain before opening %s',
+  async (name) => {
+    expect(await authenticate(name, { expectedBrainId: OTHER_BRAIN_ID })).toEqual({
+      kind: 1,
+      reason: 'brain-mismatch',
+    });
+  },
+);
 
 test('a different brain takes precedence over a different server instance', async () => {
   expect(
-    await authenticate('page', {
+    await authenticate('page.md', {
       expectedBrainId: OTHER_BRAIN_ID,
       expectedServerInstanceId: 'another-instance',
     }),
@@ -86,7 +89,7 @@ test('a different brain takes precedence over a different server instance', asyn
 });
 
 test('admits a socket whose token names no connection type', async () => {
-  expect(await authenticate('page', { clientConnectionType: undefined })).toEqual({
+  expect(await authenticate('page.md', { clientConnectionType: undefined })).toEqual({
     kind: 2,
     reason: null,
   });
@@ -95,7 +98,7 @@ test('admits a socket whose token names no connection type', async () => {
 test.each(['made-up', null])(
   'refuses a socket whose token names the connection type %j as client-outdated',
   async (clientConnectionType) => {
-    expect(await authenticate('page', { clientConnectionType })).toEqual({
+    expect(await authenticate('page.md', { clientConnectionType })).toEqual({
       kind: 1,
       reason: 'client-outdated',
     });
@@ -103,7 +106,7 @@ test.each(['made-up', null])(
 );
 
 test('admits its own brain', async () => {
-  expect(await authenticate('page', { expectedBrainId: BRAIN_ID })).toEqual({
+  expect(await authenticate('page.md', { expectedBrainId: BRAIN_ID })).toEqual({
     kind: 2,
     reason: null,
   });

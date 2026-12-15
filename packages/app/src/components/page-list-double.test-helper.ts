@@ -4,18 +4,11 @@ import { type DocumentIndex, documentIndexOf } from '@/editor/document-index';
 
 export type PageList = NonNullable<ReturnType<typeof useOptionalPageList>>;
 
-function listedPagesIndex(
-  pages: ReadonlySet<string>,
-  pageExtensions: ReadonlyMap<string, string>,
-  authoritative: boolean,
-): DocumentIndex {
-  const paths = new Map(
-    Array.from(pages, (docName) => [
-      docName,
-      storedDocumentPath(`${docName}${pageExtensions.get(docName) ?? '.md'}`),
-    ]),
+function listedPagesIndex(pages: ReadonlySet<string>, authoritative: boolean): DocumentIndex {
+  return documentIndexOf(
+    new Map(Array.from(pages, (path) => [path, storedDocumentPath(path)])),
+    authoritative,
   );
-  return documentIndexOf(paths, authoritative);
 }
 
 export function pageListDouble(overrides: Partial<PageList> = {}): PageList {
@@ -29,7 +22,7 @@ export function pageListDouble(overrides: Partial<PageList> = {}): PageList {
     pageTitles: new Map(),
     pageMeta: new Map(),
     pageExtensions,
-    documentIndex: listedPagesIndex(pages, pageExtensions, listed),
+    documentIndex: listedPagesIndex(pages, listed),
     folderPaths: new Set(),
     assetPaths: new Set(),
     uploadStates: new Map(),

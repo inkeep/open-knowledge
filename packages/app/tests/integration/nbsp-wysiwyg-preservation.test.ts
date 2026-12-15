@@ -45,7 +45,7 @@ function findXmlTextContaining(
 }
 
 async function seedThenMaybeEdit(opts: { body: string; editMarker?: string }): Promise<string> {
-  const docName = `nbsp-${crypto.randomUUID()}`;
+  const docName = `nbsp-${crypto.randomUUID()}.md`;
   const client: TestClient = await createTestClient(server.port, docName, {
     skipInvariantWatcher: true,
   });

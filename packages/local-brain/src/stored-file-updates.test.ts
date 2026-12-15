@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import {
@@ -411,7 +413,7 @@ test('re-staged imports store diffs that replay across a database reload and lat
 test('a tab edit concurrent with an external file edit converges with the replayed log and the file', async () => {
   const lines = paragraphs('Shared');
   await writeFile(join(folder, 'note.md'), markdown(lines));
-  const residents = new Map<string, Y.Doc>();
+  const residents = new Map<DocumentPath, Y.Doc>();
   const errors: unknown[] = [];
   runtime = await openLocalBrainRuntime({
     folder,
@@ -428,7 +430,7 @@ test('a tab edit concurrent with an external file edit converges with the replay
   });
   const active = runtime;
   const persistence = active.storage.collaborationPersistence;
-  const lineage = active.storage.docRegistry.lookupForLoad('note');
+  const lineage = active.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'));
   if (!lineage) throw new Error('Missing imported document');
   const resident = new Y.Doc();
   const tab = new Y.Doc();
@@ -437,9 +439,9 @@ test('a tab edit concurrent with an external file edit converges with the replay
   try {
     await persistence.extension.onLoadDocument?.({
       document: resident,
-      documentName: 'note',
+      documentName: storedDocumentPath('note.md'),
     } as unknown as LoadPayload);
-    residents.set('note', resident);
+    residents.set(storedDocumentPath('note.md'), resident);
     const fromTab = { source: 'connection' };
     Y.applyUpdate(tab, Y.encodeStateAsUpdate(resident));
     resident.on('update', (update: Uint8Array, origin: unknown) => {
@@ -449,7 +451,7 @@ test('a tab edit concurrent with an external file edit converges with the replay
       await persistence.extension.beforeSync?.({
         type: 2,
         payload: update,
-        documentName: 'note',
+        documentName: storedDocumentPath('note.md'),
         context: SOCKET_EDITOR_CONTEXT,
         document: resident,
       } as unknown as SyncPayload);

@@ -85,7 +85,7 @@ test.each([
   const { document, payload } = edit();
 
   await expect(
-    hook({ type: YJS_UPDATE, payload, documentName: 'notes', context, document }),
+    hook({ type: YJS_UPDATE, payload, documentName: 'notes.md', context, document }),
   ).rejects.toBeInstanceOf(UnattributedSocketEditError);
   expect(await rows()).toEqual([]);
 });
@@ -96,7 +96,7 @@ test('a socket edit with its authenticated writer stores that writer and the tab
   await hook({
     type: YJS_UPDATE,
     payload,
-    documentName: 'notes',
+    documentName: 'notes.md',
     context: { principalId: ADA, tabSessionId: 'tab-1', writer: DESKTOP },
     document,
   });
@@ -120,7 +120,7 @@ test('a read-only socket frame with no principal is skipped without an error', a
   await hook({
     type: YJS_UPDATE,
     payload,
-    documentName: 'notes',
+    documentName: 'notes.md',
     context: undefined,
     document,
     readOnly: true,

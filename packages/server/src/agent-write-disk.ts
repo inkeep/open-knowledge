@@ -1,5 +1,6 @@
 import type { ReconcileMergeOutcome } from '@inkeep/openknowledge-core';
 import type { LocalDiskNameHazard } from '@inkeep/openknowledge-core/asset-naming';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { FolderSyncPause } from '@inkeep/openknowledge-core/schemas/cc1';
 import type { KeptBlockCounts } from './reconciliation.ts';
 
@@ -60,9 +61,9 @@ export type AgentWriteSettle =
     };
 
 export interface AgentWriteDisk {
-  beforeWrite(name: string, budgetMs: number): Promise<AgentWriteIntake>;
+  beforeWrite(path: DocumentPath, budgetMs: number): Promise<AgentWriteIntake>;
   afterWrite(
-    name: string,
+    path: DocumentPath,
     options: { readonly intake: boolean; readonly budgetMs: number },
   ): Promise<AgentWriteSettle>;
 }

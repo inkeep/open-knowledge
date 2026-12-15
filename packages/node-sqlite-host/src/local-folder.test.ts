@@ -23,6 +23,7 @@ import {
   CC1_CHANNEL_DISK_ACK,
   SYSTEM_DOC_NAME,
 } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_SERVER_RETIRE_PATH } from '@inkeep/openknowledge-core/local-api';
 import {
   createPublicApiClient,
@@ -358,7 +359,7 @@ test('a folder outside any test sandbox boots on the converged host and is marke
     await readFile(join(box.folder, '.openknowledge', 'local', brainLocatorFileName()), 'utf8'),
   );
   expect(locator).toMatchObject({ formatVersion: 3 });
-  expect((await openPeer(host, 'welcome')).getText('source').toString()).toBe('# Welcome\n');
+  expect((await openPeer(host, 'welcome.md')).getText('source').toString()).toBe('# Welcome\n');
 });
 
 test('an identity file that cannot be read stops the boot by name and holds nothing; moved aside, the folder boots a new identity it keeps', async () => {
@@ -558,7 +559,7 @@ test('a file written after boot opens at authentication', async () => {
   const box = await sandbox();
   const host = await boot(box);
   await writeFile(join(box.folder, 'later.md'), '# Later\n');
-  const later = await openPeer(host, 'later');
+  const later = await openPeer(host, 'later.md');
   expect(later.getText('source').toString()).toBe('# Later\n');
 });
 
@@ -566,7 +567,8 @@ test('a page never created opens as an empty view that writes nothing until its 
   const box = await sandbox();
   const host = await boot(box);
   const registered = () =>
-    host.localBrain.storage.docRegistry.idForName('never-created') !== undefined;
+    host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('never-created.md')) !==
+    undefined;
   const listed = async () => {
     const listing = await fetch(`${host.url}/v1/brains/local/files?recursive=true`, {
       headers: { 'openknowledge-connection-type': 'cli' },
@@ -575,7 +577,7 @@ test('a page never created opens as an empty view that writes nothing until its 
     return (await listing.text()).includes('never-created');
   };
   const warn = vi.spyOn(getLogger('sqlite-storage:persistence'), 'warn');
-  const { document, provider } = await openEditor(host, 'never-created');
+  const { document, provider } = await openEditor(host, 'never-created.md');
   try {
     expect(document.getText('source').toString()).toBe('');
     expect(await host.settleProjection(10_000)).toBe(true);
@@ -623,12 +625,12 @@ test('a .gitignore edit changes which files the brain admits', async () => {
   const initial = await listed();
   expect(initial).toContain('welcome');
   expect(initial).not.toContain('drafts/plan');
-  expect(parseAuthRejectionWire(await refusalOf(host, 'drafts/plan')).kind).toBe('doc-deleted');
+  expect(parseAuthRejectionWire(await refusalOf(host, 'drafts/plan.md')).kind).toBe('doc-deleted');
 
   await writeFile(ignoreFile, '');
   expect(await readFile(ignoreFile, 'utf8')).toBe('');
   await expect.poll(listed, { timeout: 10_000, interval: 50 }).toContain('drafts/plan');
-  expect((await openPeer(host, 'drafts/plan')).getText('source').toString()).toBe('# Plan\n');
+  expect((await openPeer(host, 'drafts/plan.md')).getText('source').toString()).toBe('# Plan\n');
 });
 
 test('a page the trash just took, one in an ignored folder, or one under brain state is refused rather than opened as an empty view', async () => {
@@ -637,7 +639,12 @@ test('a page the trash just took, one in an ignored folder, or one under brain s
   const host = await boot(box);
   const deleted = await fileActions(host).delete({ kind: 'file', path: 'welcome.md' });
   expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
-  for (const name of ['welcome', 'ignored/page', '.openknowledge/templates/draft', '.ok/notes'])
+  for (const name of [
+    'welcome.md',
+    'ignored/page.md',
+    '.openknowledge/templates/draft.md',
+    '.ok/notes.md',
+  ])
     expect(parseAuthRejectionWire(await refusalOf(host, name)).kind, name).toBe('doc-deleted');
   expect(existsSync(join(box.folder, 'welcome.md'))).toBe(false);
   expect(existsSync(join(box.folder, '.openknowledge', 'templates', 'draft.md'))).toBe(false);
@@ -648,10 +655,12 @@ test('another spelling of an existing page is refused rather than opened as a se
   const composed = 'café-résumé'.normalize('NFC');
   await writeFile(join(box.folder, `${composed}.md`), '# Café\n');
   const host = await boot(box);
-  expect(host.localBrain.storage.docRegistry.idForName(composed)).toBeDefined();
-  expect(parseAuthRejectionWire(await refusalOf(host, composed.normalize('NFD'))).kind).toBe(
-    'doc-deleted',
-  );
+  expect(
+    host.localBrain.storage.docRegistry.idForPath(storedDocumentPath(`${composed}.md`)),
+  ).toBeDefined();
+  expect(
+    parseAuthRejectionWire(await refusalOf(host, `${composed.normalize('NFD')}.md`)).kind,
+  ).toBe('doc-deleted');
 });
 
 test('a write through /v1 or MCP is on disk when its response returns', async () => {
@@ -911,7 +920,7 @@ test('an open system peer sees the disk acknowledgement of a write through /v1',
       body: JSON.stringify({ path: 'fresh.md', content: '' }),
     });
     expect(created.status, await created.clone().text()).toBe(201);
-    await vi.waitFor(() => expect(acknowledged).toContain('fresh'), { timeout: 10_000 });
+    await vi.waitFor(() => expect(acknowledged).toContain('fresh.md'), { timeout: 10_000 });
   } finally {
     system.destroy();
   }
@@ -1398,7 +1407,9 @@ test('the agent session options a folder host is given cap the sessions its edit
   expect(refused.status, await refused.clone().text()).toBe(503);
   expect(refused.headers.get('retry-after')).toBe('10');
   expect(await refused.json()).toMatchObject({ code: 'TOO_MANY_AGENT_SESSIONS' });
-  expect(host.runtime.application.sessionManager.hasSession('welcome', held)).toBe(true);
+  expect(
+    host.runtime.application.sessionManager.hasSession(storedDocumentPath('welcome.md'), held),
+  ).toBe(true);
   expect(host.runtime.application.sessionManager.liveSessionCount).toBe(1);
 });
 
@@ -1415,11 +1426,15 @@ test('an agent whose keepalive stays closed past the grace period loses the sess
     expect(avatars).toEqual([expect.stringMatching(/^agent-writer-/)]);
   });
   for (const session of [named, unnamed])
-    expect(application.sessionManager.hasSession('welcome', session)).toBe(true);
+    expect(application.sessionManager.hasSession(storedDocumentPath('welcome.md'), session)).toBe(
+      true,
+    );
   keepalive.close();
   await vi.waitFor(() => {
     for (const session of [named, unnamed])
-      expect(application.sessionManager.hasSession('welcome', session)).toBe(false);
+      expect(application.sessionManager.hasSession(storedDocumentPath('welcome.md'), session)).toBe(
+        false,
+      );
     expect(agentPresence.getPresenceMap()).toEqual({});
   });
 });
@@ -1434,10 +1449,15 @@ test('an agent that reconnects its keepalive within the grace period keeps the s
   await once(first, 'close');
   const second = await openSocket(host, keepalivePath(agent));
   await new Promise((resolve) => setTimeout(resolve, 1_000));
-  expect(application.sessionManager.hasSession('welcome', session)).toBe(true);
+  expect(application.sessionManager.hasSession(storedDocumentPath('welcome.md'), session)).toBe(
+    true,
+  );
   second.close();
   await vi.waitFor(
-    () => expect(application.sessionManager.hasSession('welcome', session)).toBe(false),
+    () =>
+      expect(application.sessionManager.hasSession(storedDocumentPath('welcome.md'), session)).toBe(
+        false,
+      ),
     { timeout: 3_000 },
   );
 });
@@ -1655,27 +1675,30 @@ async function redirectOf(host: LocalFolderHost, name: string) {
 test('a rename through the API still redirects its old name after the host restarts', async () => {
   const box = await sandbox();
   const host = await boot(box);
-  const renamed = await renameThroughApi(host, 'welcome', 'hello');
+  const renamed = await renameThroughApi(host, 'welcome.md', 'hello.md');
   expect(renamed.status, await renamed.clone().text()).toBe(200);
-  expect(await redirectOf(host, 'welcome')).toEqual({ kind: 'rename-redirect', payload: 'hello' });
+  expect(await redirectOf(host, 'welcome.md')).toEqual({
+    kind: 'rename-redirect',
+    payload: 'hello.md',
+  });
   await host.close();
   const journal = JSON.parse(
     await readFile(join(box.folder, '.openknowledge', 'local', 'removed-docs.json'), 'utf8'),
   ) as { entries: Array<{ docName: string; kind: string; newDocName?: string }> };
   expect(journal.entries).toMatchObject([
-    { docName: 'welcome', kind: 'renamed', newDocName: 'hello' },
+    { docName: 'welcome.md', kind: 'renamed', newDocName: 'hello.md' },
   ]);
   const restarted = await boot(box);
-  expect(await redirectOf(restarted, 'welcome')).toEqual({
+  expect(await redirectOf(restarted, 'welcome.md')).toEqual({
     kind: 'rename-redirect',
-    payload: 'hello',
+    payload: 'hello.md',
   });
 });
 
 test('the removal journal still flushes when the file-sync close fails, and close reports that failure', async () => {
   const box = await sandbox();
   const host = await boot(box);
-  const renamed = await renameThroughApi(host, 'welcome', 'hello');
+  const renamed = await renameThroughApi(host, 'welcome.md', 'hello.md');
   expect(renamed.status, await renamed.clone().text()).toBe(200);
   const watcherFailure = new Error('The file-sync watcher failed to stop');
   vi.spyOn(LocalFileSync.prototype, 'close').mockRejectedValueOnce(watcherFailure);
@@ -1688,7 +1711,7 @@ test('the removal journal still flushes when the file-sync close fails, and clos
   const journal = JSON.parse(
     await readFile(join(box.folder, '.openknowledge', 'local', 'removed-docs.json'), 'utf8'),
   ) as { entries: Array<{ docName: string; kind: string }> };
-  expect(journal.entries).toMatchObject([{ docName: 'welcome', kind: 'renamed' }]);
+  expect(journal.entries).toMatchObject([{ docName: 'welcome.md', kind: 'renamed' }]);
 });
 
 test('a rename on disk redirects the old name, and a file recreated under that name opens again', async () => {
@@ -1696,13 +1719,16 @@ test('a rename on disk redirects the old name, and a file recreated under that n
   const host = await boot(box);
   await rename(join(box.folder, 'welcome.md'), join(box.folder, 'moved.md'));
   expect(await host.settleProjection(5_000)).toBe(true);
-  expect(await redirectOf(host, 'welcome')).toEqual({ kind: 'rename-redirect', payload: 'moved' });
+  expect(await redirectOf(host, 'welcome.md')).toEqual({
+    kind: 'rename-redirect',
+    payload: 'moved.md',
+  });
   await rm(join(box.folder, 'moved.md'));
   expect(await host.settleProjection(5_000)).toBe(true);
-  expect(await redirectOf(host, 'welcome')).toEqual({ kind: 'doc-deleted', payload: undefined });
+  expect(await redirectOf(host, 'welcome.md')).toEqual({ kind: 'doc-deleted', payload: undefined });
   await writeFile(join(box.folder, 'welcome.md'), '# Back\n');
   expect(await host.settleProjection(5_000)).toBe(true);
-  const back = await openPeer(host, 'welcome');
+  const back = await openPeer(host, 'welcome.md');
   expect(back.getText('source').toString()).toBe('# Back\n');
 });
 
@@ -1715,11 +1741,11 @@ test('an agent edit at a name renamed away on disk is refused with the name the 
   const host = await boot(box);
   await rename(join(box.folder, 'welcome.md'), join(box.folder, 'moved.md'));
   expect(await host.settleProjection(5_000)).toBe(true);
-  const renamed = await renameThroughApi(host, 'moved', 'final');
+  const renamed = await renameThroughApi(host, 'moved.md', 'final.md');
   expect(renamed.status, await renamed.clone().text()).toBe(200);
 
   await expect(
-    host.runtime.application.createMissingDocument('welcome', 'welcome.md', {
+    host.runtime.application.createMissingDocument('welcome.md', {
       actor: 'agent-thread',
       session: 'thread-session',
       summary: undefined,
@@ -1739,15 +1765,41 @@ test('an agent edit at a name renamed away on disk is refused with the name the 
   expect(recreated.status, await recreated.clone().text()).toBe(200);
 });
 
+test('an agent edit that names an existing page without its extension never reaches it, and a new page name takes the default extension', async () => {
+  const box = await sandbox();
+  await writeFile(join(box.folder, 'guide.mdx'), '# Guide\n');
+  const host = await boot(box);
+  expect(await host.settleProjection(5_000)).toBe(true);
+  const attribution = { actor: 'agent-thread', session: 'thread-session', summary: undefined };
+
+  await expect(
+    host.runtime.application.createMissingDocument('welcome', attribution),
+  ).rejects.toMatchObject({
+    problem: { status: 404, type: 'urn:openknowledge:error:doc-not-found' },
+  });
+  await expect(
+    host.runtime.application.createMissingDocument('guide', attribution),
+  ).rejects.toMatchObject({ problem: { status: 409 } });
+  expect(await host.runtime.application.createMissingDocument('welcome.md', attribution)).toBe(
+    'welcome.md',
+  );
+  expect(await host.runtime.application.createMissingDocument('fresh', attribution)).toBe(
+    'fresh.md',
+  );
+  expect(await readFile(join(box.folder, 'welcome.md'), 'utf8')).toBe('# Welcome\n');
+  expect(await readFile(join(box.folder, 'guide.mdx'), 'utf8')).toBe('# Guide\n');
+  expect(existsSync(join(box.folder, 'welcome.md.md'))).toBe(false);
+});
+
 test('an open page renamed or deleted on disk tells its editor, as the Node server does', async () => {
   const box = await sandbox();
   await writeFile(join(box.folder, 'other.md'), '# Other\n');
   const host = await boot(box);
   const peers: HocuspocusProvider[] = [];
   try {
-    const welcome = await openLivePeer(host, 'welcome');
+    const welcome = await openLivePeer(host, 'welcome.md');
     peers.push(welcome.provider);
-    const other = await openLivePeer(host, 'other');
+    const other = await openLivePeer(host, 'other.md');
     peers.push(other.provider);
     await rename(join(box.folder, 'welcome.md'), join(box.folder, 'moved.md'));
     await rm(join(box.folder, 'other.md'));
@@ -1758,7 +1810,7 @@ test('an open page renamed or deleted on disk tells its editor, as the Node serv
           welcome: welcome.document.getMap('lifecycle').get('status'),
           newPath: welcome.document.getMap('lifecycle').get('newPath'),
           other: other.document.getMap('lifecycle').get('status'),
-        }).toEqual({ welcome: 'renamed', newPath: 'moved', other: 'deleted-upstream' });
+        }).toEqual({ welcome: 'renamed', newPath: 'moved.md', other: 'deleted-upstream' });
       },
       { timeout: 10_000, interval: 50 },
     );
@@ -1775,24 +1827,27 @@ test('boot restores journaled removals except a name whose file is back on disk'
   await writeFile(
     join(lockDir, 'removed-docs.json'),
     JSON.stringify({
-      version: 1,
+      version: 2,
       entries: [
-        { docName: 'welcome', kind: 'deleted', addedAt },
-        { docName: 'gone', kind: 'renamed', newDocName: 'welcome', addedAt },
+        { docName: 'welcome.md', kind: 'deleted', addedAt },
+        { docName: 'gone.md', kind: 'renamed', newDocName: 'welcome.md', addedAt },
       ],
     }),
   );
   const host = await boot(box);
-  const welcome = await openPeer(host, 'welcome');
+  const welcome = await openPeer(host, 'welcome.md');
   expect(welcome.getText('source').toString()).toBe('# Welcome\n');
-  expect(await redirectOf(host, 'gone')).toEqual({ kind: 'rename-redirect', payload: 'welcome' });
+  expect(await redirectOf(host, 'gone.md')).toEqual({
+    kind: 'rename-redirect',
+    payload: 'welcome.md',
+  });
 });
 
 test('a folder host keeps more than 64 documents open at once, as the Node server does', async () => {
   const box = await sandbox();
-  const names = Array.from({ length: 80 }, (_, index) => `bulk/d${index}`);
+  const names = Array.from({ length: 80 }, (_, index) => `bulk/d${index}.md`);
   await mkdir(join(box.folder, 'bulk'), { recursive: true });
-  for (const name of names) await writeFile(join(box.folder, `${name}.md`), `# ${name}\n`);
+  for (const name of names) await writeFile(join(box.folder, name), `# ${name}\n`);
   const host = await boot(box);
   const providers: HocuspocusProvider[] = [];
   try {
@@ -1820,7 +1875,7 @@ test('a folder host keeps more than 64 documents open at once, as the Node serve
 test('a single file opened outside any test sandbox is served without touching its folder', async () => {
   const box = await singleFileBox({ marked: false });
   const host = await bootSingleFile(box);
-  expect((await openPeer(host, 'draft')).getText('source').toString()).toBe('# Draft\n');
+  expect((await openPeer(host, 'draft.md')).getText('source').toString()).toBe('# Draft\n');
   expect(existsSync(join(box.folder, '.openknowledge'))).toBe(false);
 });
 
@@ -1888,8 +1943,8 @@ test('a single-file host serves only its file, keeps its database in its session
   }
   expect(existsSync(progress)).toBe(false);
 
-  expect((await openPeer(host, 'draft')).getText('source').toString()).toBe('# Draft\n');
-  await refusalOf(host, 'sibling');
+  expect((await openPeer(host, 'draft.md')).getText('source').toString()).toBe('# Draft\n');
+  await refusalOf(host, 'sibling.md');
   for (const path of ['/mcp', '/project-mcp', '/brain-mcp'])
     expect(
       (
@@ -1984,14 +2039,14 @@ test('one custodian per file: a single-file host and a host on the folder holdin
     brainDir: seedEphemeralBrainDir(join(box.root, 'ok-ephemeral-sibling'), box.folder),
     singleDocRelPath: 'sibling.md',
   });
-  expect((await openPeer(sibling, 'sibling')).getText('source').toString()).toBe('# Sibling\n');
+  expect((await openPeer(sibling, 'sibling.md')).getText('source').toString()).toBe('# Sibling\n');
   await expect(
     bootSingleFile(box, {
       brainDir: seedEphemeralBrainDir(join(box.root, 'ok-ephemeral-again'), box.folder),
     }),
   ).rejects.toBeInstanceOf(ServerAuthorityCollisionError);
   await expect(boot(box)).rejects.toBeInstanceOf(ServerAuthorityCollisionError);
-  expect((await openPeer(draft, 'draft')).getText('source').toString()).toBe('# Draft\n');
+  expect((await openPeer(draft, 'draft.md')).getText('source').toString()).toBe('# Draft\n');
 });
 
 test('lists the registry agents offline from the copy any brain saved on this machine', async () => {

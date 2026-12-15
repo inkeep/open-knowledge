@@ -121,7 +121,7 @@ export function FileEntryIcon({
   const ext =
     bodyIndexed === false
       ? extensionOf(path)
-      : (docExt?.replace(/^\./, '').toLowerCase() ?? (extensionOf(path) || 'md'));
+      : (docExt?.replace(/^\./, '').toLowerCase() ?? extensionOf(path));
   const mediaKind = mediaKindForSidebarAssetExtension(ext);
   const badge = showExtensionBadge && ext && ext !== 'md' ? ext.toUpperCase() : null;
   const iconClassName = cn(className, mediaKind === 'image' && 'text-chart-5');

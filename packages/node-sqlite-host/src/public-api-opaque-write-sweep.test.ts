@@ -67,7 +67,7 @@ describe('opaque-origin writes to /v1 on the folder host', () => {
 
   beforeAll(async () => {
     rig = await bootFolderHostRig({ 'guide.md': '# Guide\n' });
-    const connection = await rig.host.runtime.hocuspocus.openDirectConnection('guide');
+    const connection = await rig.host.runtime.hocuspocus.openDirectConnection('guide.md');
     let docId: unknown;
     try {
       docId = connection.document?.getMap('lifecycle').get(LINEAGE_DOC_ID_KEY);

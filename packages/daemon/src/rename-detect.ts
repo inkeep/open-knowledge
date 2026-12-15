@@ -4,7 +4,6 @@ import { contentHash } from './content-hash.ts';
 import type { FileId } from './file-id.ts';
 import type { FolderEvent } from './folder-watcher.ts';
 import { birthsAgree } from './fs-identity.ts';
-import { serverDocName } from './rename-sync.ts';
 
 export interface PathIdentity {
   readonly docId: string;
@@ -105,14 +104,8 @@ export async function detectRenames(config: DetectConfig): Promise<DetectedOp[]>
   const pairedUnlink = new Set<EnrichedUnlink>();
 
   const addedFolds = new Set(adds.map((add) => pathFold(add.relPath)));
-  const addedSpellings = new Set(adds.map((add) => documentSpelling(add.relPath)));
   for (const unlink of unlinks) {
-    if (
-      addedFolds.has(pathFold(unlink.relPath)) ||
-      addedSpellings.has(documentSpelling(unlink.relPath))
-    ) {
-      pairedUnlink.add(unlink);
-    }
+    if (addedFolds.has(pathFold(unlink.relPath))) pairedUnlink.add(unlink);
   }
 
   for (const unlink of unlinks) {
@@ -207,10 +200,7 @@ async function vacatedSource(
   ] as const;
   for (const [pairedBy, candidates] of tiers) {
     const eligible = candidates()
-      .filter(
-        (source) =>
-          !claimed.has(source.docId) && !respellsSameDocument(source.relPath, add.relPath),
-      )
+      .filter((source) => !claimed.has(source.docId) && source.relPath !== add.relPath)
       .sort(
         (a, b) =>
           Number(posix.basename(a.relPath) !== basename) -
@@ -222,15 +212,6 @@ async function vacatedSource(
     }
   }
   return null;
-}
-
-function documentSpelling(relPath: string): string {
-  const docName = serverDocName(relPath);
-  return docName === relPath ? `text:${docName}` : `page:${docName}`;
-}
-
-function respellsSameDocument(fromPath: string, toPath: string): boolean {
-  return documentSpelling(fromPath) === documentSpelling(toPath);
 }
 
 function renameOp(

@@ -55,9 +55,9 @@ async function survivesInterruption({
 }): Promise<void> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-publication-restart-folder-')));
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-publication-restart-state-')));
-  const docName = `publication-restart-${crypto.randomUUID()}`;
+  const docName = `publication-restart-${crypto.randomUUID()}.md`;
   const key: DocKey = { workspaceId: docName, docId: docName };
-  const relPath = `${docName}.md`;
+  const relPath = docName;
   const target = join(folder, relPath);
   const databasePath = join(stateDir, 'custody.db');
   const base = '# Publication recovery\n\nseed paragraph\n';

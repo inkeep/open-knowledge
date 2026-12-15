@@ -70,7 +70,7 @@ describe('creating a page whose name is taken', () => {
     expect(await createPage(host.url, 'notes.mdx')).toEqual({
       status: 409,
       type: 'urn:openknowledge:error:doc-already-exists',
-      title: "A document stored as 'notes' already exists under a different file extension.",
+      title: "A document stored as 'notes.md' already exists under a different file extension.",
     });
     const created = await cliFetch(`${host.url}/v1/brains/local/documents`, {
       method: 'POST',

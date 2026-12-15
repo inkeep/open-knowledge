@@ -32,8 +32,8 @@ vi.doMock('@/lib/use-collab-url', async (importOriginal) => {
 });
 
 const listing = pageListDouble({
-  pages: new Set(['docs/guide', 'notes/intro', 'beta.md']),
-  pageExtensions: new Map([['notes/intro', '.mdx']]),
+  pages: new Set(['docs/guide.md', 'notes/intro.mdx', 'beta.md.md']),
+  pageExtensions: new Map([['notes/intro.mdx', '.mdx']]),
 });
 
 const useListing = () => listing;
@@ -179,9 +179,9 @@ function renderAppAt(hash: string) {
 }
 
 test.each([
-  ['#/docs/guide.md', 'docs/guide'],
-  ['#/notes/intro.mdx', 'notes/intro'],
-  ['#/beta.md.md', 'beta.md'],
+  ['#/docs/guide.md', 'docs/guide.md'],
+  ['#/notes/intro.mdx', 'notes/intro.mdx'],
+  ['#/beta.md.md', 'beta.md.md'],
 ])('the address %s opens page %s, whose file is at that exact path', async (hash, docName) => {
   renderAppAt(hash);
 

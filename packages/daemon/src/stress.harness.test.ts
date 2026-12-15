@@ -163,10 +163,10 @@ describe('daemon stress scenarios', () => {
 
     const docs = new Map<string, string>();
     for (let i = 0; i < 100; i++) {
-      const name = `${prefix}-${String(i).padStart(3, '0')}`;
+      const name = `${prefix}-${String(i).padStart(3, '0')}.md`;
       const body = `# Burst ${i}\n\nbody of ${name}\n`;
       docs.set(name, body);
-      writeFileSync(join(folder, `${name}.md`), body, 'utf-8');
+      writeFileSync(join(folder, name), body, 'utf-8');
     }
 
     await pollUntil(() => cloudDocumentsMatch(server.baseUrl, docs), 60_000);
@@ -197,21 +197,21 @@ describe('daemon stress scenarios', () => {
 
   test('an edit storm faster than the holdback coalesces and converges', async () => {
     const prefix = `storm-${crypto.randomUUID().slice(0, 8)}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     await startCoordinator(prefix);
 
     let body = '# Storm\n';
-    writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+    writeFileSync(join(folder, doc), body, 'utf-8');
     await pollUntil(async () => (await serverText(doc)) === body, 20_000);
     exporter.reset();
 
     for (let i = 0; i < 60; i++) {
       body += `line-${i}\n`;
-      writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+      writeFileSync(join(folder, doc), body, 'utf-8');
       await sleep(10);
     }
     await pollUntil(async () => (await serverText(doc)) === body, 30_000);
-    expect(fileText(`${doc}.md`)).toBe(body);
+    expect(fileText(doc)).toBe(body);
 
     const batches = exporter.getFinishedSpans().filter((s) => s.name === 'daemon.watch.batch');
     expect(batches.length).toBeLessThan(30);
@@ -244,12 +244,12 @@ describe('daemon stress scenarios', () => {
       const serverNames: string[] = [];
       const body = (name: string): string => `# ${name}\n\nkeep me recoverable\n`;
       for (let i = 0; i < 30; i++) {
-        const ln = `${prefix}-local-${String(i).padStart(2, '0')}`;
-        const sn = `${prefix}-remote-${String(i).padStart(2, '0')}`;
+        const ln = `${prefix}-local-${String(i).padStart(2, '0')}.md`;
+        const sn = `${prefix}-remote-${String(i).padStart(2, '0')}.md`;
         localNames.push(ln);
         serverNames.push(sn);
-        writeFileSync(join(folder, `${ln}.md`), body(ln), 'utf-8');
-        writeFileSync(join(folder, `${sn}.md`), body(sn), 'utf-8');
+        writeFileSync(join(folder, ln), body(ln), 'utf-8');
+        writeFileSync(join(folder, sn), body(sn), 'utf-8');
       }
       await pollUntil(
         () =>
@@ -264,23 +264,21 @@ describe('daemon stress scenarios', () => {
         const response = await fetch(`${server.baseUrl}/api/delete-path`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-          body: JSON.stringify({ kind: 'file', path: `${name}.md` }),
+          body: JSON.stringify({ kind: 'file', path: name }),
         });
         expect(response.ok).toBe(true);
         await response.body?.cancel();
       }
       await pollUntil(() => {
         const t = trashedFiles();
-        return serverNames.every(
-          (n) => !existsSync(join(folder, `${n}.md`)) && t.includes(`${n}.md`),
-        );
+        return serverNames.every((n) => !existsSync(join(folder, n)) && t.includes(n));
       }, 110_000);
 
       const lateNames = Array.from(
         { length: 20 },
-        (_, i) => `${prefix}-local-${String(30 + i).padStart(2, '0')}`,
+        (_, i) => `${prefix}-local-${String(30 + i).padStart(2, '0')}.md`,
       );
-      for (const name of lateNames) writeFileSync(join(folder, `${name}.md`), body(name), 'utf-8');
+      for (const name of lateNames) writeFileSync(join(folder, name), body(name), 'utf-8');
       await pollUntil(
         () =>
           cloudDocumentsMatch(
@@ -290,7 +288,7 @@ describe('daemon stress scenarios', () => {
         60_000,
       );
       localNames.push(...lateNames);
-      for (const name of localNames) unlinkSync(join(folder, `${name}.md`));
+      for (const name of localNames) unlinkSync(join(folder, name));
       await pollUntil(
         () => coordinator.safetyStatus().holds.some((hold) => hold.kind === 'bulk-review-required'),
         60_000,
@@ -304,7 +302,7 @@ describe('daemon stress scenarios', () => {
 
       expect(review.review?.counts).toMatchObject({ deleted: 50, affected: 50 });
       expect(deleteRequests).toBe(0);
-      expect(localNames.every((n) => existsSync(join(server.contentDir, `${n}.md`)))).toBe(true);
+      expect(localNames.every((n) => existsSync(join(server.contentDir, n)))).toBe(true);
       withCustody((c) => {
         for (const name of localNames) {
           expect(c.findTombstoneByHash(`ws-${prefix}`, contentHash(body(name)))).toBeNull();
@@ -320,10 +318,10 @@ describe('daemon stress scenarios', () => {
 
     const bodies = new Map<string, string>();
     for (let i = 0; i < 50; i++) {
-      const name = `${prefix}-orig-${String(i).padStart(2, '0')}`;
+      const name = `${prefix}-orig-${String(i).padStart(2, '0')}.md`;
       const body = `# Doc ${i}\n\nrename me but keep my identity\n`;
       bodies.set(name, body);
-      writeFileSync(join(folder, `${name}.md`), body, 'utf-8');
+      writeFileSync(join(folder, name), body, 'utf-8');
     }
     await pollUntil(() => cloudDocumentsMatch(server.baseUrl, bodies), 60_000);
     exporter.reset();
@@ -332,13 +330,13 @@ describe('daemon stress scenarios', () => {
     for (const [name, body] of bodies) {
       const to = name.replace('-orig-', '-moved-');
       renamed.set(to, body);
-      renameSync(join(folder, `${name}.md`), join(folder, `${to}.md`));
+      renameSync(join(folder, name), join(folder, to));
     }
 
     await pollUntil(
       async () =>
         (await cloudDocumentsMatch(server.baseUrl, renamed)) &&
-        [...bodies.keys()].every((n) => !existsSync(join(server.contentDir, `${n}.md`))),
+        [...bodies.keys()].every((n) => !existsSync(join(server.contentDir, n))),
       150_000,
     );
     await coordinator.stop();
@@ -361,11 +359,11 @@ describe('daemon stress scenarios', () => {
 
   test('both-sides concurrent edits converge with both lines retained, round after round', async () => {
     const prefix = `contend-${crypto.randomUUID().slice(0, 8)}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     await startCoordinator(prefix);
 
     let converged = '# Contention\n\nseed\n';
-    writeFileSync(join(folder, `${doc}.md`), converged, 'utf-8');
+    writeFileSync(join(folder, doc), converged, 'utf-8');
     await pollUntil(async () => (await serverText(doc)) === converged, 20_000);
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
@@ -375,14 +373,14 @@ describe('daemon stress scenarios', () => {
       const serverMarker = `S${round}-server-line`;
       const diskMarker = `D${round}-disk-line`;
 
-      writeFileSync(join(folder, `${doc}.md`), `${converged}${diskMarker}\n`, 'utf-8');
+      writeFileSync(join(folder, doc), `${converged}${diskMarker}\n`, 'utf-8');
       await sleep(10);
       client.doc.transact(() => {
         client.ytext.insert(0, `${serverMarker}\n`);
       });
 
       await pollUntil(async () => {
-        const f = fileText(`${doc}.md`);
+        const f = fileText(doc);
         if (
           f === null ||
           f !== (await serverText(doc)) ||
@@ -401,13 +399,13 @@ describe('daemon stress scenarios', () => {
 
   test('a regime-cliff merge escalates to a durable conflict and the doc holds', async () => {
     const prefix = `cliff-${crypto.randomUUID().slice(0, 8)}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     await startCoordinator(prefix);
 
     const para = (tag: string, i: number): string => `${tag} paragraph ${i} ${'x'.repeat(80)}\n\n`;
     let base = '# Cliff\n\n';
     for (let i = 0; i < 700; i++) base += para('base', i);
-    writeFileSync(join(folder, `${doc}.md`), base, 'utf-8');
+    writeFileSync(join(folder, doc), base, 'utf-8');
     await pollUntil(async () => (await serverText(doc)) === base, 30_000);
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
@@ -418,7 +416,7 @@ describe('daemon stress scenarios', () => {
     let theirsHead = '';
     for (let i = 0; i < 700; i++) theirsHead += para('theirs', i);
 
-    writeFileSync(join(folder, `${doc}.md`), base + oursTail, 'utf-8');
+    writeFileSync(join(folder, doc), base + oursTail, 'utf-8');
     await sleep(10);
     client.doc.transact(() => {
       client.ytext.insert(0, theirsHead);
@@ -435,9 +433,9 @@ describe('daemon stress scenarios', () => {
       .filter((s) => s.name === 'daemon.merge' && s.attributes['doc.name'] === doc);
     expect(merges.some((s) => s.attributes['merge.decision'] === 'conflict')).toBe(true);
 
-    const after = `${prefix}-after`;
+    const after = `${prefix}-after.md`;
     const afterBody = '# After the cliff\n\nstill syncing\n';
-    writeFileSync(join(folder, `${after}.md`), afterBody, 'utf-8');
+    writeFileSync(join(folder, after), afterBody, 'utf-8');
     await pollUntil(async () => (await serverText(after)) === afterBody, 30_000);
   }, 180_000);
 });

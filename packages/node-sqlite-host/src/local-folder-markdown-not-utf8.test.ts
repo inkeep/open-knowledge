@@ -58,7 +58,7 @@ describe('a local brain folder holding a Markdown file that is not UTF-8', () =>
         'SELECT name FROM docs WHERE deleted_at IS NULL ORDER BY name',
       )
     ).rows
-      .map((row) => row.name.replace(/\.mdx?$/, ''))
+      .map((row) => row.name)
       .sort();
   }
 
@@ -79,7 +79,7 @@ describe('a local brain folder holding a Markdown file that is not UTF-8', () =>
         expect.objectContaining({ kind: 'document', path: 'notes.md' }),
       ]),
     );
-    expect(await livePageNames(running)).toEqual(['notes']);
+    expect(await livePageNames(running)).toEqual(['notes.md']);
     expect(await readFile(join(folder, 'latin1.md'))).toEqual(LATIN1_MARKDOWN);
   });
 
@@ -100,7 +100,7 @@ describe('a local brain folder holding a Markdown file that is not UTF-8', () =>
       },
       { timeout: 15_000, interval: 250 },
     );
-    expect(await livePageNames(running)).toEqual(['notes']);
+    expect(await livePageNames(running)).toEqual(['notes.md']);
     expect(await readFile(join(folder, 'later.md'))).toEqual(LATIN1_MARKDOWN);
   });
 
@@ -124,6 +124,6 @@ describe('a local brain folder holding a Markdown file that is not UTF-8', () =>
       },
       { timeout: 15_000, interval: 250 },
     );
-    expect(await livePageNames(running)).toEqual(['latin1', 'notes']);
+    expect(await livePageNames(running)).toEqual(['latin1.md', 'notes.md']);
   });
 });

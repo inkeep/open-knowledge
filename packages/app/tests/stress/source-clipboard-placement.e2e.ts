@@ -38,7 +38,7 @@ async function openDocument(page: Page, url: string, docName: string, initial: s
 for (const { title, docName, prefix, selected = '', suffix, line, key } of [
   {
     title: 'pastes converted HTML as one block before the existing suffix',
-    docName: 'clipboard-placement-lf',
+    docName: 'clipboard-placement-lf.md',
     prefix: 'M4-hotel\n\n```html h=300px preview\n<span>M5-embed</span>\n```',
     suffix: '\n\nM6-charlie\n',
     line: /^`{3}$/,
@@ -46,7 +46,7 @@ for (const { title, docName, prefix, selected = '', suffix, line, key } of [
   },
   {
     title: 'pastes converted HTML after the entire CRLF before the existing suffix',
-    docName: 'clipboard-placement-crlf',
+    docName: 'clipboard-placement-crlf.md',
     prefix: 'a\r\n',
     suffix: 'b',
     line: /^b$/,
@@ -54,7 +54,7 @@ for (const { title, docName, prefix, selected = '', suffix, line, key } of [
   },
   {
     title: 'replaces selected text between a carriage return and a line feed with one paste',
-    docName: 'clipboard-placement-selected',
+    docName: 'clipboard-placement-selected.md',
     prefix: 'p\r\na\r',
     selected: 'Q',
     suffix: '\nb\r\n',
@@ -65,8 +65,8 @@ for (const { title, docName, prefix, selected = '', suffix, line, key } of [
   test(title, async ({ api, browser, page, workerServer }, testInfo) => {
     const initial = prefix + selected + suffix;
     const expected = prefix + markdown + suffix;
-    const path = join(workerServer.contentDir, `${docName}.md`);
-    const url = `${workerServer.baseURL}/#/${docName}.md`;
+    const path = join(workerServer.contentDir, docName);
+    const url = `${workerServer.baseURL}/#/${docName}`;
     await api.seedDocs([{ name: docName, markdown: initial }]);
     await expect.poll(() => readFile(path, 'utf8')).toBe(initial);
 

@@ -1,5 +1,6 @@
 import type { AttachmentPart } from '@inkeep/openknowledge-core/acp/thread-protocol';
-import { filePathToDocName, hashFromAssetPath, hashFromFolderPath } from '@/lib/doc-hash';
+import { hashFromAssetPath, hashFromFolderPath } from '@/lib/doc-hash';
+import { isPagePath } from '@/lib/listed-entry';
 
 export interface MentionLink {
   readonly text: string;
@@ -24,7 +25,7 @@ export function fileMentionLinks(attachments: readonly AttachmentPart[]): Mentio
     } else if (
       attachment.kind === 'project-file' &&
       attachment.open !== true &&
-      filePathToDocName(attachment.path) === attachment.path
+      !isPagePath(attachment.path)
     ) {
       links.push({ text: `@${attachment.path}`, href: hashFromAssetPath(attachment.path) });
     }

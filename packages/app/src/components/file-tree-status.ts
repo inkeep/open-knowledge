@@ -1,8 +1,9 @@
 import type { CloudAssetStatusEntry } from '@inkeep/openknowledge-core/desktop-bridge';
 import { assetFileName } from '@/lib/asset-file-name';
 import { type FileStatus, fileStatus } from '@/lib/file-status';
+import { fileEntryToTreePath } from './file-tree-adapter';
 import { daemonUploadStatus, type PendingUploadRows } from './file-tree-pending-uploads';
-import { type FileEntry, isAssetEntry } from './file-tree-utils';
+import { isAssetEntry } from './file-tree-utils';
 
 export interface FileRowStatus {
   readonly fileName: string;
@@ -21,11 +22,10 @@ interface FileTreeStatusSources {
 export function fileStatusesByTreePath(
   rows: PendingUploadRows,
   sources: FileTreeStatusSources,
-  treePathOf: (entry: FileEntry) => string,
 ): ReadonlyMap<string, FileRowStatus> {
   const byPath = new Map<string, FileRowStatus>();
   for (const entry of rows.documents) {
-    const treePath = treePathOf(entry);
+    const treePath = fileEntryToTreePath(entry);
     const daemonPath = rows.daemonPaths.get(treePath);
     const asset = isAssetEntry(entry) ? entry : undefined;
     const states = fileStatus({

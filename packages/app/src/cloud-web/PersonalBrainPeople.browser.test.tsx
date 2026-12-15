@@ -112,10 +112,10 @@ test("a Personal brain's People and access lists the files shared from it, witho
   );
   expect(within(table).getByText('ravi@vendor.test')).toBeTruthy();
   expect(within(table).getByRole('link', { name: 'Launch' }).getAttribute('href')).toBe(
-    '/alex/notes/#/Plans/Launch',
+    '/alex/notes/#/Plans/Launch.md',
   );
   expect(within(table).getByRole('link', { name: 'Budget' }).getAttribute('href')).toBe(
-    '/alex/notes/#/Plans/Budget',
+    '/alex/notes/#/Plans/Budget.md',
   );
   expect(within(table).queryByText('Guest')).toBeNull();
   expect(screen.queryByText(/Guests are people outside/)).toBeNull();

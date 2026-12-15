@@ -1,5 +1,5 @@
 import { hashFromSkillFile } from '@/lib/doc-hash';
-import { docNameToDialogSeed } from '@/lib/doc-paths';
+import { missingTargetDialogSeed } from '@/lib/doc-paths';
 import {
   addressNameForNavigationTarget,
   type ResolvedNavigationTarget,
@@ -105,7 +105,7 @@ export function resolveLinkTargetIntent(
   const finalMissingTarget: MissingTarget =
     resolvedFallback.kind === 'asset' ? { kind: 'missing', target } : resolvedFallback;
 
-  const seed = options.createDialogSeed ?? docNameToDialogSeed(finalMissingTarget.target);
+  const seed = options.createDialogSeed ?? missingTargetDialogSeed(finalMissingTarget.target);
   return {
     kind: 'create',
     displayState: 'missing',

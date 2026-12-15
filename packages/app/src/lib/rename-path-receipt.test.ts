@@ -2,11 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { RenamePathReceiptSchema } from './rename-path-receipt.ts';
 
 const EARLIER_RECEIPT = {
-  renamed: [{ fromDocName: 'notes/a', toDocName: 'notes/b' }],
+  renamed: [{ fromPath: 'notes/a.md', toPath: 'notes/b.mdx' }],
   renamedAssets: [{ fromPath: 'a.png', toPath: 'b.png' }],
   skippedDocs: [
-    { docName: 'notes/d', reason: 'rewrite-failed' },
-    { docName: 'notes/e', reason: 'too-large' },
+    { path: 'notes/d.md', reason: 'rewrite-failed' },
+    { path: 'notes/e.mdx', reason: 'too-large' },
   ],
   linksNotRewritten: { reason: 'storage-full', detail: 'The brain has run out of storage space.' },
 };
@@ -16,8 +16,8 @@ const PUBLISHED_RECEIPT = {
   renamedAssets: EARLIER_RECEIPT.renamedAssets,
   rewrittenDocs: [],
   skippedDocs: [
-    { docName: 'notes/d', reason: 'rewrite_failed' },
-    { docName: 'notes/e', reason: 'too_large' },
+    { path: 'notes/d.md', reason: 'rewrite_failed' },
+    { path: 'notes/e.mdx', reason: 'too_large' },
   ],
   linksNotRewritten: {
     reason: 'storage_full',
@@ -37,7 +37,7 @@ describe('a move receipt from an earlier server', () => {
   test('a skip reason no release published keeps its mappings and repair details', () => {
     const unknown = {
       ...PUBLISHED_RECEIPT,
-      skippedDocs: [{ docName: 'notes/d', reason: 'a-reason-from-a-later-release' }],
+      skippedDocs: [{ path: 'notes/d.md', reason: 'a-reason-from-a-later-release' }],
     };
 
     expect(RenamePathReceiptSchema.parse(unknown)).toEqual(unknown);
@@ -73,7 +73,7 @@ describe('a move receipt from an earlier server', () => {
   test('a skip with no reason is still refused', () => {
     const incomplete = {
       ...PUBLISHED_RECEIPT,
-      skippedDocs: [{ docName: 'notes/d' }],
+      skippedDocs: [{ path: 'notes/d.md' }],
     };
 
     expect(RenamePathReceiptSchema.safeParse(incomplete).success).toBe(false);

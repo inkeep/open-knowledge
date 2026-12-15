@@ -1,4 +1,5 @@
 import { decodeWholeFileUtf8 } from '@inkeep/openknowledge-core/asset-type';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseFrontmatterRecord } from '@inkeep/openknowledge-core/frontmatter/record';
 import type { LocalEndpointClient } from '@inkeep/openknowledge-core/local-api';
 import {
@@ -56,8 +57,6 @@ import {
   isCloudBrain,
 } from '@/lib/cloud-connection-copy';
 import { deviceSkills } from '@/lib/device-skills';
-import { filePathToDocName } from '@/lib/doc-hash';
-import { documentPathOf } from '@/lib/document-paths';
 import { emitDocumentsChanged } from '@/lib/documents-events';
 import { resolveErrorMessage } from '@/lib/error-state';
 import { linkOnlyDeletableMessage } from '@/lib/file-op-gating';
@@ -678,11 +677,9 @@ async function moveSkillFile(api: Api, brainId: string, body: Body, options: Cal
       );
     else await api.assets.move({ params: { brainId, assetId: file.id }, body: request }, options);
   });
-  const docName = (path: unknown) =>
-    !isCloudBrain() && MARKDOWN_REFERENCE.test(String(path))
-      ? within(path).replace(/\.mdx?$/i, '')
-      : undefined;
-  const [fromDocName, toDocName] = [docName(from), docName(to)];
+  const referencePath = (path: unknown) =>
+    !isCloudBrain() && MARKDOWN_REFERENCE.test(String(path)) ? within(path) : undefined;
+  const [fromDocName, toDocName] = [referencePath(from), referencePath(to)];
   return {
     from,
     to,
@@ -707,9 +704,7 @@ async function documentIdOf(
   options: CallOptions,
 ): Promise<string> {
   const located = await lookupNotSent(
-    documentPathOf(String(docName), { signal: options.signal }).then((at) =>
-      api.documents.lookup(ref(brainId, { path: at }), options),
-    ),
+    api.documents.lookup(ref(brainId, { path: storedDocumentPath(String(docName)) }), options),
   );
   return located.id;
 }
@@ -957,11 +952,11 @@ function keyed(body: Body) {
 function legacyLinks(links: LinkReport) {
   return {
     rewrittenDocs: links.rewritten.map(({ document, rewrites }) => ({
-      docName: filePathToDocName(document.path),
+      path: document.path,
       rewrites,
     })),
     skippedDocs: links.skipped.map(({ document, reason }) => ({
-      docName: filePathToDocName(document.path),
+      path: document.path,
       reason,
     })),
     linksNotRewritten: links.incomplete === null ? null : { reason: links.incomplete.reason },
@@ -990,7 +985,7 @@ async function moveById(api: Api, brainId: string, body: Body, options: CallOpti
       options,
     );
     return {
-      renamed: [{ fromDocName: fromPath, toDocName: filePathToDocName(document.path) }],
+      renamed: [{ fromPath, toPath: document.path }],
       renamedAssets: [],
       ...legacyLinks(links),
     };
@@ -1024,8 +1019,7 @@ async function duplicateById(api: Api, brainId: string, body: Body, options: Cal
       { params: { brainId, documentId: id }, body: request },
       options,
     );
-    const docName = filePathToDocName(document.path);
-    return { kind, path: docName, duplicatedDocNames: [docName] };
+    return { kind, path: document.path, duplicatedDocNames: [document.path] };
   }
   if (kind === 'asset') {
     const asset = await api.assets.duplicate(
@@ -1075,7 +1069,7 @@ async function deleteById(api: Api, brainId: string, body: Body, options: CallOp
       options,
     );
     return {
-      deletedDocNames: [filePathToDocName(document.path)],
+      deletedDocNames: [document.path],
       ...trashEntryFields(trashEntry),
     };
   }
@@ -1105,7 +1099,7 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
   'POST /api/create-page': async (api, id, _q, body, options) => {
     const created = await api.documents.create(ref(id, { content: '', ...fields(body) }), options);
     return typeof created.document?.path === 'string'
-      ? { docName: filePathToDocName(created.document.path), documentId: created.document.id }
+      ? { docName: created.document.path, documentId: created.document.id }
       : created;
   },
   'POST /api/rename-path': (api, id, _q, body, options) => moveById(api, id, body, options),

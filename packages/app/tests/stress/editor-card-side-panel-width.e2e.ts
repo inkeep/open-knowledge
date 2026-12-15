@@ -375,7 +375,7 @@ async function seedCommentThread(
         if (provider?.configuration.name !== name) return null;
         const id = provider.document.getMap('lifecycle').get('docId');
         return typeof id === 'string' && id.length > 0 ? id : null;
-      }, docName)
+      }, `${docName}.md`)
       .then((handle) => handle.jsonValue());
     const created = await page.request.post('/v1/brains/local/comments', {
       headers: { 'openknowledge-connection-type': 'browser' },
@@ -2456,7 +2456,7 @@ test('Links successful page creation reveals its document from the information c
   await expect(page).toHaveURL(new RegExp(`#/${target}\\.md$`));
   await expect(page.locator('[data-editor-activity-mount][data-doc-name]').first()).toHaveAttribute(
     'data-doc-name',
-    target,
+    `${target}.md`,
   );
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible();
   await expect(page.locator('[data-slot="document-error-boundary"]')).toHaveCount(0);
@@ -2495,7 +2495,7 @@ test('Links page creation cannot be activated twice while its delayed request is
   await expect(cover).not.toBeVisible();
   await expect(page.locator('[data-editor-activity-mount][data-doc-name]').first()).toHaveAttribute(
     'data-doc-name',
-    target,
+    `${target}.md`,
   );
   await expect
     .poll(() =>
@@ -2530,11 +2530,11 @@ test('compact Graph destination reveals its document from the information cover'
     (docName) =>
       window.__graphHarness?.getNodeVisualState(docName) !== null &&
       window.__graphHarness?.getNodeVisualState(docName) !== undefined,
-    target,
+    `${target}.md`,
   );
-  expect(await page.evaluate((docName) => window.__graphHarness?.clickDoc(docName), target)).toBe(
-    true,
-  );
+  expect(
+    await page.evaluate((docName) => window.__graphHarness?.clickDoc(docName), `${target}.md`),
+  ).toBe(true);
   await expect(cover).not.toBeVisible();
   await expect(page).toHaveURL(new RegExp(`#/${target}\\.md$`));
   await expect(page.locator('.ProseMirror h1', { hasText: 'Graph destination' })).toBeVisible();
@@ -2588,7 +2588,7 @@ test('expanded Graph inspection stays in its cover until Open reveals a document
   await cover.getByRole('button', { name: 'Expand graph' }).click();
   await page.waitForFunction(
     (docName) => window.__graphHarness?.getNodeVisualState(docName) != null,
-    target,
+    `${target}.md`,
   );
   await page.getByRole('button', { name: 'Hubs', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Hubs', exact: true })).toHaveAttribute(
@@ -2600,11 +2600,11 @@ test('expanded Graph inspection stays in its cover until Open reveals a document
   await expect(cover).toBeVisible();
   await page.waitForFunction(
     (docName) => window.__graphHarness?.getNodeVisualState(docName) != null,
-    target,
+    `${target}.md`,
   );
-  expect(await page.evaluate((docName) => window.__graphHarness?.clickDoc(docName), target)).toBe(
-    true,
-  );
+  expect(
+    await page.evaluate((docName) => window.__graphHarness?.clickDoc(docName), `${target}.md`),
+  ).toBe(true);
   await expect(cover).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`#/${source}\\.md$`));
   const selected = page.getByRole('status', { name: 'Selected graph item' });
@@ -2647,7 +2647,7 @@ test('expanded Graph Create reveals a missing document from the information cove
   await expect(page.locator('[data-slot="document-error-boundary"]')).toHaveCount(0);
   await expect(page.locator('[data-editor-activity-mount][data-doc-name]').first()).toHaveAttribute(
     'data-doc-name',
-    target,
+    `${target}.md`,
   );
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)').first();
@@ -2690,11 +2690,11 @@ test('failed expanded Graph destination keeps its inspection in the information 
   await cover.getByRole('button', { name: 'Expand graph' }).click();
   await page.waitForFunction(
     (docName) => window.__graphHarness?.getNodeVisualState(docName) != null,
-    target,
+    `${target}.md`,
   );
-  expect(await page.evaluate((docName) => window.__graphHarness?.clickDoc(docName), target)).toBe(
-    true,
-  );
+  expect(
+    await page.evaluate((docName) => window.__graphHarness?.clickDoc(docName), `${target}.md`),
+  ).toBe(true);
   outage.cut();
   const selected = page.getByRole('status', { name: 'Selected graph item' });
   await selected.getByRole('button', { name: 'Open', exact: true }).click();
@@ -3064,7 +3064,7 @@ test.describe('failed Comments passage keeps the information cover and error con
     let disconnectDestination = false;
     await routeDocumentConnectionDrop(
       context,
-      (docName) => disconnectDestination && docName === target,
+      (docName) => disconnectDestination && docName === `${target}.md`,
     );
     await page.setViewportSize({ width: 430, height: 700 });
     await page.goto(`/#/${source}.md`);
@@ -3329,7 +3329,7 @@ test('failed Timeline diff loading keeps the information cover and its selected 
   expect(page.url()).toBe(before);
   await expect(page.locator('[data-editor-activity-mount][data-doc-name]').first()).toHaveAttribute(
     'data-doc-name',
-    docName,
+    `${docName}.md`,
   );
   await page.unroute(/\/v1\/brains\/[^/]+\/documents\/[^/]+\/versions\/[^/?]+(?:\?|$)/);
   await cover.getByRole('button', { name: 'Back to editor', exact: true }).click();

@@ -30,7 +30,7 @@ describe('read-blind server accepts instrumented clients', () => {
     let authFailed = false;
     const provider = new HocuspocusProvider({
       url: `ws://127.0.0.1:${server.port}/collab`,
-      name: `test-${crypto.randomUUID()}`,
+      name: `test-${crypto.randomUUID()}.md`,
       document: doc,
       token: buildAuthToken('page', null, null),
       connect: true,

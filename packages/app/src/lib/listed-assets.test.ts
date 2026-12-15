@@ -25,7 +25,6 @@ test('a link in the listing is offered to an asset write as no asset', async () 
         referencedBy: [],
         sha256,
         isSymlink: false,
-        canonicalDocName: null,
         targetPath: null,
       },
       symlinkRow('img/alias.png', 'logo.png'),

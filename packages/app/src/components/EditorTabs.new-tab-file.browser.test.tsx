@@ -44,7 +44,7 @@ vi.mock('@/components/PageListContext', () => ({
 }));
 vi.mock('@/editor/DocumentContext', () => {
   const noop = () => {};
-  const tabs = ['docs/team/notes'];
+  const tabs = ['docs/team/notes.md'];
   const pane = {
     id: 'pane-a',
     openTabs: tabs,

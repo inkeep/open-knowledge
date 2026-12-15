@@ -59,7 +59,7 @@ describe('PropertyInlineLinks — canonical addresses', () => {
 
 describe('PropertyInlineLinks — wikilink rendering', () => {
   beforeEach(() => {
-    publishListedDocuments({});
+    publishListedDocuments([]);
   });
 
   test('wikilink target lands on the SPA hash route', () => {

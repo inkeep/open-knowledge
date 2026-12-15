@@ -1,6 +1,6 @@
 import type { CommentThread } from '@inkeep/openknowledge-core/comments-api';
 import type { Messages } from '@lingui/core';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { markPageAsCloudWeb } from '@/cloud-web/cloud-web-shell.test-helper';
@@ -47,12 +47,16 @@ vi.mock('@/lib/current-branch-store', () => ({
 }));
 
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { setBrowserBrainId } from '@/lib/brain-capabilities';
 import { BRAIN_OPEN, type BrainOpenState, setBrainOpenState } from '@/lib/brain-open-store';
 import { i18n } from '@/lib/i18n';
 import spanish from '@/locales/es/messages.json';
 import { exactTextContent } from '@/test-utils/exact-text.test-helper';
 import { CommentOutboxProvider } from './CommentOutboxStatus';
+import { openCommentDraftSession } from './comment-draft-repository';
+import { storeUnreadableDraft } from './stored-comment-draft.test-helper';
 import { emitOpenThread, getOpenThread } from './thread-bus';
+import { useCommentDraftScope } from './use-comment-draft';
 import { V1ThreadCard } from './V1ThreadCard';
 
 function soleMessageThread(): CommentThread {
@@ -91,6 +95,7 @@ function renderThreadCard(
   canDeleteThread: boolean,
   thread = soleMessageThread(),
   anchorState: Parameters<typeof V1ThreadCard>[0]['anchorState'] = 'attached',
+  active = true,
 ) {
   const onDeleteMessage = vi.fn(async () => ({ kind: 'applied' as const }));
   const onDeleteThread = vi.fn(async () => ({ kind: 'applied' as const }));
@@ -102,7 +107,7 @@ function renderThreadCard(
           anchorState={anchorState}
           anchorText="Selected passage"
           principalId="principal-me"
-          active
+          active={active}
           focused={false}
           cardRef={() => {}}
           onDeleteMessage={onDeleteMessage}
@@ -355,6 +360,55 @@ test('offers no delete while editing the only message of a thread the viewer can
   expect(screen.queryByRole('button', { name: 'Delete message' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Delete thread' })).toBeNull();
 });
+
+async function renderUnreadableDraft(
+  kind: 'edit' | 'reply',
+  thread = soleMessageThread(),
+  active = true,
+) {
+  setBrowserBrainId(crypto.randomUUID());
+  onTestFinished(() => setBrowserBrainId(null));
+  const { result } = renderHook(useCommentDraftScope);
+  if (!result.current) throw new Error('The comment draft scope did not resolve');
+  await storeUnreadableDraft(await openCommentDraftSession(result.current), {
+    kind,
+    id: kind === 'edit' ? `edit:${thread.messages[0].id}` : `reply:${thread.id}`,
+    docId: thread.documentId,
+  });
+  renderThreadCard(true, thread, 'attached', active);
+  if (kind === 'edit') await userEvent.click(screen.getByRole('button', { name: 'Edit message' }));
+  return screen.findByRole('button', { name: 'Set draft aside' });
+}
+
+async function setAsideWithKeyboard(action: HTMLElement) {
+  act(() => action.focus());
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(action.isConnected).toBe(false));
+}
+
+test.each([
+  ['edit', 'Edit message'],
+  ['reply', 'Reply'],
+] as const)(
+  'setting aside an unreadable %s draft returns focus to its own composer',
+  async (kind, label) => {
+    await setAsideWithKeyboard(await renderUnreadableDraft(kind));
+    await expect.element(page.getByRole('textbox', { name: label })).toHaveFocus();
+  },
+);
+
+test.each([
+  ['resolved', true],
+  ['open', false],
+] as const)(
+  'setting aside an unreadable reply focuses the %s thread when its composer is hidden',
+  async (status, active) => {
+    const action = await renderUnreadableDraft('reply', { ...soleMessageThread(), status }, active);
+    expect(screen.queryByRole('textbox', { name: 'Reply' })).toBeNull();
+    await setAsideWithKeyboard(action);
+    await expect.element(page.getByRole('article')).toHaveFocus();
+  },
+);
 
 test.each(['Cancel', 'Save'])(
   'leaving the edit composer with %s and no change returns focus to Edit message',

@@ -1,8 +1,6 @@
-import type {
-  DocId,
-  DocName,
-  ExecCatalogRequest,
-} from '@inkeep/openknowledge-server/storage-runtime';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { DocId, ExecCatalogRequest } from '@inkeep/openknowledge-server/storage-runtime';
 import { boundFolderIdentityForTest } from '@inkeep/openknowledge-server/testing';
 import { expect, test, vi } from 'vitest';
 import { NamespaceReplica } from '../namespace-replica.ts';
@@ -13,7 +11,7 @@ const request: ExecCatalogRequest = {
   deletedFolders: [],
   renamedDocs: [],
   createdFolders: [],
-  createdDocs: [{ name: 'notes', suffix: '.md' }],
+  createdDocs: [storedDocumentPath('notes.md')],
   createdAssets: [],
   attribution: { actor: 'tester', session: 'catalog-plan', summary: undefined },
 };
@@ -26,7 +24,7 @@ function plannerDeps(
     ctx: { brainId: 'project', now: () => 1_700_000_000_000 },
     replica,
     bump: vi.fn(),
-    storedSuffix: (suffix: '.md' | '' | '.mdx') => suffix,
+    storedPath: (path: DocumentPath) => path,
     discardUploadsUnder: () => [],
     discardUploadEntry: () => {
       throw new Error('the plan discarded an upload entry it never reserved');
@@ -86,7 +84,7 @@ test.each([
   {
     holder: 'the document the change names',
     holderId: 'doc-run',
-    changes: [{ name: 'run', executable: true }],
+    changes: [{ name: 'run.md', executable: true }],
   },
   { holder: 'a different document', holderId: 'doc-other', changes: null },
 ])(
@@ -96,8 +94,7 @@ test.each([
     replica.addDoc({
       id: holderId as DocId,
       parentFolderId: null,
-      name: 'run',
-      suffix: '.md',
+      name: 'run.md',
       currentEpoch: 'epoch',
       executable: false,
       createdAt: 1_700_000_000_000,
@@ -108,7 +105,7 @@ test.each([
       executableDocs: [
         {
           id: 'doc-run' as DocId,
-          name: 'run' as DocName,
+          name: storedDocumentPath('run.md'),
           executable: true,
           boundFolder: boundFolderIdentityForTest(),
         },
@@ -116,7 +113,7 @@ test.each([
     });
 
     expect(plan.ok ? plan.executableChanges : null).toEqual(changes);
-    if (!plan.ok) expect(plan).toMatchObject({ reason: 'not-found', subject: 'run' });
+    if (!plan.ok) expect(plan).toMatchObject({ reason: 'not-found', subject: 'run.md' });
   },
 );
 
@@ -130,8 +127,7 @@ test.each([
     replica.addDoc({
       id: holderId as DocId,
       parentFolderId: null,
-      name: 'notes',
-      suffix: '.md',
+      name: 'notes.md',
       currentEpoch: 'epoch',
       executable: false,
       createdAt: 1_700_000_000_000,
@@ -140,11 +136,15 @@ test.each([
       ...request,
       createdDocs: [],
       renamedDocs: [
-        { from: 'notes' as DocName, to: 'moved', suffix: '.md', expectedId: 'doc-a' as DocId },
+        {
+          from: storedDocumentPath('notes.md'),
+          to: storedDocumentPath('moved.md'),
+          expectedId: 'doc-a' as DocId,
+        },
       ],
     });
 
     expect(plan.ok).toBe(ok);
-    if (!plan.ok) expect(plan).toMatchObject({ reason: 'not-found', subject: 'notes' });
+    if (!plan.ok) expect(plan).toMatchObject({ reason: 'not-found', subject: 'notes.md' });
   },
 );

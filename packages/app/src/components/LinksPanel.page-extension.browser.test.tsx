@@ -9,8 +9,8 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 vi.mock('@/components/PageListContext', () => ({
   usePageList: () =>
     pageListDouble({
-      pages: new Set(['draft']),
-      pageExtensions: new Map([['draft', '.mdx']]),
+      pages: new Set(['draft.mdx']),
+      pageExtensions: new Map([['draft.mdx', '.mdx']]),
     }),
 }));
 
@@ -45,10 +45,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('a page the listing has not confirmed yet is read by its .mdx path', async () => {
+test('an .mdx page is read by its .mdx path', async () => {
   renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="draft" />
+      <LinksPanel docName="draft.mdx" />
     </TooltipProvider>,
   );
 

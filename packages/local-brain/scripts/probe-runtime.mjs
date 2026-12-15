@@ -24,13 +24,13 @@ try {
   await writeFile(join(folder, 'note.md'), '\uFEFF# initial\r\n');
   runtime = await openLocalBrainRuntime(options);
   const brainId = runtime.project.projectId;
-  const docId = runtime.storage.docRegistry.idForName('note');
+  const docId = runtime.storage.docRegistry.idForPath('note');
   await runtime.close();
   await writeFile(join(folder, 'note.md'), '\uFEFF# offline\r\n');
   runtime = await openLocalBrainRuntime(options);
   if (
     runtime.project.projectId !== brainId ||
-    runtime.storage.docRegistry.idForName('note') !== docId
+    runtime.storage.docRegistry.idForPath('note') !== docId
   ) {
     throw new Error('Reopening changed project or document identity');
   }

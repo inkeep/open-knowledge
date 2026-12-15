@@ -4759,6 +4759,9 @@ msgstr "Não foi possível abrir {fileName}."
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "Não foi possível abrir {fileName}. Verifique sua conexão com o OpenKnowledge e tente de novo."
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "Não foi possível abrir {fileName}. Há vários arquivos com esse nome. Inclua a extensão no link."
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "Não foi possível abrir {fileName}. Tente novamente em instantes."
 
@@ -4851,9 +4854,6 @@ msgstr "Não foi possível ler {fileName}."
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "Não deu para ler {fileName}. Ele pode ter sido movido, excluído ou não terminou de baixar. Tente adicioná-lo de novo."
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "Não foi possível ler os arquivos da habilidade. Tente novamente em instantes."
 
 msgid "Couldn't read the spelling languages."
 msgstr "Não foi possível ler os idiomas da verificação ortográfica."
@@ -4998,6 +4998,9 @@ msgstr "Não deu para enviar o relatório"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "Não deu para enviar seu prompt — tente de novo."
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "Não foi possível separar o rascunho. Tente novamente."
 
 msgid "Couldn't set up"
 msgstr "Não foi possível configurar"
@@ -12802,6 +12805,9 @@ msgstr "Serviços"
 msgid "Sessions"
 msgstr "Sessões"
 
+msgid "Set draft aside"
+msgstr "Separar rascunho"
+
 msgid "Set up a workspace"
 msgstr "Configurar um espaço de trabalho"
 
@@ -14746,6 +14752,9 @@ msgstr "A página não corresponde a essa versão. Restaure-a de novo se ainda p
 msgid "The page link is still being prepared."
 msgstr "O link da página ainda está sendo preparado."
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "A página à qual este arquivo foi adicionado não existe mais. Abra a página de novo e adicione o arquivo."
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "A página foi publicada de novo nesse meio-tempo, então continua no ar."
 
@@ -16072,6 +16081,9 @@ msgstr "Esta versão não pode mais ser lida."
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "Não é possível mostrar esta versão agora: {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "Esta versão não consegue ler um rascunho salvo. Separe o rascunho para continuar escrevendo. Ele ficará neste dispositivo."
 
 msgid "This version can't save to the cloud anymore"
 msgstr "Esta versão não consegue mais salvar na nuvem"

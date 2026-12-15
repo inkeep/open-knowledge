@@ -121,11 +121,11 @@ describe('source decoration target extraction', () => {
 
 describe('source decoration uses document resolution', () => {
   const lookup = buildSourceWikiLinkLookup([
-    { docName: 'notes/beta', title: 'Beta' },
-    { docName: 'notes/beta-md', title: 'Other' },
-    { docName: 'reports/index', title: 'Reports' },
-    { docName: 'fallback-md', title: 'Fallback' },
-    { docName: 'dotted.md', title: 'Dotted' },
+    { docName: 'notes/beta.md', title: 'Beta' },
+    { docName: 'notes/beta-md.md', title: 'Other' },
+    { docName: 'reports/index.md', title: 'Reports' },
+    { docName: 'fallback-md.md', title: 'Fallback' },
+    { docName: 'dotted.md.md', title: 'Dotted' },
   ]);
 
   test.each([

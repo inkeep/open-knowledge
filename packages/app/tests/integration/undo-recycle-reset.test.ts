@@ -1,4 +1,3 @@
-
 import { LINEAGE_EPOCH_KEY } from '@inkeep/openknowledge-core';
 import type { Editor } from '@tiptap/core';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
@@ -22,7 +21,7 @@ import {
 } from './test-harness';
 
 const BASE_MD = '# Recycle Probe\n\nbase paragraph anchor\n';
-const DOC = `undo-recycle-${crypto.randomUUID()}`;
+const DOC = `undo-recycle-${crypto.randomUUID()}.md`;
 
 let restoreDom: (() => void) | null = null;
 beforeAll(() => {
@@ -91,7 +90,7 @@ async function bootRig(): Promise<Rig> {
   const handle = await createInspectableServer();
   const srv = { handle };
   cleanups.push(() => srv.handle.shutdown());
-  const response = await createPageRequest(handle.port, { path: `${DOC}.md` });
+  const response = await createPageRequest(handle.port, { path: DOC });
   expect(response.ok).toBe(true);
   await agentWriteMd(handle.port, BASE_MD, { docName: DOC, position: 'replace' });
 

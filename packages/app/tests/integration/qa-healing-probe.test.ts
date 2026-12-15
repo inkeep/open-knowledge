@@ -52,7 +52,7 @@ function detachClient(c: TestClient): void {
 describe('healing bounds for the stranded states', () => {
   test('HEAL-A: repeated source-side drains eventually surface a source-authored edge run in the WYSIWYG', async () => {
     const server = await createTestServer();
-    const docName = `qa-heal-a-${crypto.randomUUID()}`;
+    const docName = `qa-heal-a-${crypto.randomUUID()}.md`;
     let clients: TestClient[] = [];
     try {
       clients = await createTestClients(server.port, {
@@ -113,7 +113,7 @@ describe('healing bounds for the stranded states', () => {
 
   test('HEAL-B: repeated source-side drains eventually surface the merge-seam stranded keystroke', async () => {
     const server = await createTestServer();
-    const docName = `qa-heal-b-${crypto.randomUUID()}`;
+    const docName = `qa-heal-b-${crypto.randomUUID()}.md`;
     let clients: TestClient[] = [];
     try {
       clients = await createTestClients(server.port, {
@@ -171,7 +171,7 @@ describe('healing bounds for the stranded states', () => {
 
   test('INV-04b: the phantom fragment run does not resurrect into Y.Text on a later WYSIWYG edit', async () => {
     const server = await createTestServer();
-    const docName = `qa-heal-c-${crypto.randomUUID()}`;
+    const docName = `qa-heal-c-${crypto.randomUUID()}.md`;
     let clients: TestClient[] = [];
     try {
       clients = await createTestClients(server.port, {
@@ -220,7 +220,7 @@ describe('healing bounds for the stranded states', () => {
 describe('restart lifecycle (corrected: no testReset truncation)', () => {
   test('RESTART-CLEAN: a source-authored edge run survives a clean server restart and re-derives', async () => {
     const contentDir = makeTempDir('qa-restart-clean-');
-    const docName = `qa-restart-${crypto.randomUUID()}`;
+    const docName = `qa-restart-${crypto.randomUUID()}.md`;
     const withRun = 'Above.\n\nBelow.\n\n\n';
 
     const s1 = await createTestServer({ contentDir, keepContentDir: true });
@@ -284,7 +284,7 @@ describe('restart lifecycle (corrected: no testReset truncation)', () => {
     writeFileSync(join(contentDir, 'test-doc.md'), '', 'utf8');
     let restartable = await createRestartableServer({ contentDir, keepContentDir: true });
     try {
-      const docName = `qa-crash-${crypto.randomUUID()}`;
+      const docName = `qa-crash-${crypto.randomUUID()}.md`;
       await agentWriteMd(restartable.port, 'Above.\n\nBelow.\n', { docName, position: 'replace' });
       const withRun = 'Above.\n\nBelow.\n\n\n';
       const c1 = await createTestClient(restartable.port, docName, { skipInvariantWatcher: true });
@@ -334,7 +334,7 @@ describe('restart lifecycle (corrected: no testReset truncation)', () => {
 describe('defer-guard innocence under the honest early-exit', () => {
   test('C17: a pending WYSIWYG paragraph and a concurrent source keystroke both survive', async () => {
     const server = await createTestServer();
-    const docName = `qa-c17-${crypto.randomUUID()}`;
+    const docName = `qa-c17-${crypto.randomUUID()}.md`;
     let clients: TestClient[] = [];
     try {
       clients = await createTestClients(server.port, {

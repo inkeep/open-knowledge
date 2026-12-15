@@ -6,10 +6,9 @@ import {
   DOCUMENT_OPEN_BYTE_LIMIT,
   SYSTEM_DOC_NAME,
 } from '@inkeep/openknowledge-core';
-import {
-  createBrainRuntime,
-  createDocExtensions,
-} from '@inkeep/openknowledge-server/brain-runtime';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { createBrainRuntime } from '@inkeep/openknowledge-server/brain-runtime';
 import {
   type AgentWriteContext,
   CommittedWriteReplayError,
@@ -93,7 +92,9 @@ test('a lease without a heartbeat is never renewed and keeps writing after its T
     expect(await leaseExpiry()).toBe(acquiredExpiry);
     expect(acquiredExpiry).toBeLessThan(db.now());
     expect(await quiet.transactCanonical(() => 'written past expiry')).toBe('written past expiry');
-    expect(await quiet.docRegistry.create('past-expiry')).toMatchObject({ ok: true });
+    expect(await quiet.docRegistry.create(storedDocumentPath('past-expiry.md'))).toMatchObject({
+      ok: true,
+    });
   } finally {
     await quiet.collaborationPersistence.drain?.(5000);
   }
@@ -158,11 +159,11 @@ test('a holder fenced out by a takeover cannot delete trash entries for good or 
     trashLifetimeMs: CLOUD_TRASH_LIFETIME_MS,
   });
   lease = await stale.lease.acquire();
-  expect(await stale.docRegistry.create('plan')).toMatchObject({ ok: true });
+  expect(await stale.docRegistry.create(storedDocumentPath('plan.md'))).toMatchObject({ ok: true });
   expect(
     await stale.docRegistry.delete({
       scope: 'doc',
-      name: 'plan',
+      path: storedDocumentPath('plan.md'),
       attribution: { actor: 'tester', session: 'fence-test', summary: undefined },
     }),
   ).toMatchObject({ ok: true });
@@ -196,9 +197,9 @@ test('a holder fenced out by a takeover cannot delete trash entries for good or 
 
 test('canonical transaction rolls back atomically and schedules committed heads through shared consumers', async () => {
   lease = await storage.lease.acquire();
-  const created = await storage.docRegistry.create('note');
+  const created = await storage.docRegistry.create(storedDocumentPath('note.md'));
   if (!created.ok) throw new Error('Could not create fixture');
-  const epoch = storage.docRegistry.currentEpochForName('note');
+  const epoch = storage.docRegistry.currentEpochForPath(storedDocumentPath('note.md'));
   if (!epoch) throw new Error('Missing epoch');
   const doc = new Y.Doc();
   doc.getText('source').insert(0, 'canonical bytes');
@@ -224,7 +225,10 @@ test('canonical transaction rolls back atomically and schedules committed heads 
   await storage.transactCanonical((tx) => insertUpdateFixture(tx, input));
   expect((await db.query('SELECT doc_id FROM search_jobs')).rows).toEqual([{ doc_id: created.id }]);
   await expect
-    .poll(async () => await storage.collaborationPersistence.readStoredHead('note'))
+    .poll(
+      async () =>
+        await storage.collaborationPersistence.readStoredHead(storedDocumentPath('note.md')),
+    )
     .toMatchObject({ ok: true, content: 'canonical bytes' });
 });
 
@@ -240,9 +244,9 @@ test('a canonical transaction reads only the updates it appended, by rowid, howe
 
 test('committed file revisions reach a loaded resident without a duplicate ledger append', async () => {
   lease = await storage.lease.acquire();
-  const created = await storage.docRegistry.create('note');
+  const created = await storage.docRegistry.create(storedDocumentPath('note.md'));
   if (!created.ok) throw new Error('Could not create fixture');
-  const epoch = storage.docRegistry.currentEpochForName('note');
+  const epoch = storage.docRegistry.currentEpochForPath(storedDocumentPath('note.md'));
   if (!epoch) throw new Error('Missing epoch');
   const resident = new Y.Doc();
   const source = new Y.Doc();
@@ -251,7 +255,7 @@ test('committed file revisions reach a loaded resident without a duplicate ledge
   >[0];
   await storage.collaborationPersistence.extension.onLoadDocument?.({
     document: resident,
-    documentName: 'note',
+    documentName: 'note.md',
   } as unknown as LoadPayload);
   try {
     source.getText('source').insert(0, 'file bytes');
@@ -268,35 +272,55 @@ test('committed file revisions reach a loaded resident without a duplicate ledge
       }),
     );
     await expect(
-      storage.collaborationPersistence.publishCommittedRevision(resident, 'note', {
-        epoch,
-        seq: 2,
-      }),
+      storage.collaborationPersistence.publishCommittedRevision(
+        resident,
+        storedDocumentPath('note.md'),
+        {
+          epoch,
+          seq: 2,
+        },
+      ),
     ).rejects.toThrow('not committed');
     expect(resident.getText('source').toString()).toBe('');
-    await storage.collaborationPersistence.publishCommittedRevision(resident, 'note', {
-      epoch,
-      seq: 1,
-    });
-    await storage.collaborationPersistence.publishCommittedRevision(resident, 'note', {
-      epoch,
-      seq: 1,
-    });
+    await storage.collaborationPersistence.publishCommittedRevision(
+      resident,
+      storedDocumentPath('note.md'),
+      {
+        epoch,
+        seq: 1,
+      },
+    );
+    await storage.collaborationPersistence.publishCommittedRevision(
+      resident,
+      storedDocumentPath('note.md'),
+      {
+        epoch,
+        seq: 1,
+      },
+    );
     expect(resident.getText('source').toString()).toBe('file bytes');
     await storage.collaborationPersistence.drain?.(5000, { stop: false });
     expect((await db.query('SELECT seq FROM doc_updates')).rows).toEqual([{ seq: 1 }]);
     await expect(
-      storage.collaborationPersistence.publishCommittedRevision(resident, 'note', {
-        epoch: randomUUID(),
-        seq: 1,
-      }),
+      storage.collaborationPersistence.publishCommittedRevision(
+        resident,
+        storedDocumentPath('note.md'),
+        {
+          epoch: randomUUID(),
+          seq: 1,
+        },
+      ),
     ).rejects.toThrow('lineage');
     await db.query('UPDATE leases SET fence_token = fence_token + 1');
     await expect(
-      storage.collaborationPersistence.publishCommittedRevision(resident, 'note', {
-        epoch,
-        seq: 1,
-      }),
+      storage.collaborationPersistence.publishCommittedRevision(
+        resident,
+        storedDocumentPath('note.md'),
+        {
+          epoch,
+          seq: 1,
+        },
+      ),
     ).rejects.toThrow('fence token');
   } finally {
     resident.destroy();
@@ -306,9 +330,9 @@ test('committed file revisions reach a loaded resident without a duplicate ledge
 
 test('the derived update a committed revision publish produces in an open document is stored as the brain’s own echo write', async () => {
   lease = await storage.lease.acquire();
-  const created = await storage.docRegistry.create('note');
+  const created = await storage.docRegistry.create(storedDocumentPath('note.md'));
   if (!created.ok) throw new Error('Could not create fixture');
-  const epoch = storage.docRegistry.currentEpochForName('note');
+  const epoch = storage.docRegistry.currentEpochForPath(storedDocumentPath('note.md'));
   if (!epoch) throw new Error('Missing epoch');
   const resident = new Y.Doc();
   const source = new Y.Doc();
@@ -317,7 +341,7 @@ test('the derived update a committed revision publish produces in an open docume
   >[0];
   await storage.collaborationPersistence.extension.onLoadDocument?.({
     document: resident,
-    documentName: 'note',
+    documentName: 'note.md',
   } as unknown as LoadPayload);
   try {
     source.getText('source').insert(0, 'file bytes');
@@ -335,7 +359,7 @@ test('the derived update a committed revision publish produces in an open docume
     );
     await storage.collaborationPersistence.publishCommittedRevision(
       resident,
-      'note',
+      storedDocumentPath('note.md'),
       { epoch, seq: 1 },
       {
         applyUpdate: (document, update) => {
@@ -384,8 +408,7 @@ test('seeded creation rolls back its catalog identity when its content cannot co
   );
   await expect(
     storage.docRegistry.createSeeded(
-      'seeded',
-      '.md',
+      storedDocumentPath('seeded.md'),
       {
         actor: 'file-system',
         session: 'template',
@@ -394,7 +417,7 @@ test('seeded creation rolls back its catalog identity when its content cannot co
       update,
     ),
   ).rejects.toThrow('seed refused');
-  expect(storage.docRegistry.idForName('seeded')).toBeUndefined();
+  expect(storage.docRegistry.idForPath(storedDocumentPath('seeded.md'))).toBeUndefined();
   expect((await db.query('SELECT doc_id FROM docs')).rows).toEqual([]);
   expect((await db.query('SELECT doc_id FROM doc_updates')).rows).toEqual([]);
 });
@@ -409,25 +432,24 @@ test('seeding cannot create a reserved document', async () => {
   const attribution = { actor: 'file-system', session: 'template', summary: undefined };
   for (const name of [
     '__system__',
-    '.openknowledge/config',
-    '.openknowledge/local/state',
-    '.ok/config',
-    '.ok/templates/daily',
-    'notes/.ok/templates/daily',
-  ]) {
-    await expect(
-      storage.docRegistry.createSeeded(name, '.md', attribution, update),
-    ).resolves.toEqual({
+    '.openknowledge/config.md',
+    '.openknowledge/local/state.md',
+    '.ok/config.md',
+    '.ok/templates/daily.md',
+    'notes/.ok/templates/daily.md',
+  ].map(storedDocumentPath)) {
+    await expect(storage.docRegistry.createSeeded(name, attribution, update)).resolves.toEqual({
       ok: false,
       reason: 'reserved-name',
     });
-    expect(storage.docRegistry.idForName(name)).toBeUndefined();
+    expect(storage.docRegistry.idForPath(name)).toBeUndefined();
   }
 });
 
 test('admitted agent writes on a live page are stored once each, with no residual copy', async () => {
-  const { limited, resident, writeAsAgent, principals, stagedCopies } =
-    await limitedResident('note');
+  const { limited, resident, writeAsAgent, principals, stagedCopies } = await limitedResident(
+    storedDocumentPath('note.md'),
+  );
   try {
     await writeAsAgent(appendLine('measured first\n'));
     await writeAsAgent(appendLine('admitted second\n'));
@@ -440,7 +462,7 @@ test('admitted agent writes on a live page are stored once each, with no residua
   }
 });
 
-async function limitedResident(name: string) {
+async function limitedResident(name: DocumentPath) {
   const limited = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
@@ -514,7 +536,7 @@ function appendLine(line: string) {
 
 test('transactions an observer opens during an admitted edit are stored once, under the agent', async () => {
   const { limited, resident, origin, writeAsAgent, principals, stagedCopies } =
-    await limitedResident('effects');
+    await limitedResident(storedDocumentPath('effects.md'));
   const effectOrigin = { source: 'local', context: { origin: 'effect-capture' } };
   let effects = 0;
   const appendWithEffect = (line: string) => (doc: Y.Doc, write?: AgentWriteContext) => {
@@ -547,8 +569,9 @@ test('transactions an observer opens during an admitted edit are stored once, un
 });
 
 test('an admitted write stored before its live observer threw is still reported to append listeners', async () => {
-  const { limited, created, resident, writeAsAgent, stagedCopies } =
-    await limitedResident('observed');
+  const { limited, created, resident, writeAsAgent, stagedCopies } = await limitedResident(
+    storedDocumentPath('observed.md'),
+  );
   const heard: string[] = [];
   const unsubscribe = limited.collaborationPersistence.onAppended?.((docId) => heard.push(docId));
   if (!unsubscribe) throw new Error('storage exposes no append listener');
@@ -575,9 +598,9 @@ test('an admitted write stored before its live observer threw is still reported 
 
 test('append listeners hear canonical file commits and persistence writes exactly once each', async () => {
   lease = await storage.lease.acquire();
-  const created = await storage.docRegistry.create('note');
+  const created = await storage.docRegistry.create(storedDocumentPath('note.md'));
   if (!created.ok) throw new Error('Could not create fixture');
-  const epoch = storage.docRegistry.currentEpochForName('note');
+  const epoch = storage.docRegistry.currentEpochForPath(storedDocumentPath('note.md'));
   if (!epoch) throw new Error('Missing epoch');
   const heard: string[] = [];
   const unsubscribe = storage.collaborationPersistence.onAppended?.((docId) => heard.push(docId));
@@ -605,13 +628,13 @@ test('append listeners hear canonical file commits and persistence writes exactl
   >[0];
   await storage.collaborationPersistence.extension.onLoadDocument?.({
     document: resident,
-    documentName: 'note',
+    documentName: 'note.md',
   } as unknown as LoadPayload);
   try {
     await storage.collaborationPersistence.captureAgentWrite?.({
       document: resident,
       origin: { source: 'agent', agentId: 'append-probe' },
-      documentName: 'note',
+      documentName: storedDocumentPath('note.md'),
       attribution: { actor: 'agent-append-probe', session: 'append', summary: undefined },
       mutate: (doc) => doc.getText('source').insert(0, 'agent '),
     });
@@ -638,9 +661,9 @@ test('append listeners hear canonical file commits and persistence writes exactl
 
 test('markdown byte listeners hear each projected size of a page once, with the size it replaced', async () => {
   lease = await storage.lease.acquire();
-  const created = await storage.docRegistry.create('grows');
+  const created = await storage.docRegistry.create(storedDocumentPath('grows.md'));
   if (!created.ok) throw new Error('Could not create fixture');
-  const epoch = storage.docRegistry.currentEpochForName('grows');
+  const epoch = storage.docRegistry.currentEpochForPath(storedDocumentPath('grows.md'));
   if (!epoch) throw new Error('Missing epoch');
   const heard: [string, number, number | undefined][] = [];
   const unsubscribe = storage.changeSignal.subscribeMarkdownBytes?.((name, bytes, previous) =>
@@ -668,7 +691,7 @@ test('markdown byte listeners hear each projected size of a page once, with the 
   };
   text.insert(0, 'small page');
   await commit(new Uint8Array([0, 0]));
-  await expect.poll(() => heard).toEqual([['grows', 10, undefined]]);
+  await expect.poll(() => heard).toEqual([['grows.md', 10, undefined]]);
 
   const grown = Y.encodeStateVector(source);
   text.insert(text.length, ' and more');
@@ -676,8 +699,8 @@ test('markdown byte listeners hear each projected size of a page once, with the 
   await expect
     .poll(() => heard)
     .toEqual([
-      ['grows', 10, undefined],
-      ['grows', 19, 10],
+      ['grows.md', 10, undefined],
+      ['grows.md', 19, 10],
     ]);
 
   unsubscribe();
@@ -685,7 +708,10 @@ test('markdown byte listeners hear each projected size of a page once, with the 
   text.insert(0, '!');
   await commit(later);
   await expect
-    .poll(async () => await storage.collaborationPersistence.readStoredHead('grows'))
+    .poll(
+      async () =>
+        await storage.collaborationPersistence.readStoredHead(storedDocumentPath('grows.md')),
+    )
     .toMatchObject({ ok: true, content: '!small page and more' });
   await storage.collaborationPersistence.drain?.(5000, { stop: false });
   expect(heard).toHaveLength(2);
@@ -710,9 +736,9 @@ test('markdown byte listeners hear a size the search index mirrored ahead of the
   });
   try {
     lease = await held.lease.acquire();
-    const created = await held.docRegistry.create('grows');
+    const created = await held.docRegistry.create(storedDocumentPath('grows.md'));
     if (!created.ok) throw new Error('Could not create fixture');
-    const epoch = held.docRegistry.currentEpochForName('grows');
+    const epoch = held.docRegistry.currentEpochForPath(storedDocumentPath('grows.md'));
     if (!epoch) throw new Error('Missing epoch');
     const heard: [string, number, number | undefined][] = [];
     held.changeSignal.subscribeMarkdownBytes((name, bytes, previous) =>
@@ -735,7 +761,7 @@ test('markdown byte listeners hear a size the search index mirrored ahead of the
       );
     text.insert(0, 'small page');
     await commit(1, new Uint8Array([0, 0]));
-    await expect.poll(() => heard).toEqual([['grows', 10, undefined]]);
+    await expect.poll(() => heard).toEqual([['grows.md', 10, undefined]]);
 
     holding = true;
     const small = Y.encodeStateVector(source);
@@ -747,13 +773,13 @@ test('markdown byte listeners hear a size the search index mirrored ahead of the
     );
     released.resolve();
     await held.collaborationPersistence.drain?.(5000, { stop: false });
-    expect(heard).toEqual([['grows', 10, undefined]]);
+    expect(heard).toEqual([['grows.md', 10, undefined]]);
 
     await held.changeSignal.loadMarkdownBytes(db);
     await held.changeSignal.loadMarkdownBytes(db);
     expect(heard).toEqual([
-      ['grows', 10, undefined],
-      ['grows', 19, 10],
+      ['grows.md', 10, undefined],
+      ['grows.md', 19, 10],
     ]);
     source.destroy();
   } finally {
@@ -807,7 +833,7 @@ test.for<{
     const small = '# Small page\n';
     const oversizedBytes = DOCUMENT_OPEN_BYTE_LIMIT + 1;
     const fallbackBytes = listedOversize ? oversizedBytes : Buffer.byteLength(small);
-    const name = 'notes/trimmed';
+    const name = storedDocumentPath('notes/trimmed.md');
     const diskReadStarted = Promise.withResolvers<void>();
     const releaseDiskRead = Promise.withResolvers<void>();
     const runtime = await createBrainRuntime({
@@ -820,7 +846,6 @@ test.for<{
           principal: { id: 'person', sessionId: 'session', source: 'test' },
         }),
       },
-      docExtensions: createDocExtensions(),
       storage: local,
       maxResidentDocuments: 10,
       localPageEditingLine: true,
@@ -860,7 +885,7 @@ test.for<{
     });
     const created = await local.docRegistry.create(name);
     assert(created.ok);
-    const epoch = local.docRegistry.currentEpochForName(name);
+    const epoch = local.docRegistry.currentEpochForPath(name);
     assert(epoch);
     const source = document.getText('source');
     const write = (seq: number, value: string) => {
@@ -929,7 +954,7 @@ test.for<{
         await local.docRegistry.rename({
           scope: 'doc',
           from: name,
-          to: 'moved/trimmed',
+          to: storedDocumentPath('moved/trimmed.md'),
           attribution: { actor: 'agent-exec', session: 'move-listed-page', summary: undefined },
         }),
       ).toMatchObject({ ok: true });
@@ -970,9 +995,9 @@ test.for<{
 
 test('a text document renamed to a page keeps a stored head that holds its links, and loses them when renamed back, with no further write', async () => {
   lease = await storage.lease.acquire();
-  const created = await storage.docRegistry.create('ideas.txt', '');
+  const created = await storage.docRegistry.create(storedDocumentPath('ideas.txt'));
   if (!created.ok) throw new Error('Could not create fixture');
-  const epoch = storage.docRegistry.currentEpochForName('ideas.txt');
+  const epoch = storage.docRegistry.currentEpochForPath(storedDocumentPath('ideas.txt'));
   if (!epoch) throw new Error('Missing epoch');
   const source = new Y.Doc();
   const content = 'See [x](other.md) for more.\n';
@@ -1005,25 +1030,23 @@ test('a text document renamed to a page keeps a stored head that holds its links
 
   const renamed = await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'ideas.txt',
-    to: 'ideas',
-    suffix: '.md',
+    from: storedDocumentPath('ideas.txt'),
+    to: storedDocumentPath('ideas.md'),
     attribution: { actor: 'agent-exec', session: 'rename-test', summary: undefined },
   });
   expect(renamed).toMatchObject({ ok: true });
 
   await expect.poll(linksToOther).toEqual(['[[2,"other.md"]]']);
   const heads = await storage.collaborationPersistence.readStoredHeads();
-  expect(heads.filter((head) => head.name === 'ideas').map((head) => head.content)).toEqual([
+  expect(heads.filter((head) => head.name === 'ideas.md').map((head) => head.content)).toEqual([
     content,
   ]);
   expect(await mirrorSeq()).toBe(1);
 
   const renamedBack = await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'ideas',
-    to: 'ideas.txt',
-    suffix: '',
+    from: storedDocumentPath('ideas.md'),
+    to: storedDocumentPath('ideas.txt'),
     attribution: { actor: 'agent-exec', session: 'rename-test', summary: undefined },
   });
   expect(renamedBack).toMatchObject({ ok: true });

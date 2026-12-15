@@ -74,7 +74,7 @@ async function awaitAllContain(clients: TestClient[], markers: string[]): Promis
 
 describe('C14: concurrent edits on a 4-Step indented-JSX doc', () => {
   test('two clients + agent write across a divergence window converge to a bounded, in-order fixed point', async () => {
-    const docName = `c14-4step-${crypto.randomUUID()}`;
+    const docName = `c14-4step-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,

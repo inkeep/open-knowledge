@@ -32,8 +32,8 @@ import { brainStorageScope } from '@/lib/storage-scope';
 import { isStudioDoc, useStudioDocNames } from '@/lib/studio-doc-views';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-function pageHash(docName: string, anchor?: string | null): string {
-  return hashFromDocPath(storedDocumentPath(`${docName}.md`), anchor);
+function pageHash(path: string, anchor?: string | null): string {
+  return hashFromDocPath(storedDocumentPath(path), anchor);
 }
 
 vi.mock('@/lib/use-collab-url', () => ({
@@ -59,7 +59,7 @@ function listPages(...docNames: readonly string[]): void {
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     documentIndex: documentIndexOf(
-      new Map(docNames.map((docName) => [docName, storedDocumentPath(`${docName}.md`)])),
+      new Map(docNames.map((path) => [path, storedDocumentPath(path)])),
       true,
     ),
   });
@@ -69,10 +69,10 @@ const { docNavigationTarget, documentViewOfTarget } = await import(
 );
 const { useManagedArtifactRetarget } = await import('@/components/ManagedArtifactProperties');
 
-const SKILL = '.claude/skills/triage/SKILL';
-const RENAMED = '.claude/skills/triage-v2/SKILL';
-const NOT_A_SKILL = '.claude/skills/triage/OLD';
-const PLAN = 'notes/plan';
+const SKILL = '.claude/skills/triage/SKILL.md';
+const RENAMED = '.claude/skills/triage-v2/SKILL.md';
+const NOT_A_SKILL = '.claude/skills/triage/OLD.md';
+const PLAN = 'notes/plan.md';
 const RAW_BRAIN_ID = 'b1058f9d-ef68-4ce4-88f1-02eab6d09ae4';
 
 function issued<T>(value: T | undefined): T {
@@ -312,7 +312,7 @@ describe("a skill's SKILL.md has one tab that records which view it is in", () =
   });
 
   test('a tab session saved before tabs recorded their view restores SKILL.md in the plain view', async () => {
-    issued(localItem('editor-tabs-v2', issued(brainStorageScope()))).write(
+    issued(localItem('editor-tabs-v3', issued(brainStorageScope()))).write(
       JSON.stringify({
         updatedAt: '2026-11-16T09:00:00.000Z',
         panes: [

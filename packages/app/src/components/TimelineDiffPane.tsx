@@ -35,6 +35,7 @@ import {
   showRestoreFailure,
   useRestoreBlockedReason,
 } from '@/lib/history-restore';
+import { pageLabelOf } from '@/lib/listed-entry';
 import { LruStringCache } from '@/lib/lru-string-cache';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
 import { RENDERED_DIFF_CHANGE_SELECTOR } from '@/lib/rendered-diff/diff-decorations';
@@ -328,7 +329,9 @@ export function TimelineDiffPane({
           </Tooltip>
 
           <div className="min-w-0">
-            <div className="truncate text-sm font-medium text-foreground">{docName}</div>
+            <div className="truncate text-sm font-medium text-foreground">
+              {pageLabelOf(docName)}
+            </div>
             <div className="truncate text-xs text-muted-foreground">
               {authorName} · <TimelineTime timestamp={timestamp} />
             </div>

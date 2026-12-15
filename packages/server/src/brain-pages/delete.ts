@@ -2,7 +2,7 @@ import { type DeletePathSuccess, epochMillisToIso } from '@inkeep/openknowledge-
 import {
   admittedAssetPath,
   admittedFolderName,
-  admittedName,
+  admittedPath,
   linkedSourcePath,
   refuseBuiltinSkillMember,
 } from '../brain-document-name.ts';
@@ -51,21 +51,21 @@ export async function deleteBrainPath(
     application.signal('files', directoryScopeOf([input.path]));
     return { deletedDocNames: [], ...trashEntryOf(outcome) };
   }
-  const result = await application.deleteDocuments?.({
-    scope: input.kind === 'folder' ? 'subtree' : 'doc',
-    name:
-      input.kind === 'folder'
-        ? admittedFolderName(input.path)
-        : admittedName(application.docExtensions, input.path),
+  const mutation = {
     attribution,
     authority,
-    ...(input.permanent === true ? { permanent: true } : {}),
+    ...(input.permanent === true ? { permanent: true as const } : {}),
     ...(input.expectedId === undefined ? {} : { expectedId: input.expectedId }),
-  });
+  };
+  const result = await application.deleteDocuments?.(
+    input.kind === 'folder'
+      ? { scope: 'subtree', path: admittedFolderName(input.path), ...mutation }
+      : { scope: 'doc', path: admittedPath(input.path), ...mutation },
+  );
   if (!result) throw unavailable('Deletion');
   if (!result.ok) throw operationProblem(404, 'doc-not-found', 'Document not found.');
   return {
-    deletedDocNames: result.deleted.map(({ name }) => name).sort(),
+    deletedDocNames: result.deleted.map(({ path }) => path).sort(),
     ...trashEntryOf(result),
   };
 }

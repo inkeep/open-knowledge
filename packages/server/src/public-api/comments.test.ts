@@ -5,6 +5,7 @@ import {
   type StoredCommentMessage,
   type StoredCommentThread,
 } from '@inkeep/openknowledge-core/comments-api';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   createPublicApiClient,
   listPublicApiProcedures,
@@ -131,7 +132,7 @@ function fixture(
   gate?: (request: Request) => Promise<BrainPublicAuthorization>,
   registry: BrainCommentsPublicApiOptions['registry'] = {
     resolvePath: () => ({ ok: false, reason: 'not-found' }),
-    nameForId: () => undefined,
+    pathForId: () => undefined,
   },
   documents: BrainCommentsPublicApiOptions['documents'] = {
     readDoc: async () => ({ ok: false, reason: 'not-found' }),
@@ -612,7 +613,7 @@ describe('brain comments public API', () => {
     });
   });
 
-  test('lists threads on a document named by path, with or without its extension, through the document registry', async () => {
+  test('lists threads on a document named by its path through the document registry', async () => {
     const list = vi.fn<CommentsApiProviders['list']>(async () => ({
       ok: true,
       threads: [],
@@ -620,18 +621,15 @@ describe('brain comments public API', () => {
     }));
     const { client } = fixture(true, { list }, undefined, {
       resolvePath: (path) =>
-        path === 'notes/plan.md' || path === 'notes/plan'
-          ? { ok: true, id: 'doc-plan', name: 'notes/plan' }
+        path === 'notes/plan.md'
+          ? { ok: true, id: 'doc-plan', path: storedDocumentPath('notes/plan.md') }
           : { ok: false, reason: 'not-found' },
     });
-    for (const path of ['notes/plan.md', 'notes/plan']) {
-      list.mockClear();
-      await client.brains.comments.list({ brainId: 'local', path });
-      expect(list).toHaveBeenCalledExactlyOnceWith(
-        expect.anything(),
-        expect.objectContaining({ documentId: 'doc-plan' }),
-      );
-    }
+    await client.brains.comments.list({ brainId: 'local', path: 'notes/plan.md' });
+    expect(list).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ documentId: 'doc-plan' }),
+    );
     await expect(
       client.brains.comments.list({ brainId: 'local', path: 'missing.md' }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -645,9 +643,9 @@ describe('brain comments public API', () => {
     const { client } = fixture(true, { list }, undefined, {
       resolvePath: (path) =>
         path === 'notes/unshared.md'
-          ? { ok: true, id: 'doc-unshared', name: 'notes/unshared' }
+          ? { ok: true, id: 'doc-unshared', path: storedDocumentPath('notes/unshared.md') }
           : { ok: false, reason: 'not-found' },
-      nameForId: () => undefined,
+      pathForId: () => undefined,
     });
     const refusal = (path: string) =>
       client.brains.comments.list({ brainId: 'local', path }).then(
@@ -1204,9 +1202,14 @@ describe('agent attribution and document paths on comment writes', () => {
   const registry: BrainCommentsPublicApiOptions['registry'] = {
     resolvePath: (path) =>
       path === 'notes/plan.md'
-        ? { ok: true, id: 'doc_01m7p56r9wf3jtg6dpvx1etd73', name: 'notes/plan' }
+        ? {
+            ok: true,
+            id: 'doc_01m7p56r9wf3jtg6dpvx1etd73',
+            path: storedDocumentPath('notes/plan.md'),
+          }
         : { ok: false, reason: 'not-found' },
-    nameForId: (id) => (id === 'doc_01m7p56r9wf3jtg6dpvx1etd73' ? 'notes/plan' : undefined),
+    pathForId: (id) =>
+      id === 'doc_01m7p56r9wf3jtg6dpvx1etd73' ? storedDocumentPath('notes/plan.md') : undefined,
   };
   const documents: BrainCommentsPublicApiOptions['documents'] = {
     readDoc: async () => ({

@@ -43,10 +43,10 @@ function makeFetchMock() {
 function openNotesPageAt(pathname: string): void {
   window.history.replaceState(null, '', `${pathname}${OPEN_DOC_HASH}`);
   setPageListCache({
-    pages: new Set(['notes']),
+    pages: new Set(['notes.md']),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(new Map([['notes', storedDocumentPath('notes.md')]]), true),
+    documentIndex: documentIndexOf(new Map([['notes.md', storedDocumentPath('notes.md')]]), true),
   });
 }
 

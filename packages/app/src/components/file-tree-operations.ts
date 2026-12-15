@@ -1,5 +1,4 @@
 import { storedAssetMediaKind } from '@inkeep/openknowledge-core/asset-type';
-import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   DuplicatePathSuccess,
   PublicDuplicatePathSuccessSchema,
@@ -7,15 +6,8 @@ import type {
   RenamedDocMapping,
 } from '@inkeep/openknowledge-core/schemas/api';
 import type { z } from 'zod';
-import {
-  docNameToTreePath,
-  resolveExtensionlessAssetPath,
-  treeFilePathToDocName,
-} from '@/components/file-tree-adapter';
-import {
-  getFileExtension,
-  hasSupportedDocumentExtension,
-} from '@/components/file-tree-rename-validation';
+import { resolveExtensionlessAssetPath } from '@/components/file-tree-adapter';
+import { getFileExtension } from '@/components/file-tree-rename-validation';
 import {
   type FileEntry,
   isAssetEntry,
@@ -23,6 +15,7 @@ import {
   isFolderEntry,
   synthesizeFileAssetExt,
 } from '@/components/file-tree-utils';
+import { isPagePath, pageExtensionOf } from '@/lib/listed-entry';
 
 export type { RenamedAssetMapping, RenamedDocMapping };
 
@@ -31,24 +24,11 @@ export interface RenamedFolderMapping {
   toPath: string;
 }
 
-export interface RenamedDocExtensionMapping {
-  toDocName: string;
-  docExt: string;
-  path?: DocumentPath;
-}
-
-interface FileTreeTargetBase {
+export interface FileTreeTarget {
+  kind: 'folder' | 'file' | 'asset';
   path: string;
   name: string;
 }
-
-export type FileTreeTarget =
-  | (FileTreeTargetBase & { kind: 'folder'; docExt?: undefined })
-  | (FileTreeTargetBase & {
-      kind: 'file';
-      docExt?: string;
-    })
-  | (FileTreeTargetBase & { kind: 'asset'; docExt?: undefined });
 
 export type FileTargetIdentity =
   | { readonly id: string; readonly symlinkId?: undefined }
@@ -78,18 +58,14 @@ export function entryIdentity(entry: FileEntry | undefined): FileTargetIdentity 
 }
 
 export function targetIdentity(
-  target: Pick<FileTreeTarget, 'kind' | 'path' | 'docExt'>,
+  target: Pick<FileTreeTarget, 'kind' | 'path'>,
   documents: readonly FileEntry[],
 ): FileTargetIdentity {
   const entry = documents.find((candidate) =>
     target.kind === 'folder'
       ? isFolderEntry(candidate) && candidate.path === target.path
       : target.kind === 'file'
-        ? isDocumentEntry(candidate) &&
-          candidate.docName === target.path &&
-          (target.docExt === undefined ||
-            docNameToTreePath(candidate.docName, candidate.docExt) ===
-              docNameToTreePath(target.path, target.docExt))
+        ? isDocumentEntry(candidate) && candidate.docName === target.path
         : isAssetEntry(candidate) && candidate.path === target.path,
   );
   return identityOfEntryKey(target.kind, entry?.entryKey);
@@ -120,24 +96,15 @@ export function applyRenameToDocuments(
   renamed: RenamedDocMapping[],
   renamedFolders: RenamedFolderMapping[] = [],
   renamedAssets: RenamedAssetMapping[] = [],
-  renamedDocExtensions: RenamedDocExtensionMapping[] = [],
 ): FileEntry[] {
-  if (
-    renamed.length === 0 &&
-    renamedFolders.length === 0 &&
-    renamedAssets.length === 0 &&
-    renamedDocExtensions.length === 0
-  ) {
+  if (renamed.length === 0 && renamedFolders.length === 0 && renamedAssets.length === 0) {
     return documents;
   }
-  const renamedMap = new Map(renamed.map((entry) => [entry.fromDocName, entry.toDocName]));
-  const renamedDocExtMap = new Map(
-    renamedDocExtensions.map((entry) => [entry.toDocName, entry.docExt]),
-  );
+  const renamedMap = new Map(renamed.map((entry) => [entry.fromPath, entry.toPath]));
   const renamedAssetMap = new Map(renamedAssets.map((entry) => [entry.fromPath, entry.toPath]));
   return documents.map((entry) => {
     if (isDocumentEntry(entry)) {
-      const assetPath = renamedAssetMap.get(docNameToTreePath(entry.docName, entry.docExt));
+      const assetPath = renamedAssetMap.get(entry.docName);
       if (assetPath) {
         const assetExt = synthesizeFileAssetExt(assetPath);
         return {
@@ -150,13 +117,11 @@ export function applyRenameToDocuments(
           referencedBy: [],
         };
       }
-      const docName =
+      const toPath =
         renamedMap.get(entry.docName) ?? remapPathForFolderRenames(entry.docName, renamedFolders);
-      return {
-        ...entry,
-        docName,
-        docExt: renamedDocExtMap.get(docName) ?? entry.docExt,
-      };
+      return toPath === entry.docName
+        ? entry
+        : { ...entry, docName: toPath, docExt: pageExtensionOf(toPath) };
     }
     if (isFolderEntry(entry)) {
       return {
@@ -166,11 +131,11 @@ export function applyRenameToDocuments(
     }
     if (isAssetEntry(entry)) {
       const renamedAssetPath = renamedAssetMap.get(entry.path);
-      if (renamedAssetPath && hasSupportedDocumentExtension(renamedAssetPath)) {
+      if (renamedAssetPath && isPagePath(renamedAssetPath)) {
         return {
           kind: 'document',
-          docName: treeFilePathToDocName(renamedAssetPath),
-          docExt: getFileExtension(renamedAssetPath),
+          docName: renamedAssetPath,
+          docExt: pageExtensionOf(renamedAssetPath),
           size: entry.size,
           modified: entry.modified,
         };
@@ -255,7 +220,7 @@ export function applyDuplicateToDocuments(
     addEntry({
       kind: 'document',
       docName: duplicate.path,
-      docExt: source?.docExt ?? target.docExt,
+      docExt: pageExtensionOf(duplicate.path),
       size: source?.size ?? 0,
       modified,
     });
@@ -303,7 +268,7 @@ export function remapActiveDocName(
   renamed: RenamedDocMapping[],
 ): string | null {
   if (!activeDocName) return null;
-  return renamed.find((entry) => entry.fromDocName === activeDocName)?.toDocName ?? activeDocName;
+  return renamed.find((entry) => entry.fromPath === activeDocName)?.toPath ?? activeDocName;
 }
 
 function remapPathForFolderRenames(path: string, renamedFolders: RenamedFolderMapping[]): string {

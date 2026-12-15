@@ -22,7 +22,7 @@ async function openDocWithComments(
       if (provider?.configuration.name !== name) return null;
       const id = provider.document.getMap('lifecycle').get('docId');
       return typeof id === 'string' && id.length > 0 ? id : null;
-    }, docName)
+    }, `${docName}.md`)
     .then((handle) => handle.jsonValue());
   const threadIds: string[] = [];
   for (const { quote, body, replies = [], resolved = false } of comments) {

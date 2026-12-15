@@ -35,9 +35,7 @@ vi.mock('@/editor/DocumentContext', () => ({
 }));
 vi.mock('@/editor/extensions/wiki-link-suggestion', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/extensions/wiki-link-suggestion')>()),
-  fetchPages: async () => [
-    { docName: 'notes/plan', title: 'Plan', path: 'notes/plan.md', kind: 'page' },
-  ],
+  fetchPages: async () => [{ docName: 'notes/plan.md', title: 'Plan', kind: 'page' }],
 }));
 vi.mock('@/lib/current-branch-store', () => ({
   subscribeToBranch: () => () => {},
@@ -289,8 +287,8 @@ describe('SQLite comment thread card', () => {
             ...root,
             body: 'Read [Plan](/notes/renamed.mdx) and [missing](/missing.md)',
             resolvedDocuments: [
-              { target: 'notes/renamed', path: 'notes/renamed.mdx' },
-              { target: 'missing', path: null },
+              { target: 'notes/renamed.mdx', path: 'notes/renamed.mdx' },
+              { target: 'missing.md', path: null },
             ],
           },
         ],

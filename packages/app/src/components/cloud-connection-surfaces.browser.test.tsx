@@ -39,7 +39,7 @@ const listing = DocumentListEntrySchema.array().parse([
   },
   {
     kind: 'document',
-    docName: 'welcome',
+    docName: 'welcome.md',
     docExt: '.md',
     path: 'welcome.md',
     size: 10,
@@ -47,7 +47,7 @@ const listing = DocumentListEntrySchema.array().parse([
   },
   {
     kind: 'document',
-    docName: 'notes',
+    docName: 'notes.md',
     docExt: '.md',
     path: 'notes.md',
     size: 10,
@@ -76,7 +76,7 @@ const docContext: {
   poolEntries: [],
   providerPool: {
     async listLocalCopies() {
-      return new Set(['welcome', 'notes']);
+      return new Set(['welcome.md', 'notes.md']);
     },
     addUnsyncedWorkListener() {
       return () => {};

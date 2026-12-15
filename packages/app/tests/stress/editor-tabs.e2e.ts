@@ -67,9 +67,8 @@ async function clearVisibleContentEntries(workerServer: WorkerServer): Promise<v
       await deletePathIfExists(workerServer.baseURL, 'folder', entry.name);
       continue;
     }
-    const docPath = entry.name.replace(/\.(md|mdx)$/i, '');
-    if (docPath !== entry.name) {
-      await deletePathIfExists(workerServer.baseURL, 'file', docPath);
+    if (/\.(md|mdx)$/i.test(entry.name)) {
+      await deletePathIfExists(workerServer.baseURL, 'file', entry.name);
       continue;
     }
     rmSync(join(workerServer.contentDir, entry.name), { recursive: true, force: true });
@@ -175,7 +174,7 @@ async function openFirstOfTwoTabs(
   );
   await installLocalTabSession(
     page,
-    { openTabs: [docs.first, docs.last], activeTabId: docs.first },
+    { openTabs: [`${docs.first}.md`, `${docs.last}.md`], activeTabId: `${docs.first}.md` },
     storageKey,
   );
   await page.goto(`/#/${docs.first}.md`);
@@ -495,7 +494,7 @@ test.describe('Editor tabs', () => {
     await editorNewTabButton(page).click();
     await expect(activateNewTabButtons(page)).toHaveCount(1);
 
-    await deletePathIfExists(workerServer.baseURL, 'file', first);
+    await deletePathIfExists(workerServer.baseURL, 'file', `${first}.md`);
 
     await expect.poll(() => editorTabOrder(page)).toEqual([`${last}.md`, 'new-tab']);
   });
@@ -544,7 +543,7 @@ test.describe('Editor tabs', () => {
     await expect(newTabs).toHaveCount(3);
     await expectActiveTab(newTabs.nth(2));
 
-    await deletePathIfExists(workerServer.baseURL, 'file', last);
+    await deletePathIfExists(workerServer.baseURL, 'file', `${last}.md`);
     await expect(lastTab).toHaveCount(0);
     await expectActiveTab(newTabs.nth(2));
 
@@ -817,8 +816,8 @@ test.describe('Editor tabs', () => {
     await installLocalTabSession(
       page,
       {
-        openTabs: [fooDoc, barDoc],
-        activeTabId: barDoc,
+        openTabs: [fooLabel, barLabel],
+        activeTabId: barLabel,
       },
       storageKey,
     );
@@ -840,8 +839,8 @@ test.describe('Editor tabs', () => {
     await expectPersistedTabSession(
       page,
       {
-        openTabs: [fooDoc, barDoc],
-        activeTabId: fooDoc,
+        openTabs: [fooLabel, barLabel],
+        activeTabId: fooLabel,
       },
       storageKey,
     );
@@ -946,8 +945,8 @@ test.describe('Editor tabs', () => {
     await installLocalTabSession(
       page,
       {
-        openTabs: [barDoc],
-        activeTabId: barDoc,
+        openTabs: [barLabel],
+        activeTabId: barLabel,
       },
       storageKey,
     );
@@ -998,7 +997,7 @@ test.describe('Editor tabs', () => {
     await sidebarTreeItem(page, `bar-${id}.mdx`).click();
 
     const previewTab = editorTabButtons(page, barLabel);
-    const previewChrome = page.getByRole('main').locator(`[data-editor-tab-id="${barDoc}"]`);
+    const previewChrome = page.getByRole('main').locator(`[data-editor-tab-id="${barLabel}"]`);
     await expect(previewTab).toHaveCount(1);
     await expect(previewChrome).toHaveAttribute('data-preview-tab', 'true');
 
@@ -1027,8 +1026,8 @@ test.describe('Editor tabs', () => {
     await installLocalTabSession(
       page,
       {
-        openTabs: [pinnedDoc, otherDoc],
-        activeTabId: otherDoc,
+        openTabs: [pinnedLabel, otherLabel],
+        activeTabId: otherLabel,
       },
       storageKey,
     );
@@ -1054,7 +1053,7 @@ test.describe('Editor tabs', () => {
           return Object.values(session.tabAddresses ?? {});
         }, storageKey),
       )
-      .toContain(pinnedDoc);
+      .toContain(pinnedLabel);
     await expect(page.getByTestId('editor-tab-context-pin-toggle')).toBeVisible();
     await page.getByTestId('editor-tab-context-pin-toggle').click();
 
@@ -1064,7 +1063,7 @@ test.describe('Editor tabs', () => {
     await expect(
       editorTabChrome(pinnedTab.first()).getByTestId('editor-tab-close-button'),
     ).toHaveCount(0);
-    await expectPersistedPinnedTabs(page, [pinnedDoc], storageKey);
+    await expectPersistedPinnedTabs(page, [pinnedLabel], storageKey);
     await expect(page.getByRole('menu')).toHaveCount(0);
 
     await otherTab.click({ button: 'right' });
@@ -1076,12 +1075,12 @@ test.describe('Editor tabs', () => {
     await expectPersistedTabSession(
       page,
       {
-        openTabs: [pinnedDoc],
-        activeTabId: pinnedDoc,
+        openTabs: [pinnedLabel],
+        activeTabId: pinnedLabel,
       },
       storageKey,
     );
-    await expectPersistedPinnedTabs(page, [pinnedDoc], storageKey);
+    await expectPersistedPinnedTabs(page, [pinnedLabel], storageKey);
 
     await editorTabChrome(pinnedTab.first()).getByTestId('editor-tab-unpin-button').click();
     await expectPersistedPinnedTabs(page, [], storageKey);
@@ -1111,8 +1110,8 @@ test.describe('Editor tabs', () => {
     await installLocalTabSession(
       page,
       {
-        openTabs: [pinnedDoc],
-        activeTabId: pinnedDoc,
+        openTabs: [pinnedLabel],
+        activeTabId: pinnedLabel,
       },
       storageKey,
     );
@@ -1125,7 +1124,7 @@ test.describe('Editor tabs', () => {
 
     await pinnedTab.click({ button: 'right' });
     await page.getByTestId('editor-tab-context-pin-toggle').click();
-    await expectPersistedPinnedTabs(page, [pinnedDoc], storageKey);
+    await expectPersistedPinnedTabs(page, [pinnedLabel], storageKey);
 
     await sidebarTreeItem(page, otherLabel).click();
 
@@ -1136,11 +1135,11 @@ test.describe('Editor tabs', () => {
     await expectPersistedTabSession(
       page,
       {
-        openTabs: [pinnedDoc, otherDoc],
-        activeTabId: otherDoc,
+        openTabs: [pinnedLabel, otherLabel],
+        activeTabId: otherLabel,
       },
       storageKey,
     );
-    await expectPersistedPinnedTabs(page, [pinnedDoc], storageKey);
+    await expectPersistedPinnedTabs(page, [pinnedLabel], storageKey);
   });
 });

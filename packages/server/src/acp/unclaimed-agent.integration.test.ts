@@ -18,7 +18,6 @@ import type {
 import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import { waitWithinTestBudget } from '../wait-within-test-budget.test-helper.ts';
 import { AgentInstallStore } from './install-store.ts';
@@ -250,7 +249,6 @@ async function harness(
   });
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir,
     localDir,
     testAgentsFile: join(localDir, 'acp-agents.json'),

@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { withBrainActionScope } from '@inkeep/openknowledge-server/brain-action-authority';
 import { expect, type TestContext, test } from 'vitest';
 import {
@@ -56,8 +58,8 @@ async function bootBrain(
   };
 }
 
-function pageId(host: LocalFolderHost, name: string) {
-  return host.localBrain.storage.docRegistry.idForName(name);
+function pageId(host: LocalFolderHost, name: DocumentPath) {
+  return host.localBrain.storage.docRegistry.idForPath(name);
 }
 
 function attachmentId(host: LocalFolderHost, path: string) {
@@ -75,14 +77,14 @@ async function rootFolderId(host: LocalFolderHost, name: string) {
 async function tripIdentities(host: LocalFolderHost, folder: string) {
   return {
     folder: await rootFolderId(host, folder),
-    page: pageId(host, `${folder}/notes`),
+    page: pageId(host, storedDocumentPath(`${folder}/notes.md`)),
     attachment: attachmentId(host, `${folder}/pic.png`),
   };
 }
 
 function nestedIdentities(host: LocalFolderHost, folder: string) {
   return {
-    page: pageId(host, `${folder}/days/day`),
+    page: pageId(host, storedDocumentPath(`${folder}/days/day.md`)),
     attachment: attachmentId(host, `${folder}/days/photo.png`),
   };
 }
@@ -158,7 +160,9 @@ for (const mode of MODES) {
 
     await brain.changeOutside(mode, (folder) => rmSync(join(folder, 'trip'), { recursive: true }));
 
-    await expect.poll(() => pageId(brain.host(), 'trip/notes'), POLL).toBeUndefined();
+    await expect
+      .poll(() => pageId(brain.host(), storedDocumentPath('trip/notes.md')), POLL)
+      .toBeUndefined();
     await brain.settled();
     expect(await trashedPaths(brain.host())).toContain('trip');
     expect(attachmentId(brain.host(), 'trip/pic.png')).toBeUndefined();
@@ -200,17 +204,21 @@ for (const mode of MODES) {
   }) => {
     const ref = '[page](page.md)\n';
     const brain = await bootBrain({ 'page.md': '# Page\n', 'ref.md': ref }, onTestFinished);
-    const original = pageId(brain.host(), 'page');
+    const original = pageId(brain.host(), storedDocumentPath('page.md'));
 
     await brain.changeOutside(mode, (folder) => {
       writeFileSync(join(folder, 'next.md'), '# Page\n');
       rmSync(join(folder, 'page.md'));
     });
 
-    await expect.poll(() => pageId(brain.host(), 'next'), POLL).toBeDefined();
-    await expect.poll(() => pageId(brain.host(), 'page'), POLL).toBeUndefined();
+    await expect
+      .poll(() => pageId(brain.host(), storedDocumentPath('next.md')), POLL)
+      .toBeDefined();
+    await expect
+      .poll(() => pageId(brain.host(), storedDocumentPath('page.md')), POLL)
+      .toBeUndefined();
     await brain.settled();
-    expect(pageId(brain.host(), 'next')).not.toBe(original);
+    expect(pageId(brain.host(), storedDocumentPath('next.md'))).not.toBe(original);
     expect(await brain.read('ref.md')).toBe(ref);
   });
 
@@ -256,7 +264,9 @@ for (const mode of MODES) {
     );
 
     await expect.poll(() => attachmentId(brain.host(), 'pic2.png'), POLL).toBeDefined();
-    await expect.poll(() => pageId(brain.host(), 'next'), POLL).toBeDefined();
+    await expect
+      .poll(() => pageId(brain.host(), storedDocumentPath('next.md')), POLL)
+      .toBeDefined();
     await brain.settled();
     expect(await brain.read('ref.md')).toBe('[page](next.md)\n\n![picture](pic2.png)\n');
   });
@@ -273,7 +283,7 @@ for (const mode of MODES) {
       },
       onTestFinished,
     );
-    const page = pageId(brain.host(), 'notes/a');
+    const page = pageId(brain.host(), storedDocumentPath('notes/a.md'));
 
     await brain.changeOutside(
       mode,
@@ -281,7 +291,9 @@ for (const mode of MODES) {
       (folder) => rmSync(join(folder, 'notes'), { recursive: true }),
     );
 
-    await expect.poll(() => pageId(brain.host(), 'archive/2026/a'), POLL).toBe(page);
+    await expect
+      .poll(() => pageId(brain.host(), storedDocumentPath('archive/2026/a.md')), POLL)
+      .toBe(page);
     await brain.settled();
     expect(await brain.read('archive/2026/a.md')).toBe('[home](../../index.md)\n');
     expect(await brain.read('ref.md')).toBe('[a](archive/2026/a.md)\n');
@@ -299,7 +311,7 @@ for (const mode of MODES) {
       },
       onTestFinished,
     );
-    const page = pageId(brain.host(), 'trip/notes');
+    const page = pageId(brain.host(), storedDocumentPath('trip/notes.md'));
 
     await brain.changeOutside(
       mode,
@@ -311,7 +323,9 @@ for (const mode of MODES) {
         ),
     );
 
-    await expect.poll(() => pageId(brain.host(), 'archive/journey/plan'), POLL).toBe(page);
+    await expect
+      .poll(() => pageId(brain.host(), storedDocumentPath('archive/journey/plan.md')), POLL)
+      .toBe(page);
     await brain.settled();
     expect(await brain.read('ref.md')).toBe('[notes](archive/journey/plan.md)\n');
     expect(await brain.read('archive/journey/plan.md')).toBe('[home](../../index.md)\n');
@@ -329,7 +343,7 @@ for (const mode of MODES) {
       },
       onTestFinished,
     );
-    const page = pageId(brain.host(), 'a/trip/notes');
+    const page = pageId(brain.host(), storedDocumentPath('a/trip/notes.md'));
     const attachment = attachmentId(brain.host(), 'a/trip/pic.png');
 
     await brain.changeOutside(
@@ -338,7 +352,9 @@ for (const mode of MODES) {
       (folder) => renameSync(join(folder, 'b/trip'), join(folder, 'b/journey')),
     );
 
-    await expect.poll(() => pageId(brain.host(), 'b/journey/notes'), POLL).toBe(page);
+    await expect
+      .poll(() => pageId(brain.host(), storedDocumentPath('b/journey/notes.md')), POLL)
+      .toBe(page);
     await brain.settled();
     expect(attachmentId(brain.host(), 'b/journey/pic.png')).toBe(attachment);
     expect(await trashedPaths(brain.host())).toEqual([]);
@@ -370,7 +386,7 @@ for (const mode of MODES) {
       },
       onTestFinished,
     );
-    const page = pageId(brain.host(), 'a/b/c/page');
+    const page = pageId(brain.host(), storedDocumentPath('a/b/c/page.md'));
     const attachment = attachmentId(brain.host(), 'a/b/c/pic.png');
 
     await brain.changeOutside(
@@ -380,7 +396,9 @@ for (const mode of MODES) {
       (folder) => renameSync(join(folder, 'x/y/c'), join(folder, 'x/y/z')),
     );
 
-    await expect.poll(() => pageId(brain.host(), 'x/y/z/page'), POLL).toBe(page);
+    await expect
+      .poll(() => pageId(brain.host(), storedDocumentPath('x/y/z/page.md')), POLL)
+      .toBe(page);
     await brain.settled();
     expect(attachmentId(brain.host(), 'x/y/z/pic.png')).toBe(attachment);
     expect(await trashedPaths(brain.host())).toEqual([]);
@@ -407,7 +425,7 @@ for (const mode of MODES) {
       { 'a/q.md': '# Q\n', 'c/d/p.md': '[top](../../top.md)\n', 'top.md': '# Top\n' },
       onTestFinished,
     );
-    const page = pageId(brain.host(), 'c/d/p');
+    const page = pageId(brain.host(), storedDocumentPath('c/d/p.md'));
 
     await brain.changeOutside(
       mode,
@@ -416,7 +434,7 @@ for (const mode of MODES) {
       (folder) => rmSync(join(folder, 'c'), { recursive: true }),
     );
 
-    await expect.poll(() => pageId(brain.host(), 'b/p'), POLL).toBe(page);
+    await expect.poll(() => pageId(brain.host(), storedDocumentPath('b/p.md')), POLL).toBe(page);
     await brain.settled();
     expect(await brain.read('b/p.md')).toBe('[top](../top.md)\n');
   });
@@ -428,7 +446,7 @@ for (const mode of MODES) {
       { 'a/q.md': '# Q\n', 'c/p.md': '[top](../top.md)\n', 'top.md': '# Top\n' },
       onTestFinished,
     );
-    const page = pageId(brain.host(), 'c/p');
+    const page = pageId(brain.host(), storedDocumentPath('c/p.md'));
 
     await brain.changeOutside(
       mode,
@@ -438,7 +456,9 @@ for (const mode of MODES) {
       (folder) => rmSync(join(folder, 'c'), { recursive: true }),
     );
 
-    await expect.poll(() => pageId(brain.host(), 'b/new/p'), POLL).toBe(page);
+    await expect
+      .poll(() => pageId(brain.host(), storedDocumentPath('b/new/p.md')), POLL)
+      .toBe(page);
     await brain.settled();
     expect(await brain.read('b/new/p.md')).toBe('[top](../../top.md)\n');
   });
@@ -464,10 +484,12 @@ test('a folder renamed while stopped with one of its pages deleted keeps the res
     (folder) => renameSync(join(folder, 'trip'), join(folder, 'journey')),
   );
 
-  await expect.poll(() => pageId(brain.host(), 'journey/notes'), POLL).toBeDefined();
+  await expect
+    .poll(() => pageId(brain.host(), storedDocumentPath('journey/notes.md')), POLL)
+    .toBeDefined();
   await brain.settled();
   expect(await tripIdentities(brain.host(), 'journey')).toEqual(before);
-  expect(pageId(brain.host(), 'journey/gone')).toBeUndefined();
+  expect(pageId(brain.host(), storedDocumentPath('journey/gone.md'))).toBeUndefined();
   expect(await trashedPaths(brain.host())).toEqual(['journey/gone.md']);
   expect(await brain.read('ref.md')).toBe('[notes](journey/notes.md)\n\n[gone](journey/gone.md)\n');
 });
@@ -484,12 +506,12 @@ test('an open page that links to a moved image is rewritten and the moved folder
     onTestFinished,
   );
   const { hocuspocus, application } = brain.host().runtime;
-  await hocuspocus.openDirectConnection('ref');
-  await application.sessionManager.getSession('trip/notes', 'agent-reader', {
+  await hocuspocus.openDirectConnection('ref.md');
+  await application.sessionManager.getSession('trip/notes.md', 'agent-reader', {
     displayName: 'Reader',
     colorSeed: 'reader',
   });
-  expect(hocuspocus.documents.has('trip/notes')).toBe(true);
+  expect(hocuspocus.documents.has('trip/notes.md')).toBe(true);
 
   await brain.changeOutside(
     'while running',
@@ -497,14 +519,18 @@ test('an open page that links to a moved image is rewritten and the moved folder
     (folder) => renameSync(join(folder, 'trip'), join(folder, 'journey')),
   );
 
-  await expect.poll(() => pageId(brain.host(), 'journey/notes'), POLL).toBeDefined();
+  await expect
+    .poll(() => pageId(brain.host(), storedDocumentPath('journey/notes.md')), POLL)
+    .toBeDefined();
   await expect.poll(() => attachmentId(brain.host(), 'pic2.png'), POLL).toBeDefined();
   await brain.settled();
   const after = '[notes](journey/notes.md)\n\n<img src="pic2.png" />\n';
   expect(await brain.read('ref.md')).toBe(after);
   expect(await documentContent(brain.host(), 'ref')).toBe(after);
-  expect(hocuspocus.documents.has('trip/notes')).toBe(false);
-  expect(application.sessionManager.getLiveSession('trip/notes', 'agent-reader')).toBeUndefined();
+  expect(hocuspocus.documents.has('trip/notes.md')).toBe(false);
+  expect(
+    application.sessionManager.getLiveSession('trip/notes.md', 'agent-reader'),
+  ).toBeUndefined();
 });
 
 test('links follow a page renamed outside when a request starts the pass that finds it', async ({
@@ -519,7 +545,7 @@ test('links follow a page renamed outside when a request starts the pass that fi
   renameSync(join(brain.folder, 'page.md'), join(brain.folder, 'next.md'));
   await withBrainActionScope(access, () => brain.host().localBrain.files.reconcile());
 
-  expect(pageId(brain.host(), 'next')).toBeDefined();
+  expect(pageId(brain.host(), storedDocumentPath('next.md'))).toBeDefined();
   await brain.settled();
   expect(await brain.read('ref.md')).toBe('[page](next.md)\n');
 });

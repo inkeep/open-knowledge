@@ -4759,6 +4759,9 @@ msgstr "{fileName} नहीं खोली जा सकी।"
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "{fileName} नहीं खोली जा सकी। OpenKnowledge से अपना कनेक्शन जाँचें और फिर कोशिश करें।"
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "{fileName} नहीं खुल सकी। इस नाम की कई फ़ाइलें हैं। लिंक में फ़ाइल का एक्सटेंशन जोड़ें।"
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "{fileName} नहीं खोली जा सकी। कुछ देर बाद फिर से कोशिश करें।"
 
@@ -4851,9 +4854,6 @@ msgstr "{fileName} पढ़ नहीं सका।"
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "{fileName} नहीं पढ़ी जा सकी। शायद इसे हिलाया गया, हटाया गया, या इसका डाउनलोड पूरा नहीं हुआ। इसे फिर से जोड़ने की कोशिश करें।"
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "स्किल फ़ाइलें नहीं पढ़ी जा सकीं। थोड़ी देर में फिर से कोशिश करें।"
 
 msgid "Couldn't read the spelling languages."
 msgstr "वर्तनी जाँच की भाषाएँ नहीं पढ़ी जा सकीं।"
@@ -4998,6 +4998,9 @@ msgstr "रिपोर्ट नहीं भेजी जा सकी"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "आपका प्रॉम्प्ट नहीं भेजा जा सका — कृपया फिर कोशिश करें।"
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "ड्राफ़्ट अलग नहीं रखा जा सका। फिर से कोशिश करें।"
 
 msgid "Couldn't set up"
 msgstr "सेट अप नहीं हो सका"
@@ -12802,6 +12805,9 @@ msgstr "सेवाएँ"
 msgid "Sessions"
 msgstr "सत्र"
 
+msgid "Set draft aside"
+msgstr "ड्राफ़्ट अलग रखें"
+
 msgid "Set up a workspace"
 msgstr "कार्यक्षेत्र सेट अप करें"
 
@@ -14746,6 +14752,9 @@ msgstr "पेज उस संस्करण से मेल नहीं ख
 msgid "The page link is still being prepared."
 msgstr "पेज का लिंक अभी तैयार हो रहा है।"
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "जिस पेज में यह फ़ाइल जोड़ी गई थी, वह अब मौजूद नहीं है। पेज फिर से खोलें और फ़ाइल जोड़ें।"
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "इस बीच पेज फिर से प्रकाशित हो गया, इसलिए यह लाइव रहेगा।"
 
@@ -16072,6 +16081,9 @@ msgstr "यह संस्करण अब पढ़ा नहीं जा स
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "यह संस्करण अभी दिखाया नहीं जा सकता: {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "इस संस्करण में सहेजा गया ड्राफ़्ट नहीं खुल सकता। लिखना जारी रखने के लिए इसे अलग रख दें। ड्राफ़्ट इसी डिवाइस पर रहेगा।"
 
 msgid "This version can't save to the cloud anymore"
 msgstr "यह संस्करण अब क्लाउड में सहेज नहीं सकता"

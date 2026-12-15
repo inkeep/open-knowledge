@@ -20072,6 +20072,9 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "includeSourceLinks": {
+                    "type": "boolean"
+                  },
                   "includeTotalCount": {
                     "type": "boolean"
                   },
@@ -20589,6 +20592,34 @@
                         "path": {
                           "minLength": 1,
                           "type": "string"
+                        },
+                        "sourceLinks": {
+                          "items": {
+                            "additionalProperties": true,
+                            "properties": {
+                              "form": {
+                                "examples": [
+                                  "wiki",
+                                  "markdown"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "wiki",
+                                  "markdown"
+                                ]
+                              },
+                              "text": {
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "form",
+                              "text"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "target": {
                           "minLength": 1,

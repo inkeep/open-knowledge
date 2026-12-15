@@ -91,23 +91,20 @@ const link = () => page.getByRole('link', { name: 'Open linked page' });
 const tooltip = () => page.getByRole('tooltip');
 
 test('a file-only viewer can preview a Studio page in an active comment', async () => {
-  const name = '.claude/skills/triage/SKILL';
+  const file = '.claude/skills/triage/SKILL.md';
   const requests = serveFiles((brain, path) =>
-    brain === 'destination' && path === `${name}.md`
+    brain === 'destination' && path === file
       ? documentAnswer(path, '# Triage\n\n## Checks\n\nRead the support request.')
       : fileNotFound(),
   );
-  const path = `/studio/destination/~/skills/${name}#checks`;
+  const path = `/studio/destination/~/skills/${file}#checks`;
   renderWithI18n(comment(path));
   await userEvent.hover(link());
   await expect
     .element(page.getByText('Checks Read the support request.', { exact: true }))
     .toBeVisible();
   await expect.element(link()).toHaveAttribute('href', pageCloudServer() + path);
-  expect(requests).toEqual([
-    '/v1/workspaces/studio/brains/destination/documents/content',
-    '/v1/workspaces/studio/brains/destination/documents/content',
-  ]);
+  expect(requests).toEqual(['/v1/workspaces/studio/brains/destination/documents/content']);
 });
 
 test('a file-only viewer previews an MDX page at its exact path', async () => {

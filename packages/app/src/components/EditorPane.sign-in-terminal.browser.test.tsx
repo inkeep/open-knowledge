@@ -48,7 +48,7 @@ async function heardText(): Promise<string[]> {
 
 async function openChatAwaitingSignIn(viewport: { width: number; height: number }) {
   const { terminal, requests } = trackedTerminalPaneAnswers();
-  await openBrainWindow({ terminal, viewport, documents: ['note'], threads: [signInChat] });
+  await openBrainWindow({ terminal, viewport, documents: ['note.md'], threads: [signInChat] });
   const agents = paneButton('Agents');
   if (agents.element().getAttribute('aria-pressed') !== 'true') await agents.click();
   await expect

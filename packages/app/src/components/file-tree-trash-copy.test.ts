@@ -31,8 +31,8 @@ function buildTrashConfirmCopyWeb(...args: Parameters<typeof buildConfirmCopy>) 
   };
 }
 
-function file(name: string, docExt = '.md'): FileTreeTarget {
-  return { kind: 'file', path: name, name, docExt };
+function file(path: string): FileTreeTarget {
+  return { kind: 'file', path, name: path.split('/').pop() ?? path };
 }
 
 function deletesTo(trashRetentionDays: number | undefined, deleteUndo: boolean): DeleteDestination {
@@ -52,7 +52,7 @@ describe('the menu and toasts name the place the confirmation names', () => {
     ['a local folder brain, in the desktop app or a browser', deletesTo(30, true)],
     ['a Cloud project', deletesTo(undefined, true)],
   ])('%s goes to the Trash everywhere', (_case, destination) => {
-    expect(buildTrashConfirmCopyWeb([file('a')], { destination }).customConfirmLabel).toBe(
+    expect(buildTrashConfirmCopyWeb([file('a.md')], { destination }).customConfirmLabel).toBe(
       'Move to Trash',
     );
     expect(deleteActionLabel(destination)).toBe('Move to Trash');
@@ -86,14 +86,14 @@ describe('deleting drafts while a Brain is being set up', () => {
     });
 
     expect(deleteActionLabel(destination)).toBe('Delete');
-    expect(buildTrashConfirmCopyWeb([file('untitled')], { destination })).toEqual({
+    expect(buildTrashConfirmCopyWeb([file('untitled.md')], { destination })).toEqual({
       itemName: 'untitled.md',
       customTitle: undefined,
       customDescription:
         'untitled.md is saved only on this device and hasn’t reached the brain yet. Deleting it can’t be undone.',
     });
     expect(
-      buildTrashConfirmCopyWeb([file('untitled'), file('ideas')], { destination }),
+      buildTrashConfirmCopyWeb([file('untitled.md'), file('ideas.md')], { destination }),
     ).toMatchObject({
       customTitle: 'Delete selected pages',
       customDescription:
@@ -107,12 +107,12 @@ describe('file-tree-trash-copy — trashTargetDisplayName', () => {
     expect(trashTargetDisplayName(folder('drafts'))).toBe('drafts/');
   });
 
-  test('file shows docExt when present', () => {
-    expect(trashTargetDisplayName(file('notes', '.md'))).toBe('notes.md');
-    expect(trashTargetDisplayName(file('notes', '.mdx'))).toBe('notes.mdx');
+  test('a file shows its file name', () => {
+    expect(trashTargetDisplayName(file('docs/notes.md'))).toBe('notes.md');
+    expect(trashTargetDisplayName(file('docs/notes.mdx'))).toBe('notes.mdx');
   });
 
-  test('file without docExt shows bare name', () => {
+  test('a file whose name has no extension shows that name', () => {
     expect(trashTargetDisplayName({ kind: 'file', path: 'x', name: 'x' })).toBe('x');
   });
 
@@ -126,7 +126,7 @@ describe('file-tree-trash-copy — names with a bidi override show escaped', () 
   const shown = `${String.fromCharCode(92)}u202e`;
 
   test('the listed names and the operation labels', () => {
-    expect(trashTargetDisplayName(file(`inv${rlo}fdp`))).toBe(`inv${shown}fdp.md`);
+    expect(trashTargetDisplayName(file(`inv${rlo}fdp.md`))).toBe(`inv${shown}fdp.md`);
     expect(trashTargetDisplayName(folder(`dir${rlo}x`))).toBe(`dir${shown}x/`);
     expect(trashTargetDisplayName(asset(`img/a${rlo}gnp.exe`))).toBe(`a${shown}gnp.exe`);
     expect(treePathDisplayName(`docs/inv${rlo}fdp.md`)).toBe(`inv${shown}fdp.md`);
@@ -134,9 +134,9 @@ describe('file-tree-trash-copy — names with a bidi override show escaped', () 
   });
 
   test.each([
-    ['a file kept in the trash', [file(`inv${rlo}fdp`)], 30],
+    ['a file kept in the trash', [file(`inv${rlo}fdp.md`)], 30],
     ['a folder kept in the trash', [folder(`dir${rlo}x`)], 30],
-    ['a file deleted for good', [file(`inv${rlo}fdp`)], undefined],
+    ['a file deleted for good', [file(`inv${rlo}fdp.md`)], undefined],
     ['a folder deleted for good', [folder(`dir${rlo}x`)], undefined],
   ])('the web confirmation for %s', (_case, targets, trashRetentionDays) => {
     const copy = buildTrashConfirmCopyWeb(targets, {
@@ -149,7 +149,7 @@ describe('file-tree-trash-copy — names with a bidi override show escaped', () 
 
   test('the web confirmation for one file in a trash moves it to the Trash', () => {
     expect(
-      buildTrashConfirmCopyWeb([file('notes')], { destination: deletesTo(30, false) }),
+      buildTrashConfirmCopyWeb([file('notes.md')], { destination: deletesTo(30, false) }),
     ).toEqual({
       itemName: 'notes.md',
       customTitle: 'Move notes.md to the Trash',
@@ -159,7 +159,7 @@ describe('file-tree-trash-copy — names with a bidi override show escaped', () 
       customConfirmLabelBusy: 'Moving',
     });
     expect(
-      buildTrashConfirmCopyWeb([file('a'), folder('b')], {
+      buildTrashConfirmCopyWeb([file('a.md'), folder('b')], {
         destination: deletesTo(undefined, false),
       }),
     ).toEqual({
@@ -173,7 +173,7 @@ describe('file-tree-trash-copy — names with a bidi override show escaped', () 
   test.each([
     [
       'a page',
-      [file('notes')],
+      [file('notes.md')],
       'Are you sure you want to move notes.md to the Trash? You can restore it from the Trash in brain settings.',
     ],
     [
@@ -188,7 +188,7 @@ describe('file-tree-trash-copy — names with a bidi override show escaped', () 
     ],
     [
       'several items',
-      [asset('img/logo.png'), file('notes')],
+      [asset('img/logo.png'), file('notes.md')],
       'Are you sure you want to move 2 selected items to the Trash? Folders and all files inside them will be moved too. You can restore them from the Trash in brain settings.',
     ],
   ])(
@@ -317,7 +317,7 @@ describe('file-tree-trash-copy — deleting links', () => {
       modified: '',
       link: { target: 'AGENTS.md', broken: false },
     },
-    { kind: 'document', docName: 'notes/a', docExt: '.md', size: 0, modified: '' },
+    { kind: 'document', docName: 'notes/a.md', docExt: '.md', size: 0, modified: '' },
   ];
 
   test('deleting a folder link names only the link and says what it points to stays', () => {
@@ -331,7 +331,7 @@ describe('file-tree-trash-copy — deleting links', () => {
 
   test('deleting a page link names only the link', () => {
     expect(
-      buildTrashConfirmCopyWeb([{ kind: 'file', path: 'CLAUDE.md', name: 'CLAUDE', docExt: '' }], {
+      buildTrashConfirmCopyWeb([{ kind: 'file', path: 'CLAUDE.md', name: 'CLAUDE.md' }], {
         ...options,
         entries,
       }).customDescription,
@@ -342,7 +342,7 @@ describe('file-tree-trash-copy — deleting links', () => {
 
   test('deleting a page reached through a folder link names the real page and its real path', () => {
     expect(
-      buildTrashConfirmCopyWeb([{ kind: 'file', path: 'notes/a', name: 'a', docExt: '.md' }], {
+      buildTrashConfirmCopyWeb([{ kind: 'file', path: 'notes/a.md', name: 'a.md' }], {
         ...options,
         entries,
       }),

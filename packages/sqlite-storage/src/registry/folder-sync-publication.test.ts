@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
@@ -33,7 +34,9 @@ afterEach(() => {
 });
 
 test('folder sync publication refuses when its first root folder would occupy a page physical slot', async () => {
-  expect(await registry.create('occupied', '.md', attribution)).toMatchObject({ ok: true });
+  expect(await registry.create(storedDocumentPath('occupied.md'), attribution)).toMatchObject({
+    ok: true,
+  });
   const association = {
     bindingId: randomUUID(),
     batchId: randomUUID(),
@@ -89,6 +92,6 @@ test('folder sync publication refuses when its first root folder would occupy a 
       complete() {},
     }),
   ).resolves.toEqual({ kind: 'destination-taken' });
-  expect(registry.lookupForLoad('occupied')).toBeDefined();
+  expect(registry.lookupForLoad(storedDocumentPath('occupied.md'))).toBeDefined();
   expect(registry.resolveAssetPath(targetPath)).toBeUndefined();
 });

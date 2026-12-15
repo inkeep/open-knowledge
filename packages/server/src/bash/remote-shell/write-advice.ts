@@ -1,7 +1,6 @@
-import type { DocumentKindFacts } from '../../cc1-broadcast.ts';
-import { createDocExtensions, splitDocFilename } from '../../doc-extensions.ts';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { brainDocumentAdvisor } from '../../mcp/brain/shared/advise.ts';
-import type { DocName, FolderAssetNode } from '../../storage/providers.ts';
+import type { FolderAssetNode } from '../../storage/providers.ts';
 import {
   registryWriteAdvisoryTargets,
   type WriteTargetInventory,
@@ -24,11 +23,11 @@ function carriedTo(path: string, fates: ReadonlyMap<string, string | null>): str
 
 function committedTree(tree: RemoteShellTree, changes: StagedChanges) {
   const { catalog } = changes;
-  const deletedDocs = new Set(catalog.deletedDocs.map((entry) => entry.name));
+  const deletedDocs = new Set(catalog.deletedDocs.map((entry) => entry.path));
   const movedDocs = new Map(changes.movedDocs.map((move) => [move.from, move.to]));
   const documentPaths = [
     ...tree.catalog.flatMap((entry) =>
-      deletedDocs.has(entry.name) ? [] : [movedDocs.get(entry.name) ?? entry.canonicalPath],
+      deletedDocs.has(entry.path) ? [] : [movedDocs.get(entry.path) ?? entry.path],
     ),
     ...changes.documents.flatMap((document) =>
       document.docName === undefined ? [document.path] : [],
@@ -69,35 +68,23 @@ function committedTree(tree: RemoteShellTree, changes: StagedChanges) {
   }
   return {
     documentPaths,
-    names: documentPaths.map((path) => splitDocFilename(path).name),
     inventory: {
       folderGraph: () => [...folders].map(([path, held]) => ({ path, assets: held })),
-      catalogSnapshot: () => documentPaths.map((canonicalPath) => ({ canonicalPath })),
+      catalogSnapshot: () => documentPaths.map((path) => ({ path })),
     },
   };
 }
 
-export function documentKinds(documentPaths: readonly string[]): DocumentKindFacts {
-  const kinds = createDocExtensions();
-  const catalog = documentPaths.map((path) => splitDocFilename(path));
-  kinds.trackCatalogTextDocumentNames({ catalogSnapshot: () => catalog });
-  return kinds;
-}
-
-export function storeAdvisor(
-  kinds: DocumentKindFacts,
-  names: readonly DocName[],
-  inventory: WriteTargetInventory,
-) {
-  return brainDocumentAdvisor(kinds, { admittedNames: async () => names }, () =>
+export function storeAdvisor(paths: readonly DocumentPath[], inventory: WriteTargetInventory) {
+  return brainDocumentAdvisor({ admittedNames: async () => paths }, () =>
     registryWriteAdvisoryTargets(inventory),
   );
 }
 
 export function stagedAdvice(tree: RemoteShellTree, changes: StagedChanges) {
-  const { documentPaths, names, inventory } = committedTree(tree, changes);
+  const { documentPaths, inventory } = committedTree(tree, changes);
   return {
-    advise: storeAdvisor(documentKinds(documentPaths), names, inventory),
+    advise: storeAdvisor(documentPaths, inventory),
     linkTargetsKey: linkTargetsKey(inventory),
   };
 }

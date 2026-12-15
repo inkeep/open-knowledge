@@ -9,8 +9,8 @@ import type { DocumentEntry, FileEntry, FolderEntry } from './file-tree-utils';
 
 const startedAt = Date.parse('2026-05-21T00:00:00Z');
 
-function document(docName: string): DocumentEntry {
-  return { kind: 'document', docName, docExt: '.md', size: 0, modified: '' };
+function document(path: string): DocumentEntry {
+  return { kind: 'document', docName: path, docExt: '.md', size: 0, modified: '' };
 }
 
 function page(
@@ -125,7 +125,7 @@ describe('FileTreeListingController after a folder write', () => {
     await source(page([original], 1));
     expect(paths()).toEqual(['destination/', 'destination/child/', 'source/']);
     const current = await takeRequest('source');
-    await current(page([document('source/other')], 2));
+    await current(page([document('source/other.md')], 2));
     expect(paths()).toEqual(['destination/', 'destination/child/', 'source/', 'source/other.md']);
   });
 
@@ -142,7 +142,7 @@ describe('FileTreeListingController after a folder write', () => {
     await root(page([folder('source'), folder('destination')], 1));
     controller.observeExpandedFolderPaths(['source/']);
     const first = await takeRequest('source');
-    await first(page([document('source/a')], 1, 'more'));
+    await first(page([document('source/a.md')], 1, 'more'));
     controller.loadMore('source/');
     const more = await takeRequest('source', 'more');
     controller.observeExpandedFolderPaths(['source/', 'destination/']);
@@ -152,7 +152,7 @@ describe('FileTreeListingController after a folder write', () => {
     await more(page([original], 1));
     expect(paths()).toEqual(['destination/', 'destination/child/', 'source/', 'source/a.md']);
     const refreshed = await takeRequest('source');
-    await refreshed(page([document('source/a')], 2));
+    await refreshed(page([document('source/a.md')], 2));
     expect(controller.getSnapshot().directoriesWithMore.size).toBe(0);
   });
 
@@ -181,7 +181,7 @@ describe('FileTreeListingController after a folder write', () => {
     await replyToRefreshedRoot(page([{ ...folder, hasChildren: true }], 2));
 
     const replyToFirstChildRead = await takeRequest('Photos');
-    await replyToFirstChildRead(page([document('Photos/Spring')], 1));
+    await replyToFirstChildRead(page([document('Photos/Spring.md')], 1));
     expect(paths()).toEqual(['Photos/', 'Photos/Spring.md']);
   });
 
@@ -195,7 +195,7 @@ describe('FileTreeListingController after a folder write', () => {
     'keeps a renamed folder when an earlier destination lookup $order until a fresh lookup settles it',
     async ({ parentFirst }) => {
       const { controller, paths, takeRequest } = startListing();
-      const welcome = document('Welcome');
+      const welcome = document('Welcome.md');
       const orchard: FolderEntry = {
         kind: 'folder',
         path: 'Orchard',
@@ -244,7 +244,7 @@ describe('FileTreeListingController after a folder write', () => {
     const { controller, paths, takeRequest, takeRevisionRead } = startListing({
       holdRevisionReads: true,
     });
-    const welcome = document('Welcome');
+    const welcome = document('Welcome.md');
     const orchard: FolderEntry = {
       kind: 'folder',
       path: 'Orchard',
@@ -278,7 +278,7 @@ describe('FileTreeListingController after a folder write', () => {
 
     await replyToPreMoveLookup({ kind: 'missing' });
     const replyToFreshLookup = await takeRequest('Meadow');
-    await replyToFreshLookup(page([document('Meadow/Seed')], 4));
+    await replyToFreshLookup(page([document('Meadow/Seed.md')], 4));
     expect(paths()).toEqual(['Meadow/', 'Meadow/Seed.md', 'Welcome.md']);
 
     await preMoveProbe.reply(
@@ -293,7 +293,7 @@ describe('FileTreeListingController after a folder write', () => {
     const replyToRootRefresh = await takeRequest('');
     await replyToRootRefresh(page([meadow, welcome], 3));
     const replyToMeadowReread = await takeRequest('Meadow');
-    await replyToMeadowReread(page([document('Meadow/Seed'), document('Meadow/Sprout')], 5));
+    await replyToMeadowReread(page([document('Meadow/Seed.md'), document('Meadow/Sprout.md')], 5));
     expect(paths()).toEqual(['Meadow/', 'Meadow/Seed.md', 'Meadow/Sprout.md', 'Welcome.md']);
 
     controller.handleFilesChanged(undefined);
@@ -311,12 +311,12 @@ describe('FileTreeListingController after a folder write', () => {
 
   test('keeps a newly named folder when an earlier parent listing arrives after the watcher lag window', async () => {
     const { controller, paths, takeRequest } = startListing();
-    const welcome = document('Welcome');
+    const welcome = document('Welcome.md');
     const replyToInitialRoot = await takeRequest('');
     await replyToInitialRoot(page([welcome], 1));
     expect(paths()).toEqual(['Welcome.md']);
 
-    const preCreatePage = page([document('Peer-note'), welcome], 2);
+    const preCreatePage = page([document('Peer-note.md'), welcome], 2);
     controller.handleFilesChanged(['']);
     const replyToPreCreateListing = await takeRequest('');
 
@@ -337,8 +337,8 @@ describe('FileTreeListingController after a folder write', () => {
 
   test('a fresh parent listing settles a newly named folder that an earlier listing omitted because it was deleted', async () => {
     const { controller, paths, takeRequest } = startListing();
-    const welcome = document('Welcome');
-    const peerNote = document('Peer-note');
+    const welcome = document('Welcome.md');
+    const peerNote = document('Peer-note.md');
     const replyToInitialRoot = await takeRequest('');
     await replyToInitialRoot(page([welcome], 1));
 
@@ -366,8 +366,8 @@ describe('FileTreeListingController after a folder write', () => {
     const { controller, paths, takeRequest, takeRevisionRead } = startListing({
       holdRevisionReads: true,
     });
-    const welcome = document('Welcome');
-    const peerNote = document('Peer-note');
+    const welcome = document('Welcome.md');
+    const peerNote = document('Peer-note.md');
     const replyToInitialRoot = await takeRequest('');
     await replyToInitialRoot(page([welcome], 1));
 
@@ -404,8 +404,8 @@ describe('FileTreeListingController after a folder write', () => {
 
   test('a later parent listing removes a locally named folder after the watcher lag window', async () => {
     const { controller, paths, takeRequest } = startListing();
-    const welcome = document('Welcome');
-    const peerNote = document('Peer-note');
+    const welcome = document('Welcome.md');
+    const peerNote = document('Peer-note.md');
     const replyToInitialRoot = await takeRequest('');
     await replyToInitialRoot(page([welcome], 1));
 
@@ -431,7 +431,7 @@ describe('FileTreeListingController after a folder write', () => {
 
   test('keeps a rename destination first listed on a later parent page when its earlier lookup comes back missing, until a fresh lookup settles it', async () => {
     const { controller, paths, takeRequest } = startListing({ pageSize: 1 });
-    const welcome = document('Welcome');
+    const welcome = document('Welcome.md');
     const orchard: FolderEntry = {
       kind: 'folder',
       path: 'Orchard',
@@ -471,7 +471,7 @@ describe('FileTreeListingController after a folder write', () => {
 
   test('reads a folder afresh when its next page, requested before the folder was named again, comes back missing', async () => {
     const { controller, paths, takeRequest } = startListing({ pageSize: 1 });
-    const welcome = document('Welcome');
+    const welcome = document('Welcome.md');
     const orchard: FolderEntry = {
       kind: 'folder',
       path: 'Orchard',
@@ -486,7 +486,7 @@ describe('FileTreeListingController after a folder write', () => {
 
     controller.ensureDirectoriesLoaded(['Meadow']);
     const replyToMeadow = await takeRequest('Meadow');
-    await replyToMeadow(page([document('Meadow/Seed')], 2, 'meadow-page-2'));
+    await replyToMeadow(page([document('Meadow/Seed.md')], 2, 'meadow-page-2'));
     expect(paths()).toEqual(['Meadow/', 'Meadow/Seed.md', 'Orchard/', 'Welcome.md']);
 
     controller.loadMore('Meadow/');
@@ -508,7 +508,7 @@ describe('FileTreeListingController after a folder write', () => {
     expect(paths()).toEqual(['Meadow/', 'Welcome.md']);
 
     const replyToFreshMeadow = await takeRequest('Meadow');
-    await replyToFreshMeadow(page([document('Meadow/Pear')], 4));
+    await replyToFreshMeadow(page([document('Meadow/Pear.md')], 4));
 
     expect(paths()).toEqual(['Meadow/', 'Meadow/Pear.md', 'Welcome.md']);
   });

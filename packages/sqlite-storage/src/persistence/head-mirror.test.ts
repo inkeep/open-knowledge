@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BRAIN_DIAGNOSTIC_FILES } from '@inkeep/openknowledge-core/brain-discovery';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { okBrainLogsDir } from '@inkeep/openknowledge-core/server';
 import { getLogger } from '@inkeep/openknowledge-server';
 import { getMetrics, setRuntimeLoggerFactory } from '@inkeep/openknowledge-server/storage-runtime';
@@ -35,10 +36,10 @@ async function fixture(context: TestContext) {
   await applyLocalBrainMigrations(db);
   const brainId = randomUUID();
   const registry = await createSqliteDocRegistry({ db, brainId });
-  const created = await registry.create('lifetime-note');
+  const created = await registry.create(storedDocumentPath('lifetime-note.md'));
   expect(created.ok).toBe(true);
   if (!created.ok) throw new Error('The fixture page was not created');
-  const epoch = registry.currentEpochForName('lifetime-note');
+  const epoch = registry.currentEpochForPath(storedDocumentPath('lifetime-note.md'));
   if (!epoch) throw new Error('The fixture page has no epoch');
   const source = new Y.Doc();
   source.getText('source').insert(0, '# lifetime note\n');
@@ -136,7 +137,7 @@ test('keeps a completed head mirror readable until its database closes', async (
 
   await expect(projector.project(docId)).resolves.toEqual({ projected: true, epoch, seq: 1 });
   const read = createMirroredHeadReader({ db, registry });
-  await expect(read('lifetime-note')).resolves.toMatchObject({
+  await expect(read(storedDocumentPath('lifetime-note.md'))).resolves.toMatchObject({
     ok: true,
     content: '# lifetime note\n',
     version: { epoch, seq: 1 },

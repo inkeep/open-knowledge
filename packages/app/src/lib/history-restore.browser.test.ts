@@ -87,11 +87,11 @@ function gatewayTimeout(): Response {
 }
 
 function sendRestore() {
-  return restoreVersion('notes', VERSION, new AbortController().signal);
+  return restoreVersion('notes.md', VERSION, new AbortController().signal);
 }
 
 async function phaseBecomes(phase: string) {
-  await vi.waitFor(() => expect(unsettledRestore('notes')?.phase).toBe(phase));
+  await vi.waitFor(() => expect(unsettledRestore('notes.md')?.phase).toBe(phase));
 }
 
 beforeEach(() => {
@@ -99,7 +99,7 @@ beforeEach(() => {
   pageAnswers = [];
   abortedPageReads = 0;
   vi.stubGlobal('fetch', answer);
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {
@@ -115,13 +115,13 @@ describe('the unsettled restore of a page', () => {
     const first = sendRestore();
     await vi.waitFor(() => expect(rollbacks).toHaveLength(1));
 
-    expect(unsettledRestore('notes')?.phase).toBe('sending');
+    expect(unsettledRestore('notes.md')?.phase).toBe('sending');
     expect(await sendRestore()).toEqual({ kind: 'busy' });
     expect(rollbacks).toHaveLength(1);
 
     rollbacks[0].resolve(Response.json({ ok: true }));
     expect(await first).toEqual({ kind: 'restored' });
-    expect(unsettledRestore('notes')).toBeNull();
+    expect(unsettledRestore('notes.md')).toBeNull();
   });
 
   test('a brain switch forgets an unsettled restore', async () => {
@@ -134,7 +134,7 @@ describe('the unsettled restore of a page', () => {
 
     switchBrainScope(getBrainScope());
 
-    expect(unsettledRestore('notes')).toBeNull();
+    expect(unsettledRestore('notes.md')).toBeNull();
   });
 
   test('a restore whose brain is switched away while it is being sent leaves nothing behind once its answer is lost', async () => {
@@ -145,7 +145,7 @@ describe('the unsettled restore of a page', () => {
     rollbacks[0].resolve(gatewayTimeout());
 
     expect(await sent).toEqual({ kind: 'unconfirmed' });
-    expect(unsettledRestore('notes')).toBeNull();
+    expect(unsettledRestore('notes.md')).toBeNull();
     expect(pageAnswers).toHaveLength(0);
   });
 
@@ -154,7 +154,7 @@ describe('the unsettled restore of a page', () => {
     pageAnswers.push(pageUnreadable, pageHangsUntilAborted);
     await restoreAwaitingItsCheck();
     expect(checkFailedLogs(errors)).toBe(1);
-    const check = checkUnsettledRestore('notes');
+    const check = checkUnsettledRestore('notes.md');
     await vi.waitFor(() => expect(pageAnswers).toHaveLength(0));
 
     switchBrainScope(getBrainScope());
@@ -162,29 +162,29 @@ describe('the unsettled restore of a page', () => {
 
     expect(abortedPageReads).toBe(1);
     expect(checkFailedLogs(errors)).toBe(1);
-    expect(unsettledRestore('notes')).toBeNull();
+    expect(unsettledRestore('notes.md')).toBeNull();
   });
 
   test.each([
-    ['Dismiss', () => dismissUnsettledRestore('notes')],
+    ['Dismiss', () => dismissUnsettledRestore('notes.md')],
     ['a brain switch', () => switchBrainScope(getBrainScope())],
   ])('%s ends the wait for a late answer and frees its check', async (_, removeRecord) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     pageAnswers.push(pageUnreadable, pageHoldsNewerWords);
     await restoreAwaitingItsCheck();
     let waiting = true;
-    const check = checkUnsettledRestore('notes').then(() => {
+    const check = checkUnsettledRestore('notes.md').then(() => {
       waiting = false;
     });
     await vi.waitFor(() => expect(pageAnswers).toHaveLength(0));
-    expect(unsettledRestore('notes')?.phase).toBe('checking');
+    expect(unsettledRestore('notes.md')?.phase).toBe('checking');
 
     removeRecord();
 
     await vi.waitFor(() => expect(waiting).toBe(false));
     await check;
     expect(vi.getTimerCount()).toBe(0);
-    expect(unsettledRestore('notes')).toBeNull();
+    expect(unsettledRestore('notes.md')).toBeNull();
   });
 
   test('a late check from an earlier attempt leaves a newer restore of the page alone', async () => {
@@ -198,18 +198,18 @@ describe('the unsettled restore of a page', () => {
     rollbacks[0].resolve(gatewayTimeout());
     await first;
     await phaseBecomes('check-failed');
-    const lateCheck = checkUnsettledRestore('notes');
+    const lateCheck = checkUnsettledRestore('notes.md');
     await phaseBecomes('checking');
-    dismissUnsettledRestore('notes');
+    dismissUnsettledRestore('notes.md');
 
     void sendRestore();
     await vi.waitFor(() => expect(rollbacks).toHaveLength(2));
-    const newer = unsettledRestore('notes');
+    const newer = unsettledRestore('notes.md');
     lateRead.resolve(Response.json(documentContent('notes.md', EARLIER)));
     await lateCheck;
 
     expect(newer?.phase).toBe('sending');
-    expect(unsettledRestore('notes')).toBe(newer);
+    expect(unsettledRestore('notes.md')).toBe(newer);
     expect(await sendRestore()).toEqual({ kind: 'busy' });
   });
 });

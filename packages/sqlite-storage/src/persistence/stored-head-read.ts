@@ -1,8 +1,5 @@
-import type {
-  DocId,
-  DocName,
-  StoredHeadResult,
-} from '@inkeep/openknowledge-server/storage-runtime';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { DocId, StoredHeadResult } from '@inkeep/openknowledge-server/storage-runtime';
 import { withSpan } from '@inkeep/openknowledge-server/storage-runtime';
 import * as Y from 'yjs';
 import type { BrainDb, BrainTransaction } from '../db/open.ts';
@@ -78,7 +75,7 @@ export function createStoredHeadReader(options: {
   readonly onReplayed?: ReplayedSink;
   readonly textReuse?: { readonly maxBytes: number; readonly maxEntries: number };
   readonly onRead?: (source: StoredHeadRead['source']) => void;
-}): (name: DocName) => Promise<StoredHeadResult> {
+}): (name: DocumentPath) => Promise<StoredHeadResult> {
   const { db, registry, onReplayed } = options;
   const limits = options.textReuse;
   if (

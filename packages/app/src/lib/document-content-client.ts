@@ -1,5 +1,5 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { callBrainApi, connectBrainApi } from '@/lib/brain-api-support';
-import { documentPathOf } from '@/lib/document-paths';
 import { publicApiCall, warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
 
 const READ_DOCUMENT = publicApiCall((api) => api.brains.documents.content.lookup);
@@ -10,7 +10,7 @@ export async function readDocumentContent(
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<string | null> {
   const brain = await connectBrainApi('except-outputs');
-  const path = await documentPathOf(docName, { signal: options.signal });
+  const path = storedDocumentPath(docName);
   const { content }: { content: unknown } = await callBrainApi(
     READ_DOCUMENT,
     brain,

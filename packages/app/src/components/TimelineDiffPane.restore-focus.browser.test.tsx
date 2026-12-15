@@ -30,7 +30,7 @@ vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
   callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes' }),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
 }));
 
 function Timeline() {
@@ -49,7 +49,7 @@ function Timeline() {
         <Button variant="ghost" size="sm" onClick={() => setTab('comments')}>
           Comments
         </Button>
-        {tab === 'timeline' ? <TimelineContent docName="notes" onScreen={!collapsed} /> : null}
+        {tab === 'timeline' ? <TimelineContent docName="notes.md" onScreen={!collapsed} /> : null}
       </div>
       <div className="relative h-64">
         {view === null || !paneMounted ? null : <TimelineDiffPane view={view} />}
@@ -78,7 +78,7 @@ async function openDiff(index: number) {
 beforeEach(() => {
   rollback = createRollbackHarness();
   vi.stubGlobal('fetch', rollback.answer);
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {
@@ -99,7 +99,7 @@ describe('page Timeline restore controls for each brain role', () => {
     async ({ role, restores }) => {
       setBrowserBrainId('11111111-2222-4333-8444-555555555555');
       bindBrowserBrainPrincipal(brainPrincipalFor(role));
-      publishListedDocuments({ notes: 'notes.md' });
+      publishListedDocuments(['notes.md']);
       renderTimeline();
       const rows = await screen.findAllByTestId('timeline-entry-open');
       expect(screen.queryAllByRole('button', { name: 'Restore to this point' })).toHaveLength(

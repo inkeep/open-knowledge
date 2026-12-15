@@ -26,6 +26,7 @@ import {
   docPathFromHash,
   hashFromDocPath,
 } from '@/lib/doc-hash';
+import { pageTitleOf } from '@/lib/listed-entry';
 import { useSyncStatus } from '@/presence/use-sync-status';
 import { BrainConnecting } from './BrainConnecting';
 import { BrainSkeleton } from './BrainSkeleton';
@@ -71,9 +72,7 @@ import { signedInPrincipal } from './signed-in-principal';
 function FilePage({ name, children }: { name?: string; children: ReactNode }) {
   return (
     <>
-      <title>
-        {name === undefined ? PRODUCT_NAME : `${name.split('/').at(-1)} · ${PRODUCT_NAME}`}
-      </title>
+      <title>{name === undefined ? PRODUCT_NAME : `${pageTitleOf(name)} · ${PRODUCT_NAME}`}</title>
       {children}
     </>
   );

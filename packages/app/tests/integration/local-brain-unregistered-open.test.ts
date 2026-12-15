@@ -67,7 +67,7 @@ describe('opening a file the local runtime has not registered yet', () => {
         skill: { path },
       } = (await res.json()) as { skill: { path: string } };
 
-      expect(await openText(server, path.replace(/\.md$/, ''))).toContain(`# ${marker}`);
+      expect(await openText(server, path)).toContain(`# ${marker}`);
     },
     TEST_TIMEOUT_MS,
   );
@@ -79,7 +79,7 @@ describe('opening a file the local runtime has not registered yet', () => {
       mkdirSync(join(server.contentDir, 'notes'));
       writeFileSync(join(server.contentDir, 'notes/landed.md'), '# Landed\n\nWritten on disk.\n');
 
-      expect(await openText(server, 'notes/landed')).toBe('# Landed\n\nWritten on disk.\n');
+      expect(await openText(server, 'notes/landed.md')).toBe('# Landed\n\nWritten on disk.\n');
     },
     TEST_TIMEOUT_MS,
   );

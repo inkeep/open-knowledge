@@ -16,7 +16,6 @@ import {
 import { StrandedAssetRenameRefusal } from '../brain-pages/index.ts';
 import { agentAppendFailure, historyRefusalProblem } from '../brain-responses.ts';
 import { BrainBusyError } from '../brain-work-budget.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { FolderSyncPausedError } from '../folder-sync-pause.ts';
 import { ContentScopeAdmissionError } from '../server-content-policy.ts';
 import { parseDocId } from '../storage/doc-id.ts';
@@ -219,7 +218,7 @@ describe('operationError', () => {
     });
     const refusal = new StrandedAssetRenameRefusal(
       denied,
-      { assetPath: 'img/new.png', strandedDocs: ['notes/a'] },
+      { assetPath: 'img/new.png', strandedDocs: ['notes/a.md'] },
       'img/old.png',
     );
     expect(operationError(errors, refusal)).toMatchObject({
@@ -228,7 +227,7 @@ describe('operationError', () => {
       data: {
         permission: 'can_edit',
         assetPath: 'img/new.png',
-        strandedDocs: ['notes/a'],
+        strandedDocs: ['notes/a.md'],
       },
     });
   });
@@ -243,13 +242,13 @@ describe('operationError', () => {
         status,
         type: 'urn:openknowledge:error:storage-error',
         title,
-        options: { extensions: { assetPath: 'img/new.png', strandedDocs: ['notes/a'] } },
+        options: { extensions: { assetPath: 'img/new.png', strandedDocs: ['notes/a.md'] } },
       });
       const error = operationError(errors, failed) as ORPCError<string, unknown>;
       expect(error).toMatchObject({
         code: 'STORAGE_ERROR',
         message: title,
-        data: { assetPath: 'img/new.png', strandedDocs: ['notes/a'] },
+        data: { assetPath: 'img/new.png', strandedDocs: ['notes/a.md'] },
       });
       expect(retryAfterOf(error)).toBeNull();
     },
@@ -448,7 +447,7 @@ describe('operationError for a size refusal on skill writes and asset moves', ()
           bytes: 9,
           maxBytes: 8,
           assetPath: 'images/a.png',
-          strandedDocs: ['notes/p1'],
+          strandedDocs: ['notes/p1.md'],
         },
       },
     });
@@ -459,7 +458,7 @@ describe('operationError for a size refusal on skill writes and asset moves', ()
       bytes: 9,
       maxBytes: 8,
       assetPath: 'images/a.png',
-      strandedDocs: ['notes/p1'],
+      strandedDocs: ['notes/p1.md'],
     });
     expect(procedure['~orpc'].errorMap.PAYLOAD_TOO_LARGE?.data?.parse(data)).toEqual(data);
     expect(changedNothing(error)).toBe(false);
@@ -512,7 +511,7 @@ describe('operationError for history refusals', () => {
 
 describe('operationError for a document that is closing', () => {
   it('answers a document-closing refusal as a busy brain without its internal reason', () => {
-    const error = operationError(errors, new DocumentClosingError('notes/a'));
+    const error = operationError(errors, new DocumentClosingError('notes/a.md'));
     expect(error).toBeInstanceOf(ORPCError);
     expect(error).toMatchObject({ code: 'BRAIN_BUSY' });
     expect(retryAfterOf(error)).toBe('1');
@@ -528,7 +527,7 @@ describe('operationError for a document that is closing', () => {
     'answers a restore whose %s append met a closing document as the same busy brain',
     (_label, staged) => {
       const refused = new BrainOperationError(
-        agentAppendFailure(new DocumentClosingError('notes/a'), staged),
+        agentAppendFailure(new DocumentClosingError('notes/a.md'), staged),
       );
       const error = operationError(errors, refused);
       expect(error).toBeInstanceOf(ORPCError);
@@ -561,8 +560,8 @@ describe('operation refusal pacing over HTTP', () => {
     return createBrainFileActionsPublicApi({
       projectId: 'local',
       authorize: principal,
-      documentItem: async (docName) =>
-        docName === 'notes/a'
+      documentItem: async (path) =>
+        path === 'notes/a.md'
           ? ({ kind: 'document', id: NOTE_ID, path: 'notes/a.md' } as never)
           : undefined,
       ...options,
@@ -575,18 +574,15 @@ describe('operation refusal pacing over HTTP', () => {
   }
 
   const failingWith = (cause: unknown) => {
-    const docExtensions = createDocExtensions();
-    docExtensions.registerDocExtension('notes/a', '.md');
     const deleteDocuments = vi.fn(async () => {
       throw cause;
     });
     return {
       application: {
         deleteDocuments,
-        docExtensions,
         docRegistry: {
           folderGraph: () => [],
-          nameForId: (id: string) => (id === NOTE_ID ? 'notes/a' : undefined),
+          pathForId: (id: string) => (id === NOTE_ID ? 'notes/a.md' : undefined),
         },
         signal: () => {},
       } as never,
@@ -598,7 +594,7 @@ describe('operation refusal pacing over HTTP', () => {
     ['a busy project', new BrainBusyError('queue-timeout', 5), 429, 'BRAIN_BUSY', '5'],
     [
       'a document that is being renamed',
-      new DocumentClosingError('notes/a'),
+      new DocumentClosingError('notes/a.md'),
       429,
       'BRAIN_BUSY',
       '1',
@@ -628,7 +624,7 @@ describe('operation refusal pacing over HTTP', () => {
       'an asset move that rewrote linking pages before storage failed',
       new StrandedAssetRenameRefusal(
         operationProblem(503, 'storage-error', 'Storage failed.'),
-        { assetPath: 'img/new.png', strandedDocs: ['notes/a'] },
+        { assetPath: 'img/new.png', strandedDocs: ['notes/a.md'] },
         'img/old.png',
       ),
       503,

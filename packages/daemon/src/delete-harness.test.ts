@@ -55,8 +55,8 @@ describe('delete resolution against the real server', () => {
   });
 
   function seedServerDoc(body: string): string {
-    const docName = `daemon-${crypto.randomUUID()}`;
-    writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
+    const docName = `daemon-${crypto.randomUUID()}.md`;
+    writeFileSync(join(server.contentDir, docName), body, 'utf-8');
     return docName;
   }
 
@@ -67,7 +67,7 @@ describe('delete resolution against the real server', () => {
       replicaUpdate: encoder.encode(`replica:${content}`),
       baseBytes: encoder.encode(content),
       mapping: {
-        relPath: `${docName}.md`,
+        relPath: docName,
         contentHash: contentHash(content),
         size: content.length,
         mtimeMs: 1,
@@ -93,14 +93,14 @@ describe('delete resolution against the real server', () => {
     seedCustody(workspaceId, docName, body);
 
     const outcome = await makeDeleteSync(workspaceId).resolveLocalDelete(
-      { docId: docName, relPath: `${docName}.md` },
+      { docId: docName, relPath: docName },
       2,
     );
 
     expect(outcome).toEqual({ kind: 'propagated' });
     await pollUntil(() => getServerState(server, docName) === null);
     expect(getServerState(server, docName)).toBeNull();
-    expect(custody.findMappingByPath(workspaceId, `${docName}.md`)).toBeNull();
+    expect(custody.findMappingByPath(workspaceId, docName)).toBeNull();
     expect(custody.findTombstoneByHash(workspaceId, contentHash(body))?.docId).toBe(docName);
   });
 
@@ -118,13 +118,13 @@ describe('delete resolution against the real server', () => {
     await pollUntil(() => getServerState(server, docName)?.ytext.toString() === edited);
 
     const outcome = await makeDeleteSync(workspaceId).resolveLocalDelete(
-      { docId: docName, relPath: `${docName}.md` },
+      { docId: docName, relPath: docName },
       2,
     );
 
     expect(outcome.kind).toBe('kept');
     expect(getServerState(server, docName)?.ytext.toString()).toBe(edited);
-    expect(custody.findMappingByPath(workspaceId, `${docName}.md`)?.docId).toBe(docName);
+    expect(custody.findMappingByPath(workspaceId, docName)?.docId).toBe(docName);
     const notices = custody.readNotices(workspaceId);
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({

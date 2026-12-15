@@ -13,8 +13,8 @@ import { tabStripEdgePixels } from './tab-strip-pixels.test-helper';
 test.for(['ltr', 'rtl'] as const)(
   'clicking or using the keyboard reveals a whole middle tab outside both fades in %s',
   async (direction, { onTestFinished }) => {
-    const documents = Array.from({ length: 13 }, (_, i) => `page-${i + 1}`);
-    const lastDocument = 'page-13';
+    const documents = Array.from({ length: 13 }, (_, i) => `page-${i + 1}.md`);
+    const lastDocument = 'page-13.md';
     const brainId = crypto.randomUUID();
     const tabSession = editorTabSessionItem(localBrainScope(brainId));
     assert(tabSession !== undefined);
@@ -45,7 +45,7 @@ test.for(['ltr', 'rtl'] as const)(
         );
       },
     });
-    const last = page.getByRole('button', { name: `${lastDocument}.md`, exact: true });
+    const last = page.getByRole('button', { name: lastDocument, exact: true });
     await expect.element(last).toBeInTheDocument();
     const lastButton = last.element();
     expect(lastButton.closest('[data-editor-tab-sortable]')).toHaveAttribute(

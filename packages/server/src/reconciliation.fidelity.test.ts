@@ -1,23 +1,15 @@
 import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
-import { createDocExtensions } from './doc-extensions';
 import { getMetrics } from './metrics';
 import {
   checkMergeOutput,
   countKeptBlocks,
   MAX_CONSTRUCT_CHECK_BYTES,
   MAX_LCS_CELLS,
-  type ReconcileInput,
-  reconcile as reconcileWithOwner,
+  reconcile,
 } from './reconciliation';
 
-const markdownOwner = createDocExtensions();
-
-function reconcile(input: ReconcileInput) {
-  return reconcileWithOwner(markdownOwner, input);
-}
-
-const docName = 'fidelity-doc';
+const docName = 'fidelity-doc.md';
 const cleanMerge = { dedupSkipped: false } as const;
 const parser = new MarkdownManager({ extensions: sharedExtensions });
 const rootTypes = (md: string): string[] => parser.parseToMdast(md).children.map((c) => c.type);

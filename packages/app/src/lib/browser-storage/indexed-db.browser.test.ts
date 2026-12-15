@@ -88,7 +88,7 @@ describe('a database kept through the accessor', () => {
   });
 
   test('exists once opened and is gone once deleted', async () => {
-    const name = await created('recovered-edits-v1', SHOWN);
+    const name = await created('recovered-edits-v2', SHOWN);
 
     expect(await storedDatabaseExists(name)).toBe(true);
     await settled(deleteStoredDatabase(name));

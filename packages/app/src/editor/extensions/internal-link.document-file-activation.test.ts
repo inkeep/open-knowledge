@@ -74,7 +74,7 @@ function mountLink(href: string): {
     content: `<p><a href="${href}">go</a></p>`,
     extensions: [
       StarterKit.configure({ link: false }),
-      InternalLink.configure({ docName: 'R2Code' }),
+      InternalLink.configure({ docName: 'R2Code.md' }),
     ],
   });
   liveEditors.add(editor);

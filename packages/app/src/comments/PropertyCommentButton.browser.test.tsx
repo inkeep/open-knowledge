@@ -12,6 +12,8 @@ import { enterListedBrain } from '@/lib/shown-brain-listing.test-helper';
 import french from '@/locales/fr/messages.json';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
+import { storedDraftsForAccount, storeUnreadableDraft } from './stored-comment-draft.test-helper';
+
 vi.mock('@/editor/DocumentContext', () => ({
   useOptionalDocumentContext: () => ({ principal: { id: 'property-author' } }),
 }));
@@ -30,9 +32,14 @@ vi.mock('./v1-store', () => ({
 }));
 
 const { flushCommentDrafts } = await import('./comment-draft-lifecycle');
-const { listCommentOutbox, openCommentDraftSession, saveCommentDraft } = await import(
-  './comment-draft-repository'
-);
+const {
+  listCommentDrafts,
+  listCommentOutbox,
+  loadCommentDraft,
+  openCommentDraftSession,
+  saveCommentDraft,
+  setAsideUnreadableCommentDraft,
+} = await import('./comment-draft-repository');
 const { PropertyCommentButton } = await import('./PropertyCommentButton');
 const { subscribeCommentScopeRequests } = await import('./reveal-queue');
 
@@ -97,6 +104,102 @@ test('a Cloud property draft restores its text and audience after remount', asyn
   const restored = await openTitleComposer();
   await waitFor(() => expect(restored.value).toBe('unfinished property feedback'));
   expect(screen.getByRole('radio', { name: 'Only Me', checked: true })).toBeTruthy();
+  expect(await queuedOperations()).toEqual([]);
+});
+
+async function seedUnreadableDraft() {
+  const session = await openPropertyDraftSession();
+  const docId = 'doc_01m7p56r9wf3jtg6dpvx1et013';
+  const id = JSON.stringify(['property', docId, 'title', []]);
+  await storeUnreadableDraft(session, { id, docId, kind: 'property' });
+  return { session, id, docId };
+}
+
+test('setting a draft aside leaves focus where the user moved it during recovery', async () => {
+  await seedUnreadableDraft();
+  renderWithI18n(<PropertyCommentButton propertyKey="title" />);
+  await openTitleComposer();
+  const action = await screen.findByRole('button', { name: 'Set draft aside' });
+  const cancel = screen.getByRole('button', { name: 'Cancel' });
+  await userEvent.tab();
+  expect(document.activeElement).toBe(action);
+  act(() => {
+    action.click();
+    cancel.focus();
+  });
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect(document.activeElement).toBe(cancel);
+});
+
+test('setting aside a draft keeps both edits when another window already repaired it', async () => {
+  const { session, id, docId } = await seedUnreadableDraft();
+  renderWithI18n(<PropertyCommentButton propertyKey="title" />);
+  const input = await openTitleComposer();
+  const action = await screen.findByRole('button', { name: 'Set draft aside' });
+  await userEvent.type(input, 'Local text');
+  const other = await openPropertyDraftSession();
+  const revision = await setAsideUnreadableCommentDraft(other, id);
+  const saved = await saveCommentDraft(
+    other,
+    { id, docId, kind: 'property', value: { body: 'Newer text', mentions: [] } },
+    revision,
+  );
+  await userEvent.tab();
+  expect(document.activeElement).toBe(action);
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect(document.activeElement).toBe(input);
+  await act(async () => flushCommentDrafts());
+  expect(await loadCommentDraft(session, id)).toEqual(saved.record);
+  expect(await listCommentDrafts(session)).toEqual(
+    expect.arrayContaining([
+      saved.record,
+      expect.objectContaining({
+        conflictOf: id,
+        value: expect.objectContaining({ body: 'Local text' }),
+      }),
+    ]),
+  );
+  expect(input.value).toBe('Local text');
+});
+
+test('setting aside an unreadable draft saves the text already typed in the composer', async () => {
+  const { session } = await seedUnreadableDraft();
+  const first = renderWithI18n(<PropertyCommentButton propertyKey="title" />);
+  const input = await openTitleComposer();
+  const action = await screen.findByRole('button', { name: 'Set draft aside' });
+  expect(screen.getByRole('alert').textContent).toContain('This version can’t read a saved draft.');
+  await userEvent.type(input, 'New feedback');
+  const before = await storedDraftsForAccount(session.scope);
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => {
+    throw new DOMException('Storage is full', 'QuotaExceededError');
+  });
+  try {
+    await userEvent.tab();
+    expect(document.activeElement).toBe(action);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Couldn’t set the draft aside. Try again.',
+      ),
+    );
+    expect(await storedDraftsForAccount(session.scope)).toEqual(before);
+    expect(input.value).toBe('New feedback');
+  } finally {
+    put.mockRestore();
+  }
+  expect(document.activeElement).toBe(action);
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toBe('New feedback');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+  first.unmount();
+  renderWithI18n(<PropertyCommentButton propertyKey="title" />);
+  const restored = await openTitleComposer();
+  await waitFor(() => expect(restored.value).toBe('New feedback'));
   expect(await queuedOperations()).toEqual([]);
 });
 

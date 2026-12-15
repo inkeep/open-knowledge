@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
@@ -46,7 +47,7 @@ async function symlinkRows() {
 }
 
 test('a link to a page stores one row holding the target text as written and the page kind', async () => {
-  await registry.create('AGENTS', '.md', attribution);
+  await registry.create(storedDocumentPath('AGENTS.md'), attribution);
 
   const created = await link('CLAUDE.md', './AGENTS.md');
 
@@ -76,8 +77,8 @@ async function upload(folder: string, filename: string): Promise<void> {
 
 test('links to a file and a folder store their kind, and a dangling link stores kind unknown', async () => {
   await upload('scripts', 'run.sh');
-  await registry.createFolder({ name: '.agents/skills', attribution });
-  await registry.createFolder({ name: '.claude', attribution });
+  await registry.createFolder({ path: '.agents/skills', attribution });
+  await registry.createFolder({ path: '.claude', attribution });
 
   expect(await link('run.sh', 'scripts/run.sh')).toMatchObject({
     ok: true,
@@ -104,9 +105,9 @@ test('links to a file and a folder store their kind, and a dangling link stores 
 });
 
 test('a page link to a file, and a file link to a page, are refused as a kind mismatch', async () => {
-  await registry.create('AGENTS', '.md', attribution);
+  await registry.create(storedDocumentPath('AGENTS.md'), attribution);
   await upload('', 'run.sh');
-  await registry.createFolder({ name: 'docs', attribution });
+  await registry.createFolder({ path: 'docs', attribution });
 
   expect(await link('CLAUDE.md', 'run.sh')).toEqual({ ok: false, reason: 'kind-mismatch' });
   expect(await link('CLAUDE.md', 'docs')).toEqual({ ok: false, reason: 'kind-mismatch' });
@@ -115,8 +116,8 @@ test('a page link to a file, and a file link to a page, are refused as a kind mi
 });
 
 test('targets outside the brain, absolute targets, reserved paths and own-ancestor folder links are each refused with their reason', async () => {
-  await registry.createFolder({ name: 'a/b', attribution });
-  await registry.create('page', '.md', attribution);
+  await registry.createFolder({ path: 'a/b', attribution });
+  await registry.create(storedDocumentPath('page.md'), attribution);
 
   expect(await link('a/up.md', '../../page.md')).toEqual({ ok: false, reason: 'outside-project' });
   expect(await link('abs.md', '/page.md')).toEqual({ ok: false, reason: 'absolute-target' });
@@ -147,7 +148,7 @@ test('targets outside the brain, absolute targets, reserved paths and own-ancest
 });
 
 test('a link whose own path is a credentials name is refused when created there or renamed there', async () => {
-  await registry.create('page', '.md', attribution);
+  await registry.create(storedDocumentPath('page.md'), attribution);
 
   expect(await link('.env', 'env.txt')).toEqual({ ok: false, reason: 'reserved-path' });
   expect(await link('home/.ssh/config', '../../page.md')).toEqual({
@@ -164,7 +165,7 @@ test('a link whose own path is a credentials name is refused when created there 
 });
 
 test('a chain of links resolves at creation and a link onto a looping chain is refused', async () => {
-  await registry.create('page', '.md', attribution);
+  await registry.create(storedDocumentPath('page.md'), attribution);
   expect(await link('one.md', 'page.md')).toMatchObject({ ok: true });
   expect(await link('two.md', 'one.md')).toMatchObject({
     ok: true,
@@ -177,8 +178,8 @@ test('a chain of links resolves at creation and a link onto a looping chain is r
 });
 
 test('a link name equal by fold to a doc, folder, asset or upload sibling is refused, and new entries cannot take a link name', async () => {
-  await registry.create('Notes', '.md', attribution);
-  await registry.createFolder({ name: 'Docs', attribution });
+  await registry.create(storedDocumentPath('Notes.md'), attribution);
+  await registry.createFolder({ path: 'Docs', attribution });
   await upload('', 'Run.sh');
   const held = await registry.reserveUpload({
     assertCurrent() {},
@@ -212,17 +213,17 @@ test('a link name equal by fold to a doc, folder, asset or upload sibling is ref
     expect(await link(name, 'missing')).toEqual({ ok: false, reason: 'name-taken' });
 
   expect(await link('skills', 'missing')).toMatchObject({ ok: true });
-  expect(await registry.createFolder({ name: 'skills', attribution })).toMatchObject({
+  expect(await registry.createFolder({ path: 'skills', attribution })).toMatchObject({
     ok: false,
     reason: 'case-clash',
     clashesWith: 'skills',
   });
-  expect(await registry.createFolder({ name: 'skills/x', attribution })).toMatchObject({
+  expect(await registry.createFolder({ path: 'skills/x', attribution })).toMatchObject({
     ok: false,
     reason: 'case-clash',
   });
   expect(await link('guide.md', 'missing.md')).toMatchObject({ ok: true });
-  expect(await registry.create('guide', '.md', attribution)).toMatchObject({
+  expect(await registry.create(storedDocumentPath('guide.md'), attribution)).toMatchObject({
     ok: false,
     reason: 'case-clash',
     clashesWith: 'guide.md',
@@ -243,21 +244,21 @@ test('a link name equal by fold to a doc, folder, asset or upload sibling is ref
 });
 
 test('a link path is never found by the id lookups, and resolvePath answers only with the real name', async () => {
-  await registry.create('AGENTS', '.md', attribution);
-  await registry.createFolder({ name: 'real', attribution });
-  await registry.create('real/x', '.md', attribution);
+  await registry.create(storedDocumentPath('AGENTS.md'), attribution);
+  await registry.createFolder({ path: 'real', attribution });
+  await registry.create(storedDocumentPath('real/x.md'), attribution);
   await link('CLAUDE.md', 'AGENTS.md');
   await link('alias', 'real');
 
-  for (const path of ['CLAUDE.md', 'CLAUDE', 'alias', 'alias/x']) {
-    expect(registry.idForName(path)).toBeUndefined();
+  for (const path of ['CLAUDE.md', 'alias', 'alias/x.md'].map(storedDocumentPath)) {
+    expect(registry.idForPath(path)).toBeUndefined();
     expect(registry.lookupForLoad(path)).toBeUndefined();
   }
   expect(registry.resolvePath('CLAUDE.md')).toEqual(registry.resolvePath('AGENTS.md'));
-  expect(registry.resolvePath('CLAUDE.md')).toMatchObject({ ok: true, name: 'AGENTS' });
-  expect(registry.resolvePath('alias/x')).toMatchObject({ ok: true, name: 'real/x' });
+  expect(registry.resolvePath('CLAUDE.md')).toMatchObject({ ok: true, path: 'AGENTS.md' });
+  expect(registry.resolvePath('alias/x.md')).toMatchObject({ ok: true, path: 'real/x.md' });
   expect(registry.resolvePath('alias')).toEqual({ ok: false, reason: 'not-found' });
-  expect(registry.resolvePath('alias/y')).toEqual({ ok: false, reason: 'not-found' });
+  expect(registry.resolvePath('alias/y.md')).toEqual({ ok: false, reason: 'not-found' });
 });
 
 async function eventsOf(symlinkId: string) {
@@ -276,8 +277,8 @@ async function eventsOf(symlinkId: string) {
 }
 
 test('link create, rename and remove each write one catalog event keyed by the link alone', async () => {
-  await registry.create('AGENTS', '.md', attribution);
-  await registry.createFolder({ name: 'tools', attribution });
+  await registry.create(storedDocumentPath('AGENTS.md'), attribution);
+  await registry.createFolder({ path: 'tools', attribution });
   const created = await link('CLAUDE.md', 'AGENTS.md');
   if (!created.ok) throw new Error(created.reason);
   const { symlinkId } = created.record;
@@ -307,16 +308,16 @@ test('link create, rename and remove each write one catalog event keyed by the l
     },
     { op: 'delete', doc_id: null, folder_id: null, from_name: 'tools/CLAUDE.md', to_name: null },
   ]);
-  expect(registry.idForName('AGENTS')).toBeDefined();
+  expect(registry.idForPath(storedDocumentPath('AGENTS.md'))).toBeDefined();
 });
 
 test('deleting a folder tombstones the links beneath it with the subtree time, and restoring the folder brings them back', async () => {
-  await registry.createFolder({ name: 'outer/inner', attribution });
-  await registry.create('page', '.md', attribution);
+  await registry.createFolder({ path: 'outer/inner', attribution });
+  await registry.create(storedDocumentPath('page.md'), attribution);
   await link('outer/inner/page.md', '../../page.md');
   await link('kept.md', 'page.md');
 
-  const deleted = await registry.delete({ scope: 'subtree', name: 'outer', attribution });
+  const deleted = await registry.delete({ scope: 'subtree', path: 'outer', attribution });
   if (!deleted.ok || deleted.tombstone === undefined) throw new Error('delete failed');
   const tombstoned = await db.query<{ name: string; deleted_at: number | null }>(
     'SELECT name, deleted_at FROM symlinks ORDER BY name',
@@ -338,7 +339,7 @@ test('deleting a folder tombstones the links beneath it with the subtree time, a
 });
 
 test('a reopened registry loads the links from the store', async () => {
-  await registry.create('page', '.md', attribution);
+  await registry.create(storedDocumentPath('page.md'), attribution);
   await link('alias.md', 'page.md');
 
   const reopened = await createSqliteDocRegistry({ db, brainId });

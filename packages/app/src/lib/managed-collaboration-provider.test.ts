@@ -42,7 +42,7 @@ function pingCadence(): CollaborationLiveness {
 async function hiddenTabWithPeer(context: TestContext, liveness: CollaborationLiveness) {
   const socket = await createSocketServer();
   const lifecycle = new CollaborationLifecycle({ graceMs: 1 });
-  const name = `system-${crypto.randomUUID()}`;
+  const name = `system-${crypto.randomUUID()}.md`;
   const session = new CollaborationSession(socket.url, lifecycle, {
     websocket: { WebSocketPolyfill: WebSocket },
     liveness,
@@ -50,7 +50,7 @@ async function hiddenTabWithPeer(context: TestContext, liveness: CollaborationLi
   const system = session.createProvider({ token: BROWSER_TOKEN, name });
   const document = session.createProvider({
     token: BROWSER_TOKEN,
-    name: `document-${crypto.randomUUID()}`,
+    name: `document-${crypto.randomUUID()}.md`,
   });
   providers.push(system, document);
   system.on('destroy', () => session.dispose());
@@ -127,7 +127,7 @@ describe('manageCollaborationProvider', () => {
     const provider = makeProvider(
       {
         url: socket.url,
-        name: `late-${crypto.randomUUID()}`,
+        name: `late-${crypto.randomUUID()}.md`,
         WebSocketPolyfill: WebSocket,
         delay: 10,
         initialDelay: 0,
@@ -161,7 +161,7 @@ describe('manageCollaborationProvider', () => {
     const provider = makeProvider(
       {
         url: socket.url,
-        name: `foreground-${crypto.randomUUID()}`,
+        name: `foreground-${crypto.randomUUID()}.md`,
         WebSocketPolyfill: WebSocket,
       },
       lifecycle,
@@ -188,7 +188,7 @@ describe('manageCollaborationProvider', () => {
     const provider = makeProvider(
       {
         url: socket.url,
-        name: `declined-${crypto.randomUUID()}`,
+        name: `declined-${crypto.randomUUID()}.md`,
         WebSocketPolyfill: WebSocket,
       },
       lifecycle,
@@ -216,7 +216,7 @@ describe('manageCollaborationProvider', () => {
       const provider = makeProvider(
         {
           url: socket.url,
-          name: `rejected-${crypto.randomUUID()}`,
+          name: `rejected-${crypto.randomUUID()}.md`,
           WebSocketPolyfill: WebSocket,
         },
         lifecycle,
@@ -246,7 +246,7 @@ describe('manageCollaborationProvider', () => {
     const provider = makeProvider(
       {
         url: socket.url,
-        name: `managed-${crypto.randomUUID()}`,
+        name: `managed-${crypto.randomUUID()}.md`,
         document,
         WebSocketPolyfill: WebSocket,
         delay: 10,
@@ -324,7 +324,7 @@ describe('manageCollaborationProvider', () => {
       {
         url: socket.url,
         WebSocketPolyfill: WebSocket,
-        name: `undo-${crypto.randomUUID()}`,
+        name: `undo-${crypto.randomUUID()}.md`,
         document,
       },
       lifecycle,
@@ -395,7 +395,7 @@ describe('manageCollaborationProvider', () => {
     const lifecycle = new CollaborationLifecycle({ graceMs: 1 });
     const liveness = pingCadence();
     const provider = makeProvider(
-      { url: 'ws://127.0.0.1:1', name: `quiet-${crypto.randomUUID()}` },
+      { url: 'ws://127.0.0.1:1', name: `quiet-${crypto.randomUUID()}.md` },
       lifecycle,
       liveness,
     );
@@ -423,7 +423,7 @@ describe('manageCollaborationProvider', () => {
       {
         url: socket.url,
         WebSocketPolyfill: WebSocket,
-        name: `interval-${crypto.randomUUID()}`,
+        name: `interval-${crypto.randomUUID()}.md`,
       },
       lifecycle,
     );
@@ -452,11 +452,11 @@ describe('manageCollaborationProvider', () => {
     });
     const visible = session.createProvider({
       token: BROWSER_TOKEN,
-      name: `visible-${crypto.randomUUID()}`,
+      name: `visible-${crypto.randomUUID()}.md`,
     });
     const hidden = session.createProvider({
       token: BROWSER_TOKEN,
-      name: `hidden-${crypto.randomUUID()}`,
+      name: `hidden-${crypto.randomUUID()}.md`,
     });
     providers.push(visible, hidden);
     visible.on('destroy', () => session.dispose());
@@ -504,11 +504,11 @@ describe('manageCollaborationProvider', () => {
     });
     const dirty = session.createProvider({
       token: BROWSER_TOKEN,
-      name: `dirty-${crypto.randomUUID()}`,
+      name: `dirty-${crypto.randomUUID()}.md`,
     });
     const idle = session.createProvider({
       token: BROWSER_TOKEN,
-      name: `idle-${crypto.randomUUID()}`,
+      name: `idle-${crypto.randomUUID()}.md`,
     });
     providers.push(dirty, idle);
     dirty.on('destroy', () => session.dispose());
@@ -537,7 +537,7 @@ describe('manageCollaborationProvider', () => {
     const provider = makeProvider(
       {
         url: 'ws://127.0.0.1:1',
-        name: `destroy-${crypto.randomUUID()}`,
+        name: `destroy-${crypto.randomUUID()}.md`,
       },
       lifecycle,
     );

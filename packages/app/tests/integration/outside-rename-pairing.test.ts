@@ -56,8 +56,9 @@ async function openUnsavedPage(): Promise<{
   cleanups.push(() => server.cleanup());
   cleanups.push(() => publication.release());
   localServer.origin = server.baseUrl;
-  const docName = `outside-move-${randomUUID()}`;
-  const file = join(server.contentDir, `${docName}.md`);
+  const stem = `outside-move-${randomUUID()}`;
+  const docName = `${stem}.md`;
+  const file = join(server.contentDir, docName);
   await agentWriteMd(server, SAVED, { docName, position: 'replace' });
   await pollUntil(
     () => existsSync(file) && readFileSync(file, 'utf-8') === SAVED,
@@ -65,11 +66,11 @@ async function openUnsavedPage(): Promise<{
     25,
     'the seeded document to reach disk',
   );
-  publication.hold(`${docName}.md`);
+  publication.hold(docName);
   const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
   cleanups.push(() => client.cleanup());
   await pollUntil(() => client.ytext.toString() === SAVED, 10_000, 25, 'the client to load');
-  const movedName = `${docName}-moved`;
+  const movedName = `${stem}-moved.md`;
   return {
     server,
     publication,
@@ -77,7 +78,7 @@ async function openUnsavedPage(): Promise<{
     docName,
     file,
     movedName,
-    moved: join(server.contentDir, `${movedName}.md`),
+    moved: join(server.contentDir, movedName),
   };
 }
 
@@ -95,7 +96,7 @@ async function typeUnsaved(
 }
 
 async function contentOf(server: TestServer, docName: string): Promise<string> {
-  const response = await fetchDocumentContent(server.port, `${docName}.md`);
+  const response = await fetchDocumentContent(server.port, docName);
   if (response.status !== 200) return '';
   return ((await response.json()) as { content?: string }).content ?? '';
 }
@@ -163,8 +164,7 @@ describe('an open document with unsaved typing whose file moves outside the app'
     writeFileSync(rig.file, '# Doc\n\nShared paragraph, edited outside.\n\nTail.\n');
     await recheckLocalFiles(rig.server);
     await pollUntil(
-      async () =>
-        ((await fetchDocNotices()) ?? []).some((notice) => notice.path === `${rig.docName}.md`),
+      async () => ((await fetchDocNotices()) ?? []).some((notice) => notice.path === rig.docName),
       10_000,
       50,
       'the both-kept notice',
@@ -173,17 +173,16 @@ describe('an open document with unsaved typing whose file moves outside the app'
     renameSync(rig.file, rig.moved);
     await awaitMovedTo(rig.client, rig.movedName);
     await pollUntil(
-      async () =>
-        ((await fetchDocNotices()) ?? []).some((notice) => notice.path === `${rig.movedName}.md`),
+      async () => ((await fetchDocNotices()) ?? []).some((notice) => notice.path === rig.movedName),
       10_000,
       50,
       'the notice at the new name',
     );
 
     const notices = (await fetchDocNotices()) ?? [];
-    expect(notices.filter((notice) => notice.path === `${rig.docName}.md`)).toEqual([]);
-    expect(notices.filter((notice) => notice.path === `${rig.movedName}.md`)).toEqual([
-      expect.objectContaining({ kind: 'both_kept', file: `${rig.movedName}.md` }),
+    expect(notices.filter((notice) => notice.path === rig.docName)).toEqual([]);
+    expect(notices.filter((notice) => notice.path === rig.movedName)).toEqual([
+      expect.objectContaining({ kind: 'both_kept', file: rig.movedName }),
     ]);
   }, 60_000);
 });

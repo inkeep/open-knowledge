@@ -11,6 +11,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CustodyStore } from '@inkeep/openknowledge-daemon';
 import { type DocId, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
@@ -142,13 +144,13 @@ async function storeNamedBeforeTheRefusal(docId: string, name: string): Promise<
 
 const registry = () => createSqliteDocRegistry({ db, brainId: brain });
 
-async function renameThroughRegistry(from: string, to: string): Promise<void> {
+async function renameThroughRegistry(from: DocumentPath, to: DocumentPath): Promise<void> {
   expect(await (await registry()).rename({ scope: 'doc', from, to, attribution })).toMatchObject({
     ok: true,
   });
 }
 
-async function renameThroughExec(from: string, to: string): Promise<void> {
+async function renameThroughExec(from: DocumentPath, to: DocumentPath): Promise<void> {
   const store = await registry();
   expect(
     await store.runExecCommit(
@@ -161,7 +163,7 @@ async function renameThroughExec(from: string, to: string): Promise<void> {
       {
         deletedDocs: [],
         deletedFolders: [],
-        renamedDocs: [{ from, to, suffix: '.md' }],
+        renamedDocs: [{ from, to }],
         createdFolders: [],
         createdDocs: [],
         createdAssets: [],
@@ -233,7 +235,7 @@ test.each([
     await storeNamedBeforeTheRefusal(page, spelling);
     expect((await projector.drain()).heldNames).toEqual(heldAt(spelling, occupant));
     touched.length = 0;
-    await renames[via](`c/${spelling}`, 'c/x');
+    await renames[via](storedDocumentPath(`c/${spelling}.md`), storedDocumentPath('c/x.md'));
 
     const next = await projector.drain();
     const later = await projector.drain();
@@ -266,7 +268,10 @@ test.each([{ text: 'the same' }, { text: 'different' }, { text: 'empty' }] as co
     await storedPage(SHARP.spelling, texts.page);
     expect((await projector.drain()).heldNames).toEqual(heldAt(SHARP.spelling, SHARP.occupant));
     touched.length = 0;
-    await renameThroughRegistry(`c/${SHARP.spelling}`, 'c/x');
+    await renameThroughRegistry(
+      storedDocumentPath(`c/${SHARP.spelling}.md`),
+      storedDocumentPath('c/x.md'),
+    );
 
     const next = await projector.drain();
     const restarted = await passAfterRestart();
@@ -298,7 +303,11 @@ test.each([{ text: 'the same' }, { text: 'different' }, { text: 'empty' }] as co
     expect((await projector.drain()).heldNames).toEqual(heldAt(SHARP.spelling, SHARP.occupant));
     touched.length = 0;
     expect(
-      await (await registry()).delete({ scope: 'doc', name: `c/${SHARP.spelling}`, attribution }),
+      await (await registry()).delete({
+        scope: 'doc',
+        path: storedDocumentPath(`c/${SHARP.spelling}.md`),
+        attribution,
+      }),
     ).toMatchObject({ ok: true });
 
     const next = await projector.drain();
@@ -330,7 +339,10 @@ test.each([{ text: 'the same' }, { text: 'different' }] as const)(
     await storeNamedBeforeTheRefusal(page, SHARP.spelling);
     expect((await projector.drain()).heldNames).toEqual(heldAt(SHARP.spelling, SHARP.occupant));
     await append(page, 'edited while held\n');
-    await renameThroughRegistry(`c/${SHARP.spelling}`, 'c/x');
+    await renameThroughRegistry(
+      storedDocumentPath(`c/${SHARP.spelling}.md`),
+      storedDocumentPath('c/x.md'),
+    );
 
     const passes = [await projector.drain(), await projector.drain(), await passAfterRestart()];
 
@@ -402,9 +414,17 @@ test.each([
     expect((await projector.drain()).heldNames).toEqual(heldAt(SHARP.occupant, SHARP.spelling));
     if (change === 'deleted')
       expect(
-        await (await registry()).delete({ scope: 'doc', name: `c/${SHARP.spelling}`, attribution }),
+        await (await registry()).delete({
+          scope: 'doc',
+          path: storedDocumentPath(`c/${SHARP.spelling}.md`),
+          attribution,
+        }),
       ).toMatchObject({ ok: true });
-    else await renameThroughRegistry(`c/${SHARP.spelling}`, 'c/y');
+    else
+      await renameThroughRegistry(
+        storedDocumentPath(`c/${SHARP.spelling}.md`),
+        storedDocumentPath('c/y.md'),
+      );
 
     const passes = [await projector.drain(), await projector.drain(), await passAfterRestart()];
 
@@ -440,9 +460,16 @@ test.each([{ text: 'the same' }, { text: 'different' }] as const)(
     await storedPage(SHARP.occupant, texts.other);
     expect((await projector.drain()).heldNames).toEqual(heldAt(SHARP.occupant, SHARP.spelling));
     expect(
-      await (await registry()).delete({ scope: 'doc', name: `c/${SHARP.spelling}`, attribution }),
+      await (await registry()).delete({
+        scope: 'doc',
+        path: storedDocumentPath(`c/${SHARP.spelling}.md`),
+        attribution,
+      }),
     ).toMatchObject({ ok: true });
-    await renameThroughRegistry(`c/${SHARP.occupant}`, 'c/z');
+    await renameThroughRegistry(
+      storedDocumentPath(`c/${SHARP.occupant}.md`),
+      storedDocumentPath('c/z.md'),
+    );
 
     const passes = [await projector.drain(), await passAfterRestart()];
 
@@ -517,12 +544,16 @@ test.each([
     expect((await projector.drain()).conflicts).toEqual([]);
     await mapOntoTheOthersFile(page, STATE_TEXT);
     expect(existsSync(join(root, 'c', `${SHARP.spelling}.md`))).toBe(true);
-    if (change !== 'deleted') await renameThroughRegistry(`c/${SHARP.spelling}`, 'c/y');
+    if (change !== 'deleted')
+      await renameThroughRegistry(
+        storedDocumentPath(`c/${SHARP.spelling}.md`),
+        storedDocumentPath('c/y.md'),
+      );
     if (change !== 'renamed away')
       expect(
         await (await registry()).delete({
           scope: 'doc',
-          name: change === 'deleted' ? `c/${SHARP.spelling}` : 'c/y',
+          path: storedDocumentPath(change === 'deleted' ? `c/${SHARP.spelling}.md` : 'c/y.md'),
           attribution,
         }),
       ).toMatchObject({ ok: true });

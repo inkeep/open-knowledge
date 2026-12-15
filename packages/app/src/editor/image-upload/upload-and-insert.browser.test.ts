@@ -22,6 +22,7 @@ import {
   DISK_FILE_OPS_CAPABILITIES,
   setFileOpsCapabilities,
 } from '@/lib/file-ops-capability-store';
+import { pageExtensionOf } from '@/lib/listed-entry';
 import type { Notice } from '@/lib/toast';
 import { toast } from '@/lib/toast';
 import { assetItem, documentItem } from '@/test-utils/file-items.test-helper';
@@ -70,7 +71,7 @@ const uploadDecoration = Extension.create({
 
 const mdManager = new MarkdownManager({ extensions: sharedExtensions });
 
-function mountUploadEditor(docName = 'docs/note'): Editor {
+function mountUploadEditor(docName = 'docs/note.md'): Editor {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const editor = new Editor({
@@ -94,7 +95,7 @@ beforeEach(() => {
   toast.clearAll();
   errors.length = 0;
   infos.length = 0;
-  window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/docs/note`);
+  window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/docs/note.md`);
   installTestCloudUploadQueue();
   vi.stubGlobal('fetch', () => {
     throw new Error('uploadAndInsert reached the network for a file it could never hash');
@@ -255,7 +256,7 @@ describe('the cloud paste and drop doors', () => {
 
 describe('the local paste and drop doors', () => {
   test('a pasted file asks for paste naming and a dropped one asks for none', async () => {
-    window.history.replaceState(null, '', '/#/docs/note');
+    window.history.replaceState(null, '', '/#/docs/note.md');
     const cloud = lifecycleCloud({ folder: 'docs' });
     globalThis.fetch = cloud.fetch;
     const editor = mountUploadEditor();
@@ -285,7 +286,7 @@ describe('the local paste and drop doors', () => {
 
 describe('a local brain while the browser reports no network', () => {
   test('a dropped file still uploads to this computer', async () => {
-    window.history.replaceState(null, '', '/#/docs/note');
+    window.history.replaceState(null, '', '/#/docs/note.md');
     __resetCloudUploadQueueForTests();
     const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     onTestFinished(() => offline.mockRestore());
@@ -400,7 +401,7 @@ describe('a Markdown file dropped into the editor', () => {
   });
 
   test('on a local brain the drop stores the file as written and links it as a page', async () => {
-    window.history.replaceState(null, '', '/#/docs/note');
+    window.history.replaceState(null, '', '/#/docs/note.md');
     globalThis.fetch = lifecycleCloud({ storesPagesAsDocuments: true }).fetch;
     installTestCloudUploadQueue(undefined, () => false);
     const editor = mountUploadEditor();
@@ -414,7 +415,7 @@ describe('a Markdown file dropped into the editor', () => {
   });
 
   test('on a local brain a page refused when its upload completes leaves no link behind', async () => {
-    window.history.replaceState(null, '', '/#/docs/note');
+    window.history.replaceState(null, '', '/#/docs/note.md');
     const local = lifecycleCloud({ storesPagesAsDocuments: true });
     globalThis.fetch = (async (input, init) =>
       String(input).endsWith('/complete')
@@ -528,7 +529,7 @@ describe('the editor drop and paste doors on a server that does or does not acce
   beforeEach(() => {
     requested.length = 0;
     brainRead = null;
-    window.history.replaceState(null, '', '/#/docs/note');
+    window.history.replaceState(null, '', '/#/docs/note.md');
     const cloud = lifecycleCloud();
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       requested.push(String(input));
@@ -551,7 +552,7 @@ describe('the editor drop and paste doors on a server that does or does not acce
   }
 
   function onCloudBrainOutOf(over: 'assetStorage' | 'documentStorage') {
-    window.history.replaceState(null, '', `${BRAIN_PATHNAME}/#/docs/note`);
+    window.history.replaceState(null, '', `${BRAIN_PATHNAME}/#/docs/note.md`);
     setBrowserBrainId(STORAGE_BRAIN_ID);
     const principal = brainPrincipalOverStorageLimit('editor', over);
     bindBrowserBrainPrincipal(principal);
@@ -736,7 +737,7 @@ describe('upload breadcrumbs in the diagnostic log', () => {
   }
 
   test('a file dropped on the editor logs the drop, the attempt and where the server stored it', async () => {
-    window.history.replaceState(null, '', '/#/docs/note');
+    window.history.replaceState(null, '', '/#/docs/note.md');
     globalThis.fetch = lifecycleCloud().fetch;
     const info = vi.spyOn(console, 'info');
     const editor = mountUploadEditor();
@@ -770,7 +771,7 @@ describe('upload breadcrumbs in the diagnostic log', () => {
     expect(attempt).toEqual(
       expect.objectContaining({
         entry: 'drop',
-        docName: 'docs/note',
+        docName: 'docs/note.md',
         assetName: 'gate.png',
         size: file.size,
         type: 'image/png',
@@ -802,7 +803,7 @@ describe('upload breadcrumbs in the diagnostic log', () => {
 
     const [attempt] = breadcrumbs(info, 'ok-upload-attempt');
     expect(attempt).toEqual(
-      expect.objectContaining({ entry: 'paste', docName: 'docs/note', assetName: 'gate.png' }),
+      expect.objectContaining({ entry: 'paste', docName: 'docs/note.md', assetName: 'gate.png' }),
     );
     expect(breadcrumbs(info, 'ok-upload-stored')).toEqual([
       expect.objectContaining({
@@ -818,7 +819,7 @@ describe('upload breadcrumbs in the diagnostic log', () => {
   });
 
   test('a file the server refuses logs a failure that joins its attempt', async () => {
-    window.history.replaceState(null, '', '/#/docs/note');
+    window.history.replaceState(null, '', '/#/docs/note.md');
     globalThis.fetch = lifecycleCloud({
       refuseCreate: () => uploadRefusal('urn:openknowledge:error:file-too-large'),
     }).fetch;
@@ -863,7 +864,6 @@ function linkedFiles(
   page: string,
   componentFile: (componentName: string, props: Record<string, unknown>) => unknown,
 ): LinkedFile[] {
-  const sourcePath = `${page}.md`;
   const links: LinkedFile[] = [];
   const visit = (node: JSONContent) => {
     const componentName = node.attrs?.componentName;
@@ -875,7 +875,7 @@ function linkedFiles(
     }
     const href = node.marks?.find((mark) => mark.type === 'link')?.attrs?.href;
     if (typeof href === 'string') {
-      const path = resolveAssetBrainPath(href, sourcePath, { literal: false });
+      const path = resolveAssetBrainPath(href, page, { literal: false });
       links.push({ as: 'link', file: path === null ? href : `/${path}` });
     }
     for (const child of node.content ?? []) visit(child);
@@ -894,15 +894,19 @@ function reopenedLinks(
   brainFiles: readonly string[],
   reloadHost: ReloadHost,
 ): LinkedFile[] {
-  const sourcePath = `${page}.md`;
   if (reloadHost === 'cloud') {
     const assetPaths = new Set(brainFiles);
-    return linkedFiles(mdManager.parse(markdown, { sourcePath }), page, (componentName, props) =>
-      effectiveWikiEmbedSrc(componentName, props, page, { assetPaths }),
+    return linkedFiles(
+      mdManager.parse(markdown, { sourcePath: page }),
+      page,
+      (componentName, props) => effectiveWikiEmbedSrc(componentName, props, page, { assetPaths }),
     );
   }
   return linkedFiles(
-    mdManager.parse(markdown, { resolveEmbed: createWikiEmbedResolver(brainFiles), sourcePath }),
+    mdManager.parse(markdown, {
+      resolveEmbed: createWikiEmbedResolver(brainFiles),
+      sourcePath: page,
+    }),
     page,
     (_componentName, props) => props.src,
   );
@@ -940,14 +944,14 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
     {
       route: 'local',
       arrange: () => {
-        window.history.replaceState(null, '', '/#/notes/beta');
+        window.history.replaceState(null, '', '/#/notes/beta.md');
         globalThis.fetch = lifecycleCloud({ folder: 'notes/beta.assets' }).fetch;
       },
     },
     {
       route: 'cloud',
       arrange: () => {
-        window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/notes/beta`);
+        window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/notes/beta.md`);
         globalThis.fetch = lifecycleCloud({ folder: 'notes/beta.assets' }).fetch;
       },
     },
@@ -955,16 +959,16 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
     'on the $route route, the page re-derived from its Markdown still embeds its own file',
     async ({ route, arrange }) => {
       arrange();
-      const editor = mountUploadEditor('notes/beta');
+      const editor = mountUploadEditor('notes/beta.md');
 
       await uploadAndInsert(pdf('Untitled.pdf'), editor, editor.state.selection.from);
 
       expect(errors).toEqual([]);
-      expect(liveFileSources(editor, 'notes/beta')).toEqual(['/notes/beta.assets/Untitled.pdf']);
+      expect(liveFileSources(editor, 'notes/beta.md')).toEqual(['/notes/beta.assets/Untitled.pdf']);
       expect(
         rederivedFileSources(
           markdownOf(editor),
-          'notes/beta',
+          'notes/beta.md',
           ['notes/alpha.assets/Untitled.pdf', 'notes/beta.assets/Untitled.pdf'],
           route,
         ),
@@ -978,7 +982,7 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
     {
       label: 'a page named C# plan',
       reloadHost: 'local',
-      page: 'notes/C# plan',
+      page: 'notes/C# plan.md',
       file: 'report.pdf',
       sibling: 'notes/B# plan.assets/report.pdf',
       arrange: () => {
@@ -989,7 +993,7 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
     {
       label: 'a page named Why?',
       reloadHost: 'local',
-      page: 'notes/Why?',
+      page: 'notes/Why?.md',
       file: 'report.pdf',
       sibling: 'notes/How?.assets/report.pdf',
       arrange: () => {
@@ -999,12 +1003,12 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
     },
     {
       label: 'a cloud file named Is this right?.pdf',
-      page: 'notes/beta',
+      page: 'notes/beta.md',
       reloadHost: 'cloud',
       file: 'Is this right?.pdf',
       sibling: 'notes/alpha.assets/Is this right?.pdf',
       arrange: () => {
-        window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/notes/beta`);
+        window.history.replaceState(null, '', `${BRAIN_PATHNAME}#/notes/beta.md`);
         globalThis.fetch = lifecycleCloud({ folder: 'notes/beta.assets' }).fetch;
       },
     },
@@ -1020,7 +1024,7 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
     async ({ page, file, sibling, reloadHost, arrange }) => {
       arrange();
       const editor = mountUploadEditor(page);
-      const stored = `${page}.assets/${file}`;
+      const stored = `${page.slice(0, page.length - pageExtensionOf(page).length)}.assets/${file}`;
 
       await uploadAndInsert(pdf(file), editor, editor.state.selection.from);
 
@@ -1039,7 +1043,7 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
     host = daemon;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     daemon.answer({ ok: true, path: 'notes/gamma.assets/report.pdf', deduped: false });
-    const editor = mountUploadEditor('notes/gamma');
+    const editor = mountUploadEditor('notes/gamma.md');
 
     const done = uploadAndInsert(pdf('report.pdf'), editor, editor.state.selection.from);
     for (let turn = 0; turn < 50 && daemon.statusListenerCount() === 0; turn++) {
@@ -1048,7 +1052,7 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
     expect(daemon.statusListenerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(CLOUD_ASSET_LINK_WAIT_MS);
     await done;
-    expect(liveFileSources(editor, 'notes/gamma')).toEqual(['/notes/gamma.assets/report.pdf']);
+    expect(liveFileSources(editor, 'notes/gamma.md')).toEqual(['/notes/gamma.assets/report.pdf']);
 
     daemon.emit({
       kind: 'settled',
@@ -1056,14 +1060,16 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
       finalPath: 'notes/gamma.assets/report-1.pdf',
     });
     await vi.waitFor(() =>
-      expect(liveFileSources(editor, 'notes/gamma')).toEqual(['/notes/gamma.assets/report-1.pdf']),
+      expect(liveFileSources(editor, 'notes/gamma.md')).toEqual([
+        '/notes/gamma.assets/report-1.pdf',
+      ]),
     );
 
     expect(errors).toEqual([]);
     expect(
       rederivedFileSources(
         markdownOf(editor),
-        'notes/gamma',
+        'notes/gamma.md',
         ['notes/delta.assets/report-1.pdf', 'notes/gamma.assets/report-1.pdf'],
         'cloud',
       ),
@@ -1112,9 +1118,9 @@ describe('a file uploaded to the content root while a same-named file sits in th
   const csv = (name: string) => new File(['a,b\n1,2\n'], name, { type: 'text/csv' });
 
   test.each([
-    { route: 'local', page: 'notes/plan', file: () => pdf('report.pdf'), name: 'report.pdf' },
-    { route: 'cloud', page: 'notes/plan', file: () => pdf('report.pdf'), name: 'report.pdf' },
-    { route: 'local', page: 'notes/deep/plan', file: () => csv('data.csv'), name: 'data.csv' },
+    { route: 'local', page: 'notes/plan.md', file: () => pdf('report.pdf'), name: 'report.pdf' },
+    { route: 'cloud', page: 'notes/plan.md', file: () => pdf('report.pdf'), name: 'report.pdf' },
+    { route: 'local', page: 'notes/deep/plan.md', file: () => csv('data.csv'), name: 'data.csv' },
   ] satisfies { route: ReloadHost; page: string; file: () => File; name: string }[])(
     'on the $route route, $name uploaded from $page reopens as a plain link to the root file',
     async ({ route, page, file, name }) => {
@@ -1129,7 +1135,7 @@ describe('a file uploaded to the content root while a same-named file sits in th
     desktopHost = installDesktopCloudHost({ bound: true });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     desktopHost.answer({ ok: true, path: 'report.pdf', deduped: false });
-    const editor = mountUploadEditor('notes/plan');
+    const editor = mountUploadEditor('notes/plan.md');
 
     const done = uploadAndInsert(pdf('report.pdf'), editor, editor.state.selection.from);
     for (let turn = 0; turn < 50 && desktopHost.statusListenerCount() === 0; turn++) {
@@ -1143,7 +1149,7 @@ describe('a file uploaded to the content root while a same-named file sits in th
     const markdown = markdownOf(editor);
     editor.destroy();
     expect(
-      reopenedLinks(markdown, 'notes/plan', ['report.pdf', 'notes/report.pdf'], 'cloud'),
+      reopenedLinks(markdown, 'notes/plan.md', ['report.pdf', 'notes/report.pdf'], 'cloud'),
     ).toEqual([{ as: 'link', file: '/report.pdf' }]);
   });
 
@@ -1151,7 +1157,7 @@ describe('a file uploaded to the content root while a same-named file sits in th
     'on the $route route, a root-level page still saves a file card for its root upload',
     async ({ route }) => {
       expect(
-        await uploadReopened(route, 'plan', pdf('report.pdf'), 'report.pdf', [
+        await uploadReopened(route, 'plan.md', pdf('report.pdf'), 'report.pdf', [
           'report.pdf',
           'notes/report.pdf',
         ]),
@@ -1165,7 +1171,7 @@ describe('a file uploaded to the content root while a same-named file sits in th
       expect(
         await uploadReopened(
           route,
-          'notes/plan',
+          'notes/plan.md',
           pdf('report.pdf'),
           'notes/plan.assets/report.pdf',
           ['report.pdf', 'notes/plan.assets/report.pdf'],
@@ -1204,7 +1210,7 @@ describe('a file uploaded to the content root while a same-named file sits in th
     'on the $route route, $name uploaded to the content root from notes/plan still embeds the root media',
     async ({ route, file, name, as }) => {
       expect(
-        await uploadReopened(route, 'notes/plan', file(), name, [name, `notes/${name}`]),
+        await uploadReopened(route, 'notes/plan.md', file(), name, [name, `notes/${name}`]),
       ).toEqual([{ as, file: `/${name}` }]);
     },
   );

@@ -33,7 +33,6 @@ describe('sidebar drag payload', () => {
       {
         v: 2,
         kind: 'doc',
-        docName: 'guides/setup',
         path: storedDocumentPath('guides/setup.md'),
         size: null,
       },
@@ -56,12 +55,11 @@ describe('sidebar drag payload', () => {
         serializeSidebarDragPayload({
           v: 2,
           kind: 'doc',
-          docName: 'guides/setup',
           path: storedDocumentPath('guides/setup.md'),
           size: 12,
         }),
       ),
-    ).toEqual({ v: 2, kind: 'doc', docName: 'guides/setup', path: 'guides/setup.md', size: 12 });
+    ).toEqual({ v: 2, kind: 'doc', path: 'guides/setup.md', size: 12 });
   });
 
   test('refuses a version 1 payload and a page payload without a file path', () => {
@@ -70,8 +68,8 @@ describe('sidebar drag payload', () => {
       { v: 1, kind: 'doc', docName: 'guides/setup', path: 'guides/setup.md', size: null },
       { v: 1, kind: 'folder', folderPath: 'notes' },
       { v: 1, kind: 'asset', assetPath: 'media/cat.png', mediaKind: 'image' },
-      { v: 2, kind: 'doc', docName: 'guides/setup', size: null },
-      { v: 2, kind: 'doc', docName: 'guides/setup', path: '', size: null },
+      { v: 2, kind: 'doc', size: null },
+      { v: 2, kind: 'doc', path: '', size: null },
     ]) {
       expect(
         parseSidebarDragPayload(dataTransfer({ [OK_SIDEBAR_DRAG_MIME]: JSON.stringify(payload) })),
@@ -84,19 +82,6 @@ describe('sidebar drag payload', () => {
     expect(parseSidebarDragPayload(undefined)).toBeNull();
     expect(parseSidebarDragPayload(dataTransfer({ 'text/plain': 'notes/Intro.md' }))).toBeNull();
     expect(parseSidebarDragPayload(dataTransfer({ [OK_SIDEBAR_DRAG_MIME]: '{' }))).toBeNull();
-    expect(
-      parseSidebarDragPayload(
-        dataTransfer({
-          [OK_SIDEBAR_DRAG_MIME]: JSON.stringify({
-            v: 2,
-            kind: 'doc',
-            docName: '',
-            path: '.md',
-            size: 100,
-          }),
-        }),
-      ),
-    ).toBeNull();
     expect(
       parseSidebarDragPayload(
         dataTransfer({
@@ -140,12 +125,11 @@ describe('navigationForSidebarDragPayload', () => {
       navigationForSidebarDragPayload({
         v: 2,
         kind: 'doc',
-        docName: 'notes/Intro',
         path: storedDocumentPath('notes/Intro.mdx'),
         size: 100,
       }),
     ).toEqual({
-      target: { kind: 'doc', target: 'notes/Intro', docName: 'notes/Intro' },
+      target: { kind: 'doc', target: 'notes/Intro.mdx', docName: 'notes/Intro.mdx' },
       hash: '#/notes/Intro.mdx',
     });
   });
@@ -154,7 +138,6 @@ describe('navigationForSidebarDragPayload', () => {
     const result = navigationForSidebarDragPayload({
       v: 2,
       kind: 'doc',
-      docName: 'huge',
       path: storedDocumentPath('huge.md'),
       size: DOCUMENT_OPEN_BYTE_LIMIT + 1,
     });
@@ -166,12 +149,11 @@ describe('navigationForSidebarDragPayload', () => {
     const result = navigationForSidebarDragPayload({
       v: 2,
       kind: 'doc',
-      docName: 'limit',
       path: storedDocumentPath('limit.md'),
       size: DOCUMENT_OPEN_BYTE_LIMIT,
     });
     expect(result).toEqual({
-      target: { kind: 'doc', target: 'limit', docName: 'limit' },
+      target: { kind: 'doc', target: 'limit.md', docName: 'limit.md' },
       hash: '#/limit.md',
     });
   });

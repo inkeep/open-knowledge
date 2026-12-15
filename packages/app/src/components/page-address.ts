@@ -1,8 +1,11 @@
 import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
-import { DEFAULT_DOC_EXTENSION } from '@inkeep/openknowledge-core/constants/doc-extensions';
+import {
+  DEFAULT_DOC_EXTENSION,
+  wikiLinkStem,
+} from '@inkeep/openknowledge-core/constants/doc-extensions';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocumentIndex } from '@/editor/document-index';
-import { docPathFromHash, filePathToDocName, pageNameFromHash } from '@/lib/doc-hash';
+import { docPathFromHash, pageNameFromHash } from '@/lib/doc-hash';
 import { parseBrainSkillContentDocName } from '@/lib/managed-artifact-doc-name';
 import {
   downgradeFolderIndexForHashNav,
@@ -27,7 +30,7 @@ export type PageAddressRoute =
 
 export type PageAddress =
   | { readonly kind: 'open'; readonly target: ResolvedContentTarget }
-  | { readonly kind: 'create'; readonly docName: string }
+  | { readonly kind: 'create'; readonly path: DocumentPath }
   | { readonly kind: 'not-found' }
   | { readonly kind: 'awaiting-listing' };
 
@@ -64,25 +67,29 @@ function openFolder(folderPath: string): PageAddress {
   return { kind: 'open', target: { kind: 'folder', target: folderPath, folderPath } };
 }
 
-export function newPageNameAt(path: DocumentPath): string | null {
-  if (!path.endsWith(DEFAULT_DOC_EXTENSION)) return null;
-  const docName = path.slice(0, -DEFAULT_DOC_EXTENSION.length);
-  return docName === '' || docName.endsWith('/') ? null : docName;
+function namesPage(path: DocumentPath): boolean {
+  const stem = wikiLinkStem(path);
+  return stem !== path && stem !== '' && !stem.endsWith('/');
+}
+
+export function newPagePathAt(path: DocumentPath): DocumentPath | null {
+  return path.endsWith(DEFAULT_DOC_EXTENSION) && namesPage(path) ? path : null;
 }
 
 export function pageNameAtAddress(hash: string, index: DocumentIndex): string | null {
   const listed = pageNameFromHash(hash, index);
   if (listed !== null) return listed;
   const path = docPathFromHash(hash);
-  return path === null ? null : newPageNameAt(path);
+  return path === null ? null : newPagePathAt(path);
 }
 
 function pageToCreateAt(path: DocumentPath, listing: PageAddressListing): PageAddress {
-  const docName = newPageNameAt(path);
-  if (docName === null || listing.index.pathOf(docName) !== undefined) return NOT_FOUND;
-  const taken = resolveNavigationTarget(docName, listing);
-  if (taken.kind !== 'missing' || taken.target !== docName) return NOT_FOUND;
-  return { kind: 'create', docName };
+  const pagePath = newPagePathAt(path);
+  if (pagePath === null) return NOT_FOUND;
+  const linkText = wikiLinkStem(pagePath);
+  const taken = resolveNavigationTarget(linkText, listing);
+  if (taken.kind !== 'missing' || taken.target !== linkText) return NOT_FOUND;
+  return { kind: 'create', path: pagePath };
 }
 
 function resolveAgainstListing(
@@ -99,11 +106,15 @@ function resolveAgainstListing(
   return canCreate ? pageToCreateAt(route.path, listing) : NOT_FOUND;
 }
 
+function stemListed(path: DocumentPath, listing: PageAddressListing): boolean {
+  const stem = wikiLinkStem(path);
+  for (const listed of listing.index.paths.values()) if (wikiLinkStem(listed) === stem) return true;
+  return false;
+}
+
 function unlistedPageAt(path: DocumentPath, listing: PageAddressListing): PageAddress {
-  const docName = filePathToDocName(path);
-  if (docName === path || docName === '' || listing.index.pathOf(docName) !== undefined)
-    return AWAITING_LISTING;
-  return { kind: 'open', target: { kind: 'doc', target: docName, docName } };
+  if (!namesPage(path) || stemListed(path, listing)) return AWAITING_LISTING;
+  return { kind: 'open', target: { kind: 'doc', target: path, docName: path } };
 }
 
 export function resolvePageAddress(

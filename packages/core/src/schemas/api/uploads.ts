@@ -327,7 +327,7 @@ export const NewUploadTargetSchema = refusingFolderWithPlacement(
       .optional()
       .meta({
         description:
-          'Full path of the page the file belongs to, from the brain root, such as `notes/plan.md`. Defaults to the brain root.',
+          'Full path of the page the file belongs to, from the brain root, such as `notes/plan.md`. A path naming no page answers `404`, unless `folder` or `placement: parent_dir` places the file. Defaults to the brain root.',
       }),
     placement: UploadPlacementSchema.optional().meta({
       description:
@@ -664,6 +664,7 @@ export const UPLOAD_PROBLEM_TYPES = [
   'urn:openknowledge:error:asset-uploading',
   'urn:openknowledge:error:asset-not-ready',
   'urn:openknowledge:error:asset-not-found',
+  'urn:openknowledge:error:doc-not-found',
   'urn:openknowledge:error:asset-name-refused',
   'urn:openknowledge:error:name-collision',
   'urn:openknowledge:error:asset-precondition-failed',
@@ -682,6 +683,10 @@ export const UPLOAD_PROBLEM_TYPES = [
   'urn:openknowledge:error:brain-open-failed',
 ] as const satisfies readonly ProblemType[];
 export type UploadProblemType = (typeof UPLOAD_PROBLEM_TYPES)[number];
+
+export function uploadParentNotFoundMessage(parentDocName: string): string {
+  return `No document exists at \`${parentDocName}\`. Name the parent document by its full path.`;
+}
 
 export const UPLOAD_PROBLEM_TITLES: Readonly<Record<UploadLifecycleProblemType, string>> = {
   'urn:openknowledge:error:invalid-request': 'The upload request is malformed.',
@@ -703,6 +708,7 @@ export const UPLOAD_PROBLEM_TITLES: Readonly<Record<UploadLifecycleProblemType, 
   'urn:openknowledge:error:asset-not-ready':
     'The file is still uploading or its upload did not finish.',
   'urn:openknowledge:error:asset-not-found': 'Asset not found.',
+  'urn:openknowledge:error:doc-not-found': 'The parent document does not exist.',
   'urn:openknowledge:error:asset-name-refused':
     'The file name cannot be used in the destination folder.',
   'urn:openknowledge:error:name-collision':

@@ -6,6 +6,7 @@ import {
   parseDeviceBrainId,
 } from '@inkeep/openknowledge-core/names';
 import { toWikiLinkSlug } from '@inkeep/openknowledge-core/utils/slug';
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { getSchema } from '@tiptap/core';
 import { afterEach, describe, expect, test } from 'vitest';
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
@@ -46,7 +47,7 @@ function wikiLink(target: string) {
 
 function listPages(...docNames: string[]): void {
   setPageListCache({
-    pages: new Set(docNames),
+    pages: createTargetNamespace('document', docNames),
     folderPaths: new Set(['guides']),
     pagesBySlug: buildPagesBySlugIndex(docNames, toWikiLinkSlug),
     pagesByBasename: buildPagesByBasenameIndex(docNames, toWikiLinkSlug),
@@ -239,13 +240,13 @@ describe('classifyContextMenuTarget on files and links', () => {
     ).toBeNull();
   });
 
-  test('a wiki link targets the linked markdown document', () => {
-    listPages('guides/install');
-    expect(classifyContextMenuTarget(wikiLink('guides/install'), 'docs/readme')).toEqual({
+  test('a wiki link targets the path of the linked markdown document', () => {
+    listPages('guides/install.mdx');
+    expect(classifyContextMenuTarget(wikiLink('guides/install'), 'docs/readme.md')).toEqual({
       kind: 'wiki-link',
-      relPath: 'guides/install.md',
+      relPath: 'guides/install.mdx',
       title: 'guides/install',
-      docName: 'guides/install',
+      docName: 'guides/install.mdx',
     });
   });
 
@@ -254,32 +255,32 @@ describe('classifyContextMenuTarget on files and links', () => {
     ['its markdown file name', 'guides/install.md'],
     ['a slug of its name', 'Guides/Install'],
   ])('a wiki link naming the document by %s carries the document its click opens', (_, target) => {
-    listPages('guides/install');
-    expect(classifyContextMenuTarget(wikiLink(target), 'docs/readme')).toMatchObject({
+    listPages('guides/install.md');
+    expect(classifyContextMenuTarget(wikiLink(target), 'docs/readme.md')).toMatchObject({
       kind: 'wiki-link',
       title: target,
-      docName: 'guides/install',
+      docName: 'guides/install.md',
     });
   });
 
   test('a wiki link to a folder with an index page carries the index page its click opens', () => {
-    listPages('guides/index', 'guides/install');
-    expect(classifyContextMenuTarget(wikiLink('guides'), 'docs/readme')).toEqual({
+    listPages('guides/index.md', 'guides/install.md');
+    expect(classifyContextMenuTarget(wikiLink('guides'), 'docs/readme.md')).toEqual({
       kind: 'wiki-link',
-      relPath: 'guides.md',
+      relPath: 'guides/index.md',
       title: 'guides',
-      docName: 'guides/index',
+      docName: 'guides/index.md',
     });
   });
 
   test('a wiki link to no document carries no document, before or after the page list loads', () => {
-    expect(classifyContextMenuTarget(wikiLink('guides/install'), 'docs/readme')).toMatchObject({
+    expect(classifyContextMenuTarget(wikiLink('guides/install'), 'docs/readme.md')).toMatchObject({
       docName: null,
     });
-    listPages('guides/install');
-    expect(classifyContextMenuTarget(wikiLink('missing page'), 'docs/readme')).toEqual({
+    listPages('guides/install.md');
+    expect(classifyContextMenuTarget(wikiLink('missing page'), 'docs/readme.md')).toEqual({
       kind: 'wiki-link',
-      relPath: 'missing page.md',
+      relPath: 'missing page',
       title: 'missing page',
       docName: null,
     });

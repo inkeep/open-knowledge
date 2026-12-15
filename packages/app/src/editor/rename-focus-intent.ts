@@ -1,9 +1,8 @@
+import { parseDocRoute } from '@inkeep/openknowledge-core/doc-route';
 import type { RenamedDocMapping } from '@inkeep/openknowledge-core/schemas/api';
 import { currentRoute, subscribeRoute } from '@/lib/app-route';
-import { docNameFromHash } from '@/lib/doc-hash';
 import { getEditorForDoc } from './active-editor';
 import { type FullPageCmEntry, getFullPageCmEntryForDoc } from './full-page-cm-views';
-import { currentDocumentIndex } from './page-list-cache';
 import { type HeldInput, heldKeyInput, replayIntoProseMirror } from './rename-focus-held-input';
 import { getEditorView } from './utils/get-editor-view';
 
@@ -209,7 +208,13 @@ function onNavigationKeyDown(event: KeyboardEvent): void {
 
 function onHashChange(): void {
   if (!pending) return;
-  const docName = docNameFromHash(currentRoute(), currentDocumentIndex());
+  const route = parseDocRoute(currentRoute());
+  const docName =
+    route?.kind === 'doc'
+      ? route.path
+      : route?.kind === 'artifact' || route?.kind === 'skills'
+        ? route.docName
+        : undefined;
   if (docName !== pending.fromDocName && docName !== pending.toDocName) {
     cancelRenameFocusIntent();
   }
@@ -332,7 +337,7 @@ export function resolveExplicitRenameFocus(
 ): void {
   if (pending?.reason !== 'explicit-ui') return;
   if (expectedGeneration !== undefined && pending.generation !== expectedGeneration) return;
-  const target = renamed.find((entry) => entry.fromDocName === pending?.fromDocName)?.toDocName;
+  const target = renamed.find((entry) => entry.fromPath === pending?.fromDocName)?.toPath;
   if (!target) {
     cancelRenameFocusIntent();
     return;

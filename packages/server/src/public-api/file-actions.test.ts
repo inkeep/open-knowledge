@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Document } from '@hocuspocus/server';
 import { pageGrowthLimitDetail } from '@inkeep/openknowledge-core/constants/document-open';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
 import { DocumentClosingError } from '../agent-sessions.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { corpusOf, head } from '../brain-asset-reference.test-helper.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import type { KnownDocumentItem } from '../document-listing.ts';
 import { INTERNAL_BUNDLE_SKILL_NAMES } from '../skill-bundles.ts';
 import { type DocId, parseDocId } from '../storage/doc-id.ts';
@@ -28,23 +28,20 @@ const resolved = async () => ({
 
 const GRAPH: readonly FolderNode[] = [
   { path: '', childFolders: ['notes'], docs: [] },
-  { path: 'notes', childFolders: [], docs: ['notes/plan'] },
+  { path: 'notes', childFolders: [], docs: [storedDocumentPath('notes/plan.md')] },
 ];
 
 function brainWithPlan() {
   const id = parseDocId(randomUUID());
-  const docExtensions = createDocExtensions();
-  docExtensions.registerDocExtension('notes/plan', '.md');
-  const names = new Map<DocId, string>([[id, 'notes/plan']]);
+  const names = new Map<DocId, string>([[id, 'notes/plan.md']]);
   const item = { kind: 'document', id, path: 'notes/plan.md' } as unknown as KnownDocumentItem;
-  const documentItem = async (docName: string) => (docName === 'notes/plan' ? item : undefined);
+  const documentItem = async (path: string) => (path === 'notes/plan.md' ? item : undefined);
   const registry = {
     folderGraph: () => GRAPH,
-    idForName: (name: string) => (name === 'notes/plan' ? id : undefined),
-    pathForId: () => undefined,
-    nameForId: (docId: DocId) => names.get(docId),
+    idForPath: (path: string) => (path === 'notes/plan.md' ? id : undefined),
+    pathForId: (docId: DocId) => names.get(docId),
   };
-  return { id, names, docExtensions, documentItem, registry };
+  return { id, names, documentItem, registry };
 }
 
 function fileActionsApi(options: Omit<BrainFileActionsPublicApiOptions, 'projectId'>) {
@@ -62,7 +59,6 @@ const json = (method: string, body: unknown): RequestInit => ({
 test('duplicating an oversized document reports its byte limit without creating a copy', async () => {
   const brain = brainWithPlan();
   const application = {
-    docExtensions: brain.docExtensions,
     readOnlySkillNames: INTERNAL_BUNDLE_SKILL_NAMES,
     docRegistry: brain.registry,
     duplicatePath: async () => ({
@@ -87,7 +83,6 @@ test('a keyed move whose moved document cannot be read back answers committed, a
   const brain = brainWithPlan();
   const renames: DocRenameRequest[] = [];
   const application = {
-    docExtensions: brain.docExtensions,
     readOnlySkillNames: INTERNAL_BUNDLE_SKILL_NAMES,
     docRegistry: brain.registry,
     renameDocuments: async (request: DocRenameRequest) => {
@@ -112,7 +107,7 @@ test('a keyed move whose moved document cannot be read back answers committed, a
     body: firstBody,
   });
   expect(renames.map(({ from, to }) => ({ from, to }))).toEqual([
-    { from: 'notes/plan', to: 'notes/roadmap' },
+    { from: 'notes/plan.md', to: 'notes/roadmap.md' },
   ]);
 });
 
@@ -120,12 +115,11 @@ test('a delete whose trash entry cannot be read after the delete landed answers 
   const brain = brainWithPlan();
   const deleted: string[] = [];
   const application = {
-    docExtensions: brain.docExtensions,
     readOnlySkillNames: INTERNAL_BUNDLE_SKILL_NAMES,
     docRegistry: brain.registry,
-    deleteDocuments: async ({ name }: { readonly name: string }) => {
-      deleted.push(name);
-      return { ok: true, deleted: [{ name }], trashEntryId: 'entry-1' };
+    deleteDocuments: async ({ path }: { readonly path: string }) => {
+      deleted.push(path);
+      return { ok: true, deleted: [{ path }], trashEntryId: 'entry-1' };
     },
   } as unknown as BrainApplication;
   const catalogTrash = {
@@ -149,40 +143,36 @@ test('a delete whose trash entry cannot be read after the delete landed answers 
     },
   });
   expect(body.data).not.toHaveProperty('trashEntryId');
-  expect(deleted).toEqual(['notes/plan']);
+  expect(deleted).toEqual(['notes/plan.md']);
 });
 
 test('a move names each linking page by its ID: a page renamed since the rewrite at its new path, and a page deleted since not at all, even when another page took its name', async () => {
   const [planId, indexId, homeId, otherId] = [1, 2, 3, 4].map(() => parseDocId(randomUUID()));
-  const docExtensions = createDocExtensions();
-  docExtensions.registerDocExtension('notes/plan', '.md');
   const names = new Map<DocId, string>([
-    [planId, 'notes/plan'],
-    [indexId, 'index'],
-    [homeId, 'home'],
+    [planId, 'notes/plan.md'],
+    [indexId, 'index.md'],
+    [homeId, 'home.md'],
   ]);
-  const idForName = (name: string) => [...names].find(([, held]) => held === name)?.[0];
-  const itemOf = (id: DocId, docName: string) =>
+  const idForPath = (path: string) => [...names].find(([, held]) => held === path)?.[0];
+  const itemOf = (id: DocId, path: string) =>
     ({
       kind: 'document',
       id,
-      path: `${docName}.md`,
+      path,
       createdAt: '2026-12-11T00:00:00.000Z',
       updatedAt: '2026-12-11T00:00:00.000Z',
-      title: docName,
+      title: path,
       documentType: 'markdown',
       size: 1,
       version: 'e1.1',
       executable: false,
     }) as unknown as KnownDocumentItem;
   const application = {
-    docExtensions,
     readOnlySkillNames: INTERNAL_BUNDLE_SKILL_NAMES,
     docRegistry: {
       folderGraph: () => GRAPH,
-      idForName,
-      pathForId: () => undefined,
-      nameForId: (docId: DocId) => names.get(docId),
+      idForPath,
+      pathForId: (docId: DocId) => names.get(docId),
     },
     renameDocuments: async (request: DocRenameRequest) => {
       names.set(planId, request.to);
@@ -191,22 +181,22 @@ test('a move names each linking page by its ID: a page renamed since the rewrite
         renamed: [{ id: planId, from: request.from, to: request.to }],
         links: {
           rewritten: [
-            { docName: 'index', rewrites: 1 },
-            { docName: 'home', rewrites: 1 },
+            { docName: 'index.md', rewrites: 1 },
+            { docName: 'home.md', rewrites: 1 },
           ],
           skipped: [],
         },
       };
     },
   } as unknown as BrainApplication;
-  const documentItem = async (docName: string) => {
-    if (docName === 'notes/roadmap') {
-      names.set(indexId, 'start');
+  const documentItem = async (path: string) => {
+    if (path === 'notes/roadmap.md') {
+      names.set(indexId, 'start.md');
       names.delete(homeId);
-      names.set(otherId, 'home');
+      names.set(otherId, 'home.md');
     }
-    const id = idForName(docName);
-    return id === undefined ? undefined : itemOf(id, docName);
+    const id = idForPath(path);
+    return id === undefined ? undefined : itemOf(id, path);
   };
   const send = fileActionsApi({ application, documentItem });
 
@@ -238,11 +228,18 @@ function strandingAssetMove(refuseSecond: () => Error) {
         { path: 'img/beach.png', ext: '.png', byteLength: 1, updatedAt: 0, contentModifiedAt: 0 },
       ],
     },
-    { path: 'notes', childFolders: [], docs: ['notes/first', 'notes/second'] },
+    {
+      path: 'notes',
+      childFolders: [],
+      docs: [storedDocumentPath('notes/first.md'), storedDocumentPath('notes/second.md')],
+    },
   ];
   const corpus = corpusOf(
-    [head('notes/first', '![x](/img/beach.png)'), head('notes/second', '![x](/img/beach.png)')],
-    { 'notes/first': '![x](/img/beach.png)', 'notes/second': '![x](/img/beach.png)' },
+    [
+      head('notes/first.md', '![x](/img/beach.png)'),
+      head('notes/second.md', '![x](/img/beach.png)'),
+    ],
+    { 'notes/first.md': '![x](/img/beach.png)', 'notes/second.md': '![x](/img/beach.png)' },
   );
   const live = corpus.hocuspocus.documents;
   const getSession = async (docName: string) => {
@@ -252,11 +249,10 @@ function strandingAssetMove(refuseSecond: () => Error) {
   };
   const recordRenames: { fromPath: string; toPath: string }[] = [];
   const application = {
-    docExtensions: createDocExtensions(),
     readOnlySkillNames: INTERNAL_BUNDLE_SKILL_NAMES,
     docRegistry: {
       folderGraph: () => graph,
-      idForName: () => undefined,
+      idForPath: () => undefined,
       pathForId: () => undefined,
       renameAssetRecord: async ({ fromPath, toPath }: AssetRecordRenameRequest) => {
         recordRenames.push({ fromPath, toPath });
@@ -272,11 +268,11 @@ function strandingAssetMove(refuseSecond: () => Error) {
     },
     writeContent: async (
       session: Awaited<ReturnType<typeof getSession>>,
-      docName: string,
+      path: string,
       _attribution: unknown,
       mutate: (document: Document) => void,
     ) => {
-      if (docName === 'notes/second') throw refuseSecond();
+      if (path === 'notes/second.md') throw refuseSecond();
       mutate(session.dc.document);
     },
   } as unknown as BrainApplication;
@@ -312,7 +308,7 @@ test('an asset move refused for size on its second linking page answers 413 with
     { fromPath: 'img/beach.png', toPath: 'img/dusk.png' },
     { fromPath: 'img/dusk.png', toPath: 'img/beach.png' },
   ]);
-  expect(live.get('notes/first')?.getText('source').toString()).toBe('![x](/img/dusk.png)');
+  expect(live.get('notes/first.md')?.getText('source').toString()).toBe('![x](/img/dusk.png)');
   expect({ status: answer.status, code: body.code, data: body.data }).toEqual({
     status: 413,
     code: 'PAYLOAD_TOO_LARGE',
@@ -321,14 +317,14 @@ test('an asset move refused for size on its second linking page answers 413 with
       bytes: 700,
       maxBytes: 512,
       assetPath: 'img/beach.png',
-      strandedDocs: ['notes/first'],
+      strandedDocs: ['notes/first.md'],
     },
   });
 });
 
 test('a keyed asset move that stranded a linking page replays its answer for the same key, without retry guidance', async () => {
   const { assetId, recordRenames, send } = strandingAssetMove(
-    () => new DocumentClosingError('notes/second'),
+    () => new DocumentClosingError('notes/second.md'),
   );
   const idempotencyKey = randomUUID();
   const move = async () => {
@@ -347,7 +343,7 @@ test('a keyed asset move that stranded a linking page replays its answer for the
   const stranded = {
     status: 429,
     code: 'BRAIN_BUSY',
-    strandedDocs: ['notes/first'],
+    strandedDocs: ['notes/first.md'],
     retryAfter: null,
   };
 

@@ -1,3 +1,4 @@
+import { wikiLinkStem } from '../constants/doc-extensions.ts';
 import {
   compareSpellings,
   type IdentityKey,
@@ -23,6 +24,10 @@ export interface MutableTargetNamespace<K extends TargetKind> extends TargetName
   clear(): void;
 }
 
+function spellingKey<K extends TargetKind>(kind: K, spelling: string): IdentityKey<K> {
+  return identityKey(kind, kind === 'document' ? wikiLinkStem(spelling) : spelling);
+}
+
 const TARGET_NAMESPACE_BRAND = Symbol.for('@inkeep/openknowledge-core/target-namespace');
 
 class SpellingIndexedNamespace<K extends TargetKind>
@@ -42,7 +47,7 @@ class SpellingIndexedNamespace<K extends TargetKind>
   override add(name: string): this {
     if (super.has(name)) return this;
     super.add(name);
-    const key = identityKey(this.kind, name);
+    const key = spellingKey(this.kind, name);
     const bucket = this.byKey.get(key);
     if (bucket === undefined) {
       this.byKey.set(key, [name]);
@@ -56,7 +61,7 @@ class SpellingIndexedNamespace<K extends TargetKind>
 
   override delete(name: string): boolean {
     if (!super.delete(name)) return false;
-    const key = identityKey(this.kind, name);
+    const key = spellingKey(this.kind, name);
     const bucket = this.byKey.get(key);
     if (bucket === undefined) return true;
     bucket.splice(bucket.indexOf(name), 1);
@@ -71,7 +76,7 @@ class SpellingIndexedNamespace<K extends TargetKind>
 
   lookup(spelling: string): TargetMatch {
     if (super.has(spelling)) return { kind: 'exact', name: spelling };
-    const bucket = this.byKey.get(identityKey(this.kind, spelling));
+    const bucket = this.byKey.get(spellingKey(this.kind, spelling));
     if (bucket === undefined) return { kind: 'absent' };
     const name = bucket[0] as string;
     return bucket.length === 1
@@ -81,7 +86,7 @@ class SpellingIndexedNamespace<K extends TargetKind>
 
   resolve(spelling: string): string | undefined {
     if (super.has(spelling)) return spelling;
-    return this.byKey.get(identityKey(this.kind, spelling))?.[0];
+    return this.byKey.get(spellingKey(this.kind, spelling))?.[0];
   }
 }
 

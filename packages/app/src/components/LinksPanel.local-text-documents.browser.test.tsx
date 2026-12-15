@@ -168,7 +168,7 @@ describe('the Links tab of a local text document that pages link to', () => {
   );
 
   test('the same Links tab on a Markdown page lists its backlink', async () => {
-    renderLinksTab('target');
+    renderLinksTab('target.md');
 
     await waitFor(
       () =>
@@ -194,7 +194,7 @@ describe('the Links tab of a local text document that pages link to', () => {
   );
 
   test('the same sections say a Markdown page is no longer at this path once a listing refresh drops it', async () => {
-    renderLinksTab('target');
+    renderLinksTab('target.md');
     await waitFor(() => expect(linksTabState()).toEqual(settledLinksTab(['Page B'])), {
       timeout: SETTLED_PANEL_MS,
     });

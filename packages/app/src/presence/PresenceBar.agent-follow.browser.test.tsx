@@ -220,7 +220,7 @@ test('keeps following when a pending Studio address opens the same file in plain
     switchBrainScope(originalBrainScope);
   });
 
-  const reference = '.claude/skills/triage/references/checklist';
+  const reference = '.claude/skills/triage/references/checklist.md';
   const studioRoute = hashFromStudioDocName(reference);
   replaceRoute(studioRoute);
   await expect.poll(currentRoute).toBe(studioRoute);
@@ -231,7 +231,7 @@ test('keeps following when a pending Studio address opens the same file in plain
   await userEvent.click(screen.getByRole('button', { name: 'Follow Claude', pressed: false }));
   await expect.poll(() => pill()?.textContent).toBe('Following Claude');
 
-  const plainRoute = hashFromDocPath(storedDocumentPath(`${reference}.md`));
+  const plainRoute = hashFromDocPath(storedDocumentPath(reference));
   replaceRoute(plainRoute);
   await expect.poll(currentRoute).toBe(plainRoute);
   context.activeDocName = reference;
@@ -259,7 +259,7 @@ test('keeps following when a cold .mdx address opens its page after the follow s
   await userEvent.click(screen.getByRole('button', { name: 'Follow Claude', pressed: false }));
   await expect.poll(() => pill()?.textContent).toBe('Following Claude');
 
-  context.activeDocName = 'notes/draft';
+  context.activeDocName = 'notes/draft.mdx';
   rerender();
 
   awareness.setLocalStateField('agentPresence', { [AGENT_ID]: presence('plans') });

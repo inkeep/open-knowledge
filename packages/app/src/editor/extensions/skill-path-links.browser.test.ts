@@ -11,7 +11,7 @@ import { mountLightEditor } from '../editor-rig.test-helper.ts';
 import { __resetPageListCacheForTests } from '../page-list-cache';
 import { SkillPathLinks } from './skill-path-links.ts';
 
-const SKILL_DOC = '.claude/skills/foo/SKILL';
+const SKILL_DOC = '.claude/skills/foo/SKILL.md';
 
 const brain = vi.hoisted(() => ({ readSkills: async (): Promise<Response> => new Response() }));
 
@@ -94,7 +94,7 @@ describe('A skill name link in a skill document', () => {
       view: 'Studio',
       studio: true,
       name: 'triage',
-      hash: '#/__skills__/.claude/skills/triage/SKILL',
+      hash: '#/__skills__/.claude/skills/triage/SKILL.md',
     },
     { view: 'plain', studio: false, name: 'review', hash: '#/.claude/skills/review/SKILL.md' },
   ])(
@@ -129,9 +129,7 @@ describe('A skill name link in a skill document', () => {
       emitSkillsChanged();
       previousRead.resolve(emptySkillList());
       await vi.waitFor(() => expect(getSkillNameSnapshot()?.has(name)).toBe(true));
-      publishListedDocuments({
-        [`.claude/skills/${name}/SKILL`]: `.claude/skills/${name}/SKILL.md`,
-      });
+      publishListedDocuments([`.claude/skills/${name}/SKILL.md`]);
       onTestFinished(() => __resetPageListCacheForTests());
       publishStudioDocNames(new Set(studio ? [SKILL_DOC] : []));
       onTestFinished(() => publishStudioDocNames(new Set()));

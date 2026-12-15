@@ -975,7 +975,7 @@ test('the MCP upload tool places the file in an explicit folder', async () => {
   expect(await readFile(join(folder, 'figures', '2026', 'chart.png'))).toEqual(PNG);
 });
 
-test('a page named by its full path takes binary uploads and document imports into one attachment folder, and a bare page name is refused', async () => {
+test('a page named by its full path takes binary uploads and document imports into one attachment folder, and a bare page name or a page that does not exist is refused', async () => {
   const { folder, host } = await bootFolderWith({ 'notes/plan.md': '# Plan\n' });
 
   const bare = await mcpUpload(host, { name: 'bare.png', parentDocumentPath: 'notes/plan' });
@@ -984,6 +984,24 @@ test('a page named by its full path takes binary uploads and document imports in
   await expect(readFile(join(folder, 'notes', 'plan.assets', 'bare.png'))).rejects.toMatchObject({
     code: 'ENOENT',
   });
+
+  const missing = await mcpUpload(host, {
+    name: 'missing.png',
+    parentDocumentPath: 'notes/missing.md',
+  });
+  expect(missing.isError, JSON.stringify(missing)).toBe(true);
+  expect(JSON.stringify(missing)).toContain('No document exists at `notes/missing.md`');
+  await expect(readFile(join(folder, 'notes', 'missing.png'))).rejects.toThrow();
+  await expect(readFile(join(folder, 'notes', 'missing.assets', 'missing.png'))).rejects.toThrow();
+
+  const missingImport = await mcpUpload(
+    host,
+    { name: 'missing.md', parentDocumentPath: 'notes/missing.md' },
+    Buffer.from('# Missing\n'),
+  );
+  expect(missingImport.isError, JSON.stringify(missingImport)).toBe(true);
+  expect(JSON.stringify(missingImport)).toContain('No document exists at `notes/missing.md`');
+  await expect(readFile(join(folder, 'notes', 'missing.md'))).rejects.toThrow();
 
   const named = await mcpUpload(host, { name: 'named.png', parentDocumentPath: 'notes/plan.md' });
   expect(named.structuredContent, JSON.stringify(named)).toMatchObject({

@@ -8,6 +8,7 @@ import {
   rewriteCommentFileLinks,
   serializeCommentDraft,
 } from './mention-tokens.ts';
+import { CommentMentionSchema } from './v1-contract.ts';
 
 const userId = 'usr_7km2xp9qa4ls';
 
@@ -100,11 +101,11 @@ describe('agent mention tokens', () => {
       { kind: 'text', text: ' about ' },
       {
         kind: 'file',
+        format: 'markdown',
         text: '[Plan](/docs/plan.md)',
-        target: 'docs/plan',
+        target: 'docs/plan.md',
         alias: 'Plan',
         anchor: null,
-        extension: '.md',
       },
     ]);
   });
@@ -164,17 +165,17 @@ test('selected people need no visible at sign and file aliases survive edits', (
     commentMentionToken(userId),
   );
   const stored = serializeCommentDraft('Plan', [
-    { kind: 'file', target: 'docs/plan', alias: 'Plan', anchor: 'details', start: 0, end: 4 },
+    { kind: 'file', target: 'docs/plan.md', alias: 'Plan', anchor: 'details', start: 0, end: 4 },
   ]);
   expect(stored).toBe('[Plan](/docs/plan.md#details)');
   expect(parseCommentTokens(stored)).toEqual([
     {
       kind: 'file',
+      format: 'markdown',
       text: stored,
-      target: 'docs/plan',
+      target: 'docs/plan.md',
       alias: 'Plan',
       anchor: 'details',
-      extension: '.md',
     },
   ]);
   expect(parseCommentTokens(serializeCommentDraft('Literal [[docs/plan]]', []))).toEqual([
@@ -195,16 +196,16 @@ test('file aliases that resemble Markdown delimiters serialize and parse lossles
   ]) {
     const body = alias;
     const stored = serializeCommentDraft(body, [
-      { kind: 'file', target: 'docs/plan', alias, start: 0, end: body.length },
+      { kind: 'file', target: 'docs/plan.md', alias, start: 0, end: body.length },
     ]);
     expect(parseCommentTokens(stored)).toEqual([
       {
         kind: 'file',
+        format: 'markdown',
         text: stored,
-        target: 'docs/plan',
+        target: 'docs/plan.md',
         alias,
         anchor: null,
-        extension: '.md',
       },
     ]);
   }
@@ -213,16 +214,16 @@ test('file aliases that resemble Markdown delimiters serialize and parse lossles
   expect(parsed).toEqual([
     {
       kind: 'file',
+      format: 'markdown',
       text: source,
-      target: 'notes/real',
+      target: 'notes/real.md',
       alias: '_draft_',
       anchor: null,
-      extension: '.md',
     },
   ]);
   expect(
     serializeCommentDraft('_draft_', [
-      { kind: 'file', target: 'notes/real', alias: '_draft_', start: 0, end: 7 },
+      { kind: 'file', target: 'notes/real.md', alias: '_draft_', start: 0, end: 7 },
     ]),
   ).toBe('[\\_draft\\_](/notes/real.md)');
 });
@@ -283,7 +284,7 @@ test.each([
   const body = 'Plan';
   const mention = {
     kind: 'file' as const,
-    target: 'notes/a',
+    target: 'notes/a.md',
     alias: 'Plan',
     anchor,
     start: 0,
@@ -292,7 +293,7 @@ test.each([
   const stored = serializeCommentDraft(body, [mention]);
   expect(stored).toBe(`[Plan](/notes/a.md#${encoded})`);
   const parsed = parseCommentTokens(stored);
-  expect(parsed).toMatchObject([{ kind: 'file', target: 'notes/a', alias: 'Plan', anchor }]);
+  expect(parsed).toMatchObject([{ kind: 'file', target: 'notes/a.md', alias: 'Plan', anchor }]);
   if (parsed?.[0]?.kind !== 'file') throw new Error('Expected a parsed file mention');
   expect(serializeCommentDraft(body, [{ ...parsed[0], start: 0, end: body.length }])).toBe(stored);
 });
@@ -307,7 +308,7 @@ test('a malformed percent escape in a file anchor survives parsing and canonical
 });
 
 test('a lone surrogate in a file anchor becomes a well-formed character', () => {
-  const stored = commentFileToken('notes/a', 'Plan', 'Part\uD800');
+  const stored = commentFileToken('notes/a.md', 'Plan', 'Part\uD800');
   expect(stored).toBe('[Plan](/notes/a.md#Part%EF%BF%BD)');
   expect(parseCommentTokens(stored)).toMatchObject([{ kind: 'file', anchor: 'Part\uFFFD' }]);
 });
@@ -317,7 +318,7 @@ test('a wiki file token with a spaced anchor can be converted to Markdown safely
   const parsed = parseCommentTokens(source);
   expect(parsed).toMatchObject([{ kind: 'file', target: 'notes/a', anchor: 'Some Heading' }]);
   const stored = serializeCommentDraft('Plan', [
-    { kind: 'file', target: 'notes/a', alias: 'Plan', anchor: 'Some Heading', start: 0, end: 4 },
+    { kind: 'file', target: 'notes/a.md', alias: 'Plan', anchor: 'Some Heading', start: 0, end: 4 },
   ]);
   expect(stored).toBe('[Plan](/notes/a.md#Some%20Heading)');
 });
@@ -348,7 +349,7 @@ test('rename rewrites Markdown file links but leaves literal examples alone', ()
 \`\`\`
 [Plan](/old.md)
 \`\`\``;
-  expect(rewriteCommentFileLinks(body, new Map([['old', 'new']]))).toBe(
+  expect(rewriteCommentFileLinks(body, new Map([['old.md', 'new.md']]))).toBe(
     body.replace('[Plan](/old.md#heading)', '[Plan](/new.md#heading)'),
   );
 });
@@ -363,7 +364,7 @@ test('rename preserves Markdown link labels, titles, empty labels, and raw fragm
     ['[t](</old.md#sec%20name> "Title")', '[t](</new.md#sec%20name> "Title")'],
   ];
   for (const [before, after] of examples)
-    expect(rewriteCommentFileLinks(before, new Map([['old', 'new']]))).toBe(after);
+    expect(rewriteCommentFileLinks(before, new Map([['old.md', 'new.md']]))).toBe(after);
 });
 
 test('rename preserves raw fragment escape spelling after comment anchors are decoded', () => {
@@ -373,7 +374,7 @@ test('rename preserves raw fragment escape spelling after comment anchors are de
     ['[t](/old.md#sec%2fname)', '[t](/new.md#sec%2fname)'],
   ];
   for (const [before, after] of examples) {
-    expect(rewriteCommentFileLinks(before, new Map([['old', 'new']]))).toBe(after);
+    expect(rewriteCommentFileLinks(before, new Map([['old.md', 'new.md']]))).toBe(after);
     expect(parseCommentTokens(before)).toMatchObject([
       { kind: 'file', anchor: decodeURIComponent(before.split('#')[1]?.split(')')[0] ?? '') },
     ]);
@@ -393,4 +394,67 @@ test('keeps mention tokens inside Markdown code literal', () => {
     { kind: 'text', text: '`literal` ' },
     { kind: 'mention', text: '<@usr_7km2xp9qa4ls>', userId },
   ]);
+});
+
+describe('a file mention is named by its full path', () => {
+  test.each([
+    ['[Plan](/docs/plan.md)', 'docs/plan.md'],
+    ['[Plan](/docs/plan.mdx)', 'docs/plan.mdx'],
+    ['[Plan](/beta.md.md)', 'beta.md.md'],
+    ['[Plan](/docs/My%20Plan.MD)', 'docs/My Plan.MD'],
+    ['[Plan](/docs/plan)', 'docs/plan'],
+  ])('%j parses to the target %j with no separate extension', (body, target) => {
+    expect(parseCommentTokens(body)).toEqual([
+      { kind: 'file', format: 'markdown', text: body, target, alias: 'Plan', anchor: null },
+    ]);
+  });
+
+  test.each([
+    ['docs/plan.md', '[Plan](/docs/plan.md)'],
+    ['docs/plan.mdx', '[Plan](/docs/plan.mdx)'],
+    ['beta.md.md', '[Plan](/beta.md.md)'],
+    ['docs/My Plan.MD', '[Plan](/docs/My%20Plan.MD)'],
+  ])('a picked page %j is written as %j and read back as the same path', (target, stored) => {
+    expect(serializeCommentDraft('Plan', [{ kind: 'file', target, start: 0, end: 4 }])).toBe(
+      stored,
+    );
+    expect(parseCommentTokens(stored)).toEqual([
+      { kind: 'file', format: 'markdown', text: stored, target, alias: 'Plan', anchor: null },
+    ]);
+  });
+
+  test('a wiki link is read as link text, marked as a wiki link', () => {
+    expect(parseCommentTokens('[[docs/plan|the plan]]')).toEqual([
+      {
+        kind: 'file',
+        format: 'wiki',
+        text: '[[docs/plan|the plan]]',
+        target: 'docs/plan',
+        alias: 'the plan',
+        anchor: null,
+      },
+    ]);
+  });
+
+  test('a link with no label is named by its file name without the page extension', () => {
+    expect(commentFileToken('docs/plan.mdx')).toBe('[plan](/docs/plan.mdx)');
+  });
+
+  test('a rename rewrites a link to the new full path, whatever extension it takes', () => {
+    expect(
+      rewriteCommentFileLinks(
+        'See [Plan](/docs/plan.md#goals) and [[docs/plan|the plan]]',
+        new Map([
+          ['docs/plan.md', 'archive/design.mdx'],
+          ['docs/plan', 'archive/design'],
+        ]),
+      ),
+    ).toBe('See [Plan](/archive/design.mdx#goals) and [[archive/design|the plan]]');
+  });
+});
+
+test('a stored file mention carries its full path and refuses a separate extension', () => {
+  const mention = { kind: 'file', target: 'notes/spec.mdx', start: 0, end: 4 };
+  expect(CommentMentionSchema.parse(mention)).toEqual(mention);
+  expect(CommentMentionSchema.safeParse({ ...mention, extension: '.mdx' }).success).toBe(false);
 });

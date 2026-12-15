@@ -4759,6 +4759,9 @@ msgstr "Couldn't open {fileName}."
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "Couldn't open {fileName}. Try again in a moment."
 
@@ -4851,9 +4854,6 @@ msgstr "Couldn't read {fileName}."
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "Couldn't read the skill files. Try again in a moment."
 
 msgid "Couldn't read the spelling languages."
 msgstr "Couldn't read the spelling languages."
@@ -4998,6 +4998,9 @@ msgstr "Couldn't send the report"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "Couldn't send your prompt — please try again."
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "Couldn’t set the draft aside. Try again."
 
 msgid "Couldn't set up"
 msgstr "Couldn't set up"
@@ -12802,6 +12805,9 @@ msgstr "Services"
 msgid "Sessions"
 msgstr "Sessions"
 
+msgid "Set draft aside"
+msgstr "Set draft aside"
+
 msgid "Set up a workspace"
 msgstr "Set up a workspace"
 
@@ -14746,6 +14752,9 @@ msgstr "The page doesn't match that version. Restore it again if you still need 
 msgid "The page link is still being prepared."
 msgstr "The page link is still being prepared."
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "The page this file was added to no longer exists. Open the page again and add the file."
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "The page was published again in the meantime, so it stays live."
 
@@ -16072,6 +16081,9 @@ msgstr "This version can no longer be read."
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "This version can't be shown right now: {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
 
 msgid "This version can't save to the cloud anymore"
 msgstr "This version can't save to the cloud anymore"

@@ -1,3 +1,4 @@
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import { BrainBusyError } from './brain-work-budget.ts';
 import {
@@ -19,12 +20,18 @@ function catalog(
   return {
     released,
     live,
-    create: async (name: string, suffix: DocFileSuffix): Promise<DocCreateResult> => {
+    create: async (path: DocumentPath): Promise<DocCreateResult> => {
+      const suffix: DocFileSuffix = path.endsWith('.mdx')
+        ? '.mdx'
+        : path.endsWith('.md')
+          ? '.md'
+          : '';
+      const name = path.slice(0, path.length - suffix.length);
       const existing = live.get(name);
       if (existing !== undefined)
         return { ok: false, reason: existing === suffix ? 'duplicate' : 'name-collision' };
       live.set(name, suffix);
-      return { ok: true, id: CREATED_ID, name };
+      return { ok: true, id: CREATED_ID, path };
     },
     release: async (pagePath: string): Promise<TextSiblingAnswer<{ readonly ok: true }>> => {
       released.push(pagePath);
@@ -42,8 +49,15 @@ describe('creating a page whose name a text document holds', () => {
     const store = catalog(['README', 'test.py']);
     const create = createPageOverTextSibling(store.create, store.release);
 
-    expect(await create('README', '.md')).toEqual({ ok: true, id: CREATED_ID, name: 'README' });
-    expect(await create('test.py', '.mdx')).toMatchObject({ ok: true, name: 'test.py' });
+    expect(await create(storedDocumentPath('README.md'))).toEqual({
+      ok: true,
+      id: CREATED_ID,
+      path: 'README.md',
+    });
+    expect(await create(storedDocumentPath('test.py.mdx'))).toMatchObject({
+      ok: true,
+      path: 'test.py.mdx',
+    });
     expect(store.released).toEqual(['README.md', 'test.py.mdx']);
     expect(store.live).toEqual(
       new Map([
@@ -57,7 +71,10 @@ describe('creating a page whose name a text document holds', () => {
     const store = catalog(['README']);
     const create = createPageOverTextSibling(store.create, store.release);
 
-    expect(await create('notes', '.md')).toMatchObject({ ok: true, name: 'notes' });
+    expect(await create(storedDocumentPath('notes.md'))).toMatchObject({
+      ok: true,
+      path: 'notes.md',
+    });
     expect(store.released).toEqual([]);
   });
 
@@ -66,8 +83,14 @@ describe('creating a page whose name a text document holds', () => {
     store.live.set('guide', '.md');
     const create = createPageOverTextSibling(store.create, store.release);
 
-    expect(await create('guide', '.md')).toEqual({ ok: false, reason: 'duplicate' });
-    expect(await create('guide', '.mdx')).toEqual({ ok: false, reason: 'name-collision' });
+    expect(await create(storedDocumentPath('guide.md'))).toEqual({
+      ok: false,
+      reason: 'duplicate',
+    });
+    expect(await create(storedDocumentPath('guide.mdx'))).toEqual({
+      ok: false,
+      reason: 'name-collision',
+    });
     expect(store.live.get('guide')).toBe('.md');
   });
 
@@ -77,7 +100,9 @@ describe('creating a page whose name a text document holds', () => {
       const store = catalog(['README'], { ok: false, reason });
       const create = createPageOverTextSibling(store.create, store.release);
 
-      const refusal = await create('README', '.md').catch((error: unknown) => error);
+      const refusal = await create(storedDocumentPath('README.md')).catch(
+        (error: unknown) => error,
+      );
 
       expect(refusal).toBeInstanceOf(BrainBusyError);
       expect(refusal).toMatchObject({ reason: 'document-settling', retryAfterSeconds: 1 });
@@ -90,7 +115,10 @@ describe('creating a page whose name a text document holds', () => {
     const store = catalog(['README'], { ok: false, reason: 'refused' });
     const create = createPageOverTextSibling(store.create, store.release);
 
-    expect(await create('README', '.md')).toEqual({ ok: false, reason: 'name-collision' });
+    expect(await create(storedDocumentPath('README.md'))).toEqual({
+      ok: false,
+      reason: 'name-collision',
+    });
     expect(store.live).toEqual(new Map([['README', '']]));
   });
 
@@ -98,7 +126,7 @@ describe('creating a page whose name a text document holds', () => {
     const store = catalog(['README']);
     const create = createPageOverTextSibling(store.create, store.release);
 
-    expect(await create('README', '')).toEqual({ ok: false, reason: 'duplicate' });
+    expect(await create(storedDocumentPath('README'))).toEqual({ ok: false, reason: 'duplicate' });
     expect(store.released).toEqual([]);
   });
 
@@ -107,7 +135,11 @@ describe('creating a page whose name a text document holds', () => {
     const releaseLocal = async (pagePath: string) => (await store.release(pagePath)).ok;
     const create = createPageOverTextSibling(store.create, textSiblingReleaseOf(releaseLocal));
 
-    expect(await create('README', '.md')).toEqual({ ok: true, id: CREATED_ID, name: 'README' });
+    expect(await create(storedDocumentPath('README.md'))).toEqual({
+      ok: true,
+      id: CREATED_ID,
+      path: 'README.md',
+    });
     expect(store.live).toEqual(new Map([['README', '.md']]));
   });
 
@@ -119,7 +151,10 @@ describe('creating a page whose name a text document holds', () => {
       textSiblingReleaseOf(async () => false),
     );
 
-    expect(await create('README', '.md')).toEqual({ ok: false, reason: 'name-collision' });
+    expect(await create(storedDocumentPath('README.md'))).toEqual({
+      ok: false,
+      reason: 'name-collision',
+    });
     expect(store.live).toEqual(new Map([['README', '.mdx']]));
   });
 });

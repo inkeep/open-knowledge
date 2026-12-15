@@ -8,7 +8,7 @@ import { brainApiRoute } from '@/test-utils/brain-api-fetch.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
 vi.mock('@/components/PageListContext', () => {
-  const pages = pageListDouble({ pages: new Set(['docs/Active', 'docs/Destination']) });
+  const pages = pageListDouble({ pages: new Set(['docs/Active.md', 'docs/Destination.md']) });
   return { usePageList: () => pages };
 });
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
@@ -25,12 +25,16 @@ let graphResponseFactory: (() => Response) | null = null;
 let hubItems: readonly unknown[] | null = null;
 
 const entries = [
-  { docName: 'docs/Destination', title: 'Destination', count: 3 },
-  { docName: '.claude/skills/team-guide/SKILL', title: 'Team guide', count: 2 },
-  { docName: '.codex/skills/team-guide/references/checks', title: 'Skill reference', count: 1 },
+  { docName: 'docs/Destination.md', title: 'Destination', count: 3 },
+  { docName: '.claude/skills/team-guide/SKILL.md', title: 'Team guide', count: 2 },
+  { docName: '.codex/skills/team-guide/references/checks.md', title: 'Skill reference', count: 1 },
   { docName: '__skill__/global/personal-guide', title: 'Personal guide', count: 1 },
-  { docName: '.claude/skills/builtin-unused/SKILL', title: 'Unused builtin', count: 1 },
-  { docName: '.claude/skills/builtin-unused/references/help', title: 'Unused reference', count: 1 },
+  { docName: '.claude/skills/builtin-unused/SKILL.md', title: 'Unused builtin', count: 1 },
+  {
+    docName: '.claude/skills/builtin-unused/references/help.md',
+    title: 'Unused reference',
+    count: 1,
+  },
   { docName: '__skill__/global/builtin-linked', title: 'Referenced builtin', count: 1 },
 ];
 let listEntries = entries;
@@ -42,25 +46,25 @@ const documentIdOf = (docName: string): string =>
 
 const hubRow = (entry: Entry) => ({
   kind: 'document',
-  target: `${entry.docName}.md`,
+  target: entry.docName,
   id: documentIdOf(entry.docName),
-  path: `${entry.docName}.md`,
+  path: entry.docName,
   title: entry.title,
   count: entry.count,
 });
 
 const orphanRow = (entry: Entry) => ({
   id: documentIdOf(entry.docName),
-  path: `${entry.docName}.md`,
+  path: entry.docName,
   title: entry.title,
 });
 
 const graphNode = (docName: string, title: string, managed: boolean) => ({
   key: `node:${docName}`,
   kind: 'document',
-  target: `${docName}.md`,
+  target: docName,
   id: documentIdOf(docName),
-  path: `${docName}.md`,
+  path: docName,
   title,
   anchor: null,
   cluster: null,
@@ -97,7 +101,7 @@ beforeEach(() => {
               graphNode(entry.docName, entry.title, entry.docName.includes('builtin-')),
             ),
             links: builtinReferenced
-              ? [{ from: 'node:docs/Destination', to: 'node:__skill__/global/builtin-linked' }]
+              ? [{ from: 'node:docs/Destination.md', to: 'node:__skill__/global/builtin-linked' }]
               : [],
             truncated: false,
           });
@@ -121,11 +125,11 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
   test('retains skill rows missing from the graph answer', async () => {
     graphResponseFactory = () =>
       Response.json({
-        nodes: [graphNode('.claude/skills/builtin-unused/SKILL', 'Unused builtin', true)],
+        nodes: [graphNode('.claude/skills/builtin-unused/SKILL.md', 'Unused builtin', true)],
         links: [],
         truncated: false,
       });
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
     await screen.findByRole('button', { name: /Team guide/ });
@@ -139,7 +143,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
         links: [],
         truncated: true,
       });
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
     await screen.findByRole('button', { name: /Referenced builtin/ });
@@ -153,7 +157,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
   test('keeps an empty list empty without a skill failure notice', async () => {
     listEntries = [];
     graphFailure = new Error('Graph classification unavailable');
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
     await screen.findByText(
@@ -165,7 +169,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
   });
 
   test('keeps cached skill classification usable after a failed refresh', async () => {
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
     await screen.findByRole('button', { name: /Team guide/ });
@@ -187,9 +191,9 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
   test('keeps unavailable skill rows distinct from an empty result', async () => {
-    listEntries = entries.filter((entry) => entry.docName !== 'docs/Destination');
+    listEntries = entries.filter((entry) => entry.docName !== 'docs/Destination.md');
     graphFailure = new Error('Graph classification unavailable');
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
     await screen.findByText(
@@ -204,9 +208,9 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
   });
 
   test('reports no results when the skill toggle hides every row', async () => {
-    listEntries = entries.filter((entry) => entry.docName !== 'docs/Destination');
+    listEntries = entries.filter((entry) => entry.docName !== 'docs/Destination.md');
     window.localStorage.setItem('ok-graph-fullscreen-skill-nodes-v1', 'false');
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
     await screen.findByText('No results');
@@ -214,7 +218,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
   });
 
   test('hides skill pages and references when skills are off, and restores them when on', async () => {
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
     await screen.findByRole('button', { name: /Team guide/ });
@@ -235,7 +239,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
   });
 
   test('hides unused built-in bundles while retaining referenced and custom skills', async () => {
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
     await screen.findByRole('button', { name: /Referenced builtin/ });
@@ -261,7 +265,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
     const requested = vi.fn();
     renderWithI18n(
       <GraphPanel
-        activeDocName="docs/Active"
+        activeDocName="docs/Active.md"
         onDestinationRequested={(docName, onComplete) => {
           requested(docName);
           complete = () => onComplete?.();
@@ -272,7 +276,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
     await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
     await userEvent.click(await screen.findByRole('button', { name: /Destination/ }));
     expect(window.location.hash).toBe('#/docs/Destination.md');
-    expect(requested).toHaveBeenCalledWith('docs/Destination');
+    expect(requested).toHaveBeenCalledWith('docs/Destination.md');
     expect(screen.getByRole('button', { name: 'Collapse graph' })).toBeTruthy();
 
     complete();
@@ -290,7 +294,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
     try {
       renderWithI18n(
         <GraphPanel
-          activeDocName="docs/Active"
+          activeDocName="docs/Active.md"
           onDestinationRequested={(_docName, onComplete) => {
             destination.focus();
             onComplete?.();
@@ -311,7 +315,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
 
   test('keeps a new manual retry pending after a background failure settles', async () => {
     graphFailure = new Error('Graph classification unavailable');
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
     await screen.findByRole('alert', {}, { timeout: 4000 });
@@ -366,7 +370,7 @@ describe.each(['Hubs', 'Orphans'])('fullscreen %s', (mode) => {
     'keeps ordinary rows available when only the graph read fails (join background: %s)',
     async (joinBackground) => {
       graphFailure = new Error('Graph classification unavailable');
-      renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+      renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
       await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
       await userEvent.click(screen.getByRole('button', { name: mode, exact: true }));
       await screen.findByText(
@@ -474,7 +478,7 @@ describe('fullscreen Hubs with a target no page exists at', () => {
       { kind: 'missing_document', target: 'docs/Someday', count: 4 },
       hubRow(destination),
     ];
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: 'Hubs', exact: true }));
 
@@ -500,7 +504,7 @@ describe('fullscreen Hubs with a folder target', () => {
       { kind: 'folder', target: 'guides', path: 'guides', count: 3 },
       hubRow(destination),
     ];
-    renderWithI18n(<GraphPanel activeDocName="docs/Active" />);
+    renderWithI18n(<GraphPanel activeDocName="docs/Active.md" />);
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     await userEvent.click(screen.getByRole('button', { name: 'Hubs', exact: true }));
 

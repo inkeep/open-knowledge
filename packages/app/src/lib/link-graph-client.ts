@@ -1,8 +1,7 @@
-import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { isPublicApiAnswerObject } from '@inkeep/openknowledge-core/public-api';
 import { graphDataOf } from '@/components/graph-view-utils';
 import { callBrainApi, connectBrainApi } from '@/lib/brain-api-support';
-import { documentPathOf } from '@/lib/document-paths';
 import { nextPageQuery, readEveryPage } from '@/lib/list-pages';
 import { publicApiCall, warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
 import { unreadableAnswerGuidance } from '@/lib/public-api-guidance';
@@ -37,20 +36,8 @@ function readable<T>(
   return answer;
 }
 
-async function listedPaths(docNames: readonly string[]): Promise<Map<DocumentPath, string>> {
-  const settled = await Promise.allSettled(docNames.map((docName) => documentPathOf(docName)));
-  return new Map(
-    settled.flatMap((result, index) => {
-      const docName = docNames[index];
-      return result.status === 'fulfilled' && docName !== undefined
-        ? [[result.value, docName] as const]
-        : [];
-    }),
-  );
-}
-
 export async function listBacklinks(docName: string) {
-  const path = await documentPathOf(docName);
+  const path = storedDocumentPath(docName);
   const brain = await connectBrainApi('except-outputs');
   const answer = await readEveryPage(async (cursor) =>
     readable(
@@ -65,23 +52,22 @@ export async function listBacklinks(docName: string) {
 }
 
 export async function countBacklinks(docNames: readonly string[]): Promise<Map<string, number>> {
-  const paths = await listedPaths(docNames);
-  if (paths.size === 0) return new Map();
+  if (docNames.length === 0) return new Map();
   const brain = await connectBrainApi('except-outputs');
   const answer = await callBrainApi(COUNT_BACKLINKS, brain, (count, brainId) =>
-    count({ brainId, paths: [...paths.keys()] }),
+    count({ brainId, paths: docNames.map(storedDocumentPath) }),
   );
   const { counts } = readable(COUNT_BACKLINKS.procedure, answer, { counts: 'object' });
   return new Map(
-    [...paths].flatMap(([path, docName]) => {
-      const count = counts[path];
+    docNames.flatMap((docName) => {
+      const count = counts[docName];
       return count === undefined ? [] : [[docName, count] as const];
     }),
   );
 }
 
 export async function listForwardLinks(docName: string) {
-  const path = await documentPathOf(docName);
+  const path = storedDocumentPath(docName);
   const brain = await connectBrainApi('except-outputs');
   return readEveryPage(async (cursor) =>
     readable(

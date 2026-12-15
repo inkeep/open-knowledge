@@ -1606,15 +1606,20 @@ const documentPathOrder = {
   keys: [{ field: 'path', direction: 'asc', comparison: 'code_point' }],
 } as const satisfies DefaultOrder;
 const linkListPaging = 'On `412`, restart.';
+const linkIndexListDescription = (description: string) =>
+  `${description}\n\n${linkListPaging} ${linkIndexAvailability} ${PUBLIC_API_HOST_COVERAGE['all-hosts']}`;
+const linkIndexListErrors = {
+  ...BRAIN_ACCESS_CAUSES,
+  NOT_FOUND: {},
+  PRECONDITION_FAILED: {},
+  ...causes('DERIVED_INDEX_BUILDING'),
+};
 const allHostsLinkIndexList = ({
   defaultOrder,
   ...route
 }: PublicApiRoute & { defaultOrder: DefaultOrder }) =>
   procedure(
-    {
-      ...route,
-      description: `${route.description}\n\n${linkListPaging} ${linkIndexAvailability} ${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
-    },
+    { ...route, description: linkIndexListDescription(route.description) },
     {
       credentials: 'api-client',
       defaultOrder,
@@ -1623,12 +1628,11 @@ const allHostsLinkIndexList = ({
       effect: 'read',
       pagination: page,
     },
-  ).errors({
-    ...BRAIN_ACCESS_CAUSES,
-    NOT_FOUND: {},
-    PRECONDITION_FAILED: {},
-    ...causes('DERIVED_INDEX_BUILDING'),
-  });
+  ).errors(linkIndexListErrors);
+const linkingDocumentViewPermission = {
+  requires: documentAction('can_view'),
+  text: 'Cloud requests require `can_view` on the linking document through the brain or a document share. A Guest Viewer of the linking document sees its external links and its links to documents shared with them, and no `assets`. Local requests need no credentials.',
+} as const;
 const linkListPage = { cursor: CursorSchema, limit: LimitSchema };
 const rankedLinkListShift = 'Shifting counts can repeat or skip items.';
 const excalidrawEmbedsLeftOut = 'Excalidraw embeds are not links.';
@@ -1676,23 +1680,38 @@ const countBacklinks = allHostsLinkIndexRead({
   )
   .output(BacklinkCountsSuccessSchema);
 
-const listForwardLinks = allHostsLinkIndexList({
-  method: 'GET',
-  path: `${linkBase}/forward`,
-  operationId: 'brains_links_forward_list',
-  defaultOrder: {
-    kind: 'natural',
-    name: 'link_target',
-    reason: 'documents and folders by indexed name ascending, then URLs by `url` ascending',
+const listForwardLinks = procedure(
+  {
+    method: 'GET',
+    path: `${linkBase}/forward`,
+    operationId: 'brains_links_forward_list',
+    summary: 'List links in a document',
+    description: linkIndexListDescription(
+      `Lists each linked document, folder and URL once (\`missing_document\` if missing); once indexed, page one adds files in \`assets\`. ${excalidrawEmbedsLeftOut}`,
+    ),
   },
-  summary: 'List links in a document',
-  description: `Lists distinct documents, folders and URLs (\`missing_document\` for missing targets). Only page one may include \`assets\`. ${excalidrawEmbedsLeftOut}`,
-})
+  {
+    credentials: 'api-client',
+    defaultOrder: {
+      kind: 'natural',
+      name: 'link_target',
+      reason: 'documents and folders by `target` ascending, then URLs by `url` ascending',
+    },
+    permission: linkingDocumentViewPermission,
+    stability: 'beta',
+    effect: 'read',
+    pagination: page,
+  },
+)
+  .errors(linkIndexListErrors)
   .input(
     z.strictObject({
       brainId: BrainApiIdSchema,
       path: linkedDocumentPath('The linking document.'),
       ...linkListPage,
+      includeSourceLinks: booleanQuery.optional().meta({
+        description: 'Include the source links that resolve to each linked document.',
+      }),
       includeTotalCount: IncludeTotalCountSchema,
     }),
   )
@@ -1774,9 +1793,11 @@ const listHubDocuments = allHostsLinkIndexList({
   path: `${linkBase}/hubs`,
   operationId: 'brains_links_hubs_list',
   defaultOrder: {
-    kind: 'natural',
-    name: 'most_linked',
-    reason: 'highest `count` first, then by indexed name ascending',
+    kind: 'fields',
+    keys: [
+      { field: 'count', direction: 'desc' },
+      { field: 'target', direction: 'asc', comparison: 'code_point' },
+    ],
   },
   summary: 'List the most-linked targets',
   description: `Counts documents linking to each target, folders and missing documents included. ${excalidrawEmbedsLeftOut} ${rankedLinkListShift}`,

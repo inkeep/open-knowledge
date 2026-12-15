@@ -1,11 +1,10 @@
-import { buildRelativeMarkdownHref } from '@inkeep/openknowledge-core/utils/link-targets';
 import { encodeHrefPath } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
 import { type Editor, Extension, type JSONContent } from '@tiptap/core';
 import { isChangeOrigin } from '@tiptap/extension-collaboration';
 import { PluginKey } from '@tiptap/pm/state';
 import { ReactRenderer } from '@tiptap/react';
 import Suggestion, { exitSuggestion, type SuggestionProps } from '@tiptap/suggestion';
-import { currentLinkSourceDocName } from '../internal-link-helpers';
+import { buildCurrentRelativeMarkdownHref } from '../internal-link-helpers';
 import { MentionSuggestionMenu } from '../mentions/MentionSuggestionMenu';
 import {
   currentMentionScope,
@@ -142,12 +141,7 @@ function configureMentionSuggestion(editor: Editor) {
                       href:
                         item.page.kind === 'asset'
                           ? encodeHrefPath(item.page.docName)
-                          : buildRelativeMarkdownHref(
-                              currentLinkSourceDocName(),
-                              item.page.docName,
-                              null,
-                              item.page.docExt,
-                            ),
+                          : buildCurrentRelativeMarkdownHref(item.page.docName, null),
                     },
                   },
                 ],

@@ -49,7 +49,7 @@ beforeEach(() => {
   requests = [];
   setBrowserBrainId(BRAIN_ID);
   vi.stubGlobal('window', { location: new URL('http://local/') });
-  listPages({ a: 'a.md', 'notes/a': 'notes/a.md' });
+  listPages({ 'a.md': 'a.md', 'notes/a.md': 'notes/a.md' });
 });
 
 afterEach(() => {
@@ -94,7 +94,7 @@ describe('link graph client', () => {
           linkKind: 'document',
           id: 'n1',
           label: 'A',
-          docName: 'notes/a',
+          docName: 'notes/a.md',
           path: 'notes/a.md',
           anchor: null,
           cluster: 'c',
@@ -136,52 +136,27 @@ describe('link graph client', () => {
     ]);
   });
 
-  test('names a document by the path the brain lists for it', async () => {
-    listPages({ guide: 'guide.mdx' });
+  test('asks for the links of a document at its path', async () => {
     serve({ items: [], unindexedDocuments: [], unindexedDocumentCount: 0 });
-    await listBacklinks('guide');
+    await listBacklinks('guide.mdx');
     serve({ items: [] });
-    await listForwardLinks('guide');
+    await listForwardLinks('beta.md.md');
     expect(requests.map(({ path, query }) => `${path}${query}`)).toEqual([
       `/v1/brains/${BRAIN_ID}/links/backlinks?path=guide.mdx&limit=100`,
-      `/v1/brains/${BRAIN_ID}/links/forward?path=guide.mdx&limit=100`,
+      `/v1/brains/${BRAIN_ID}/links/forward?path=beta.md.md&limit=100`,
     ]);
   });
 
-  test.each([
-    ['a local same-stem owner', 'foo.mdx', 'foo.mdx'],
-    ['a Cloud page whose name ends in .md', 'beta.md', 'beta.md.md'],
-  ])(
-    'asks for %s at its listed path, never its name plus an extension',
-    async (_case, docName, path) => {
-      listPages({ [docName]: path });
-      serve({ items: [], unindexedDocuments: [], unindexedDocumentCount: 0 });
-      await listBacklinks(docName);
-      serve({ counts: {} });
-      await countBacklinks([docName]);
-      expect(requests.map(({ query, body }) => body ?? query)).toEqual([
-        `?${new URLSearchParams({ path, limit: '100' })}`,
-        { paths: [path] },
-      ]);
-    },
-  );
-
-  test('asks for no links of a page the brain does not list', async () => {
-    serve({ items: [] });
-    await expect(listForwardLinks('notes/gone')).rejects.toThrow();
-    expect(requests).toEqual([]);
-  });
-
-  test('counts backlinks by path and answers by document name, leaving out what the server left out', async () => {
+  test('counts backlinks by path, leaving out what the server left out', async () => {
     serve({ counts: { 'notes/a.md': 3 } });
-    const counts = await countBacklinks(['notes/a', 'notes/gone']);
-    expect([...counts]).toEqual([['notes/a', 3]]);
+    const counts = await countBacklinks(['notes/a.md', 'notes/gone.md']);
+    expect([...counts]).toEqual([['notes/a.md', 3]]);
     expect(requests).toEqual([
       {
         method: 'QUERY',
         path: `/v1/brains/${BRAIN_ID}/links/backlink-counts`,
         query: '',
-        body: { paths: ['notes/a.md'] },
+        body: { paths: ['notes/a.md', 'notes/gone.md'] },
       },
     ]);
   });

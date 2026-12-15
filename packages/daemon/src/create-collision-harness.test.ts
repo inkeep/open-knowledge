@@ -58,8 +58,8 @@ describe('create-collision against the real server', () => {
   });
 
   function seedServerDoc(body: string): string {
-    const docName = `daemon-${crypto.randomUUID()}`;
-    writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
+    const docName = `daemon-${crypto.randomUUID()}.md`;
+    writeFileSync(join(server.contentDir, docName), body, 'utf-8');
     return docName;
   }
 
@@ -86,7 +86,7 @@ describe('create-collision against the real server', () => {
     clients.push(reader);
     await pollUntil(() => getServerState(server, docName)?.ytext.toString() === body);
 
-    const relPath = `${docName}.md`;
+    const relPath = docName;
     writeFileSync(join(folder, relPath), body, 'utf-8');
     const inode = Number(statSync(join(folder, relPath)).ino);
 
@@ -123,7 +123,7 @@ describe('create-collision against the real server', () => {
     clients.push(reader);
     await pollUntil(() => getServerState(server, docName)?.ytext.toString() === serverBody);
 
-    const relPath = `${docName}.md`;
+    const relPath = docName;
     writeFileSync(join(folder, relPath), localBody, 'utf-8');
 
     const resolution = await makeResolver(workspaceId).resolve(

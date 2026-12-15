@@ -1,5 +1,4 @@
 import { COMMAND_IDENTITIES, MENU_LABELS } from '@inkeep/openknowledge-core';
-import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   parseCloudBrainId,
   parseCloudServer,
@@ -7,7 +6,6 @@ import {
 } from '@inkeep/openknowledge-core/names';
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { documentIndexOf, UNLISTED_DOCUMENT_INDEX } from '@/editor/document-index';
 import {
   BrainApiUnavailableError,
   onServerWithoutBrainApi,
@@ -492,13 +490,11 @@ describe('a document search result opens the file it names', () => {
     ['guides/setup.md', '#/guides/setup.md'],
   ])('%s opens %s', (path, hash) => {
     const [entry] = readBrainSearchAnswer({ items: [{ kind: 'document', path }] }).entries;
-    expect(entry && documentEntryHash(entry, UNLISTED_DOCUMENT_INDEX)).toBe(hash);
+    expect(entry && documentEntryHash(entry)).toBe(hash);
   });
 
-  test('a page-list entry opens at the path the document index lists for it', () => {
-    const index = documentIndexOf(new Map([['beta.md', storedDocumentPath('beta.md.md')]]), true);
-    expect(documentEntryHash({ path: 'beta.md' }, index)).toBe('#/beta.md.md');
-    expect(documentEntryHash({ path: 'unlisted' }, index)).toBeNull();
+  test('a page-list entry opens at its own path', () => {
+    expect(documentEntryHash({ path: 'beta.md.md' })).toBe('#/beta.md.md');
   });
 });
 
@@ -541,9 +537,9 @@ describe('fetchBrainSearchEntries', () => {
     expect(entries).toEqual([
       {
         kind: 'file',
-        path: 'THIRD_PARTY_NOTICES',
+        path: 'THIRD_PARTY_NOTICES.md',
         documentPath: 'THIRD_PARTY_NOTICES.md',
-        name: 'THIRD_PARTY_NOTICES',
+        name: 'THIRD_PARTY_NOTICES.md',
         title: 'Third Party Notices',
         snippet: 'Homepage: https://example.test',
       },
@@ -745,7 +741,7 @@ describe('fetchBrainSearchEntries', () => {
 
     const { entries } = await fetchBrainSearchEntries('auth');
 
-    expect(entries.map((entry) => entry.path)).toEqual(['auth']);
+    expect(entries.map((entry) => entry.path)).toEqual(['auth.md']);
   });
 
   test('maps a kind:asset server row to a client kind:file name-only entry', async () => {
@@ -830,7 +826,7 @@ describe('fetchBrainSearchEntries', () => {
 
     const { entries } = await fetchBrainSearchEntries('note');
 
-    expect(entries.map((entry) => entry.path)).toEqual(['notes']);
+    expect(entries.map((entry) => entry.path)).toEqual(['notes.md']);
     expect(warn).not.toHaveBeenCalled();
   });
 

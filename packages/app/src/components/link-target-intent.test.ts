@@ -4,28 +4,36 @@ import { resolveLinkTargetIntent } from './link-target-intent';
 
 describe('resolveLinkTargetIntent', () => {
   test('navigates directly to an exact document target', () => {
-    expect(resolveLinkTargetIntent('reports', { pages: new Set(['reports']) })).toEqual({
+    expect(
+      resolveLinkTargetIntent('reports', {
+        pages: createTargetNamespace('document', ['reports.md']),
+      }),
+    ).toEqual({
       kind: 'navigate',
       displayState: 'resolved',
       resolvedTarget: {
         kind: 'doc',
-        target: 'reports',
-        docName: 'reports',
+        target: 'reports.md',
+        docName: 'reports.md',
       },
-      hashDocName: 'reports',
+      hashDocName: 'reports.md',
       hash: null,
     });
   });
 
   test('keeps folder-like links navigable when a canonical index note exists', () => {
-    expect(resolveLinkTargetIntent('reports', { pages: new Set(['reports/index']) })).toEqual({
+    expect(
+      resolveLinkTargetIntent('reports', {
+        pages: createTargetNamespace('document', ['reports/index.md']),
+      }),
+    ).toEqual({
       kind: 'navigate',
       displayState: 'resolved',
       resolvedTarget: {
         kind: 'folder-index',
         target: 'reports',
         folderPath: 'reports',
-        docName: 'reports/index',
+        docName: 'reports/index.md',
         noteKind: 'canonical-index',
       },
       hashDocName: 'reports',
@@ -34,14 +42,18 @@ describe('resolveLinkTargetIntent', () => {
   });
 
   test('keeps legacy folder notes navigable through the folder hash target', () => {
-    expect(resolveLinkTargetIntent('reports', { pages: new Set(['reports/reports']) })).toEqual({
+    expect(
+      resolveLinkTargetIntent('reports', {
+        pages: createTargetNamespace('document', ['reports/reports.mdx']),
+      }),
+    ).toEqual({
       kind: 'navigate',
       displayState: 'resolved',
       resolvedTarget: {
         kind: 'folder-index',
         target: 'reports',
         folderPath: 'reports',
-        docName: 'reports/reports',
+        docName: 'reports/reports.mdx',
         noteKind: 'legacy-folder-note',
       },
       hashDocName: 'reports',
@@ -97,8 +109,8 @@ describe('resolveLinkTargetIntent', () => {
   test('supports wiki-link slug fallback without misclassifying true missing targets', () => {
     expect(
       resolveLinkTargetIntent('My Notes', {
-        pages: new Set(['my-notes']),
-        fallbackTargets: ['my-notes'],
+        pages: new Set(['my-notes.md']),
+        fallbackTargets: ['my-notes.md'],
         createDialogSeed: {
           initialDir: '',
           suggestedName: 'My Notes.md',
@@ -109,10 +121,10 @@ describe('resolveLinkTargetIntent', () => {
       displayState: 'resolved',
       resolvedTarget: {
         kind: 'doc',
-        target: 'my-notes',
-        docName: 'my-notes',
+        target: 'my-notes.md',
+        docName: 'my-notes.md',
       },
-      hashDocName: 'my-notes',
+      hashDocName: 'my-notes.md',
       hash: null,
     });
   });

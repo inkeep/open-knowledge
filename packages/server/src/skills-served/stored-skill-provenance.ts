@@ -1,6 +1,6 @@
 import type { SkillLockEntry } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { skillBundleContentHash } from '@inkeep/openknowledge-core/skills-catalog/bundle-hash';
-import { stripDocExtension } from '../doc-extensions.ts';
 import { withRecordedFolder } from '../skill-reimport-plan.ts';
 import type {
   SkillBaselineHistory,
@@ -17,12 +17,12 @@ import type {
 async function servedSkillBundle(
   catalog: SkillCatalog,
   folder: string,
-  storedText?: (path: string) => Promise<string | undefined>,
+  storedText?: (path: DocumentPath) => Promise<string | undefined>,
 ): Promise<StoredSkillBundle | undefined> {
   const bundle = await catalog.readServedSkill(folder);
   const skillMd = bundle?.files.find((file) => file.path === `${folder}/SKILL.md`);
   if (!bundle || !skillMd) return undefined;
-  const text = async (file: { readonly path: string; readonly text: string }) =>
+  const text = async (file: { readonly path: DocumentPath; readonly text: string }) =>
     (await storedText?.(file.path)) ?? file.text;
   const relPath = (path: string) => path.slice(folder.length + 1);
   const files: { relPath: string; content: string | null; bytes?: Uint8Array }[] =
@@ -53,7 +53,7 @@ export async function servedSkillContentHash(
 
 export function storedSkillBundle(store: StudioSkillReads, folder: string) {
   return servedSkillBundle(store.catalog, folder, async (path) => {
-    const head = await store.readStoredHead(stripDocExtension(path));
+    const head = await store.readStoredHead(path);
     return head.ok ? head.content : undefined;
   });
 }

@@ -61,7 +61,7 @@ afterEach(async () => {
 }, 60_000);
 
 async function createPage(server: BrainApiBase | TestServer, docName: string) {
-  await createDocument(server, `${docName}.md`);
+  await createDocument(server, docName);
   await agentWriteMd(server, BASELINE, { docName, position: 'replace' });
 }
 
@@ -85,6 +85,7 @@ function removalPorts(pool: ProviderPool): ClientRemovalReconciliationPorts {
     closeTabs: noop,
     currentTabMountKey: () => undefined,
     removeDocumentTab: noop,
+    isSkillRelocating: () => false,
     remapActiveTargetForRename: () => false,
     clearActiveTargetForRemoval: noop,
     navigateToDocument: noop,
@@ -137,7 +138,8 @@ async function openTab(
     serverDriven.push(reconciler.reconcileAuthRemoval({ docName: name }));
   });
   pool.setOnRenameRedirect(({ fromDocName, toDocName }) => {
-    const reconcile = () => reconciler.reconcileAuthRename({ fromDocName, toDocName });
+    const reconcile = () =>
+      reconciler.reconcileAuthRename({ fromDocName, toDocName, announce: false });
     serverDriven.push(
       options.holdServerRenames === undefined
         ? reconcile()
@@ -167,7 +169,7 @@ async function waitForTextOnDisk(contentDir: string, docName: string, text: stri
   await pollUntil(
     () => {
       try {
-        return readFileSync(join(contentDir, `${docName}.md`), 'utf-8').includes(text);
+        return readFileSync(join(contentDir, docName), 'utf-8').includes(text);
       } catch {
         return false;
       }
@@ -227,8 +229,8 @@ async function deleteOnServer(server: TestServer, docName: string) {
 async function moveOnServer(server: TestServer, fromDocName: string, toDocName: string) {
   const response = await movePathRequest(server, {
     kind: 'file',
-    fromPath: `${fromDocName}.md`,
-    toPath: `${toDocName}.md`,
+    fromPath: fromDocName,
+    toPath: toDocName,
   });
   expect(response.ok, await response.clone().text()).toBe(true);
 }
@@ -277,7 +279,7 @@ test(
     const heldWhile = join(holdDir, 'held');
     let server = await bootHostHoldingPublication(heldWhile);
     cleanups.push(() => server.shutdown());
-    const docName = `confirmed-${randomUUID()}`;
+    const docName = `confirmed-${randomUUID()}.md`;
     await createPage(server.port, docName);
     await waitForTextOnDisk(server.contentDir, docName, 'Baseline paragraph.');
     writeFileSync(heldWhile, '');
@@ -291,10 +293,10 @@ test(
     expect(tab.entry.hasSynced).toBe(true);
     expect(diskAckCoversOwnEdits(tab)).toBe(false);
     await tab.close();
-    expect(readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8')).not.toContain(TYPED);
+    expect(readFileSync(join(server.contentDir, docName), 'utf-8')).not.toContain(TYPED);
 
     server = await server.killAndRestartOnSamePort({ downtimeMs: 0 });
-    const response = await fetchDocumentContent(server.port, `${docName}.md`);
+    const response = await fetchDocumentContent(server.port, docName);
     expect(response.ok, await response.clone().text()).toBe(true);
     expect(((await response.json()) as { content: string }).content).toContain(TYPED);
   },
@@ -310,7 +312,7 @@ test.each([{ tabOpen: true }, { tabOpen: false }])(
   async ({ tabOpen }) => {
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
-    const docName = `other-${randomUUID()}`;
+    const docName = `other-${randomUUID()}.md`;
     await createPage(server, docName);
     const tab = await openTab(server, docName);
     await typeAndWaitForAcknowledgement(server, tab, docName);
@@ -344,7 +346,7 @@ test.each([{ tabOpen: true }, { tabOpen: false }])(
 test('a page an agent wrote to and another agent then deleted leaves no recovery copy in the tab viewing it', async () => {
   const server = await createTestServer();
   cleanups.push(() => server.cleanup());
-  const docName = `agent-page-${randomUUID()}`;
+  const docName = `agent-page-${randomUUID()}.md`;
   await createPage(server, docName);
   const tab = await openTab(server, docName);
 
@@ -372,7 +374,7 @@ test('a page an agent wrote to and another agent then deleted leaves no recovery
 test('a warm-cache viewer reconnects after losing its reply acknowledgement without a false recovery copy', async () => {
   const server = await createTestServer();
   cleanups.push(() => server.cleanup());
-  const docName = `viewer-reconnect-${randomUUID()}`;
+  const docName = `viewer-reconnect-${randomUUID()}.md`;
   await createPage(server, docName);
   await agentWriteMd(server, `Old text.\n\n${BASELINE}`, { docName, position: 'replace' });
   await agentWriteMd(server, BASELINE, { docName, position: 'replace' });
@@ -509,7 +511,7 @@ test('a warm-cache viewer reconnects after losing its reply acknowledgement with
 test('moving a page that another tab has open leaves no recovery copy in either tab', async () => {
   const server = await createTestServer();
   cleanups.push(() => server.cleanup());
-  const fromDocName = `moved-${randomUUID()}`;
+  const fromDocName = `moved-${randomUUID()}.md`;
   const toDocName = `archive/${fromDocName}`;
   await createPage(server, fromDocName);
   const moverRenames = Promise.withResolvers<void>();
@@ -538,7 +540,9 @@ test('moving a page that another tab has open leaves no recovery copy in either 
 
   await moveOnServer(server, fromDocName, toDocName);
   await waitForServerClose(mover, 'renamed');
-  await mover.reconciler.reconcileLocalRename({ renamed: [{ fromDocName, toDocName }] });
+  await mover.reconciler.reconcileLocalRename({
+    renamed: [{ fromPath: fromDocName, toPath: toDocName }],
+  });
   await pollUntil(
     () => viewer.serverDrivenCount() > 0,
     15_000,
@@ -560,7 +564,7 @@ test('moving a page that another tab has open leaves no recovery copy in either 
     'the other tab to open the moved page',
   );
 
-  const moved = await fetchDocumentContent(server.baseUrl, `${toDocName}.md`);
+  const moved = await fetchDocumentContent(server.baseUrl, toDocName);
   expect(((await moved.json()) as { content: string }).content).toContain(TYPED);
   await expectNoRecoveryCopy();
 }, 90_000);

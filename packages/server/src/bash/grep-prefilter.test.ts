@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import { runBrainCommand } from './brain-shell.ts';
 import { ConnectionViews } from './connection-views.ts';
@@ -122,8 +123,8 @@ describe('the grep and rg prefilter changes what they read, never what they prin
     'a page this connection wrote after its mirror is searched though the scan rules it out: %s',
     async (command, listed) => {
       const store = memoryStore(FILES);
-      store.editAfterMirror('b', (text) => text.insert(text.length, 'webhook added later\n'));
-      store.recordWrite('conn-a', 'b');
+      store.editAfterMirror('b.md', (text) => text.insert(text.length, 'webhook added later\n'));
+      store.recordWrite('conn-a', 'b.md');
       const scans: (readonly string[])[] = [];
       const run = await runBrainCommand({
         store: {
@@ -132,7 +133,7 @@ describe('the grep and rg prefilter changes what they read, never what they prin
             ...store.corpus,
             mirroredHeadsMentioning: async (needles: readonly string[]) => {
               scans.push(needles);
-              return new Map([['b', false]]);
+              return new Map([[storedDocumentPath('b.md'), false]]);
             },
           },
         },

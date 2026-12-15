@@ -42,15 +42,15 @@ const SERVER_WRITTEN_TREE: SlotTree = {
 function withFixtureDoc(tree: SlotTree, segments: readonly string[]): SlotTree {
   const [head, ...rest] = segments;
   if (head === undefined) return tree;
-  if (rest.length === 0) return { ...tree, [`${head}.md`]: { kind: 'empty-file', required: true } };
+  if (rest.length === 0) return { ...tree, [head]: { kind: 'empty-file', required: true } };
   const existing = tree[head];
   const entries = existing?.kind === 'directory' ? existing.entries : {};
   return { ...tree, [head]: directory(true, withFixtureDoc(entries, rest)) };
 }
 
-function freshSlotTree(fixtureDocNames: readonly string[]): SlotTree {
-  return fixtureDocNames.reduce(
-    (tree, docName) => withFixtureDoc(tree, docName.split('/')),
+function freshSlotTree(fixtureDocumentPaths: readonly string[]): SlotTree {
+  return fixtureDocumentPaths.reduce(
+    (tree, path) => withFixtureDoc(tree, path.split('/')),
     SERVER_WRITTEN_TREE,
   );
 }
@@ -96,10 +96,10 @@ function compare(root: string, relative: string, tree: SlotTree, problems: strin
 
 export function freshSlotResidue(
   contentDir: string,
-  fixtureDocNames: readonly string[],
+  fixtureDocumentPaths: readonly string[],
 ): readonly string[] {
   const problems: string[] = [];
-  compare(contentDir, '', freshSlotTree(fixtureDocNames), problems);
+  compare(contentDir, '', freshSlotTree(fixtureDocumentPaths), problems);
   return problems.sort();
 }
 

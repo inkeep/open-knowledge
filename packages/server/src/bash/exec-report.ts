@@ -7,6 +7,7 @@ import {
   parseFrontmatterRecord,
   stripFrontmatter,
 } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { SkippedLinkPageReason } from '@inkeep/openknowledge-core/schemas/api';
 import {
   MOVES_REPORT_ADVISORIES,
@@ -14,14 +15,13 @@ import {
   withAdvisorySpelling,
 } from '../advisory-spelling.ts';
 import { assetReferenceNeedles } from '../asset-reference-candidates.ts';
-import { splitDocFilename } from '../doc-extensions.ts';
+import { isSupportedDocFile, wikiLinkStem } from '../doc-extensions.ts';
 import type { DocumentAdvisories } from '../link-advisory-policy.ts';
 import { extractFirstHeading } from '../page-identity.ts';
 import { getLogger } from '../runtime-logger.ts';
 import type { LinkRewriteStop } from '../services/store-rename-references.ts';
 import type {
   CommittedDocumentVersion,
-  DocName,
   HistoryReadRefusal,
   StoredHeadVersion,
   StoredTextAt,
@@ -45,7 +45,7 @@ const ADVISORY_TEXT_BUDGET = 256 * 1024;
 const BACKLINK_LOOKUP_LIMIT = 10;
 const BACKLINKS_LISTED = 5;
 
-export type AdviseDocument = (docName: DocName, source: string) => Promise<DocumentAdvisories>;
+export type AdviseDocument = (docName: DocumentPath, source: string) => Promise<DocumentAdvisories>;
 
 interface WrittenPageAdvisory {
   readonly path: string;
@@ -83,7 +83,7 @@ interface MovesRequest {
   readonly movedDocs: StagedChanges['movedDocs'];
   readonly renamedFolders: StagedChanges['catalog']['renamedFolders'];
   readonly writtenPaths: readonly string[];
-  readonly relinked: readonly DocName[];
+  readonly relinked: readonly DocumentPath[];
 }
 
 export interface RemoteMovesInput extends MovesRequest {
@@ -115,7 +115,8 @@ interface ExecReportRequest {
   readonly movedDocs: StagedChanges['movedDocs'];
   readonly renamedFolders: StagedChanges['catalog']['renamedFolders'];
   readonly committed: readonly CommittedDocumentVersion[];
-  readonly relinked?: readonly DocName[];
+  readonly createdPaths?: ReadonlyMap<DocumentPath, DocumentPath>;
+  readonly relinked?: readonly DocumentPath[];
   readonly adviseReads: boolean;
   readonly runner?: RunnerReport;
 }
@@ -126,7 +127,7 @@ function versionToken(version: StoredHeadVersion): string {
 
 interface EnrichedPath {
   readonly path: string;
-  readonly docName: DocName;
+  readonly docName: string;
   readonly version?: string;
   readonly title?: string;
   readonly frontmatter?: Record<string, unknown>;
@@ -166,10 +167,6 @@ export interface ExecLinkRewrite {
   readonly rewrittenPages: number;
   readonly skipped: readonly { readonly path: string; readonly reason: SkippedLinkPageReason }[];
   readonly notRewritten?: LinkRewriteStop;
-}
-
-function isMarkdownPath(path: string): boolean {
-  return splitDocFilename(path).suffix !== '';
 }
 
 function markdownIdentity(text: string): Pick<EnrichedPath, 'title' | 'frontmatter'> {
@@ -260,15 +257,15 @@ class Validation {
 
   async run(
     path: string,
-    docName: DocName,
+    docName: DocumentPath,
     text: string,
     advise: AdviseDocument = this.advise,
   ): Promise<DocumentAdvisories | undefined> {
-    if (!isMarkdownPath(path)) return { warnings: [], brokenLinks: [] };
+    if (!isSupportedDocFile(path)) return { warnings: [], brokenLinks: [] };
     return this.admit(path, measure(text)) ? advise(docName, text) : undefined;
   }
 
-  replay(docName: DocName, version: StoredHeadVersion | undefined): Promise<StoredTextAt> {
+  replay(docName: DocumentPath, version: StoredHeadVersion | undefined): Promise<StoredTextAt> {
     const key = `${docName}@${version ? versionToken(version) : 'head'}`;
     let replayed = this.replays.get(key);
     if (replayed === undefined) {
@@ -279,7 +276,7 @@ class Validation {
   }
 
   private async storedText(
-    docName: DocName,
+    docName: DocumentPath,
     version: StoredHeadVersion | undefined,
   ): Promise<StoredTextAt> {
     if (version === undefined || this.corpus === undefined)
@@ -298,7 +295,7 @@ class Validation {
 
   async textAt(
     path: string,
-    docName: DocName,
+    docName: DocumentPath,
     version: StoredHeadVersion | undefined,
   ): Promise<string | undefined> {
     const replayed = await this.replay(docName, version);
@@ -313,6 +310,11 @@ class Validation {
     });
     return undefined;
   }
+}
+
+function legacyExecDocName(path: DocumentPath): string {
+  const stem = wikiLinkStem(path);
+  return stem === '' || stem.endsWith('/') ? path : stem;
 }
 
 function readPathsOf(
@@ -334,7 +336,7 @@ function readAfterCommand(
   return (read) => {
     const moved = movedTo.get(read.docName);
     const path = moved ?? read.path;
-    const docName = moved === undefined ? read.docName : splitDocFilename(moved).name;
+    const docName = moved ?? read.docName;
     return { path, docName, version: committed.get(docName) ?? read.version };
   };
 }
@@ -345,7 +347,7 @@ function countedOnMain(deps: ExecReportDeps) {
   return {
     counts,
     ledger: {
-      readStoredTextAt: (name: DocName, version?: StoredHeadVersion) => {
+      readStoredTextAt: (name: DocumentPath, version?: StoredHeadVersion) => {
         counts.replayed += 1;
         return deps.ledger.readStoredTextAt(name, version);
       },
@@ -398,13 +400,13 @@ export async function buildExecReport(
       identities.set(read.path, ran.identity);
       continue;
     }
-    const replayed = isMarkdownPath(read.path)
+    const replayed = isSupportedDocFile(read.path)
       ? await validation.replay(read.docName, read.version)
       : undefined;
     identities.set(read.path, replayed?.ok ? markdownIdentity(replayed.content) : undefined);
   }
   const backlinkTargets = enriched
-    .filter((read) => !isMarkdownPath(read.path) || identities.get(read.path) !== undefined)
+    .filter((read) => !isSupportedDocFile(read.path) || identities.get(read.path) !== undefined)
     .slice(0, BACKLINK_LOOKUP_LIMIT)
     .map((read) => read.docName);
   const backlinks =
@@ -417,7 +419,7 @@ export async function buildExecReport(
     const sources = backlinks?.get(read.docName);
     enrichedPaths.push({
       path: read.path,
-      docName: read.docName,
+      docName: legacyExecDocName(read.docName),
       ...(read.version ? { version: versionToken(read.version) } : {}),
       ...identity,
       ...(sources === undefined
@@ -431,7 +433,7 @@ export async function buildExecReport(
     runnerReport && new Map(runnerReport.writes.map((advised) => [advised.path, advised]));
   const relinked = new Set(request.relinked);
   for (const document of request.documents) {
-    const { name } = splitDocFilename(document.path);
+    const name = request.createdPaths?.get(document.path) ?? document.path;
     const version = versions.get(name);
     if (!version) continue;
     const landed = landedUnmerged(document, version);
@@ -477,9 +479,9 @@ export async function buildExecReport(
       : await adviseMoves(onMain, movesRequest, validation, advisories);
 
   if (request.adviseReads) {
-    const committedPaths = new Set(request.documents.map((document) => document.path));
+    const committedPaths = new Set<string>(request.documents.map((document) => document.path));
     for (const read of readPaths.values()) {
-      if (committedPaths.has(read.path) || !isMarkdownPath(read.path)) continue;
+      if (committedPaths.has(read.path) || !isSupportedDocFile(read.path)) continue;
       if (validation.exhausted()) {
         validation.unvalidated.push(read.path);
         continue;
@@ -534,14 +536,10 @@ export async function reportOnRunner(
   const writes: WrittenPageAdvisory[] = [];
   for (const document of request.documents) {
     if (expired()) break;
-    const found = await validation.run(
-      document.path,
-      splitDocFilename(document.path).name,
-      document.text,
-    );
+    const found = await validation.run(document.path, document.path, document.text);
     if (found) writes.push({ path: document.path, digest: document.digest, advisories: found });
   }
-  const written = new Set(request.documents.map((document) => document.path));
+  const written = new Set<string>(request.documents.map((document) => document.path));
   const reads: ReadPageReport[] = [];
   let index = 0;
   for (const read of readPathsOf(request.reads).values()) {
@@ -549,7 +547,8 @@ export async function reportOnRunner(
     index += 1;
     const advise = request.adviseReads && !written.has(read.path) && !validation.exhausted();
     if (expired()) break;
-    if (read.version === undefined || !isMarkdownPath(read.path) || !(enrich || advise)) continue;
+    if (read.version === undefined || !isSupportedDocFile(read.path) || !(enrich || advise))
+      continue;
     const replayed = await validation.replay(read.docName, read.version);
     if (!replayed.ok) continue;
     const measured = measure(replayed.content);
@@ -616,7 +615,7 @@ async function movesOnRunner(
     const written = new Set(request.writtenPaths);
     return {
       unsearched: request.movedDocs.map((move) => ({
-        from: move.fromPath,
+        from: move.from,
         root: searchRoot(move, request.renamedFolders),
         cause: 'search-unavailable',
       })),
@@ -647,13 +646,15 @@ function searchRoot(
   move: StagedChanges['movedDocs'][number],
   renamedFolders: MovesRequest['renamedFolders'],
 ): string {
-  if (posix.basename(move.fromPath) !== posix.basename(move.to)) return move.from;
-  const carrier = renamedFolders.find((folder) => move.fromPath.startsWith(`${folder.from}/`));
-  return carrier?.from ?? move.from;
+  const carrier =
+    posix.basename(move.from) === posix.basename(move.to)
+      ? renamedFolders.find((folder) => move.from.startsWith(`${folder.from}/`))
+      : undefined;
+  return carrier?.from ?? wikiLinkStem(move.from);
 }
 
 async function adviseMovedPage(
-  path: string,
+  path: DocumentPath,
   validation: Validation,
   advisories: PathAdvisory[],
 ): Promise<void> {
@@ -661,10 +662,9 @@ async function adviseMovedPage(
     validation.unvalidated.push(path);
     return;
   }
-  const { name } = splitDocFilename(path);
-  const text = await validation.textAt(path, name, undefined);
+  const text = await validation.textAt(path, path, undefined);
   if (text === undefined) return;
-  const found = await validation.run(path, name, text);
+  const found = await validation.run(path, path, text);
   const findings = found && linkFindings(found, () => true);
   if (findings) advisories.push({ ...findings, path });
 }
@@ -672,14 +672,15 @@ async function adviseMovedPage(
 async function adviseReferrers(
   mentions: FindMentions,
   roots: readonly string[],
-  movedFrom: ReadonlySet<DocName>,
-  relinked: ReadonlySet<DocName>,
+  movedFrom: ReadonlySet<DocumentPath>,
+  relinked: ReadonlySet<DocumentPath>,
   advised: Set<string>,
   validation: Validation,
   advisories: PathAdvisory[],
 ): Promise<'searched' | 'search-limit'> {
   const pages = await mentions(roots);
   if (pages === undefined) return 'search-limit';
+  const movedLinkKeys: ReadonlySet<string> = new Set([...movedFrom].map(wikiLinkStem));
   for (const page of pages) {
     if (advised.has(page.path)) continue;
     const content = relinked.has(page.docName)
@@ -691,7 +692,8 @@ async function adviseReferrers(
     if (!found || found.brokenLinkSuppression) continue;
     const findings = linkFindings(
       found,
-      (link) => typeof link.resolvedTo === 'string' && movedFrom.has(link.resolvedTo),
+      (link) =>
+        typeof link.resolvedTo === 'string' && movedLinkKeys.has(wikiLinkStem(link.resolvedTo)),
     );
     if (findings) advisories.push({ ...findings, path: page.path });
   }
@@ -713,18 +715,18 @@ async function adviseMoves(
   for (const move of request.movedDocs) {
     const root = searchRoot(move, request.renamedFolders);
     if (!deps.mentions) {
-      unsearched.push({ from: move.fromPath, root, cause: 'search-unavailable' });
+      unsearched.push({ from: move.from, root, cause: 'search-unavailable' });
     } else if (assetReferenceNeedles([...roots, root]).length <= ASSET_LINK_SEARCH_LIMIT) {
       roots.add(root);
-      searched.push({ from: move.fromPath, root });
+      searched.push({ from: move.from, root });
     } else {
-      unsearched.push({ from: move.fromPath, root, cause: 'search-limit' });
+      unsearched.push({ from: move.from, root, cause: 'search-limit' });
     }
     if (advised.has(move.to)) continue;
     advised.add(move.to);
     await adviseMovedPage(move.to, validation, advisories).catch((error: unknown) => {
       log.warn(
-        { err: error, from: move.fromPath, to: move.to },
+        { err: error, from: move.from, to: move.to },
         'exec could not check the links in a page it moved',
       );
       failedChecks.push(move.to);

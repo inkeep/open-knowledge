@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { metrics } from '@opentelemetry/api';
 import {
   AggregationTemporality,
@@ -45,7 +46,8 @@ async function deferredOrphanHints(): Promise<Record<string, number>> {
 function sources(backlinks: OrphanHintSources['backlinks']): OrphanHintSources {
   return {
     backlinks,
-    docNames: () => ['notes/README', 'notes/orphan', 'notes/other'],
+    documents: () =>
+      ['notes/README.md', 'notes/orphan.md', 'notes/other.md'].map(storedDocumentPath),
     gate: createWriteAdvisoryGate(),
   };
 }
@@ -54,10 +56,10 @@ test('an orphan hint deferred at the deadline, then skipped while the lookup is 
   const stalled = sources(() => new Promise(() => {}));
   vi.useFakeTimers();
   try {
-    const first = computeOrphanHints('notes/orphan', stalled);
+    const first = computeOrphanHints(storedDocumentPath('notes/orphan.md'), stalled);
     await vi.advanceTimersByTimeAsync(WRITE_ADVISORY_DEADLINE_MS);
     expect(await first).toBeUndefined();
-    expect(await computeOrphanHints('notes/other', stalled)).toBeUndefined();
+    expect(await computeOrphanHints(storedDocumentPath('notes/other.md'), stalled)).toBeUndefined();
   } finally {
     vi.useRealTimers();
   }
@@ -71,6 +73,6 @@ test('an orphan hint lookup that fails counts a failed deferral', async () => {
     throw new Error('Link index is rebuilding.');
   });
   const before = (await deferredOrphanHints()).failed ?? 0;
-  expect(await computeOrphanHints('notes/orphan', failing)).toBeUndefined();
+  expect(await computeOrphanHints(storedDocumentPath('notes/orphan.md'), failing)).toBeUndefined();
   expect((await deferredOrphanHints()).failed).toBe(before + 1);
 });

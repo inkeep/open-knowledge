@@ -13,7 +13,6 @@ import {
   type PairedIntakeDetectionMode,
 } from './bridge-loss-suppression.ts';
 import { applyCommittedPublication } from './committed-publication.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { createFileIntakeDeriveLossObserver } from './file-intake-derive-loss.ts';
 import { mdManager } from './md-manager.ts';
 import { createWiredPreDrainRig, WIRED_PENDING_LINE } from './pre-drain-wired.test-helper.ts';
@@ -157,13 +156,7 @@ describe('paired-intake detection follows the registry at every wired site', () 
         }, 'wysiwyg');
         stageFileContentInto(log, '# Notes\n\nEdited on disk.\n');
         const publish = () =>
-          applyCommittedPublication(
-            resident,
-            docName,
-            Y.encodeStateAsUpdate(log),
-            createDocExtensions(),
-            undefined,
-          );
+          applyCommittedPublication(resident, docName, Y.encodeStateAsUpdate(log), undefined);
         const observer = createFileIntakeDeriveLossObserver(reporter, docName, resident, undefined);
         if (observer === undefined) publish();
         else {
@@ -177,12 +170,12 @@ describe('paired-intake detection follows the registry at every wired site', () 
     };
 
     const on = lossCollector();
-    publishOver('publish-detect', on.reporter);
+    publishOver('publish-detect.md', on.reporter);
     expect(on.trips.length).toBeGreaterThan(0);
 
     const off = lossCollector();
     withMode('committed-publication', 'suppress', () => {
-      publishOver('publish-suppress', off.reporter);
+      publishOver('publish-suppress.md', off.reporter);
     });
     expect(off.trips).toEqual([]);
   });

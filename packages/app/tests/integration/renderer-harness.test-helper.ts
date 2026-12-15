@@ -37,12 +37,14 @@ export async function seedClientPersistenceState(
   }
 }
 
+type ServerRefresh = Promise<void> | ReturnType<typeof refreshServerInfo>;
+
 interface SystemDocSubscriberHandle {
   ready: Promise<void>;
   filesSignals: readonly CC1DerivedViewPayload[];
   waitForFilesTick(opts?: { after?: number; timeoutMs?: number }): Promise<CC1DerivedViewPayload>;
   provider: HocuspocusProvider;
-  whenRefreshed: () => Promise<void>;
+  whenRefreshed: () => ServerRefresh;
   dispose: () => Promise<void>;
 }
 
@@ -76,7 +78,7 @@ export function attachSystemDocSubscriber(
     },
   });
 
-  let pendingRefresh: Promise<unknown> = Promise.resolve();
+  let pendingRefresh: ServerRefresh = Promise.resolve();
   const ready = new Promise<void>((resolve) => {
     provider.on('synced', () => resolve());
     if (provider.isSynced) resolve();

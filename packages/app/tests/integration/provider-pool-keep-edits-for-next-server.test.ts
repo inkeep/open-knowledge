@@ -89,9 +89,9 @@ describe('unsent typing kept for the next server of the same brain', () => {
     async () => {
       let server = await createInspectableServer();
       cleanups.push(() => server.shutdown());
-      const docName = 'mixed-restart-edits';
+      const docName = 'mixed-restart-edits.md';
       const initialMarkdown = 'Keep this paragraph.\n\nDelete this paragraph.\n';
-      writeFileSync(join(server.contentDir, `${docName}.md`), initialMarkdown, 'utf8');
+      writeFileSync(join(server.contentDir, docName), initialMarkdown, 'utf8');
 
       const storageScope = localBrainScope(randomUUID());
       const recoveryScope = { namespace: null, storageScope };
@@ -164,8 +164,8 @@ describe('unsent typing kept for the next server of the same brain', () => {
   test('typing made while the server was gone reaches the server that answers at another address, once', async () => {
     let server = await createRestartableServer({ keepContentDir: true });
     cleanups.push(() => server.shutdown());
-    const docName = 'kept-doc';
-    writeFileSync(join(server.contentDir, `${docName}.md`), SEED_MD, 'utf-8');
+    const docName = 'kept-doc.md';
+    writeFileSync(join(server.contentDir, docName), SEED_MD, 'utf-8');
     const before = await poolOn(server, docName);
     const firstPort = server.port;
 
@@ -193,8 +193,8 @@ describe('unsent typing kept for the next server of the same brain', () => {
   test('two windows that both typed into one document during the outage both keep their typing, once, whichever new window syncs first', async () => {
     let server = await createRestartableServer({ keepContentDir: true });
     cleanups.push(() => server.shutdown());
-    const docName = 'shared-doc';
-    writeFileSync(join(server.contentDir, `${docName}.md`), SEED_MD, 'utf-8');
+    const docName = 'shared-doc.md';
+    writeFileSync(join(server.contentDir, docName), SEED_MD, 'utf-8');
     const first = await poolOn(server, docName);
     const second = await poolOn(server, docName);
 

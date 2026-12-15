@@ -113,7 +113,7 @@ function panel(overrides: Partial<Parameters<typeof V1CommentsPanel>[0]> = {}) {
     <TooltipProvider>
       <V1CommentsPanel
         docId="doc-1"
-        docName="notes"
+        docName="notes.md"
         editor={null}
         principalId="principal-me"
         {...overrides}
@@ -244,7 +244,7 @@ test('saving the page refreshes the list for its listed passages instead of read
   renderWithI18n(panel());
   await act(async () => {});
 
-  act(() => emitDocPersisted('notes'));
+  act(() => emitDocPersisted('notes.md'));
 
   await waitFor(() =>
     expect(fixture.refresh).toHaveBeenCalledWith({ workspaceId: 'workspace-1', docId: 'doc-1' }),
@@ -349,7 +349,7 @@ test('a passage whose reread fails after its page is saved stays shown as stale'
   await findInCard('attached', '“attached read passage”');
   fixture.read.mockResolvedValue(unavailable);
 
-  act(() => emitDocPersisted('notes'));
+  act(() => emitDocPersisted('notes.md'));
 
   await findInCard('attached', "The commented text couldn't be loaded.");
   expect(within(card('attached')).getByText('“attached read passage”')).toBeTruthy();
@@ -366,7 +366,7 @@ test('saving the page rereads a passage the list did not cover and shows the new
   await findInCard('attached', '“attached read passage”');
   fixture.read.mockResolvedValue(answer('attached', current('updated source passage')));
 
-  act(() => emitDocPersisted('notes'));
+  act(() => emitDocPersisted('notes.md'));
 
   await findInCard('attached', '“updated source passage”');
   expect(fixture.read).toHaveBeenCalledTimes(2);
@@ -384,7 +384,7 @@ test('a project save rereads only the passages on the saved page', async () => {
     answer(threadId, current(`updated ${threadId} passage`)),
   );
 
-  act(() => emitDocPersisted('notes'));
+  act(() => emitDocPersisted('notes.md'));
 
   await findInCard('attached', '“updated attached passage”');
   expect(within(card('other')).getByText('“other read passage”')).toBeTruthy();
@@ -407,7 +407,7 @@ test('a project view with a page open in the editor reads and rereads passages o
   await findInCard('other', '“other read passage”');
   fixture.read.mockResolvedValue(answer('other', current('updated other passage')));
 
-  act(() => emitDocPersisted('other'));
+  act(() => emitDocPersisted('other.md'));
 
   await findInCard('other', '“updated other passage”');
 });

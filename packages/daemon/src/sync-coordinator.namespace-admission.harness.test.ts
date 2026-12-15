@@ -43,8 +43,8 @@ afterAll(async () => {
 async function rig() {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-namespace-admission-folder-')));
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-namespace-admission-state-')));
-  const docName = `namespace-admission-${crypto.randomUUID()}`;
-  const relPath = `${docName}.md`;
+  const docName = `namespace-admission-${crypto.randomUUID()}.md`;
+  const relPath = docName;
   const path = join(folder, relPath);
   const base = '# Accounted cloud version\n';
   const key = { workspaceId: docName, docId: docName };

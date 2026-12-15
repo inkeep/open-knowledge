@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DISPLACED_VERSION_TTL_MS } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getLogger, stageFileContent } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
@@ -221,7 +222,9 @@ test('a fenced sync pass ingests offline edits before publishing and updates sha
     expect(content).toContain('Canonical first.');
     expect(content).toContain('Offline second.');
     await expect
-      .poll(async () => storage.collaborationPersistence.readStoredHead('note'))
+      .poll(async () =>
+        storage.collaborationPersistence.readStoredHead(storedDocumentPath('note.md')),
+      )
       .toMatchObject({ ok: true, content });
     await db.query('UPDATE leases SET fence_token = fence_token + 1');
     await writeFile(join(folder, 'note.md'), 'fenced edit');
@@ -262,7 +265,7 @@ test('local import, file intake, file sync and namespace intake each keep the st
     await writeFile(join(folder, 'note.md'), `${base}Edited again.\n`);
     await writeFile(join(folder, 'new.md'), '# New\n');
     expect(await sync.reconcile()).toMatchObject({ accepted: 2, namespaceChanges: [] });
-    const created = storage.docRegistry.lookupForLoad('new');
+    const created = storage.docRegistry.lookupForLoad(storedDocumentPath('new.md'));
     if (created === undefined) throw new Error('Missing created document');
     const heads = await storedLogHeads(db);
     expect(heads).toEqual(await highestLogSeqs(db));
@@ -288,7 +291,9 @@ test('a file edited after its log rows are pruned merges from the stored head an
       namespaceChanges: [],
     });
     expect(await storedLogHeads(db)).toEqual([{ ...note, head: 2 }]);
-    expect(await storage.collaborationPersistence.readStoredHead('note')).toMatchObject({
+    expect(
+      await storage.collaborationPersistence.readStoredHead(storedDocumentPath('note.md')),
+    ).toMatchObject({
       ok: true,
       content: edited,
     });
@@ -306,9 +311,13 @@ test('an offline rename after the log rows are pruned merges its edit from the s
       conflicts: [],
       namespaceChanges: [],
     });
-    expect(storage.docRegistry.lookupForLoad('renamed')?.id).toBe(proposal.docId);
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('renamed.md'))?.id).toBe(
+      proposal.docId,
+    );
     expect(await storedLogHeads(db)).toEqual([{ ...note, head: 2 }]);
-    expect(await storage.collaborationPersistence.readStoredHead('renamed')).toMatchObject({
+    expect(
+      await storage.collaborationPersistence.readStoredHead(storedDocumentPath('renamed.md')),
+    ).toMatchObject({
       ok: true,
       content: edited,
     });
@@ -324,9 +333,13 @@ test('a file deleted on disk and an unrelated file given its inode are a removal
     await rename(unrelated, join(folder, 'unrelated.md'));
     await sync.reconcile();
 
-    expect(storage.docRegistry.lookupForLoad('note')).toBeUndefined();
-    expect(storage.docRegistry.lookupForLoad('unrelated')?.id).toEqual(expect.any(String));
-    expect(storage.docRegistry.lookupForLoad('unrelated')?.id).not.toBe(proposal.docId);
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))).toBeUndefined();
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('unrelated.md'))?.id).toEqual(
+      expect.any(String),
+    );
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('unrelated.md'))?.id).not.toBe(
+      proposal.docId,
+    );
   });
 });
 
@@ -344,9 +357,13 @@ test('a page the host just published keeps its file birth time, so a file given 
     await rename(unrelated, join(folder, 'unrelated.md'));
     await sync.reconcile();
 
-    expect(storage.docRegistry.lookupForLoad('note')).toBeUndefined();
-    expect(storage.docRegistry.lookupForLoad('unrelated')?.id).toEqual(expect.any(String));
-    expect(storage.docRegistry.lookupForLoad('unrelated')?.id).not.toBe(proposal.docId);
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))).toBeUndefined();
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('unrelated.md'))?.id).toEqual(
+      expect.any(String),
+    );
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('unrelated.md'))?.id).not.toBe(
+      proposal.docId,
+    );
   });
 });
 
@@ -370,7 +387,9 @@ test('a mapping recorded without a birth time still pairs a rename by its inode,
     await rename(join(folder, 'note.md'), join(folder, 'renamed.md'));
     await sync.reconcile();
 
-    expect(storage.docRegistry.lookupForLoad('renamed')?.id).toBe(proposal.docId);
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('renamed.md'))?.id).toBe(
+      proposal.docId,
+    );
     await sync.reconcile();
     const renamed = await stat(join(folder, 'renamed.md'), { bigint: true });
     expect(await recordedFileBirth(proposal.docId)).toBe(String(renamed.birthtimeNs));
@@ -389,8 +408,10 @@ test('an outside edit taken in but not yet published keeps its page when the unc
     await rename(join(folder, 'note.md'), join(folder, 'renamed.md'));
     await sync.reconcile();
 
-    expect(storage.docRegistry.lookupForLoad('renamed')?.id).toBe(proposal.docId);
-    expect(storage.docRegistry.lookupForLoad('note')).toBeUndefined();
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('renamed.md'))?.id).toBe(
+      proposal.docId,
+    );
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))).toBeUndefined();
   });
 });
 
@@ -401,9 +422,13 @@ test('a rename plus an edit of a page with no birth time on record is a removal 
     await writeFile(join(folder, 'renamed.md'), 'renamed and edited');
     await sync.reconcile();
 
-    expect(storage.docRegistry.lookupForLoad('note')).toBeUndefined();
-    expect(storage.docRegistry.lookupForLoad('renamed')?.id).toEqual(expect.any(String));
-    expect(storage.docRegistry.lookupForLoad('renamed')?.id).not.toBe(proposal.docId);
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))).toBeUndefined();
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('renamed.md'))?.id).toEqual(
+      expect.any(String),
+    );
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('renamed.md'))?.id).not.toBe(
+      proposal.docId,
+    );
   });
 });
 
@@ -417,22 +442,28 @@ test('an editor save that replaces the file keeps its page, and a later rename o
     await sync.reconcile();
     await sync.reconcile();
 
-    expect(storage.docRegistry.lookupForLoad('note')?.id).toBe(proposal.docId);
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))?.id).toBe(
+      proposal.docId,
+    );
     const saved = await stat(join(folder, 'note.md'), { bigint: true });
     expect(await recordedFileBirth(proposal.docId)).toBe(String(saved.birthtimeNs));
 
     await rename(join(folder, 'note.md'), join(folder, 'renamed.md'));
     await sync.reconcile();
-    expect(storage.docRegistry.lookupForLoad('renamed')?.id).toBe(proposal.docId);
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('renamed.md'))?.id).toBe(
+      proposal.docId,
+    );
   });
 });
 
 test('an offline deletion after the log rows are pruned is checked against the stored head', async () => {
   await syncAfterPruning(async (sync, storage) => {
-    expect(storage.docRegistry.lookupForLoad('note')?.id).toBe(proposal.docId);
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))?.id).toBe(
+      proposal.docId,
+    );
     await rm(join(folder, 'note.md'));
     expect(await sync.reconcile()).toMatchObject({ accepted: 1, namespaceChanges: [] });
-    expect(storage.docRegistry.lookupForLoad('note')).toBeUndefined();
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))).toBeUndefined();
     expect(
       (await db.query('SELECT reason FROM conflict_record WHERE resolved_at IS NULL')).rows,
     ).toEqual([]);
@@ -478,7 +509,9 @@ test('an offline deletion of a file with an unpublished edit recreates the file 
     });
     expect(publications).toBe(1);
     expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe('new canonical edit');
-    expect(storage.docRegistry.lookupForLoad('note')?.id).toBe(proposal.docId);
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))?.id).toBe(
+      proposal.docId,
+    );
     expect(
       (await db.query('SELECT reason FROM conflict_record WHERE resolved_at IS NULL')).rows,
     ).toEqual([]);
@@ -566,7 +599,7 @@ test('offline creation and deletion commit through the shared catalog and settle
       namespaceChanges: [],
       projection: { settled: 1 },
     });
-    const id = storage.docRegistry.lookupForLoad('new')?.id;
+    const id = storage.docRegistry.lookupForLoad(storedDocumentPath('new.md'))?.id;
     expect(id).toBeDefined();
     expect(await readFile(join(folder, 'new.md'), 'utf8')).toBe('\uFEFF# new\r\n');
     await rm(join(folder, 'new.md'));
@@ -580,7 +613,7 @@ test('offline creation and deletion commit through the shared catalog and settle
       state: 'settled',
       revision: { deleted: true },
     });
-    expect(storage.docRegistry.lookupForLoad('new')).toBeUndefined();
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('new.md'))).toBeUndefined();
     expect(
       (await db.query('SELECT doc_id FROM docs WHERE doc_id = ? AND deleted_at IS NOT NULL', [id]))
         .rows,
@@ -625,8 +658,10 @@ test('offline rename retains document identity and publishes pending canonical b
       namespaceChanges: [],
       projection: { settled: 1 },
     });
-    expect(storage.docRegistry.lookupForLoad('renamed')?.id).toBe(proposal.docId);
-    expect(storage.docRegistry.lookupForLoad('note')).toBeUndefined();
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('renamed.md'))?.id).toBe(
+      proposal.docId,
+    );
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'))).toBeUndefined();
     expect(await readFile(join(folder, 'renamed.md'), 'utf8')).toBe('canonical after rename');
     expect((await db.query('SELECT doc_id FROM docs')).rows).toHaveLength(1);
   } finally {
@@ -663,7 +698,9 @@ test('an offline rename with edited bytes preserves its original document identi
       namespaceChanges: [],
       projection: { settled: 1 },
     });
-    expect(storage.docRegistry.lookupForLoad('renamed')?.id).toBe(proposal.docId);
+    expect(storage.docRegistry.lookupForLoad(storedDocumentPath('renamed.md'))?.id).toBe(
+      proposal.docId,
+    );
     expect(await readFile(join(folder, 'renamed.md'), 'utf8')).toBe('renamed and edited');
     expect((await db.query('SELECT doc_id FROM docs')).rows).toHaveLength(1);
   } finally {
@@ -806,7 +843,7 @@ test('overlapping edits keep both versions side by side and publish them', async
   expect(notices).toEqual([
     expect.objectContaining({
       kind: 'both_kept',
-      docName: 'note',
+      docName: 'note.md',
       file: 'note.md',
       events: 1,
       kept,
@@ -847,7 +884,7 @@ test('a kept-version notice follows its document to a new path in the served fol
     'INSERT INTO doc_mapping (workspace_id, doc_id, rel_path, seq) VALUES (?, ?, ?, 1)',
     ['0-retired-binding:1:1', proposal.docId, 'retired.md'],
   );
-  const moved = expect.objectContaining({ docName: 'notes/renamed', file: 'notes/renamed.md' });
+  const moved = expect.objectContaining({ docName: 'notes/renamed.md', file: 'notes/renamed.md' });
   expect(await resolvedNotices()).toEqual([{ state: 'updated', notice: moved }]);
   expect(await resolvedNotices()).toEqual([{ state: 'current', notice: moved }]);
 });
@@ -995,14 +1032,22 @@ test('targeted refresh reports invalid UTF-8 once per stable observation without
         const heads = await storedLogHeads(db);
         const invalid = Buffer.from([0xff, 0x61]);
         await writeFile(join(folder, 'note.md'), invalid);
-        expect(await sync.recheckDocuments(['note.md'])).toEqual({ checked: 1, found: 0 });
+        expect(await sync.recheckDocuments([storedDocumentPath('note.md')])).toEqual({
+          checked: 1,
+          found: 0,
+        });
         expect(warnings()).toHaveLength(1);
         expect(warnings()[0]?.[0]).toMatchObject({
           conflict: 1,
           causes: { 'invalid-utf8': 1, 'document-identity-changed': 0 },
           outcome: 'not-accepted',
         });
-        expect(await sync.recheckDocuments(['note.md', 'not-mapped'])).toEqual({
+        expect(
+          await sync.recheckDocuments([
+            storedDocumentPath('note.md'),
+            storedDocumentPath('not-mapped.md'),
+          ]),
+        ).toEqual({
           checked: 1,
           found: 0,
         });
@@ -1024,15 +1069,21 @@ test('targeted refresh reports invalid UTF-8 once per stable observation without
           ).rows.map((row) => Buffer.from(row.bytes)),
         ).toContainEqual(invalid);
         excluded = true;
-        expect(await sync.recheckDocuments(['note.md'])).toEqual({ checked: 0, found: 0 });
+        expect(await sync.recheckDocuments([storedDocumentPath('note.md')])).toEqual({
+          checked: 0,
+          found: 0,
+        });
         excluded = false;
-        await sync.recheckDocuments(['note.md']);
+        await sync.recheckDocuments([storedDocumentPath('note.md')]);
         expect(warnings()).toHaveLength(2);
         await writeFile(join(folder, 'note.md'), Buffer.from([0xff, 0x62]));
-        await sync.recheckDocuments(['note.md']);
+        await sync.recheckDocuments([storedDocumentPath('note.md')]);
         expect(warnings()).toHaveLength(3);
         await writeFile(join(folder, 'note.md'), `${base}Repaired.\n`);
-        expect(await sync.recheckDocuments(['note.md'])).toEqual({ checked: 1, found: 1 });
+        expect(await sync.recheckDocuments([storedDocumentPath('note.md')])).toEqual({
+          checked: 1,
+          found: 1,
+        });
         expect(published).toHaveBeenCalledTimes(1);
         expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe(`${base}Repaired.\n`);
         expect(warnings()).toHaveLength(3);
@@ -1055,7 +1106,10 @@ test('targeted refresh keeps repeated identity-conflict warnings and canonical s
         proposal.docId,
       ]);
       for (let attempt = 0; attempt < 2; attempt++)
-        expect(await sync.recheckDocuments(['note.md'])).toEqual({ checked: 1, found: 0 });
+        expect(await sync.recheckDocuments([storedDocumentPath('note.md')])).toEqual({
+          checked: 1,
+          found: 0,
+        });
       const warnings = warn.mock.calls.filter(
         ([, text]) => text === 'Targeted refresh left requested documents unapplied',
       );
@@ -1090,7 +1144,12 @@ test('a file changing after targeted inventory warns on every refused refresh', 
         const heads = await storedLogHeads(db);
         for (let attempt = 0; attempt < 2; attempt++) {
           armed = true;
-          expect(await sync.recheckDocuments(['note.md', 'later/trigger.md'])).toEqual({
+          expect(
+            await sync.recheckDocuments([
+              storedDocumentPath('note.md'),
+              storedDocumentPath('later/trigger.md'),
+            ]),
+          ).toEqual({
             checked: 1,
             found: 0,
           });
@@ -1138,9 +1197,9 @@ test('a resident publication failure does not remember an invalid observation be
       const invalid = Buffer.from([0xff, 0x61]);
       await writeFile(join(folder, 'note.md'), invalid);
       await writeFile(join(folder, 'later.md'), '# Later changed\n');
-      await expect(sync.recheckDocuments(['note.md', 'later.md'])).rejects.toThrow(
-        'resident publication refused',
-      );
+      await expect(
+        sync.recheckDocuments([storedDocumentPath('note.md'), storedDocumentPath('later.md')]),
+      ).rejects.toThrow('resident publication refused');
       expect(published).toHaveBeenCalledTimes(1);
       expect(warnings()).toHaveLength(0);
       const captured = await db.query<{ bytes: Buffer }>(
@@ -1149,7 +1208,10 @@ test('a resident publication failure does not remember an invalid observation be
       );
       expect(captured.rows.map((row) => Buffer.from(row.bytes))).toContainEqual(invalid);
       expect(await readFile(join(folder, 'note.md'))).toEqual(invalid);
-      expect(await sync.recheckDocuments(['note.md'])).toEqual({ checked: 1, found: 0 });
+      expect(await sync.recheckDocuments([storedDocumentPath('note.md')])).toEqual({
+        checked: 1,
+        found: 0,
+      });
       expect(warnings()).toHaveLength(1);
       expect(warnings()[0]?.[0]).toMatchObject({
         conflict: 1,
@@ -1157,7 +1219,7 @@ test('a resident publication failure does not remember an invalid observation be
         outcome: 'not-accepted',
       });
       expect(published).toHaveBeenCalledTimes(1);
-      await sync.recheckDocuments(['note.md']);
+      await sync.recheckDocuments([storedDocumentPath('note.md')]);
       expect(warnings()).toHaveLength(1);
     });
   } finally {

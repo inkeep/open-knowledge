@@ -38,9 +38,9 @@ afterAll(async () => {
 async function pendingPublication() {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-pending-reset-folder-')));
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-pending-reset-state-')));
-  const docName = `pending-reset-${crypto.randomUUID()}`;
+  const docName = `pending-reset-${crypto.randomUUID()}.md`;
   const key = { workspaceId: docName, docId: docName };
-  const relPath = `${docName}.md`;
+  const relPath = docName;
   const target = join(folder, relPath);
   const initial = '# Initial\n\nAccounted folder version.\n';
   const incoming = `${initial}Peer addition.\n`;

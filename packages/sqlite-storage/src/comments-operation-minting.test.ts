@@ -1,4 +1,5 @@
 import type { CommentOperation } from '@inkeep/openknowledge-core/comments-api';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, expect, test } from 'vitest';
 import { ARCHIVE_OFF } from './archive/archive-mode.ts';
 import { parseBrainId } from './brain-id.ts';
@@ -35,7 +36,7 @@ async function openBrain() {
   });
   const lease = await storage.lease.acquire();
   opened.push({ db, storage, release: () => lease.release() });
-  const doc = await storage.docRegistry.create('notes');
+  const doc = await storage.docRegistry.create(storedDocumentPath('notes.md'));
   if (!doc.ok) throw new Error('could not create notes');
   await db.query('INSERT INTO principals(principal_id, source) VALUES(?, ?)', [MEMBER, 'test']);
   const comments = createCommentsService({ db, workspaceId: brainId });

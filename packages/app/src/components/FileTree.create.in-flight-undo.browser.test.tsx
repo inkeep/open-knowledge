@@ -69,7 +69,7 @@ const DOCUMENTS: FileEntry[] = [
   },
   {
     kind: 'document',
-    docName: 'notes/source',
+    docName: 'notes/source.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -306,14 +306,14 @@ function makeFetchMock() {
         entry: {
           id,
           kind: 'document',
-          path: 'notes/Untitled',
+          path: 'notes/Untitled.md',
           deletedAt: new Date(1).toISOString(),
           createdAt: new Date(1).toISOString(),
           expiresAt: new Date(2).toISOString(),
           bytes: 0,
           fileCount: 1,
         },
-        restoredPath: 'notes/Untitled',
+        restoredPath: 'notes/Untitled.md',
         filesMissing: false,
       });
     }
@@ -351,7 +351,7 @@ vi.doMock('next-themes', async (importOriginal) => {
   };
 });
 
-const activeDocNameMock = 'notes/source';
+const activeDocNameMock = 'notes/source.md';
 
 vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/editor/DocumentContext')>();
@@ -619,12 +619,12 @@ describe('a new page in a brain with a trash', () => {
     model = new StubModel();
     menuItem = { kind: 'directory', path: 'notes/' };
     closeMenuMock = vi.fn(() => {});
-    createResponse = { docName: 'notes/Untitled', path: 'notes/Untitled.md' };
+    createResponse = { docName: 'notes/Untitled.md', path: 'notes/Untitled.md' };
     createStatus = 200;
     createGate = null;
     createFetchError = null;
     deletePathStatus = 200;
-    deletePathResponse = { deletedDocNames: ['notes/Untitled'], trashEntryId: 'new-entry' };
+    deletePathResponse = { deletedDocNames: ['notes/Untitled.md'], trashEntryId: 'new-entry' };
     deletePathFetchError = null;
     renameReply = { renamed: [] };
     renameGate = null;
@@ -656,7 +656,7 @@ describe('a new page in a brain with a trash', () => {
     await waitFor(() => expect(deletePathCalls()).toHaveLength(1));
     expect(sentFileChange(deletePathCalls()[0]?.init?.body)).toEqual({
       kind: 'file',
-      path: 'notes/Untitled',
+      path: 'notes/Untitled.md',
     });
     await waitFor(() =>
       expect(toastSuccessMock).toHaveBeenCalledWith(
@@ -678,7 +678,7 @@ describe('a new page in a brain with a trash', () => {
     const user = userEvent.setup();
     renderFileTree();
     const placeholder = await createPage(user);
-    createResponse = { docName: 'notes/Ideas', path: 'notes/Ideas.md' };
+    createResponse = { docName: 'notes/Ideas.md', path: 'notes/Ideas.md' };
     await act(async () => {
       pressEnterInTreeRename();
       await Promise.resolve();
@@ -691,7 +691,7 @@ describe('a new page in a brain with a trash', () => {
     await waitFor(() => expect(deletePathCalls()).toHaveLength(1));
     expect(sentFileChange(deletePathCalls()[0]?.init?.body)).toEqual({
       kind: 'file',
-      path: 'notes/Ideas',
+      path: 'notes/Ideas.md',
     });
     expect(createPageCalls()).toHaveLength(1);
     expect(fetchCalls.filter((call) => call.url === '/api/rename-path')).toHaveLength(0);
@@ -706,7 +706,7 @@ describe('a new page in a brain with a trash', () => {
     const user = userEvent.setup();
     renderFileTree();
     const placeholder = await createPage(user);
-    createResponse = { docName: 'notes/Ideas', path: 'notes/Ideas.md' };
+    createResponse = { docName: 'notes/Ideas.md', path: 'notes/Ideas.md' };
     const { promise, resolve: saveName } = Promise.withResolvers<void>();
     createGate = promise;
     act(() => {
@@ -722,7 +722,7 @@ describe('a new page in a brain with a trash', () => {
     await waitFor(() => expect(deletePathCalls()).toHaveLength(1));
     expect(sentFileChange(deletePathCalls()[0]?.init?.body)).toEqual({
       kind: 'file',
-      path: 'notes/Ideas',
+      path: 'notes/Ideas.md',
     });
     await waitFor(() =>
       expect(toastSuccessMock).toHaveBeenCalledWith(

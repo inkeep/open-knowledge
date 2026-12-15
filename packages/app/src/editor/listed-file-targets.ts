@@ -76,7 +76,7 @@ export function syncedFileAt(
   relPath: string,
   listing: ListedFileTargetSource | null | undefined = getPageListCache(),
 ): CloudSyncedFile {
-  const kind = (listing?.pageMeta ?? listing?.pageExtensions)?.get(relPath);
-  const docExt = typeof kind === 'string' ? kind : kind?.docExt;
-  return docExt === '' ? { kind: 'document', docName: relPath } : { kind: 'asset', relPath };
+  return (listing?.pageMeta ?? listing?.pageExtensions)?.has(relPath)
+    ? { kind: 'document', docName: relPath }
+    : { kind: 'asset', relPath };
 }

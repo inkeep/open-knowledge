@@ -1,17 +1,17 @@
 import type { Document } from '@hocuspocus/server';
 import { toWikiLinkSlug } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { assetReferenceNeedles } from '../asset-reference-candidates.ts';
 import { MissingBrainActionAuthorityError } from '../brain-action-authority.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { DocumentAdmissionRefusedError } from '../document-admission.ts';
 import { createWikiRenameContext } from '../managed-rename-rewrite.ts';
 import { parseDocId } from '../storage/doc-id.ts';
 import {
   AgentWriteRefusedError,
   type CappedStoredHeads,
-  type DocName,
   type DocRenameRequest,
   type HistoryReadRefusal,
   type RenameCandidateReader,
@@ -37,7 +37,7 @@ const attribution = { actor: 'agent-test', session: 'session', summary: undefine
 
 function storedHeads(pages: Record<string, string>): StoredHeadEntry[] {
   return Object.entries(pages).map(([name, content]) => ({
-    name: name as DocName,
+    name: name as DocumentPath,
     content,
     changeKey: '1',
   }));
@@ -74,9 +74,8 @@ function storeDeps(options: {
   const replayed: string[] = [];
   const commits: StagedWritesCommit[] = [];
   const deps: StoreRenameReferenceDeps = {
-    docExtensions: createDocExtensions(),
     documents: (options.resident ?? new Map()) as unknown as ReadonlyMap<string, Document>,
-    documentNames: () => options.names ?? Object.keys(options.pages),
+    documentNames: () => (options.names ?? Object.keys(options.pages)).map(storedDocumentPath),
     filePaths: () => [CARRIED_ASSET.fromPath, CARRIED_ASSET.toPath],
     textDocumentNames: () => [],
     readStoredHeads: async () => {
@@ -110,10 +109,12 @@ function renameRequest(
   from: string,
   to: string,
 ): DocRenameRequest {
-  return { scope, from: from as DocName, to: to as DocName, attribution };
+  return { scope, from: from as DocumentPath, to: to as DocumentPath, attribution };
 }
 
-const RENAMED_DOCUMENT = { from: 'guides/cafe-notes', to: 'handbook/journal' } as const;
+const RENAMED_DOCUMENT = { from: 'guides/cafe-notes.md', to: 'handbook/journal.md' } as const;
+
+const RENAMED_LINK_TEXT = 'guides/cafe-notes';
 
 const CARRIED_ASSET = { fromPath: 'guides/img/logo.png', toPath: 'handbook/img/logo.png' } as const;
 
@@ -129,7 +130,7 @@ const LINK_FORMS = [
 ] as const;
 
 function substringNeedles(): string[] {
-  const { from } = RENAMED_DOCUMENT;
+  const from = RENAMED_LINK_TEXT;
   const basename = from.slice(from.lastIndexOf('/') + 1);
   return [
     from,
@@ -145,21 +146,24 @@ describe('store rename reference discovery', () => {
     const source = '![[docs/pic.png]]\n<WikiEmbedFile src="../pic.png" target="docs/pic.png" />\n';
     const { deps } = storeDeps({
       pages: {
-        'docs/deep/page': source,
-        'archive/deep/other': '![[pic.png]]\n',
+        'docs/deep/page.md': source,
+        'archive/deep/other.md': '![[pic.png]]\n',
       },
     });
     const preview = await previewStoreRenameReferences(
       { ...deps, filePaths: () => ['docs/pic.png', 'archive/deep/pic.png'] },
-      { from: 'docs/deep/page', to: 'archive/deep/page' },
+      {
+        from: storedDocumentPath('docs/deep/page.md'),
+        to: storedDocumentPath('archive/deep/page.md'),
+      },
     );
-    expect(preview.candidates).toEqual(['docs/deep/page']);
-    expect(preview.rewrite(source, 'docs/deep/page')).toEqual({
+    expect(preview.candidates).toEqual(['docs/deep/page.md']);
+    expect(preview.rewrite(source, storedDocumentPath('docs/deep/page.md'))).toEqual({
       markdown:
         '![[docs/pic.png]]\n<WikiEmbedFile src="../../docs/pic.png" target="docs/pic.png" />\n',
       rewrites: 1,
     });
-    expect(preview.rewrite('![[pic.png]]\n', 'archive/deep/other')).toEqual({
+    expect(preview.rewrite('![[pic.png]]\n', storedDocumentPath('archive/deep/other.md'))).toEqual({
       markdown: '![[pic.png]]\n',
       rewrites: 0,
     });
@@ -167,7 +171,7 @@ describe('store rename reference discovery', () => {
 
   test('a rename rewrites every form of link to the renamed page and its carried asset', async () => {
     const pages = Object.fromEntries(
-      LINK_FORMS.map(({ page }, index) => [`notes/page-${index}`, page]),
+      LINK_FORMS.map(({ page }, index) => [`notes/page-${index}.md`, page]),
     );
     const { deps, commits } = storeDeps({
       pages: { ...pages, [RENAMED_DOCUMENT.to]: '# Café notes\n' },
@@ -177,9 +181,9 @@ describe('store rename reference discovery', () => {
       deps,
       [
         {
-          id: parseDocId(`${RENAMED_DOCUMENT.from}.md`),
-          from: RENAMED_DOCUMENT.from as DocName,
-          to: RENAMED_DOCUMENT.to as DocName,
+          id: parseDocId(RENAMED_DOCUMENT.from),
+          from: RENAMED_DOCUMENT.from as DocumentPath,
+          to: RENAMED_DOCUMENT.to as DocumentPath,
         },
       ],
       [CARRIED_ASSET],
@@ -190,9 +194,9 @@ describe('store rename reference discovery', () => {
 
     const rewrittenNames = new Set(rewritten.rewritten.map(({ docName }) => docName));
     expect(
-      LINK_FORMS.filter((_, index) => !rewrittenNames.has(`notes/page-${index}`)).map(
-        ({ form }) => form,
-      ),
+      LINK_FORMS.filter(
+        (_, index) => !rewrittenNames.has(storedDocumentPath(`notes/page-${index}.md`)),
+      ).map(({ form }) => form),
     ).toEqual([]);
     expect(rewritten.skipped).toEqual([]);
     expect(commits).toHaveLength(1);
@@ -212,9 +216,9 @@ describe('store rename reference discovery', () => {
     async (scope) => {
       const { deps, limits, replayed } = storeDeps({
         pages: {
-          'guides/cafe-notes': '# notes\n',
-          'notes/a': 'see [[guides/cafe-notes]]\n',
-          'notes/b': 'see [[guides/cafe-notes]]\n',
+          'guides/cafe-notes.md': '# notes\n',
+          'notes/a.md': 'see [[guides/cafe-notes]]\n',
+          'notes/b.md': 'see [[guides/cafe-notes]]\n',
         },
         cap: 2,
       });
@@ -234,9 +238,9 @@ describe('store rename reference discovery', () => {
   test("a committed rename's link update in a brain past the cap rewrites every linking page from its stored state", async () => {
     const { deps, limits, fullReads, replayed, commits } = storeDeps({
       pages: {
-        'handbook/cafe-notes': '# notes\n',
-        'notes/a': 'see [[guides/cafe-notes]]\n',
-        'notes/b': 'see [[guides/cafe-notes]]\n',
+        'handbook/cafe-notes.md': '# notes\n',
+        'notes/a.md': 'see [[guides/cafe-notes]]\n',
+        'notes/b.md': 'see [[guides/cafe-notes]]\n',
       },
       cap: 2,
     });
@@ -246,8 +250,8 @@ describe('store rename reference discovery', () => {
       [
         {
           id: parseDocId('guides/cafe-notes.md'),
-          from: 'guides/cafe-notes' as DocName,
-          to: 'handbook/cafe-notes' as DocName,
+          from: 'guides/cafe-notes.md' as DocumentPath,
+          to: 'handbook/cafe-notes.md' as DocumentPath,
         },
       ],
       [],
@@ -260,28 +264,28 @@ describe('store rename reference discovery', () => {
     expect(fullReads).toEqual([3]);
     expect(rewritten).toEqual({
       rewritten: [
-        { docName: 'notes/a', rewrites: 1 },
-        { docName: 'notes/b', rewrites: 1 },
+        { docName: 'notes/a.md', rewrites: 1 },
+        { docName: 'notes/b.md', rewrites: 1 },
       ],
       skipped: [],
     });
-    expect(replayed.sort()).toEqual(['notes/a', 'notes/b']);
+    expect(replayed.sort()).toEqual(['notes/a.md', 'notes/b.md']);
     expect(commits).toHaveLength(1);
   });
 
   test('a rename without a cap reads every stored page and is never refused for size', async () => {
     const linking = Object.fromEntries(
       Array.from({ length: 150 }, (_, index) => [
-        `notes/page-${String(index).padStart(3, '0')}`,
+        `notes/page-${String(index).padStart(3, '0')}.md`,
         'see [[guides/cafe-notes]]\n',
       ]),
     );
     const preflight = storeDeps({
-      pages: { 'guides/cafe-notes': '# notes\n', ...linking },
+      pages: { 'guides/cafe-notes.md': '# notes\n', ...linking },
       cap: 'uncapped',
     });
     const rewrite = storeDeps({
-      pages: { 'handbook/cafe-notes': '# notes\n', ...linking },
+      pages: { 'handbook/cafe-notes.md': '# notes\n', ...linking },
       cap: 'uncapped',
     });
 
@@ -296,8 +300,8 @@ describe('store rename reference discovery', () => {
       [
         {
           id: parseDocId('guides/cafe-notes.md'),
-          from: 'guides/cafe-notes' as DocName,
-          to: 'handbook/cafe-notes' as DocName,
+          from: 'guides/cafe-notes.md' as DocumentPath,
+          to: 'handbook/cafe-notes.md' as DocumentPath,
         },
       ],
       [],
@@ -315,21 +319,28 @@ describe('store rename reference discovery', () => {
 
   test('a folder rename rewrites a link to a registry document that has no stored page yet', async () => {
     const { deps, commits } = storeDeps({
-      pages: { 'notes/a': 'see [[guides/unmirrored]]\n' },
-      names: ['notes/a', 'handbook/unmirrored'],
+      pages: { 'notes/a.md': 'see [[guides/unmirrored]]\n' },
+      names: ['notes/a.md', 'handbook/unmirrored.md'],
     });
 
     const links = await rewriteStoreRenameReferences(
       deps,
-      [{ from: 'guides/unmirrored', to: 'handbook/unmirrored' }],
+      [
+        {
+          from: storedDocumentPath('guides/unmirrored.md'),
+          to: storedDocumentPath('handbook/unmirrored.md'),
+        },
+      ],
       [],
       [{ fromFolder: 'guides', toFolder: 'handbook' }],
       attribution,
       undefined,
     );
 
-    expect(links).toEqual({ rewritten: [{ docName: 'notes/a', rewrites: 1 }], skipped: [] });
-    expect(commits.flatMap(({ writes }) => writes.map((w) => w.documentName))).toEqual(['notes/a']);
+    expect(links).toEqual({ rewritten: [{ docName: 'notes/a.md', rewrites: 1 }], skipped: [] });
+    expect(commits.flatMap(({ writes }) => writes.map((w) => w.documentName))).toEqual([
+      'notes/a.md',
+    ]);
   });
 });
 
@@ -367,14 +378,14 @@ describe('rewriting links after a rename in the store', () => {
   function contendedRig(outcome: 'first' | 'recovered' | 'exhausted') {
     const live = openDocument('See [[old-name]].\n');
     const { deps } = storeDeps({
-      pages: { notes: 'See [[old-name]].\n', other: 'Also [[old-name]].\n' },
-      resident: new Map([['notes', live]]),
+      pages: { 'notes.md': 'See [[old-name]].\n', 'other.md': 'Also [[old-name]].\n' },
+      resident: new Map([['notes.md', live]]),
     });
     const sizes: number[] = [];
     const contended: StoreRenameReferenceDeps = {
       ...deps,
       replayStoredState: async (name, into) => {
-        if (name === 'notes') {
+        if (name === 'notes.md') {
           Y.applyUpdate(into, Y.encodeStateAsUpdate(live));
           return { ok: true, version: { epoch: 'e1', seq: 1 } };
         }
@@ -382,7 +393,7 @@ describe('rewriting links after a rename in the store', () => {
       },
       commitStagedWrites: async (commit) => {
         sizes.push(commit.writes.length);
-        const touchesNotes = commit.writes.some(({ documentName }) => documentName === 'notes');
+        const touchesNotes = commit.writes.some(({ documentName }) => documentName === 'notes.md');
         if (
           touchesNotes &&
           (outcome === 'exhausted' || (outcome === 'recovered' && sizes.length === 1))
@@ -391,7 +402,7 @@ describe('rewriting links after a rename in the store', () => {
         for (const { documentName } of commit.writes)
           commit.validateResident?.(documentName, deps.documents.get(documentName));
         for (const write of commit.writes)
-          if (write.documentName === 'notes') Y.applyUpdate(live, write.update);
+          if (write.documentName === 'notes.md') Y.applyUpdate(live, write.update);
         return { kind: 'committed', committed: [], unsettled: [] };
       },
     };
@@ -403,7 +414,7 @@ describe('rewriting links after a rename in the store', () => {
     try {
       const links = await rewriteStoreRenameReferences(
         contended,
-        [{ from: 'old-name', to: 'new-name' }],
+        [{ from: storedDocumentPath('old-name.md'), to: storedDocumentPath('new-name.md') }],
         [],
         [],
         attribution,
@@ -412,8 +423,8 @@ describe('rewriting links after a rename in the store', () => {
 
       expect(links).toEqual({
         rewritten: [
-          { docName: 'notes', rewrites: 1 },
-          { docName: 'other', rewrites: 1 },
+          { docName: 'notes.md', rewrites: 1 },
+          { docName: 'other.md', rewrites: 1 },
         ],
         skipped: [],
       });
@@ -431,7 +442,7 @@ describe('rewriting links after a rename in the store', () => {
     try {
       const links = await rewriteStoreRenameReferences(
         contended,
-        [{ from: 'old-name', to: 'new-name' }],
+        [{ from: storedDocumentPath('old-name.md'), to: storedDocumentPath('new-name.md') }],
         [],
         [],
         attribution,
@@ -439,8 +450,8 @@ describe('rewriting links after a rename in the store', () => {
       );
 
       expect(links).toEqual({
-        rewritten: [{ docName: 'other', rewrites: 1 }],
-        skipped: [{ docName: 'notes', reason: 'changing' }],
+        rewritten: [{ docName: 'other.md', rewrites: 1 }],
+        skipped: [{ docName: 'notes.md', reason: 'changing' }],
       });
       expect(live.getText('source').toString()).toBe(
         `See [[old-name]].\n${'Concurrent note.\n'.repeat(5)}`,
@@ -456,14 +467,14 @@ describe('rewriting links after a rename in the store', () => {
     try {
       const links = await rewriteStoreRenameReferences(
         contended,
-        [{ from: 'old-name', to: 'new-name' }],
+        [{ from: storedDocumentPath('old-name.md'), to: storedDocumentPath('new-name.md') }],
         [],
         [],
         attribution,
         undefined,
       );
 
-      expect(links.rewritten.map(({ docName }) => docName)).toEqual(['notes', 'other']);
+      expect(links.rewritten.map(({ docName }) => docName)).toEqual(['notes.md', 'other.md']);
       expect(live.getText('source').toString()).toBe('See [[new-name|old-name]].\n');
       expect(sizes).toEqual([2]);
     } finally {
@@ -473,14 +484,13 @@ describe('rewriting links after a rename in the store', () => {
 
   test('the staged rewrite of a document with a long deletion history carries only its own deletions', async () => {
     const live = documentWithHistory(100);
-    const name = 'notes' as DocName;
+    const name = 'notes.md' as DocumentPath;
     const commits: StagedWritesCommit[] = [];
 
     const rewritten = await rewriteStoreRenameReferences(
       {
-        docExtensions: createDocExtensions(),
         documents: new Map([[name, live as unknown as Document]]),
-        documentNames: () => [name, 'new-name'],
+        documentNames: () => [name, storedDocumentPath('new-name.md')],
         filePaths: () => [],
         textDocumentNames: () => [],
         readStoredHeads: async () => [],
@@ -493,7 +503,13 @@ describe('rewriting links after a rename in the store', () => {
           return { kind: 'committed', committed: [], unsettled: [] };
         },
       },
-      [{ id: parseDocId('old-name.md'), from: 'old-name' as DocName, to: 'new-name' as DocName }],
+      [
+        {
+          id: parseDocId('old-name.md'),
+          from: 'old-name.md' as DocumentPath,
+          to: 'new-name.md' as DocumentPath,
+        },
+      ],
       [],
       [],
       { actor: 'agent-test', session: 'session', summary: undefined },
@@ -523,9 +539,9 @@ describe('rewriting links after a rename in the store', () => {
     async (refusal) => {
       const { deps, commits } = storeDeps({
         pages: {
-          'new-name': '# notes\n',
-          'notes/a': 'see [[old-name]]\n',
-          'notes/b': 'see [[old-name]]\n',
+          'new-name.md': '# notes\n',
+          'notes/a.md': 'see [[old-name]]\n',
+          'notes/b.md': 'see [[old-name]]\n',
         },
       });
 
@@ -533,9 +549,9 @@ describe('rewriting links after a rename in the store', () => {
         {
           ...deps,
           replayStoredState: (name, into) =>
-            name === 'notes/a' ? Promise.resolve(refusal) : deps.replayStoredState(name, into),
+            name === 'notes/a.md' ? Promise.resolve(refusal) : deps.replayStoredState(name, into),
         },
-        [{ from: 'old-name', to: 'new-name' }],
+        [{ from: storedDocumentPath('old-name.md'), to: storedDocumentPath('new-name.md') }],
         [],
         [],
         attribution,
@@ -543,11 +559,11 @@ describe('rewriting links after a rename in the store', () => {
       );
 
       expect(links).toEqual({
-        rewritten: [{ docName: 'notes/b', rewrites: 1 }],
-        skipped: [{ docName: 'notes/a', reason: 'unreadable' }],
+        rewritten: [{ docName: 'notes/b.md', rewrites: 1 }],
+        skipped: [{ docName: 'notes/a.md', reason: 'unreadable' }],
       });
       expect(commits.flatMap(({ writes }) => writes.map((w) => w.documentName))).toEqual([
-        'notes/b',
+        'notes/b.md',
       ]);
     },
   );
@@ -555,9 +571,9 @@ describe('rewriting links after a rename in the store', () => {
   test('a linking page whose stored state is gone is skipped and the other linking pages are rewritten', async () => {
     const { deps, commits } = storeDeps({
       pages: {
-        'new-name': '# notes\n',
-        'notes/a': 'see [[old-name]]\n',
-        'notes/b': 'see [[old-name]]\n',
+        'new-name.md': '# notes\n',
+        'notes/a.md': 'see [[old-name]]\n',
+        'notes/b.md': 'see [[old-name]]\n',
       },
     });
 
@@ -565,20 +581,26 @@ describe('rewriting links after a rename in the store', () => {
       {
         ...deps,
         replayStoredState: (name, into) =>
-          name === 'notes/a'
+          name === 'notes/a.md'
             ? Promise.resolve({ ok: false, reason: 'not-found' })
             : deps.replayStoredState(name, into),
       },
-      [{ id: parseDocId('old-name.md'), from: 'old-name' as DocName, to: 'new-name' as DocName }],
+      [
+        {
+          id: parseDocId('old-name.md'),
+          from: 'old-name.md' as DocumentPath,
+          to: 'new-name.md' as DocumentPath,
+        },
+      ],
       [],
       [],
       attribution,
       undefined,
     );
 
-    expect(rewritten).toEqual({ rewritten: [{ docName: 'notes/b', rewrites: 1 }], skipped: [] });
+    expect(rewritten).toEqual({ rewritten: [{ docName: 'notes/b.md', rewrites: 1 }], skipped: [] });
     expect(commits.flatMap(({ writes }) => writes.map(({ documentName }) => documentName))).toEqual(
-      ['notes/b'],
+      ['notes/b.md'],
     );
   });
 
@@ -588,19 +610,18 @@ describe('rewriting links after a rename in the store', () => {
       const stillOpen = openDocument(content);
       const moved = openDocument(content);
       const loaded = new Map<string, Y.Doc>([
-        ['a/note', stillOpen],
-        ['b/note', moved],
+        ['a/note.md', stillOpen],
+        ['b/note.md', moved],
       ]);
       const commits: StagedWritesCommit[] = [];
 
       const rewritten = await rewriteStoreRenameReferences(
         {
-          docExtensions: createDocExtensions(),
-          documents: new Map([['a/note', stillOpen as unknown as Document]]),
-          documentNames: () => ['b/note'],
+          documents: new Map([['a/note.md', stillOpen as unknown as Document]]),
+          documentNames: () => [storedDocumentPath('b/note.md')],
           filePaths: () => ['b/pic.png'],
           textDocumentNames: () => [],
-          readStoredHeads: async () => storedHeads({ 'b/note': content }),
+          readStoredHeads: async () => storedHeads({ 'b/note.md': content }),
           replayStoredState: async (name, into) => {
             const stored = loaded.get(name);
             if (!stored) return { ok: false, reason: 'not-found' };
@@ -612,28 +633,37 @@ describe('rewriting links after a rename in the store', () => {
             return { kind: 'committed', committed: [], unsettled: [] };
           },
         },
-        [{ id: parseDocId('a/note.md'), from: 'a/note' as DocName, to: 'b/note' as DocName }],
+        [
+          {
+            id: parseDocId('a/note.md'),
+            from: 'a/note.md' as DocumentPath,
+            to: 'b/note.md' as DocumentPath,
+          },
+        ],
         [],
         [],
         { actor: 'agent-test', session: 'session', summary: undefined },
         undefined,
       );
 
-      expect(rewritten).toEqual({ rewritten: [{ docName: 'b/note', rewrites: 1 }], skipped: [] });
+      expect(rewritten).toEqual({
+        rewritten: [{ docName: 'b/note.md', rewrites: 1 }],
+        skipped: [],
+      });
       expect(
         commits.flatMap(({ writes }) => writes.map(({ documentName }) => documentName)),
-      ).toEqual(['b/note']);
+      ).toEqual(['b/note.md']);
     },
   );
 });
 
 describe('links a move cannot rewrite are skipped or reported, never thrown', () => {
-  const MOVE = [{ from: 'old-name', to: 'new-name' }];
+  const MOVE = [{ from: storedDocumentPath('old-name.md'), to: storedDocumentPath('new-name.md') }];
 
   function linkingPages(count: number): Record<string, string> {
     return Object.fromEntries(
       Array.from({ length: count }, (_, index) => [
-        `notes/page-${String(index).padStart(3, '0')}`,
+        `notes/page-${String(index).padStart(3, '0')}.md`,
         'see [[old-name]]\n',
       ]),
     );
@@ -642,9 +672,9 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
   test('a page whose rewrite would grow it past the page line is skipped as too_large and left unchanged', async () => {
     const { deps, commits } = storeDeps({
       pages: {
-        'new-name': '# notes\n',
-        'notes/short': 'see [[old-name]]\n',
-        'notes/long': `${'x'.repeat(40)} [[old-name]]\n`,
+        'new-name.md': '# notes\n',
+        'notes/short.md': 'see [[old-name]]\n',
+        'notes/long.md': `${'x'.repeat(40)} [[old-name]]\n`,
       },
     });
 
@@ -658,19 +688,19 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
     );
 
     expect(links).toEqual({
-      rewritten: [{ docName: 'notes/short', rewrites: 1 }],
-      skipped: [{ docName: 'notes/long', reason: 'too_large' }],
+      rewritten: [{ docName: 'notes/short.md', rewrites: 1 }],
+      skipped: [{ docName: 'notes/long.md', reason: 'too_large' }],
     });
     expect(commits.flatMap(({ writes }) => writes.map((w) => w.documentName))).toEqual([
-      'notes/short',
+      'notes/short.md',
     ]);
   });
 
   test('an open page that could not be refreshed is unloaded and still counted as rewritten', async () => {
     const live = openDocument('see [[old-name]]\n');
     const { deps } = storeDeps({
-      pages: { 'new-name': '# notes\n', notes: 'see [[old-name]]\n' },
-      resident: new Map([['notes', live]]),
+      pages: { 'new-name.md': '# notes\n', 'notes.md': 'see [[old-name]]\n' },
+      resident: new Map([['notes.md', live]]),
     });
     const unloaded: (readonly UnsettledResident[])[] = [];
 
@@ -684,7 +714,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
         commitStagedWrites: async () => ({
           kind: 'committed',
           committed: [],
-          unsettled: ['notes' as DocName],
+          unsettled: ['notes.md' as DocumentPath],
         }),
         unloadResidents: async (unsettled) => {
           unloaded.push(unsettled);
@@ -697,8 +727,8 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
       undefined,
     );
 
-    expect(links).toEqual({ rewritten: [{ docName: 'notes', rewrites: 1 }], skipped: [] });
-    expect(unloaded).toEqual([['notes']]);
+    expect(links).toEqual({ rewritten: [{ docName: 'notes.md', rewrites: 1 }], skipped: [] });
+    expect(unloaded).toEqual([['notes.md']]);
     live.destroy();
   });
 
@@ -716,7 +746,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
         throw new Error('the mirror went away');
       },
     });
-    const { deps } = storeDeps({ pages: { 'new-name': '# notes\n', ...pages } });
+    const { deps } = storeDeps({ pages: { 'new-name.md': '# notes\n', ...pages } });
     const unloaded: (readonly UnsettledResident[])[] = [];
 
     const links = await rewriteStoreRenameReferences(
@@ -726,7 +756,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
         commitStagedWrites: async (commit) => ({
           kind: 'committed',
           committed: [],
-          unsettled: [commit.writes[0]?.documentName as DocName],
+          unsettled: [commit.writes[0]?.documentName as DocumentPath],
         }),
         unloadResidents: async (unsettled) => {
           unloaded.push(unsettled);
@@ -741,15 +771,15 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
 
     expect(links.rewritten).toHaveLength(64);
     expect(links.notRewritten).toEqual({ reason: 'failed', message: 'the mirror went away' });
-    expect(unloaded).toEqual([['notes/page-000']]);
+    expect(unloaded).toEqual([['notes/page-000.md']]);
   });
 
   test('a chunk whose admission cannot be released is still reported as rewritten', async () => {
     const { deps, commits } = storeDeps({
       pages: {
-        'new-name': '# notes\n',
-        'notes/a': 'see [[old-name]]\n',
-        'notes/b': 'see [[old-name]]\n',
+        'new-name.md': '# notes\n',
+        'notes/a.md': 'see [[old-name]]\n',
+        'notes/b.md': 'see [[old-name]]\n',
       },
     });
 
@@ -771,13 +801,13 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
 
     expect(links).toEqual({
       rewritten: [
-        { docName: 'notes/a', rewrites: 1 },
-        { docName: 'notes/b', rewrites: 1 },
+        { docName: 'notes/a.md', rewrites: 1 },
+        { docName: 'notes/b.md', rewrites: 1 },
       ],
       skipped: [],
     });
     expect(commits.map(({ writes }) => writes.map((w) => w.documentName))).toEqual([
-      ['notes/a', 'notes/b'],
+      ['notes/a.md', 'notes/b.md'],
     ]);
   });
 
@@ -790,24 +820,24 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
     });
     const { deps } = storeDeps({
       pages: {
-        'new-name': '# notes\n',
-        'notes/a': 'see [[old-name]]\n',
-        'notes/b': 'see [[old-name]]\n',
+        'new-name.md': '# notes\n',
+        'notes/a.md': 'see [[old-name]]\n',
+        'notes/b.md': 'see [[old-name]]\n',
       },
-      resident: new Map([['notes/a', broken]]),
+      resident: new Map([['notes/a.md', broken]]),
     });
 
     const links = await rewriteStoreRenameReferences(deps, MOVE, [], [], attribution, undefined);
 
     expect(links).toEqual({
-      rewritten: [{ docName: 'notes/b', rewrites: 1 }],
-      skipped: [{ docName: 'notes/a', reason: 'rewrite_failed' }],
+      rewritten: [{ docName: 'notes/b.md', rewrites: 1 }],
+      skipped: [{ docName: 'notes/a.md', reason: 'rewrite_failed' }],
     });
   });
 
   test('a linking page whose open copy changed lifetime on its first attempts is rewritten once admitted', async () => {
     const { deps } = storeDeps({
-      pages: { 'new-name': '# notes\n', 'notes/a': 'see [[old-name]]\n' },
+      pages: { 'new-name.md': '# notes\n', 'notes/a.md': 'see [[old-name]]\n' },
     });
     let admissions = 0;
 
@@ -827,13 +857,13 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
       undefined,
     );
 
-    expect(links).toEqual({ rewritten: [{ docName: 'notes/a', rewrites: 1 }], skipped: [] });
+    expect(links).toEqual({ rewritten: [{ docName: 'notes/a.md', rewrites: 1 }], skipped: [] });
     expect(admissions).toBe(3);
   });
 
   test('a linking page whose open copy keeps changing lifetime is reported as changing after four tries alone', async () => {
     const { deps } = storeDeps({
-      pages: { 'new-name': '# notes\n', 'notes/a': 'see [[old-name]]\n' },
+      pages: { 'new-name.md': '# notes\n', 'notes/a.md': 'see [[old-name]]\n' },
     });
     let admissions = 0;
 
@@ -852,13 +882,16 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
       undefined,
     );
 
-    expect(links).toEqual({ rewritten: [], skipped: [{ docName: 'notes/a', reason: 'changing' }] });
+    expect(links).toEqual({
+      rewritten: [],
+      skipped: [{ docName: 'notes/a.md', reason: 'changing' }],
+    });
     expect(admissions).toBe(5);
   });
 
   test('a linking page held by other work past the admission wait is skipped as changing after one admission', async () => {
     const { deps, commits } = storeDeps({
-      pages: { 'new-name': '# notes\n', 'notes/a': 'see [[old-name]]\n' },
+      pages: { 'new-name.md': '# notes\n', 'notes/a.md': 'see [[old-name]]\n' },
     });
     let admissions = 0;
 
@@ -877,13 +910,16 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
       undefined,
     );
 
-    expect(links).toEqual({ rewritten: [], skipped: [{ docName: 'notes/a', reason: 'changing' }] });
+    expect(links).toEqual({
+      rewritten: [],
+      skipped: [{ docName: 'notes/a.md', reason: 'changing' }],
+    });
     expect([admissions, commits.length]).toEqual([1, 0]);
   });
 
   test('130 linking pages commit in three chunks', async () => {
     const { deps, commits } = storeDeps({
-      pages: { 'new-name': '# notes\n', ...linkingPages(130) },
+      pages: { 'new-name.md': '# notes\n', ...linkingPages(130) },
     });
 
     const links = await rewriteStoreRenameReferences(deps, MOVE, [], [], attribution, undefined);
@@ -899,7 +935,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
 
   test('storage filling up on the second chunk stops the rewrite with the first chunk committed and nothing thrown', async () => {
     const pages = linkingPages(130);
-    const { deps, commits } = storeDeps({ pages: { 'new-name': '# notes\n', ...pages } });
+    const { deps, commits } = storeDeps({ pages: { 'new-name.md': '# notes\n', ...pages } });
     const full = new AgentWriteRefusedError(
       'project-storage-full',
       'This project has run out of storage space',
@@ -936,9 +972,9 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
   test('a page whose single commit fails for an unknown reason is skipped as rewrite_failed and the next page proceeds', async () => {
     const { deps, commits } = storeDeps({
       pages: {
-        'new-name': '# notes\n',
-        'notes/a': 'see [[old-name]]\n',
-        'notes/b': 'see [[old-name]]\n',
+        'new-name.md': '# notes\n',
+        'notes/a.md': 'see [[old-name]]\n',
+        'notes/b.md': 'see [[old-name]]\n',
       },
     });
 
@@ -946,7 +982,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
       {
         ...deps,
         commitStagedWrites: async (commit) => {
-          if (commit.writes.some(({ documentName }) => documentName === 'notes/a'))
+          if (commit.writes.some(({ documentName }) => documentName === 'notes/a.md'))
             throw new Error('append failed');
           return deps.commitStagedWrites(commit);
         },
@@ -959,18 +995,20 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
     );
 
     expect(links).toEqual({
-      rewritten: [{ docName: 'notes/b', rewrites: 1 }],
-      skipped: [{ docName: 'notes/a', reason: 'rewrite_failed' }],
+      rewritten: [{ docName: 'notes/b.md', rewrites: 1 }],
+      skipped: [{ docName: 'notes/a.md', reason: 'rewrite_failed' }],
     });
-    expect(commits.map(({ writes }) => writes.map((w) => w.documentName))).toEqual([['notes/b']]);
+    expect(commits.map(({ writes }) => writes.map((w) => w.documentName))).toEqual([
+      ['notes/b.md'],
+    ]);
   });
 
   test('a linking page whose durable segment refuses the write is skipped as rewrite_failed and the rest are rewritten', async () => {
     const { deps, commits } = storeDeps({
       pages: {
-        'new-name': '# notes\n',
-        'notes/a': 'see [[old-name]]\n',
-        'notes/b': 'see [[old-name]]\n',
+        'new-name.md': '# notes\n',
+        'notes/a.md': 'see [[old-name]]\n',
+        'notes/b.md': 'see [[old-name]]\n',
       },
     });
 
@@ -978,7 +1016,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
       {
         ...deps,
         commitStagedWrites: async (commit) => {
-          if (commit.writes.some(({ documentName }) => documentName === 'notes/a'))
+          if (commit.writes.some(({ documentName }) => documentName === 'notes/a.md'))
             throw Object.assign(new Error('durable append refused'), {
               name: SEGMENT_REFUSED_ERROR_NAME,
             });
@@ -993,15 +1031,17 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
     );
 
     expect(links).toEqual({
-      rewritten: [{ docName: 'notes/b', rewrites: 1 }],
-      skipped: [{ docName: 'notes/a', reason: 'rewrite_failed' }],
+      rewritten: [{ docName: 'notes/b.md', rewrites: 1 }],
+      skipped: [{ docName: 'notes/a.md', reason: 'rewrite_failed' }],
     });
-    expect(commits.map(({ writes }) => writes.map((w) => w.documentName))).toEqual([['notes/b']]);
+    expect(commits.map(({ writes }) => writes.map((w) => w.documentName))).toEqual([
+      ['notes/b.md'],
+    ]);
   });
 
   test('the write lease moving to another holder stops the rewrite after one commit attempt', async () => {
     const pages = linkingPages(130);
-    const { deps } = storeDeps({ pages: { 'new-name': '# notes\n', ...pages } });
+    const { deps } = storeDeps({ pages: { 'new-name.md': '# notes\n', ...pages } });
     let attempts = 0;
 
     const links = await rewriteStoreRenameReferences(
@@ -1044,8 +1084,8 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
         },
       }),
       message: 'no room',
-      replays: ['notes/a', 'notes/b', 'notes/a'],
-      commits: [['notes/a', 'notes/b'], ['notes/a']],
+      replays: ['notes/a.md', 'notes/b.md', 'notes/a.md'],
+      commits: [['notes/a.md', 'notes/b.md'], ['notes/a.md']],
     },
     {
       where: 'the restage of its first page',
@@ -1055,24 +1095,24 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
           commits.push(commit);
           throw new Error('append failed');
         },
-        replayStoredState: async (name: DocName, into: Y.Doc) => {
+        replayStoredState: async (name: DocumentPath, into: Y.Doc) => {
           if (commits.length > 0)
             throw Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' });
           return deps.replayStoredState(name, into);
         },
       }),
       message: 'database or disk is full',
-      replays: ['notes/a', 'notes/b'],
-      commits: [['notes/a', 'notes/b']],
+      replays: ['notes/a.md', 'notes/b.md'],
+      commits: [['notes/a.md', 'notes/b.md']],
     },
   ])(
     'storage filling up during $where after a chunk failed page by page stops the rewrite before the next page',
     async ({ outage, message, replays, commits: expectedCommits }) => {
       const { deps, replayed } = storeDeps({
         pages: {
-          'new-name': '# notes\n',
-          'notes/a': 'see [[old-name]]\n',
-          'notes/b': 'see [[old-name]]\n',
+          'new-name.md': '# notes\n',
+          'notes/a.md': 'see [[old-name]]\n',
+          'notes/b.md': 'see [[old-name]]\n',
         },
       });
       const commits: StagedWritesCommit[] = [];
@@ -1100,7 +1140,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
 
   test('brain access refused during the rewrite stops it as access_refused carrying the refusal', async () => {
     const { deps } = storeDeps({
-      pages: { 'new-name': '# notes\n', 'notes/a': 'see [[old-name]]\n' },
+      pages: { 'new-name.md': '# notes\n', 'notes/a.md': 'see [[old-name]]\n' },
     });
     const denied = new Error('project access changed');
     const authority = {
@@ -1143,7 +1183,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
       },
     });
     const { deps, replayed, commits } = storeDeps({
-      pages: { 'new-name': '# notes\n', 'notes/a': 'see [[old-name]]\n' },
+      pages: { 'new-name.md': '# notes\n', 'notes/a.md': 'see [[old-name]]\n' },
     });
 
     const links = await rewriteStoreRenameReferences(
@@ -1165,7 +1205,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
 
   test('a candidate read that throws after the commit is reported as failed, not thrown', async () => {
     const { deps } = storeDeps({
-      pages: { 'new-name': '# notes\n', 'notes/a': 'see [[old-name]]\n' },
+      pages: { 'new-name.md': '# notes\n', 'notes/a.md': 'see [[old-name]]\n' },
     });
 
     const links = await rewriteStoreRenameReferences(
@@ -1198,7 +1238,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
       read: () => ({ [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(full) }) }),
     });
     const { deps, commits } = storeDeps({
-      pages: { 'new-name': '# notes\n', 'notes/a': 'see [[old-name]]\n' },
+      pages: { 'new-name.md': '# notes\n', 'notes/a.md': 'see [[old-name]]\n' },
     });
 
     const links = await rewriteStoreRenameReferences(
@@ -1232,10 +1272,10 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
     async ({ error }) => {
       const { deps, commits } = storeDeps({
         pages: {
-          'new-name': '# notes\n',
-          'notes/a': 'see [[old-name]]\n',
-          'notes/b': 'see [[old-name]]\n',
-          'notes/c': 'see [[old-name]]\n',
+          'new-name.md': '# notes\n',
+          'notes/a.md': 'see [[old-name]]\n',
+          'notes/b.md': 'see [[old-name]]\n',
+          'notes/c.md': 'see [[old-name]]\n',
         },
       });
       const reads: string[] = [];
@@ -1260,7 +1300,7 @@ describe('links a move cannot rewrite are skipped or reported, never thrown', ()
         skipped: [],
         notRewritten: { reason: 'storage_refused', message: error.message },
       });
-      expect(reads).toEqual(['notes/a']);
+      expect(reads).toEqual(['notes/a.md']);
       expect(commits).toEqual([]);
     },
   );
@@ -1391,14 +1431,14 @@ describe('pages that link to a moved code, config or data file', () => {
       ['report.csv', 'summary.csv'],
     ]);
     const rewrite = referenceRewriter(
-      createWikiRenameContext(['page', ...moves.keys()], moves),
+      createWikiRenameContext(['page.md', ...moves.keys()], moves),
       [],
       [],
       [],
       new Set(moves.keys()),
     );
 
-    expect(rewrite(LINKING_PAGE, 'page', 'page')).toEqual({
+    expect(rewrite(LINKING_PAGE, 'page.md', 'page.md')).toEqual({
       markdown: [
         '[c](settings.yaml)',
         '[[settings.yaml]]',
@@ -1412,22 +1452,22 @@ describe('pages that link to a moved code, config or data file', () => {
 
   test('a folder move carrying a page and a code file keeps the link between them and rewrites links from outside', () => {
     const moves = new Map([
-      ['docs/page', 'archive/page'],
+      ['docs/page.md', 'archive/page.md'],
       ['docs/config.yaml', 'archive/config.yaml'],
     ]);
     const rewrite = referenceRewriter(
-      createWikiRenameContext(['docs/page', 'docs/config.yaml', 'home'], moves),
+      createWikiRenameContext(['docs/page.md', 'docs/config.yaml', 'home.md'], moves),
       [],
       [],
       [],
       new Set(['docs/config.yaml']),
     );
 
-    expect(rewrite('[c](config.yaml)\n', 'docs/page', 'archive/page')).toEqual({
+    expect(rewrite('[c](config.yaml)\n', 'docs/page.md', 'archive/page.md')).toEqual({
       markdown: '[c](config.yaml)\n',
       rewrites: 0,
     });
-    expect(rewrite('[c](docs/config.yaml)\n', 'home', 'home')).toEqual({
+    expect(rewrite('[c](docs/config.yaml)\n', 'home.md', 'home.md')).toEqual({
       markdown: '[c](archive/config.yaml)\n',
       rewrites: 1,
     });
@@ -1435,32 +1475,34 @@ describe('pages that link to a moved code, config or data file', () => {
 
   test('a folder-sync preview of a code file rename lists the linking page and its file-form rewrite', async () => {
     const { deps } = storeDeps({
-      pages: { page: '[c](config.yaml) and [[config.yaml]]\n' },
-      names: ['page', 'config.yaml'],
+      pages: { 'page.md': '[c](config.yaml) and [[config.yaml]]\n' },
+      names: ['page.md', 'config.yaml'],
     });
     const preview = await previewStoreRenameReferences(
-      { ...deps, textDocumentNames: () => ['config.yaml'] },
-      { from: 'config.yaml' as DocName, to: 'settings.yaml' as DocName },
+      { ...deps, textDocumentNames: () => [storedDocumentPath('config.yaml')] },
+      { from: 'config.yaml' as DocumentPath, to: 'settings.yaml' as DocumentPath },
     );
 
-    expect(preview.candidates).toEqual(['page']);
-    expect(preview.rewrite('[c](config.yaml) and [[config.yaml]]\n', 'page' as DocName)).toEqual({
+    expect(preview.candidates).toEqual(['page.md']);
+    expect(
+      preview.rewrite('[c](config.yaml) and [[config.yaml]]\n', 'page.md' as DocumentPath),
+    ).toEqual({
       markdown: '[c](settings.yaml) and [[settings.yaml]]\n',
       rewrites: 2,
     });
   });
 
   test('a renamed page with the same name as a code file is still rewritten as a page', () => {
-    const moves = new Map([['notes', 'journal']]);
+    const moves = new Map([['notes.md', 'journal.md']]);
     const rewrite = referenceRewriter(
-      createWikiRenameContext(['notes', 'home'], moves),
+      createWikiRenameContext(['notes.md', 'home.md'], moves),
       [],
       [],
       [],
       new Set(['config.yaml']),
     );
 
-    expect(rewrite('[n](notes.md) [[notes]]\n', 'home', 'home').markdown).toBe(
+    expect(rewrite('[n](notes.md) [[notes]]\n', 'home.md', 'home.md').markdown).toBe(
       '[n](journal.md) [[journal|notes]]\n',
     );
   });
@@ -1474,7 +1516,7 @@ describe('pages that link to a page that became a text document', () => {
     renamedAssets: readonly { fromPath: string; toPath: string }[] = [],
   ) =>
     referenceRewriter(
-      createWikiRenameContext([from, 'notes/home', 'other/x'], new Map([[from, to]])),
+      createWikiRenameContext([from, 'notes/home.md', 'other/x.md'], new Map([[from, to]])),
       renamedAssets,
       [],
       filePaths,
@@ -1482,40 +1524,107 @@ describe('pages that link to a page that became a text document', () => {
     );
 
   test('every page-form link names the text document, from the same folder and from another', () => {
-    const rewrite = rewriterFor('notes/page', 'notes/page.txt');
+    const rewrite = rewriterFor('notes/page.md', 'notes/page.txt');
 
     expect(
       rewrite(
         '[n](page.md) [x](page.mdx) [[page]] [[page.md]] [o](page)\n',
-        'notes/home',
-        'notes/home',
+        'notes/home.md',
+        'notes/home.md',
       ).markdown,
     ).toBe('[n](page.txt) [x](page.txt) [[page.txt]] [[page.txt]] [o](page.txt)\n');
     expect(
-      rewrite('[a](../notes/page.md) [b](/notes/page.mdx)\n', 'other/x', 'other/x').markdown,
+      rewrite('[a](../notes/page.md) [b](/notes/page.mdx)\n', 'other/x.md', 'other/x.md').markdown,
     ).toBe('[a](../notes/page.txt) [b](/notes/page.txt)\n');
   });
 
   test('a stored file at the text document name plus .md keeps its links', () => {
-    const rewrite = rewriterFor('skills/s/README', 'skills/s/README.txt', ['skills/s/README.md']);
+    const rewrite = rewriterFor('skills/s/README.mdx', 'skills/s/README.txt', [
+      'skills/s/README.md',
+    ]);
 
     expect(
-      rewrite('[c](../skills/s/README.md) [t](../skills/s/README)\n', 'notes/home', 'notes/home')
-        .markdown,
+      rewrite(
+        '[c](../skills/s/README.md) [t](../skills/s/README)\n',
+        'notes/home.md',
+        'notes/home.md',
+      ).markdown,
     ).toBe('[c](../skills/s/README.md) [t](../skills/s/README.txt)\n');
   });
 
   test('a stored file at the text document name plus .md moved in the same operation keeps its own move', () => {
     const rewrite = rewriterFor(
-      'skills/s/README',
+      'skills/s/README.mdx',
       'skills/s/README.txt',
       ['skills/s/README.md'],
       [{ fromPath: 'skills/s/README.md', toPath: 'skills/t/README.md' }],
     );
 
     expect(
-      rewrite('[c](../skills/s/README.md) [t](../skills/s/README)\n', 'notes/home', 'notes/home')
-        .markdown,
+      rewrite(
+        '[c](../skills/s/README.md) [t](../skills/s/README)\n',
+        'notes/home.md',
+        'notes/home.md',
+      ).markdown,
     ).toBe('[c](../skills/t/README.md) [t](../skills/s/README.txt)\n');
+  });
+
+  test('a rename from a page to a text document rewrites the links that named the page', async () => {
+    const { deps, commits } = storeDeps({
+      pages: { 'notes/home.md': '[n](page.md) [[page]]\n' },
+      names: ['notes/home.md', 'notes/page.txt'],
+    });
+
+    await rewriteStoreRenameReferences(
+      { ...deps, textDocumentNames: () => [storedDocumentPath('notes/page.txt')] },
+      [
+        {
+          id: parseDocId('notes/page.md'),
+          from: storedDocumentPath('notes/page.md'),
+          to: storedDocumentPath('notes/page.txt'),
+        },
+      ],
+      [],
+      [],
+      attribution,
+      undefined,
+    );
+
+    expect(
+      commits.flatMap(({ linkRewrite }) => linkRewrite?.rewritten.map(({ markdown }) => markdown)),
+    ).toEqual(['[n](page.txt) [[page.txt]]\n']);
+  });
+});
+
+describe('a skill entry page moved out of its bundle', () => {
+  test('its bundle-relative links follow it to the new folder in the form they were written', async () => {
+    const skill = 'Read [[references/style]] and [the style](references/style.md) first.\n';
+    const { deps, commits } = storeDeps({
+      pages: {
+        'notes/writer.md': skill,
+        '.agents/skills/writer/references/style.md': '# Style\n',
+      },
+    });
+
+    await rewriteStoreRenameReferences(
+      deps,
+      [
+        {
+          id: parseDocId('.agents/skills/writer/SKILL.md'),
+          from: storedDocumentPath('.agents/skills/writer/SKILL.md'),
+          to: storedDocumentPath('notes/writer.md'),
+        },
+      ],
+      [],
+      [],
+      attribution,
+      undefined,
+    );
+
+    expect(
+      commits.flatMap(({ linkRewrite }) => linkRewrite?.rewritten.map(({ markdown }) => markdown)),
+    ).toEqual([
+      'Read [[.agents/skills/writer/references/style|references/style]] and [the style](../.agents/skills/writer/references/style.md) first.\n',
+    ]);
   });
 });

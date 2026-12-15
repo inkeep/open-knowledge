@@ -28,7 +28,7 @@ describe('on a disk that reports a name too long for it as missing, under Window
     await host.opening;
     await host.localBrain.files.reconcile();
 
-    expect(await livePageNames(host)).toEqual(['b']);
+    expect(await livePageNames(host)).toEqual(['b.md']);
   });
 
   registerLongNamePageTests();

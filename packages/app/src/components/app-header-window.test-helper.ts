@@ -41,7 +41,7 @@ export async function openHeaderWindow(options: HeaderWindowOptions) {
   const language = locale === 'pseudo' ? 'en' : locale;
   await openBrainWindow({
     viewport,
-    documents: ['note'],
+    documents: ['note.md'],
     reloadSearch: locale === 'pseudo' ? new URLSearchParams({ lang: 'pseudo' }) : undefined,
     threads: [],
     terminal: terminalPaneAnswers(),

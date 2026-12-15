@@ -32,7 +32,7 @@ vi.mock('@/lib/documents-events', () => ({
   subscribeToDocumentsChanged: () => () => {},
 }));
 vi.mock('@/components/PageListContext', () => ({
-  usePageList: () => pageListDouble({ pages: new Set(['notes']) }),
+  usePageList: () => pageListDouble({ pages: new Set(['notes.md']) }),
 }));
 
 const { OutlinePanel } = await import('./OutlinePanel');
@@ -56,7 +56,7 @@ function renderPanel(ui: ReactElement) {
 
 beforeEach(() => {
   setBrowserBrainId('0195ca00-0000-7000-8000-000000000001');
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
   window.history.replaceState(null, '', '/');
   failure = new TypeError('Failed to fetch');
   vi.stubGlobal(
@@ -95,22 +95,22 @@ afterEach(() => {
 const surfaces = [
   {
     name: 'outline',
-    ui: () => <OutlinePanel docName="notes" isSourceMode={false} />,
+    ui: () => <OutlinePanel docName="notes.md" isSourceMode={false} />,
     empty: 'No headings yet.',
   },
   {
     name: 'links, outgoing and assets',
-    ui: () => <LinksPanel docName="notes" />,
+    ui: () => <LinksPanel docName="notes.md" />,
     empty: 'No pages link here yet.',
   },
   {
     name: 'graph',
-    ui: () => <GraphView activeDocName="notes" palette={fallbackGraphPalette('light')} />,
+    ui: () => <GraphView activeDocName="notes.md" palette={fallbackGraphPalette('light')} />,
     empty: 'No links yet. Add wiki links or markdown links to build a graph.',
   },
   {
     name: 'history',
-    ui: () => <TimelineContent docName="notes" onScreen />,
+    ui: () => <TimelineContent docName="notes.md" onScreen />,
     empty: 'No history yet',
   },
 ];

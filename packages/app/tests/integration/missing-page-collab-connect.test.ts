@@ -34,8 +34,8 @@ test('a collab connection to a page never created syncs, and the first edit crea
     pool.dispose();
     await server.cleanup();
   };
-  const docName = `never-created-${randomUUID()}`;
-  const path = join(server.contentDir, `${docName}.md`);
+  const docName = `never-created-${randomUUID()}.md`;
+  const path = join(server.contentDir, docName);
   await seedPoolServerInstanceId(server, pool);
   pool.open(docName);
   pool.setActive(docName);
@@ -55,6 +55,6 @@ test('a collab connection to a page never created syncs, and the first edit crea
     () => existsSync(path) && readFileSync(path, 'utf-8').includes('Created on first edit'),
     15_000,
     50,
-    `${docName}.md to hold the typed text`,
+    `${docName} to hold the typed text`,
   );
 });

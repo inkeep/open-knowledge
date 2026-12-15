@@ -192,7 +192,6 @@ export async function fileItemsOf(
         ? [
             {
               id: row.id as DocId,
-              docName: row.docName,
               path: row.path,
               executable: row.executable,
               createdAt: row.createdAt,

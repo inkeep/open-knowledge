@@ -16,7 +16,7 @@ import {
 } from '@inkeep/openknowledge-core';
 import { EPHEMERAL_BRAIN_DIR_PREFIX } from '@inkeep/openknowledge-core/brain-discovery';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { isSupportedDocFile, stripDocExtension } from './doc-extensions.ts';
+import { isSupportedDocFile } from './doc-extensions.ts';
 import { findEnclosingBrainRoot, isProjectRoot } from './fs/find-brain-root.ts';
 import { canonicalizeForCompare } from './home-brain-root.ts';
 
@@ -120,7 +120,7 @@ export function prepareSingleFileOpen(
     return {
       mode: 'project',
       projectRoot: brainRoot,
-      docName: stripDocExtension(path),
+      docName: storedDocumentPath(path),
       path: storedDocumentPath(path),
       canonicalFilePath,
     };
@@ -133,7 +133,7 @@ export function prepareSingleFileOpen(
     return {
       mode: 'project',
       projectRoot: brainRoot,
-      docName: stripDocExtension(relPath),
+      docName: storedDocumentPath(relPath),
       path: storedDocumentPath(relPath),
       canonicalFilePath,
     };
@@ -145,7 +145,7 @@ export function prepareSingleFileOpen(
     canonicalFilePath,
     contentDir: fileDir,
     singleDocRelPath,
-    docName: stripDocExtension(singleDocRelPath),
+    docName: storedDocumentPath(singleDocRelPath),
     path: storedDocumentPath(singleDocRelPath),
   };
 }

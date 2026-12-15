@@ -27,7 +27,7 @@ vi.mock('./SkillToolbarControls', async () => {
 
 const { DocumentPageActions } = await import('./DocumentPageActions');
 
-const SKILL_DOC = '.claude/skills/release-notes/SKILL';
+const SKILL_DOC = '.claude/skills/release-notes/SKILL.md';
 
 function showInStudio(...docNames: string[]) {
   publishStudioDocNames(new Set(docNames));

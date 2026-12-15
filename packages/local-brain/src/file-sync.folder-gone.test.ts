@@ -2,6 +2,8 @@ import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { stageFileContent } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
@@ -54,7 +56,7 @@ async function livePages(open: LocalBrainRuntime): Promise<string[]> {
   return rows.map(({ name }) => name);
 }
 
-async function loadPage(open: LocalBrainRuntime, documentName: string): Promise<Y.Doc> {
+async function loadPage(open: LocalBrainRuntime, documentName: DocumentPath): Promise<Y.Doc> {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
     NonNullable<typeof open.storage.collaborationPersistence.extension.onLoadDocument>
@@ -66,7 +68,7 @@ async function loadPage(open: LocalBrainRuntime, documentName: string): Promise<
   return document;
 }
 
-async function storedText(open: LocalBrainRuntime, documentName: string): Promise<string> {
+async function storedText(open: LocalBrainRuntime, documentName: DocumentPath): Promise<string> {
   const document = await loadPage(open, documentName);
   try {
     return document.getText('source').toString();
@@ -96,7 +98,7 @@ test.each([
       onFolderGone: (gone) => reported.push(gone),
       onNamespaceChange: (change) => {
         if (change.kind !== 'deleted' || folderWent) return;
-        removedBeforeTheFolderWent.push(change.name);
+        removedBeforeTheFolderWent.push(change.path);
         folderWent = true;
         renameSync(folder, `${folder}-moved`);
         if (reason === 'replaced') mkdirSync(folder);
@@ -115,8 +117,8 @@ test.each([
       live: await livePages(runtime),
       reported,
     }).toEqual({
-      live: PAGES.filter((page) => !removedBeforeTheFolderWent.includes(page)).map(
-        (page) => `${page}.md`,
+      live: PAGES.map((page) => `${page}.md`).filter(
+        (path) => !removedBeforeTheFolderWent.includes(path),
       ),
       reported: [{ folder, reason }],
     });
@@ -127,13 +129,15 @@ test.each([
   [
     'taking a page in before an agent write',
     (files: LocalFileSync) =>
-      expect(files.takeInBeforeAgentWrite('a', 5000)).resolves.toEqual({ kind: 'deferred' }),
+      expect(files.takeInBeforeAgentWrite(storedDocumentPath('a.md'), 5000)).resolves.toEqual({
+        kind: 'deferred',
+      }),
   ],
   [
     'settling a page after an agent write',
     (files: LocalFileSync) =>
       expect(
-        files.settleAfterAgentWrite('a', { intake: true, budgetMs: 5000 }),
+        files.settleAfterAgentWrite(storedDocumentPath('a.md'), { intake: true, budgetMs: 5000 }),
       ).rejects.toMatchObject({ name: 'BrainFolderGoneError', reason: 'missing' }),
   ],
 ] as const)(
@@ -175,7 +179,7 @@ test.each([
 
 test('a page saved after the stop is written into no folder, even once the same folder is back at its path', async () => {
   const reported: BrainFolderGone[] = [];
-  const residents = new Map<string, Y.Doc>();
+  const residents = new Map<DocumentPath, Y.Doc>();
   runtime = await openLocalBrainRuntime({
     folder,
     projectDir: folder,
@@ -194,17 +198,20 @@ test('a page saved after the stop is written into no folder, even once the same 
   });
   renameSync(`${folder}-moved`, folder);
   const saved = '# a\n\nSaved after the folder went.\n';
-  const page = await loadPage(runtime, 'a');
-  residents.set('a', page);
+  const page = await loadPage(runtime, storedDocumentPath('a.md'));
+  residents.set(storedDocumentPath('a.md'), page);
   onTestFinished(() => page.destroy());
   Y.applyUpdate(page, stageFileContent(Y.encodeStateAsUpdate(page), saved));
 
   await expect(
-    runtime.files.settleAfterAgentWrite('a', { intake: false, budgetMs: 5000 }),
+    runtime.files.settleAfterAgentWrite(storedDocumentPath('a.md'), {
+      intake: false,
+      budgetMs: 5000,
+    }),
   ).rejects.toMatchObject({ name: 'BrainFolderGoneError', reason: 'missing' });
 
   expect({
-    stored: await storedText(runtime, 'a'),
+    stored: await storedText(runtime, storedDocumentPath('a.md')),
     file: readFileSync(join(folder, 'a.md'), 'utf8'),
     reported,
   }).toEqual({ stored: saved, file: '# a\n', reported: [{ folder, reason: 'missing' }] });

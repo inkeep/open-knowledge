@@ -506,7 +506,7 @@ describe('ComposerMentionInput — Enter defers to the @-mention popup', () => {
   let fetchSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    listPages({ docName: 'foo', title: 'Foo' });
+    listPages({ docName: 'foo.md', title: 'Foo' });
     fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => Response.json({}, { status: 200 }));
@@ -711,9 +711,9 @@ describe('ComposerMentionInput — what the @ popup lists first', () => {
 
   beforeEach(() => {
     listPages(
-      { docName: 'foo', title: 'Foo' },
-      { docName: 'bar', title: 'Bar' },
-      { docName: 'baz', title: 'Baz' },
+      { docName: 'foo.md', title: 'Foo' },
+      { docName: 'bar.md', title: 'Bar' },
+      { docName: 'baz.md', title: 'Baz' },
     );
     fetchSpy = vi
       .spyOn(globalThis, 'fetch')
@@ -732,7 +732,7 @@ describe('ComposerMentionInput — what the @ popup lists first', () => {
         ariaLabel="Ask AI"
         onEmptyChange={() => {}}
         onSubmit={() => {}}
-        mentionRecency={{ currentDocName: 'bar', recentPaths: ['baz.md'] }}
+        mentionRecency={{ currentDocName: 'bar.md', recentPaths: ['baz.md'] }}
       />,
     );
     const box = screen.getByRole('textbox', { name: 'Ask AI' });

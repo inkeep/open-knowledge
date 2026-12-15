@@ -87,7 +87,7 @@ describe('CreateCollisionResolver', () => {
       1,
     );
 
-    expect(resolution).toEqual({ kind: 'no-collision', docName: 'fresh' });
+    expect(resolution).toEqual({ kind: 'no-collision', docName: 'fresh.md' });
     expect(custody.findMappingByPath('ws-1', 'fresh.md')).toBeNull();
     expect(custody.readNotices('ws-1')).toHaveLength(0);
     expect(existsSync(join(folder, 'fresh.md'))).toBe(true);
@@ -98,14 +98,14 @@ describe('CreateCollisionResolver', () => {
     writeFileSync(join(folder, 'notes.md'), body, 'utf-8');
     const inode = fileIdOf(lstatSync(join(folder, 'notes.md'), { bigint: true }));
 
-    const resolution = await makeResolver(fakeServer({ notes: snapshot(body) })).resolve(
+    const resolution = await makeResolver(fakeServer({ 'notes.md': snapshot(body) })).resolve(
       { relPath: 'notes.md', content: body, inode },
       3,
     );
 
-    expect(resolution).toEqual({ kind: 'adopted', docId: 'notes', content: body });
-    const key = { workspaceId: 'ws-1', docId: 'notes' };
-    expect(custody.findMappingByPath('ws-1', 'notes.md')?.docId).toBe('notes');
+    expect(resolution).toEqual({ kind: 'adopted', docId: 'notes.md', content: body });
+    const key = { workspaceId: 'ws-1', docId: 'notes.md' };
+    expect(custody.findMappingByPath('ws-1', 'notes.md')?.docId).toBe('notes.md');
     expect(decoder.decode(custody.readBase(key)?.baseBytes)).toBe(body);
     expect(custody.readReplica(key)?.seq).toBe(3);
     expect(custody.readMapping(key)?.contentHash).toBe(contentHash(body));
@@ -119,7 +119,7 @@ describe('CreateCollisionResolver', () => {
     const server: CollisionServerClient = {
       fetchServerDoc: async (docName) => {
         renameSync(join(folder, 'notes.md'), join(folder, 'moved.md'));
-        return docName === 'notes' ? snapshot(body) : null;
+        return docName === 'notes.md' ? snapshot(body) : null;
       },
     };
 
@@ -130,8 +130,8 @@ describe('CreateCollisionResolver', () => {
 
     expect(existsSync(join(folder, 'notes.md'))).toBe(false);
     expect(fileIdOf(lstatSync(join(folder, 'moved.md'), { bigint: true }))).toBe(inode);
-    expect(resolution).toEqual({ kind: 'adopted', docId: 'notes', content: body });
-    expect(custody.readMapping({ workspaceId: 'ws-1', docId: 'notes' })?.inode).toBe(inode);
+    expect(resolution).toEqual({ kind: 'adopted', docId: 'notes.md', content: body });
+    expect(custody.readMapping({ workspaceId: 'ws-1', docId: 'notes.md' })?.inode).toBe(inode);
   });
 
   test('a hold arriving during the cloud fetch prevents adoption from changing custody', async () => {
@@ -182,7 +182,7 @@ describe('CreateCollisionResolver', () => {
     writeFileSync(join(folder, 'notes.md'), 'local content\n', 'utf-8');
 
     const resolution = await makeResolver(
-      fakeServer({ notes: snapshot('server content\n') }),
+      fakeServer({ 'notes.md': snapshot('server content\n') }),
     ).resolve({ relPath: 'notes.md', content: 'local content\n', inode: null }, 1);
 
     expect(resolution).toEqual({
@@ -198,7 +198,7 @@ describe('CreateCollisionResolver', () => {
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({
       actor: 'file-system',
-      doc: 'notes',
+      doc: 'notes.md',
       reason: 'create-collision-suffixed',
       detail: copyOf('notes.md'),
     });
@@ -212,7 +212,7 @@ describe('CreateCollisionResolver', () => {
     writeFileSync(join(folder, 'inbox', 'notes.mdx'), 'local content\n', 'utf-8');
 
     const resolution = await makeResolver(
-      fakeServer({ 'inbox/notes': snapshot('server content\n') }),
+      fakeServer({ 'inbox/notes.mdx': snapshot('server content\n') }),
     ).resolve({ relPath: 'inbox/notes.mdx', content: 'local content\n', inode: null }, 1);
 
     expect(resolution).toMatchObject({ toRelPath: copyOf('inbox/notes.mdx') });
@@ -220,7 +220,7 @@ describe('CreateCollisionResolver', () => {
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({
       reason: 'create-collision-suffixed',
-      doc: 'inbox/notes',
+      doc: 'inbox/notes.mdx',
       detail: copyOf('inbox/notes.mdx'),
     });
   });
@@ -228,7 +228,7 @@ describe('CreateCollisionResolver', () => {
   test('a create that carries its original document identity adopts under that identity', async () => {
     const body = 'retained local work\n';
     writeFileSync(join(folder, 'renamed.md'), body);
-    const resolution = await makeResolver(fakeServer({ renamed: snapshot(body) })).resolve(
+    const resolution = await makeResolver(fakeServer({ 'renamed.md': snapshot(body) })).resolve(
       { docId: 'original-subject', relPath: 'renamed.md', content: body, inode: null },
       2,
     );
@@ -267,7 +267,7 @@ describe('CreateCollisionResolver', () => {
         "CREATE TRIGGER refuse_collision_notice BEFORE INSERT ON notice WHEN NEW.reason = 'create-collision-suffixed' BEGIN SELECT RAISE(ABORT, 'notice unavailable'); END",
       );
       await expect(
-        makeResolver(fakeServer({ notes: snapshot('different cloud work\n') })).resolve(
+        makeResolver(fakeServer({ 'notes.md': snapshot('different cloud work\n') })).resolve(
           { docId: 'notes', relPath: 'notes.md', content: body, inode: null },
           1,
         ),
@@ -312,7 +312,7 @@ describe('CreateCollisionResolver', () => {
     writeFileSync(join(folder, copyOf('notes.md', 1)), 'ALSO THERE\n', 'utf-8');
 
     const resolution = await makeResolver(
-      fakeServer({ notes: snapshot('server content\n') }),
+      fakeServer({ 'notes.md': snapshot('server content\n') }),
     ).resolve({ relPath: 'notes.md', content: 'local content\n', inode: null }, 1);
 
     expect(resolution).toMatchObject({ kind: 'conflict-copy', toRelPath: copyOf('notes.md', 2) });
@@ -327,7 +327,7 @@ describe('CreateCollisionResolver', () => {
     symlinkSync(join(folder, 'gone.md'), dangling);
 
     const resolution = await makeResolver(
-      fakeServer({ notes: snapshot('server content\n') }),
+      fakeServer({ 'notes.md': snapshot('server content\n') }),
     ).resolve({ relPath: 'notes.md', content: 'local content\n', inode: null }, 1);
 
     expect(resolution).toMatchObject({ kind: 'conflict-copy', toRelPath: copyOf('notes.md', 1) });

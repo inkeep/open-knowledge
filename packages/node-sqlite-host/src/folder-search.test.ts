@@ -75,7 +75,7 @@ test('imported documents and later edits become searchable on the folder host', 
     .toEqual({ ready: true, paths: ['birds/pelican.md'] });
   await expect.poll(async () => (await search('shallows')).paths, POLL).toEqual(['heron.md']);
 
-  const session = await host.runtime.application.sessionManager.getSession('heron', AGENT, {
+  const session = await host.runtime.application.sessionManager.getSession('heron.md', AGENT, {
     displayName: 'T8 agent',
     colorSeed: AGENT,
   });
@@ -188,7 +188,7 @@ test('the omnibar follows a disk heading edit merged into an agent-edited page',
   await expect
     .poll(() => omnibar('Heron'), POLL)
     .toContainEqual(expect.objectContaining({ title: 'Heron' }));
-  const session = await host.runtime.application.sessionManager.getSession('heron', AGENT, {
+  const session = await host.runtime.application.sessionManager.getSession('heron.md', AGENT, {
     displayName: 'T8 agent',
     colorSeed: AGENT,
   });
@@ -354,7 +354,7 @@ test('drains background search and link jobs after a delayed Trash restore', asy
     const links = await db.query(
       `INSERT INTO link_resolve_queue (source_id, enqueued_at, available_at)
        SELECT id, ?, ? FROM lg_doc WHERE name = ? RETURNING source_id`,
-      [now, now, 'heron'],
+      [now, now, 'heron.md'],
     );
     expect(links.rowCount).toBe(1);
   } finally {

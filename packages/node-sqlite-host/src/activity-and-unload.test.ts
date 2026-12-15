@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -61,8 +62,8 @@ function v1(path: string, init: { method?: string; json?: unknown } = {}): Promi
   });
 }
 
-async function agentAppends(docName: string, text: string): Promise<void> {
-  const session = await host.runtime.application.sessionManager.getSession(docName, AGENT, {
+async function agentAppends(path: string, text: string): Promise<void> {
+  const session = await host.runtime.application.sessionManager.getSession(path, AGENT, {
     displayName: 'T7 agent',
     colorSeed: AGENT,
   });
@@ -70,9 +71,9 @@ async function agentAppends(docName: string, text: string): Promise<void> {
   session.dc.document.transact(() => source.insert(source.length, text), session.origin);
 }
 
-async function heldByDirectConnection(docName: string): Promise<void> {
-  await host.runtime.hocuspocus.openDirectConnection(docName);
-  expect(host.runtime.hocuspocus.documents.has(docName)).toBe(true);
+async function heldByDirectConnection(path: string): Promise<void> {
+  await host.runtime.hocuspocus.openDirectConnection(path);
+  expect(host.runtime.hocuspocus.documents.has(path)).toBe(true);
 }
 
 test('a shared agent avatar can undo the latest edit across /v1 and MCP sessions', async () => {
@@ -87,7 +88,7 @@ test('a shared agent avatar can undo the latest edit across /v1 and MCP sessions
     { headers: session },
   );
   expect(written.status, await written.clone().text()).toBe(200);
-  await heldByDirectConnection('moved');
+  await heldByDirectConnection('moved.md');
   const client = await connectFetchMcpClient(`${host.url}/brain-mcp`, (input, init) => {
     const headers = new Headers(init?.headers);
     for (const [name, value] of Object.entries(session)) headers.set(name, value);
@@ -99,7 +100,7 @@ test('a shared agent avatar can undo the latest edit across /v1 and MCP sessions
       arguments: { command: "printf '\\nAdded over MCP.\\n' >> moved.md" },
     });
     expect(ran.isError ?? false, JSON.stringify(ran.content)).toBe(false);
-    await heldByDirectConnection('notes');
+    await heldByDirectConnection('notes.md');
     const again = await client.callTool({
       name: 'exec',
       arguments: { command: "printf '\\nAlso over MCP.\\n' >> notes.md" },
@@ -126,8 +127,8 @@ test('a shared agent avatar can undo the latest edit across /v1 and MCP sessions
 });
 
 test('a move and a delete unload the document even while a direct connection holds it', async () => {
-  await heldByDirectConnection('moved');
-  await heldByDirectConnection('deleted');
+  await heldByDirectConnection('moved.md');
+  await heldByDirectConnection('deleted.md');
 
   const actions = fileActions(host);
   const moved = await actions.move({ kind: 'file', fromPath: 'moved.md', toPath: 'renamed.md' });
@@ -135,32 +136,34 @@ test('a move and a delete unload the document even while a direct connection hol
   const deleted = await actions.delete({ kind: 'file', path: 'deleted.md' });
   expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
 
-  expect(host.runtime.hocuspocus.documents.has('moved')).toBe(false);
-  expect(host.runtime.hocuspocus.documents.has('deleted')).toBe(false);
+  expect(host.runtime.hocuspocus.documents.has('moved.md')).toBe(false);
+  expect(host.runtime.hocuspocus.documents.has('deleted.md')).toBe(false);
 });
 
 test('a file deleted on disk unloads its document and closes the agent session on it', async () => {
   await host.opening;
-  await agentAppends('deleted', '\nAn agent edit.\n');
-  await heldByDirectConnection('deleted');
+  await agentAppends('deleted.md', '\nAn agent edit.\n');
+  await heldByDirectConnection('deleted.md');
   await host.settleProjection(5000);
 
   await unlink(join(folder, 'deleted.md'));
 
-  await expect.poll(() => host.runtime.hocuspocus.documents.has('deleted'), POLL).toBe(false);
-  expect(host.runtime.application.sessionManager.getLiveSession('deleted', AGENT)).toBeUndefined();
+  await expect.poll(() => host.runtime.hocuspocus.documents.has('deleted.md'), POLL).toBe(false);
+  expect(
+    host.runtime.application.sessionManager.getLiveSession('deleted.md', AGENT),
+  ).toBeUndefined();
 });
 
 test('a resident unload refuses a new agent session until the document is gone', async () => {
-  await agentAppends('notes', '\nAn agent edit.\n');
+  await agentAppends('notes.md', '\nAn agent edit.\n');
   const sessions = host.runtime.application.sessionManager;
 
-  const unloading = host.runtime.unloadResident('notes');
+  const unloading = host.runtime.unloadResident(storedDocumentPath('notes.md'));
   await expect(
-    sessions.getSession('notes', 'agent-late', { displayName: 'Late agent', colorSeed: 'late' }),
+    sessions.getSession('notes.md', 'agent-late', { displayName: 'Late agent', colorSeed: 'late' }),
   ).rejects.toMatchObject({ name: 'DocumentClosingError' });
   await unloading;
 
-  expect(host.runtime.hocuspocus.documents.has('notes')).toBe(false);
-  expect(sessions.isClosingDocument('notes')).toBe(false);
+  expect(host.runtime.hocuspocus.documents.has('notes.md')).toBe(false);
+  expect(sessions.isClosingDocument('notes.md')).toBe(false);
 });

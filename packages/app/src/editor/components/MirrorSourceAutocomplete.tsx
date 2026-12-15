@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import { useOptionalPageList } from '@/components/PageListContext';
 import { buttonVariants } from '@/components/ui/base-button';
 import { routeHref } from '@/lib/app-route';
-import { hashFromListedDoc } from '@/lib/doc-hash';
+import { hashFromDocOrArtifactName } from '@/lib/doc-hash';
 import { cn } from '@/lib/utils';
 import { useMirrorSourceNames } from './mirror-source-names.ts';
+import { mirrorSourcePath } from './mirror-source-pages.ts';
 import { type Suggestion, type SuggestionFieldProps, SuggestionInput } from './SuggestionInput.tsx';
 
 interface MirrorSourceAutocompleteProps extends SuggestionFieldProps {
@@ -21,8 +22,8 @@ export function MirrorSourceAutocomplete({
   const sourceNames = useMirrorSourceNames(docName);
   const entries = sourceNames.kind === 'ready' ? sourceNames.entries : [];
   const pageHasNoSources = sourceNames.kind === 'ready' && entries.length === 0;
-  const documentIndex = useOptionalPageList()?.documentIndex;
-  const pageHash = documentIndex === undefined ? null : hashFromListedDoc(documentIndex, docName);
+  const sourcePath = mirrorSourcePath(docName, useOptionalPageList()?.pages);
+  const pageHash = sourcePath === undefined ? null : hashFromDocOrArtifactName(sourcePath);
 
   const listedName = (text: string): string | undefined =>
     [text, text.trim()].find((name) => entries.some((entry) => entry.name === name));

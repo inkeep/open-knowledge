@@ -11,20 +11,16 @@ import type { BrainTransaction } from '../db/contract.ts';
 import { jsonArrayBatches } from '../db/json-batches.ts';
 import { LINK_PAGE_STATE, type LinkPageState } from '../db/link-page-state.ts';
 import { ROOT_PARENT_SENTINEL } from '../db/schema.ts';
-import { docLeafSql, docSuffixSql, textDocSql } from '../registry/catalog/names.ts';
+import { textDocSql } from '../registry/catalog/names.ts';
 import { writeLinkIndex } from './index-write.ts';
 
-const liveDocSql = (leaf: string) => `WITH RECURSIVE up(folder_id, path) AS (
-  SELECT parent_folder_id, ${leaf} FROM docs WHERE doc_id = $1 AND deleted_at IS NULL
+const LIVE_DOC_PATH_SQL = `WITH RECURSIVE up(folder_id, path) AS (
+  SELECT parent_folder_id, name FROM docs WHERE doc_id = $1 AND deleted_at IS NULL
   UNION ALL
   SELECT f.parent_folder_id, f.name || '/' || up.path
     FROM folders f JOIN up ON f.folder_id = up.folder_id
    WHERE f.deleted_at IS NULL
 ) SELECT path FROM up WHERE folder_id IS NULL`;
-
-const LIVE_DOC_NAME_SQL = liveDocSql(docLeafSql('docs'));
-
-const LIVE_DOC_PATH_SQL = liveDocSql('name');
 
 const CHILD_FOLDER_SQL = `SELECT folder_id FROM folders
   WHERE brain_id = $1 AND coalesce(parent_folder_id, '${ROOT_PARENT_SENTINEL}') = $2
@@ -102,11 +98,11 @@ export class SqlLinkTargetCatalog implements LinkTargetCatalog {
     return found;
   };
 
-  readonly isTextDocument = (docName: string): boolean => {
-    const known = this.textDocuments.get(docName);
+  readonly isTextDocument = (path: string): boolean => {
+    const known = this.textDocuments.get(path);
     if (known !== undefined) return known;
-    const text = this.tx.query(TEXT_DOCUMENT_SQL, [docName]).rowCount > 0;
-    this.textDocuments.set(docName, text);
+    const text = this.tx.query(TEXT_DOCUMENT_SQL, [path]).rowCount > 0;
+    this.textDocuments.set(path, text);
     return text;
   };
 
@@ -176,10 +172,6 @@ export class SqlLinkTargetCatalog implements LinkTargetCatalog {
     this.lookups.set(key, rows);
     return rows;
   }
-}
-
-function liveDocName(tx: BrainTransaction, docId: string): string | undefined {
-  return tx.query<{ path: string }>(LIVE_DOC_NAME_SQL, [docId]).rows[0]?.path;
 }
 
 export function liveDocPath(tx: BrainTransaction, docId: string): string | undefined {
@@ -279,19 +271,6 @@ function evictStaleHolder(
   return { docId: holder.doc_id, before: holder.name, after: null };
 }
 
-const DOC_SUFFIX_SQL = `SELECT ${docSuffixSql('docs')} AS suffix FROM docs WHERE doc_id = ?`;
-
-function refreshSortPath(tx: BrainTransaction, pageId: number, docId: string, name: string): void {
-  const suffix = tx.query<{ suffix: string }>(DOC_SUFFIX_SQL, [docId]).rows[0]?.suffix;
-  if (suffix === undefined) return;
-  const path = `${name}${suffix}`;
-  writeLinkIndex(tx, 'UPDATE lg_doc SET sort_path = ? WHERE id = ? AND sort_path <> ?', [
-    path,
-    pageId,
-    path,
-  ]);
-}
-
 export function syncLinkCatalog(
   tx: BrainTransaction,
   docIds: readonly string[],
@@ -300,14 +279,11 @@ export function syncLinkCatalog(
   const pending = [...docIds];
   for (const docId of pending) {
     const page = readCatalogPage(tx, docId);
-    const live = liveDocName(tx, docId);
+    const live = liveDocPath(tx, docId);
     const after = live === undefined || isLinkIndexExcludedDoc(live) ? null : live;
     const before = page?.name ?? null;
     if (after === null) forgetBackfillRetry(tx, docId);
-    if (after === before) {
-      if (page !== undefined && after !== null) refreshSortPath(tx, page.id, docId, after);
-      continue;
-    }
+    if (after === before) continue;
     if (after !== null) {
       const evicted = evictStaleHolder(tx, after, docId);
       if (evicted !== undefined) {

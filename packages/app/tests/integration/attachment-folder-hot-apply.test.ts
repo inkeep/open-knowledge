@@ -22,7 +22,12 @@ vi.mock('../../../server/src/polled-path-watcher.ts', async (importOriginal) => 
 
 import { uploadOverV1 } from '@inkeep/openknowledge-server/testing';
 import { readBrainListing } from '../brain-listing.test-helper';
-import { createTestServer, pollUntil, type TestServer } from './test-harness';
+import {
+  awaitFileWatcherIndexed,
+  createTestServer,
+  pollUntil,
+  type TestServer,
+} from './test-harness';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIABQABNjN9GQAAAABJRElEQrkJggg==',
@@ -76,6 +81,7 @@ describe('a brain settings change reaches in-process consumers without the watch
     writeFileSync(join(srv.contentDir, 'docs', 'guide.md'), '# Guide\n', 'utf-8');
     mkdirSync(join(srv.contentDir, 'figures'), { recursive: true });
     writeFileSync(join(srv.contentDir, 'figures', 'existing.png'), PNG);
+    await awaitFileWatcherIndexed(srv, 'docs/guide.md');
 
     await changeSettings(srv.port, { 'content.attachmentFolderPath': 'shots' });
     expect(await upload(srv.port, 'docs/guide.md', 'first.png')).toBe('shots/first.png');

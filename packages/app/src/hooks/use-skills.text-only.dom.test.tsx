@@ -203,8 +203,8 @@ describe('Skills Studio data on the text-only runtime', () => {
     expect(openTarget).toHaveBeenCalledWith(
       {
         kind: 'doc',
-        target: '.claude/skills/notes/SKILL',
-        docName: '.claude/skills/notes/SKILL',
+        target: '.claude/skills/notes/SKILL.md',
+        docName: '.claude/skills/notes/SKILL.md',
         view: 'studio',
       },
       { disposition: 'permanent' },
@@ -230,8 +230,8 @@ describe('Skills Studio data on the text-only runtime', () => {
     expect(openTarget).toHaveBeenCalledWith(
       {
         kind: 'doc',
-        target: '.claude/skills/pdf/SKILL',
-        docName: '.claude/skills/pdf/SKILL',
+        target: '.claude/skills/pdf/SKILL.md',
+        docName: '.claude/skills/pdf/SKILL.md',
         view: 'studio',
       },
       { disposition: 'permanent' },
@@ -239,15 +239,15 @@ describe('Skills Studio data on the text-only runtime', () => {
   });
 
   test('an open tab for a skill deleted elsewhere is closed once the list no longer has it', async () => {
-    openTabs = ['.claude/skills/pdf/SKILL', '.claude/skills/gone/SKILL'];
+    openTabs = ['.claude/skills/pdf/SKILL.md', '.claude/skills/gone/SKILL.md'];
     const { useReconcileSkillTabs } = await textOnlyModules();
     function Reconciler() {
       useReconcileSkillTabs();
       return null;
     }
     render(<Reconciler />);
-    await waitFor(() => expect(closeDocument).toHaveBeenCalledWith('.claude/skills/gone/SKILL'));
-    expect(closeDocument).not.toHaveBeenCalledWith('.claude/skills/pdf/SKILL');
+    await waitFor(() => expect(closeDocument).toHaveBeenCalledWith('.claude/skills/gone/SKILL.md'));
+    expect(closeDocument).not.toHaveBeenCalledWith('.claude/skills/pdf/SKILL.md');
   });
 
   test('install as copy, import and delete call the project-server routes and the list follows each write', async () => {

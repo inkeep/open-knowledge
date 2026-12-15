@@ -65,6 +65,7 @@ import type { PrincipalStateKind } from './machines/principal-machine';
 import { requestOpenAgentChat } from './open-agent-chat';
 import { propertyAddress } from './property-address';
 import { pointAtThread, releaseThread, toggleThread } from './thread-bus';
+import { UnreadableCommentDraft } from './UnreadableCommentDraft';
 import { useCardAction } from './use-card-action';
 import { useCommentAgentRequests } from './use-comment-agent-requests';
 import { useCommentComposer } from './use-comment-composer';
@@ -183,7 +184,7 @@ function MessageView({
   }
 
   async function save() {
-    if (hold !== null) return;
+    if (hold !== null || recovery.setAside) return;
     if (
       recovery.value.body === shownDraft.body &&
       JSON.stringify(recovery.value.mentions) === JSON.stringify(shownDraft.mentions)
@@ -366,17 +367,21 @@ function MessageView({
             minHeight={48}
             className="text-sm"
           />
-          {(recovery.error || recovery.acknowledged) && (
-            <p role="alert" className="text-xs text-destructive">
-              {composer.state.kind === 'queued' || recovery.acknowledged ? (
-                <Trans>Comment posted, but local recovery data could not be cleared.</Trans>
-              ) : (
-                <Trans>
-                  Unfinished text could not be saved on this device. Keep this window open and try
-                  again.
-                </Trans>
-              )}
-            </p>
+          {recovery.setAside ? (
+            <UnreadableCommentDraft onSetAside={recovery.setAside} inputRef={editFieldRef} />
+          ) : (
+            (recovery.error || recovery.acknowledged) && (
+              <p role="alert" className="text-xs text-destructive">
+                {composer.state.kind === 'queued' || recovery.acknowledged ? (
+                  <Trans>Comment posted, but local recovery data could not be cleared.</Trans>
+                ) : (
+                  <Trans>
+                    Unfinished text could not be saved on this device. Keep this window open and try
+                    again.
+                  </Trans>
+                )}
+              </p>
+            )
           )}
           {editError && (
             <p role="alert" className="text-xs text-destructive">
@@ -448,6 +453,7 @@ function MessageView({
                   composer.inFlight ||
                   draft.trim().length === 0 ||
                   composer.state.kind === 'queued' ||
+                  Boolean(recovery.setAside) ||
                   recovery.acknowledged
                 }
                 onClick={() => void save()}
@@ -569,6 +575,7 @@ export function V1ThreadCard({
     },
   };
   const controls = deriveThreadCardControls(controlInputs);
+  const showReply = cardControlShown(controls.reply);
   const controlsState = useReportedThreadCardControls(controls.state);
   const pending = useThreadOutbox(thread, {
     focusFallback: threadRef,
@@ -590,6 +597,7 @@ export function V1ThreadCard({
       hold !== null ||
       reply.trim().length === 0 ||
       controls.reply.kind !== 'enabled' ||
+      replyRecovery.setAside ||
       replyRecovery.acknowledged ||
       replyRecovery.waitingOn === 'account'
     )
@@ -953,22 +961,29 @@ export function V1ThreadCard({
         {pending.replies}
       </ol>
       {pending.alert}
-      {(replyError || replyRecovery.error || replyRecovery.acknowledged) && (
-        <p role="alert" className="text-xs text-destructive">
-          {replyError ? (
-            <Trans>Could not post this comment. Your text is kept here.</Trans>
-          ) : replyComposer.state.kind === 'queued' || replyRecovery.acknowledged ? (
-            <Trans>Comment posted, but local recovery data could not be cleared.</Trans>
-          ) : (
-            <Trans>
-              Unfinished text could not be saved on this device. Keep this window open and try
-              again.
-            </Trans>
-          )}
-        </p>
+      {replyRecovery.setAside ? (
+        <UnreadableCommentDraft
+          onSetAside={replyRecovery.setAside}
+          inputRef={showReply ? replyFieldRef : threadRef}
+        />
+      ) : (
+        (replyError || replyRecovery.error || replyRecovery.acknowledged) && (
+          <p role="alert" className="text-xs text-destructive">
+            {replyError ? (
+              <Trans>Could not post this comment. Your text is kept here.</Trans>
+            ) : replyComposer.state.kind === 'queued' || replyRecovery.acknowledged ? (
+              <Trans>Comment posted, but local recovery data could not be cleared.</Trans>
+            ) : (
+              <Trans>
+                Unfinished text could not be saved on this device. Keep this window open and try
+                again.
+              </Trans>
+            )}
+          </p>
+        )
       )}
       <CommentAccountWait wait={replyAccountWait} />
-      {cardControlShown(controls.reply) && (
+      {showReply && (
         <CommentMentionInput
           inputRef={replyFieldRef}
           ariaLabel={t`Reply`}
@@ -997,6 +1012,7 @@ export function V1ThreadCard({
                   cardControlDisabled(controls.reply) ||
                   reply.trim().length === 0 ||
                   replyComposer.state.kind === 'queued' ||
+                  Boolean(replyRecovery.setAside) ||
                   replyRecovery.acknowledged
                 }
                 onClick={() => void submitReply()}

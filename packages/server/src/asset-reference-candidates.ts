@@ -1,8 +1,9 @@
 import { posix } from 'node:path';
 import { LINK_CANDIDATE_PAGE_CAP } from '@inkeep/openknowledge-core/constants/asset-links';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { encodeHrefPathSegment } from '@inkeep/openknowledge-core/rename-links';
 import type { DocumentCorpusReadService } from './storage/document-corpus-read-service.ts';
-import type { CappedStoredHeads, DocName, StoredHeadEntry } from './storage/providers.ts';
+import type { CappedStoredHeads, StoredHeadEntry } from './storage/providers.ts';
 
 export const ASSET_REFERENCE_NEEDLES_PER_READ = 200;
 
@@ -29,7 +30,7 @@ export async function mentionAssetReferences(
   { cap = LINK_CANDIDATE_PAGE_CAP, signal }: AssetReferenceCandidateSearch,
 ): Promise<CappedStoredHeads> {
   const needles = assetReferenceNeedles(assetPaths);
-  const heads = new Map<DocName, StoredHeadEntry>();
+  const heads = new Map<DocumentPath, StoredHeadEntry>();
   for (let offset = 0; offset < needles.length; offset += ASSET_REFERENCE_NEEDLES_PER_READ) {
     const batch = needles.slice(offset, offset + ASSET_REFERENCE_NEEDLES_PER_READ);
     const mention = await corpus.readStoredHeadsMentioning(batch, { limit: cap, signal });
@@ -47,7 +48,7 @@ export async function readAssetReferenceCandidates(
   corpus: Pick<DocumentCorpusReadService, 'readStoredHeadsMentioning'>,
   assetPaths: Iterable<string>,
   search: AssetReferenceCandidateSearch = {},
-): Promise<ReadonlyMap<DocName, string> | undefined> {
+): Promise<ReadonlyMap<DocumentPath, string> | undefined> {
   const mention = await mentionAssetReferences(corpus, assetPaths, search);
   if (mention.truncated) return undefined;
   return new Map(mention.heads.map((head) => [head.name, head.content]));

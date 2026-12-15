@@ -85,7 +85,6 @@ function listingRow(
     size: asset.size,
     modified: asset.modified,
     isSymlink: false,
-    canonicalDocName: null,
     targetPath: null,
     ...cloudVersion(mode, asset),
     ...(mode === 'local' && localVersion === 'change-key' ? { changeKey: asset.changeKey } : {}),

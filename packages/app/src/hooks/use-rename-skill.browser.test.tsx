@@ -46,8 +46,8 @@ vi.doMock('@/editor/DocumentContext', () => ({
     openTarget,
     closeDocument,
     remapTabIds,
-    activeDocName: '.claude/skills/old-name/SKILL',
-    openTabs: ['.claude/skills/old-name/SKILL'],
+    activeDocName: '.claude/skills/old-name/SKILL.md',
+    openTabs: ['.claude/skills/old-name/SKILL.md'],
     documentViewOf: () => 'plain',
   }),
 }));
@@ -314,13 +314,13 @@ describe('useRenameSkill busy-mark bracketing', () => {
       transport: 'project',
       page: cloudPage,
       answer: recorded(answers.placement),
-      opened: '.agents/skills/new-name/SKILL',
+      opened: '.agents/skills/new-name/SKILL.md',
       title: laterStep,
     },
     {
       cause: 'a later step on the raw route',
       answer: recorded(answers.rawPlacement),
-      opened: '.agents/skills/new-name/SKILL',
+      opened: '.agents/skills/new-name/SKILL.md',
       title: laterStep,
     },
   ])(
@@ -470,12 +470,12 @@ describe('useRenameSkill busy-mark bracketing', () => {
   test('retargeting the active skill keeps the replacement navigation preview', async () => {
     openTarget.mockReset();
     window.history.replaceState(null, '', '/app#/.claude/skills/old-name/SKILL.md');
-    const listed = '.claude/skills/old-name/SKILL';
+    const listed = storedDocumentPath('.claude/skills/old-name/SKILL.md');
     setPageListCache({
       pages: new Set([listed]),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(new Map([[listed, storedDocumentPath(`${listed}.md`)]]), true),
+      documentIndex: documentIndexOf(new Map([[listed, listed]]), true),
     });
     onTestFinished(__resetPageListCacheForTests);
     moveSkill.mockResolvedValue(completedRename);
@@ -486,8 +486,8 @@ describe('useRenameSkill busy-mark bracketing', () => {
     expect(openTarget).toHaveBeenCalledWith(
       {
         kind: 'doc',
-        target: '.claude/skills/new-name/SKILL',
-        docName: '.claude/skills/new-name/SKILL',
+        target: '.claude/skills/new-name/SKILL.md',
+        docName: '.claude/skills/new-name/SKILL.md',
       },
       { tabBehavior: 'replace-active', disposition: 'preview' },
     );

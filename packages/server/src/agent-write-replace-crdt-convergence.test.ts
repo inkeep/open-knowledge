@@ -2,9 +2,6 @@ import type { Document } from '@hocuspocus/server';
 import { describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { AGENT_WRITE_ORIGIN, applyAgentMarkdownWrite } from './agent-sessions.ts';
-import { createDocExtensions } from './doc-extensions.ts';
-
-const docExtensions = createDocExtensions();
 
 function asDocument(ydoc: Y.Doc, name = 'doc.md'): Document {
   return {
@@ -28,16 +25,11 @@ function exchangeUpdates(a: Y.Doc, b: Y.Doc): void {
   Y.applyUpdate(a, bDiff);
 }
 
-describe('applyAgentMarkdownWrite(docExtensions, replace) — CRDT-level convergence', () => {
+describe('applyAgentMarkdownWrite(replace) — CRDT-level convergence', () => {
   test('single-writer convergence: peer fully synced before replace, converged Y.Text equals agent payload', () => {
     const server = new Y.Doc();
     server.transact(() => {
-      applyAgentMarkdownWrite(
-        docExtensions,
-        asDocument(server),
-        '# Initial\n\nInitial body.\n',
-        'replace',
-      );
+      applyAgentMarkdownWrite(asDocument(server), '# Initial\n\nInitial body.\n', 'replace');
     }, AGENT_WRITE_ORIGIN);
 
     const peer = new Y.Doc();
@@ -46,7 +38,7 @@ describe('applyAgentMarkdownWrite(docExtensions, replace) — CRDT-level converg
 
     const payload = '# Replaced\n\nCompletely new body content.\n';
     server.transact(() => {
-      applyAgentMarkdownWrite(docExtensions, asDocument(server), payload, 'replace');
+      applyAgentMarkdownWrite(asDocument(server), payload, 'replace');
     }, AGENT_WRITE_ORIGIN);
 
     expect(server.getText('source').toString()).toBe(payload);
@@ -62,7 +54,7 @@ describe('applyAgentMarkdownWrite(docExtensions, replace) — CRDT-level converg
 
     const initial = '# Original\n\nOriginal body that the peer cares about.\n';
     server.transact(() => {
-      applyAgentMarkdownWrite(docExtensions, asDocument(server), initial, 'replace');
+      applyAgentMarkdownWrite(asDocument(server), initial, 'replace');
     }, AGENT_WRITE_ORIGIN);
     Y.applyUpdate(peer, Y.encodeStateAsUpdate(server));
     expect(peer.getText('source').toString()).toBe(initial);
@@ -77,7 +69,7 @@ describe('applyAgentMarkdownWrite(docExtensions, replace) — CRDT-level converg
 
     const agentPayload = '# Replaced By Agent\n\nAll original content should be gone.\n';
     server.transact(() => {
-      applyAgentMarkdownWrite(docExtensions, asDocument(server), agentPayload, 'replace');
+      applyAgentMarkdownWrite(asDocument(server), agentPayload, 'replace');
     }, AGENT_WRITE_ORIGIN);
     expect(server.getText('source').toString()).toBe(agentPayload);
 

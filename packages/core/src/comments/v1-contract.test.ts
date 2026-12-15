@@ -9,6 +9,7 @@ import {
   CommentThreadRefSchema,
   CommentThreadSchema,
   CreateCommentThreadRequestSchema,
+  commentDocName,
   commentThreadStatusOf,
   EditCommentMessageRequestSchema,
   ListCommentThreadsRequestSchema,
@@ -422,5 +423,18 @@ describe('comment operation payloads', () => {
     expect(
       ReplyToCommentThreadRequestSchema.safeParse({ threadId: THREAD_ID, body: '' }).success,
     ).toBe(false);
+  });
+});
+
+describe('commentDocName', () => {
+  test.each(['guides/setup.md', 'notes/draft.mdx', 'config.yaml'])(
+    'names the document of a thread on %s by its full path',
+    (path) => {
+      expect(commentDocName({ path })).toBe(path);
+    },
+  );
+
+  test('a thread whose document is gone has no document name', () => {
+    expect(commentDocName({ path: null })).toBeNull();
   });
 });

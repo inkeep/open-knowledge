@@ -89,7 +89,7 @@ export function skillRefNavHashForHit(
   name: string,
   hit: SkillNameInfo,
   view: DocumentView,
-): string | null {
+): string {
   if (hit.managed === true && hit.absolutePath !== undefined) {
     const cut = Math.max(hit.absolutePath.lastIndexOf('/'), hit.absolutePath.lastIndexOf('\\'));
     return hashFromSkillPreview({

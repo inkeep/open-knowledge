@@ -1,4 +1,4 @@
-import { newPagePath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { msg, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useQueryClient } from '@tanstack/react-query';
@@ -133,7 +133,8 @@ export function ShellCreateBrainDialog({
       name: accepted.name,
       refreshBrains,
       focus: 'stay',
-      hash: carriedPage === undefined ? NEW_DOC_HASH : hashFromDocPath(newPagePath(carriedPage)),
+      hash:
+        carriedPage === undefined ? NEW_DOC_HASH : hashFromDocPath(storedDocumentPath(carriedPage)),
     });
     const { pathname } = router.state.location;
     if (pathname !== brainPath && !pathname.startsWith(`${brainPath}/`)) {

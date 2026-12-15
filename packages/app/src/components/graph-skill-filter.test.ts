@@ -27,7 +27,7 @@ function graph(
 const BUILTIN_SKILL = '__skill__/global/openknowledge-write-skill';
 const BUILTIN_REF = '__skill__/global/openknowledge-write-skill/references/patterns';
 const USER_SKILL = '__skill__/global/my-notes';
-const BRAIN_SKILL = '.claude/skills/team-conventions/SKILL';
+const BRAIN_SKILL = '.claude/skills/team-conventions/SKILL.md';
 const PACK_SKILL = '__skill__/global/open-knowledge-pack-worldbuilding';
 
 const SHOW_FULLSCREEN = 'hide-builtins' as const;
@@ -39,7 +39,7 @@ describe('filterGraphSkillNodes', () => {
     const result = filterGraphSkillNodes(
       graph(
         [
-          doc('a', 'notes/index'),
+          doc('a', 'notes/index.md'),
           builtinDoc('b', BUILTIN_SKILL),
           builtinDoc('c', BUILTIN_REF),
           doc('d', USER_SKILL),
@@ -100,7 +100,7 @@ describe('filterGraphSkillNodes', () => {
     const result = filterGraphSkillNodes(
       graph(
         [
-          doc('a', 'notes/index'),
+          doc('a', 'notes/index.md'),
           doc('u', USER_SKILL),
           builtinDoc('b', BUILTIN_SKILL),
           doc('p', BRAIN_SKILL),
@@ -130,9 +130,9 @@ describe('filterGraphSkillNodes', () => {
   test('keeps only the selected skill node beyond the hidden-skills preference', () => {
     const input = graph(
       [
-        doc('a', 'notes/index'),
+        doc('a', 'notes/index.md'),
         doc('p', BRAIN_SKILL),
-        doc('r', '.claude/skills/team-conventions/references/missing'),
+        doc('r', '.claude/skills/team-conventions/references/missing.md'),
         doc('u', USER_SKILL),
       ],
       [
@@ -147,7 +147,7 @@ describe('filterGraphSkillNodes', () => {
   });
 
   test('a graph with no skill nodes is returned untouched', () => {
-    const input = graph([doc('a', 'notes/index')], []);
+    const input = graph([doc('a', 'notes/index.md')], []);
     expect(filterGraphSkillNodes(input, SHOW_FULLSCREEN)).toBe(input);
   });
 
@@ -156,7 +156,7 @@ describe('filterGraphSkillNodes', () => {
       graph(
         [
           builtinDoc('g', '__skill__/global/open-knowledge-discovery'),
-          builtinDoc('p', '.claude/skills/openknowledge/SKILL'),
+          builtinDoc('p', '.claude/skills/openknowledge/SKILL.md'),
         ],
         [],
       ),

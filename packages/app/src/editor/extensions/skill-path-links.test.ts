@@ -31,7 +31,7 @@ describe('BUNDLE_PATH_RE', () => {
 
 describe('skillDocTarget', () => {
   test('resolves in-place brain bundle docs and managed skill artifacts', () => {
-    expect(skillDocTarget('.agents/skills/analyze-stylometry/SKILL')).toEqual({
+    expect(skillDocTarget('.agents/skills/analyze-stylometry/SKILL.md')).toEqual({
       scope: 'project',
       name: 'analyze-stylometry',
     });
@@ -39,7 +39,7 @@ describe('skillDocTarget', () => {
       scope: 'global',
       name: 'my-skill',
     });
-    expect(skillDocTarget('docs/ordinary-page')).toBeNull();
+    expect(skillDocTarget('docs/ordinary-page.md')).toBeNull();
   });
 });
 
@@ -69,7 +69,7 @@ describe('SKILL_REF_RE + isSkillRefCandidate', () => {
 });
 
 describe('skillBundlePathNavHash (PRD-7607)', () => {
-  const brainSkillDoc = '.claude/skills/foo/SKILL';
+  const brainSkillDoc = '.claude/skills/foo/SKILL.md';
 
   test('an editable .md/.mdx reference opens the live editable doc, not the read-only viewer', () => {
     const target = { scope: 'project' as const, name: 'foo' };
@@ -83,8 +83,8 @@ describe('skillBundlePathNavHash (PRD-7607)', () => {
 
   test('an editable reference in a global skill opens its managed page by name', () => {
     const target = { scope: 'global' as const, name: 'foo' };
-    expect(skillBundlePathNavHash(target, '__skill__/global/foo/SKILL', 'references/bar.md')).toBe(
-      '#/__skill__/global/foo/references/bar',
+    expect(skillBundlePathNavHash(target, '__skill__/global/foo', 'references/bar.mdx')).toBe(
+      '#/__skill__/global/foo/references/bar.mdx',
     );
   });
 
@@ -100,7 +100,7 @@ describe('skillBundlePathNavHash (PRD-7607)', () => {
     (name) => {
       const target = { scope: 'project' as const, name };
       expect(
-        skillBundlePathNavHash(target, `.claude/skills/${name}/SKILL`, 'references/x.md'),
+        skillBundlePathNavHash(target, `.claude/skills/${name}/SKILL.md`, 'references/x.md'),
       ).toBe(hashFromSkillFile({ ...target, path: 'references/x.md' }));
     },
   );

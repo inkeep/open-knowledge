@@ -5,6 +5,7 @@ import {
   MetricsWatcherRecentSuccessSchema,
   type WatcherDecisionEntryWire,
 } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import {
@@ -192,7 +193,9 @@ test('the folder host records the watcher decisions of its Markdown and config l
       path: shown('notes', 'fresh.md'),
     }),
   ).toMatchObject({ pathRole: 'content-md' });
-  await vi.waitFor(() => expect(registry.idForName('fresh')).toBeDefined(), { timeout: 10_000 });
+  await vi.waitFor(() => expect(registry.idForPath(storedDocumentPath('fresh.md'))).toBeDefined(), {
+    timeout: 10_000,
+  });
   await eventuallyRecorded(host, 'the ignored page', {
     decision: 'drop-filter-excluded',
     path: shown('notes', 'ignored.md'),
@@ -205,7 +208,7 @@ test('the folder host records the watcher decisions of its Markdown and config l
   ).toMatchObject({ event: 'config-update', pathRole: 'ok-internal' });
 
   await host.localBrain.files.reconcile();
-  expect(registry.idForName('ignored')).toBeUndefined();
+  expect(registry.idForPath(storedDocumentPath('ignored.md'))).toBeUndefined();
   expect(
     (await decisions(host)).filter(
       (entry) =>
@@ -269,9 +272,9 @@ test('the folder host records its own projection writes as skips and outside edi
 
   await host.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName: 'welcome',
+    docName: 'welcome.md',
     body: {
-      docName: 'welcome',
+      docName: 'welcome.md',
       markdown: '# Welcome\n\nWritten through the store.\n',
       position: 'replace',
     },
@@ -335,7 +338,7 @@ test('the folder host records its own projection writes as skips and outside edi
   const renamed = await fetch(`${host.url}/api/rename-path`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'file', fromPath: 'other', toPath: 'hello' }),
+    body: JSON.stringify({ kind: 'file', fromPath: 'other.md', toPath: 'hello.md' }),
   });
   expect(renamed.status).toBe(200);
   await nativeSubscriptionOn(folder).deliver([

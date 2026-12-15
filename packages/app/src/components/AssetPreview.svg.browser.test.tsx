@@ -89,7 +89,6 @@ function localListingOf(path: string, bytes: Uint8Array): DocumentListEntry[] {
       size: bytes.byteLength,
       modified: new Date(STORED_AT).toISOString(),
       isSymlink: false,
-      canonicalDocName: null,
       targetPath: null,
     },
   ];

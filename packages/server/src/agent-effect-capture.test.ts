@@ -2,14 +2,11 @@ import { describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { captureEffect, type EffectValue } from './activity-log.ts';
 import { applyAgentMarkdownWrite } from './agent-sessions.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import {
   createWiredPreDrainRig,
   WIRED_PENDING_LINE,
   WIRED_STALE_LINE,
 } from './pre-drain-wired.test-helper.ts';
-
-const docExtensions = createDocExtensions();
 
 const AGENT_ORIGIN = Object.freeze({ source: 'local', context: { origin: 'agent-write' } });
 const FOREIGN_ORIGIN = Object.freeze({ source: 'local', context: { origin: 'observer-sync' } });
@@ -105,7 +102,7 @@ describe('effect capture across a real pre-drain flush', () => {
         rig.session.origin,
       );
       document.transact(() => {
-        applyAgentMarkdownWrite(docExtensions, document, '', 'append');
+        applyAgentMarkdownWrite(document, '', 'append');
       }, rig.session.origin);
       disposeNoop();
       expect(effectRows(rig.doc).length).toBe(0);

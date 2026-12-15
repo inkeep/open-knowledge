@@ -8,7 +8,6 @@ import type {
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import { AcpRegistry } from './registry.ts';
 import { AcpThreadManager } from './thread-manager.ts';
@@ -236,7 +235,6 @@ describe('ACP fs reads through the document read seam (real subprocess loop)', (
       const sessions = { opens: 0 };
       const manager = new AcpThreadManager({
         attachmentSources: 'project',
-        docExtensions: localDocExtensions,
         contentDir,
         localDir,
         projectSkillSourceDir: null,

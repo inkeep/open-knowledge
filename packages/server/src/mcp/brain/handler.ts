@@ -1,10 +1,14 @@
-import { resolveUploadPlacement } from '@inkeep/openknowledge-core/asset-naming';
+import {
+  resolveUploadPlacement,
+  uploadAnchorDocument,
+} from '@inkeep/openknowledge-core/asset-naming';
 import {
   AGENT_CONNECTION_TYPES,
   CONNECTION_TYPE_HEADER,
   isAgentConnectionType,
 } from '@inkeep/openknowledge-core/client-version';
 import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
+import { uploadParentNotFoundMessage } from '@inkeep/openknowledge-core/uploads';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { parseAgentBodyFields, type RawWriterId } from '../../agent-id.ts';
 import { normalizeSummary } from '../../agent-write-summary.ts';
@@ -14,6 +18,7 @@ import {
   type BrainPermissionAccess,
   withBrainActionScope,
 } from '../../brain-action-authority.ts';
+import { documentAt } from '../../brain-create-route.ts';
 import { BrainOpenRefusal } from '../../brain-open-refusal.ts';
 import { operationProblem } from '../../brain-operation-error.ts';
 import { importUploadedDocument } from '../../brain-pages/import.ts';
@@ -256,15 +261,7 @@ export function brainRuntimeStoreFileOps(application: BrainRuntime['application'
   return {
     createDocument: application.createDocument,
     createFolder: application.createFolder,
-    rename:
-      renameDocuments &&
-      ((request) =>
-        renameDocuments({
-          ...request,
-          ...(request.scope === 'doc' && request.suffix
-            ? { destinationExtension: request.suffix }
-            : {}),
-        })),
+    rename: renameDocuments,
     delete: application.deleteDocuments,
     settleExecCommit: application.settleExecCommit,
     rewriteRenameReferences: application.rewriteRenameReferences,
@@ -315,12 +312,7 @@ export function brainRuntimeExecDeps(
       storeFileOps: brainRuntimeStoreFileOps(application),
       residentDocuments: brainRuntimeResidentDocuments(runtime),
       documentCorpusReadService: application.documentCorpusReadService,
-      docExtensions: application.docExtensions,
-      adviseDocument: brainDocumentAdvisor(
-        application.docExtensions,
-        registry,
-        application.writeAdvisoryTargets,
-      ),
+      adviseDocument: brainDocumentAdvisor(registry, application.writeAdvisoryTargets),
       linkCandidateCap: application.linkCandidateCap,
       ...(options.storesFiles === true
         ? { storesFiles: { settleReceivedEdits: runtime.settleReceivedEdits } }
@@ -702,8 +694,16 @@ function uploadToolsFor(
           problem: operationProblem(400, 'invalid-request', 'That folder cannot hold a file.')
             .problem,
         };
-      const imported = async (): Promise<BrainImportedDocument> =>
-        importedDocument(
+      const anchor = uploadAnchorDocument(placement);
+      const imported = async (): Promise<BrainImportedDocument> => {
+        await importAccess?.require();
+        if (anchor !== undefined && !documentAt(application.docRegistry)(anchor))
+          return {
+            kind: 'problem' as const,
+            problem: operationProblem(404, 'doc-not-found', uploadParentNotFoundMessage(anchor))
+              .problem,
+          };
+        return importedDocument(
           await importUploadedDocument(
             {
               application,
@@ -724,6 +724,7 @@ function uploadToolsFor(
           document,
           bytes.byteLength,
         );
+      };
       if (writeAdmission === undefined) return imported();
       try {
         return await writeAdmission.admit(imported, {});

@@ -32,7 +32,7 @@ import {
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 
-const DOC_NAME = 'notes/standup';
+const DOC_PATH = 'notes/standup.md';
 const SCRIPT_DOC_NAME = 'scripts/build.py';
 const BARE_DOC_NAME = 'Makefile';
 const DIAGRAM_DOC_NAME = 'diagrams/flow.mmd';
@@ -79,14 +79,14 @@ class FakeProvider {
   }
 }
 
-let listedPages = new Set([DOC_NAME, SCRIPT_DOC_NAME, BARE_DOC_NAME, DIAGRAM_DOC_NAME]);
+let listedPages = new Set([DOC_PATH, SCRIPT_DOC_NAME, BARE_DOC_NAME, DIAGRAM_DOC_NAME]);
 const documentContext: {
   activeProvider: HocuspocusProvider | null;
   activeDocName: string;
   readOnlyDocument?: { docName: string; docExt: '.md'; content: string };
 } = {
   activeProvider: null,
-  activeDocName: DOC_NAME,
+  activeDocName: DOC_PATH,
 };
 let cloudBrain = false;
 
@@ -151,7 +151,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
   let personName: string;
 
   beforeEach(() => {
-    listedPages = new Set([DOC_NAME, SCRIPT_DOC_NAME, BARE_DOC_NAME, DIAGRAM_DOC_NAME]);
+    listedPages = new Set([DOC_PATH, SCRIPT_DOC_NAME, BARE_DOC_NAME, DIAGRAM_DOC_NAME]);
     documentContext.readOnlyDocument = undefined;
     headingRequests = 0;
     releaseFetch = null;
@@ -160,12 +160,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
     serverHeadings = () => SERVER_HEADINGS;
     personName = 'Alex';
     setBrowserBrainId('outline-mentions-project');
-    publishListedDocuments({
-      'notes/standup': 'notes/standup.md',
-      'scripts/build.py': 'scripts/build.py',
-      Makefile: 'Makefile',
-      'diagrams/flow.mmd': 'diagrams/flow.mmd',
-    });
+    publishListedDocuments([DOC_PATH, 'scripts/build.py', 'Makefile', 'diagrams/flow.mmd']);
     setCommentsAvailable(true);
     originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
@@ -202,7 +197,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
     setBrowserBrainId(null);
     globalThis.fetch = originalFetch;
     documentContext.activeProvider = null;
-    documentContext.activeDocName = DOC_NAME;
+    documentContext.activeDocName = DOC_PATH;
     cloudBrain = false;
     __resetPageListCacheForTests();
     __resetMentionDirectoryForTests();
@@ -213,13 +208,13 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
   });
 
   function renderPanel() {
-    return render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+    return render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
   }
 
   test('an admitted read-only file shows its local headings without a project listing', async () => {
     listedPages = new Set();
     const content = '# Shared heading\n\n## Details\n';
-    documentContext.readOnlyDocument = { docName: DOC_NAME, docExt: '.md', content };
+    documentContext.readOnlyDocument = { docName: DOC_PATH, docExt: '.md', content };
     const provider = new FakeProvider();
     provider.document.getText('source').insert(0, content);
     provider.isSynced = true;
@@ -264,7 +259,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
         expect(button.title).toBe('Review Alex and Unknown user');
         fireEvent.click(button);
         expect(listener.mock.calls[0][0].detail).toEqual({
-          docName: DOC_NAME,
+          docName: DOC_PATH,
           index: 0,
           slug: heading.slug,
           occurrence: 0,
@@ -549,7 +544,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
       await waitFor(() => expect(outlineLabels()).toEqual(['From Server', 'Server Section']));
       expect(headingRequests).toBe(1);
     } finally {
-      documentContext.activeDocName = DOC_NAME;
+      documentContext.activeDocName = DOC_PATH;
     }
   });
 });

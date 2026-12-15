@@ -13,6 +13,8 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, expect, test } from 'vitest';
@@ -55,11 +57,11 @@ async function boot(root: string, folder: string): Promise<LocalFolderHost> {
   return opened(host);
 }
 
-function idOf(host: LocalFolderHost, name: string): string | undefined {
-  return host.localBrain.storage.docRegistry.idForName(name);
+function idOf(host: LocalFolderHost, name: DocumentPath): string | undefined {
+  return host.localBrain.storage.docRegistry.idForPath(name);
 }
 
-async function writeThroughApp(host: LocalFolderHost, docName: string, markdown: string) {
+async function writeThroughApp(host: LocalFolderHost, path: string, markdown: string) {
   const agent = {
     rawAgentId: undefined,
     suppliedWriterId: undefined,
@@ -71,8 +73,8 @@ async function writeThroughApp(host: LocalFolderHost, docName: string, markdown:
   };
   await host.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName,
-    body: { docName, markdown, position: 'replace' },
+    docName: path,
+    body: { docName: path, markdown, position: 'replace' },
     agent,
     actor: 'symlink-hold-test',
     summary: { kind: 'value', value: 'Edit a held page' },
@@ -103,10 +105,10 @@ test.skipIf(process.platform === 'win32')(
     const pass = await host.localBrain.files.reconcile();
     expect(pass.heldNames).toBeUndefined();
     expect(linkRows(host)).toEqual([{ path: 'linked.md', target: 'target.md' }]);
-    expect(idOf(host, 'linked')).toBeUndefined();
-    expect(idOf(host, 'outside-link')).toBeUndefined();
-    expect(idOf(host, 'target')).toBeDefined();
-    expect(idOf(host, 'welcome')).toBeDefined();
+    expect(idOf(host, storedDocumentPath('linked.md'))).toBeUndefined();
+    expect(idOf(host, storedDocumentPath('outside-link.md'))).toBeUndefined();
+    expect(idOf(host, storedDocumentPath('target.md'))).toBeDefined();
+    expect(idOf(host, storedDocumentPath('welcome.md'))).toBeDefined();
     expect(await host.localBrain.files.withFilesSettled(async () => 'ran')).toBe('ran');
     await expectLink(join(folder, 'linked.md'), 'target.md', '# Target\n');
     await expectLink(join(folder, 'outside-link.md'), '../outside.md', '# Outside\n');
@@ -118,7 +120,7 @@ test.skipIf(process.platform === 'win32')(
     const released = await host.localBrain.files.reconcile();
     expect(released.heldNames).toBeUndefined();
     expect(linkRows(host)).toEqual([]);
-    expect(idOf(host, 'linked')).toBeDefined();
+    expect(idOf(host, storedDocumentPath('linked.md'))).toBeDefined();
     expect(await readFile(join(root, 'outside.md'), 'utf8')).toBe('# Outside\n');
     expect(await readFile(join(folder, 'target.md'), 'utf8')).toBe('# Target\n');
     expect(await host.localBrain.files.withFilesSettled(async () => 'ran')).toBe('ran');
@@ -135,16 +137,16 @@ test.skipIf(process.platform === 'win32')(
     });
     const host = await boot(root, folder);
     await host.localBrain.files.reconcile();
-    expect(idOf(host, 'note')).toBeDefined();
+    expect(idOf(host, storedDocumentPath('note.md'))).toBeDefined();
 
     await rm(join(folder, 'note.md'));
     await symlink('target.md', join(folder, 'note.md'));
     const linked = await host.localBrain.files.reconcile();
     expect(linked.heldNames).toBeUndefined();
-    expect(idOf(host, 'note')).toBeUndefined();
+    expect(idOf(host, storedDocumentPath('note.md'))).toBeUndefined();
     expect(linkRows(host)).toEqual([{ path: 'note.md', target: 'target.md' }]);
 
-    await writeThroughApp(host, 'other', '# Other, edited in the app\n');
+    await writeThroughApp(host, 'other.md', '# Other, edited in the app\n');
     await host.localBrain.files.reconcile();
     expect(await readFile(join(folder, 'other.md'), 'utf8')).toBe('# Other, edited in the app\n');
     await expectLink(join(folder, 'note.md'), 'target.md', '# Target\n');
@@ -155,7 +157,7 @@ test.skipIf(process.platform === 'win32')(
     const released = await host.localBrain.files.reconcile();
     expect(released.heldNames).toBeUndefined();
     expect(linkRows(host)).toEqual([]);
-    expect(idOf(host, 'note')).toBeDefined();
+    expect(idOf(host, storedDocumentPath('note.md'))).toBeDefined();
     expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe('# Note, put back\n');
     expect(await readFile(join(folder, 'target.md'), 'utf8')).toBe('# Target\n');
   },
@@ -174,19 +176,19 @@ test.skipIf(process.platform === 'win32')(
 
     const first = await host.localBrain.files.reconcile();
     expect(first.heldNames).toBeUndefined();
-    expect(idOf(host, 'linked/b')).toBeUndefined();
+    expect(idOf(host, storedDocumentPath('linked/b.md'))).toBeUndefined();
     expect(linkRows(host)).toEqual([]);
     expect(await host.localBrain.files.withFilesSettled(async () => 'ran')).toBe('ran');
-    expect(idOf(host, 'docs/a')).toBeDefined();
+    expect(idOf(host, storedDocumentPath('docs/a.md'))).toBeDefined();
 
     await rename(join(folder, 'docs'), join(root, 'real-docs'));
     await symlink('../real-docs', join(folder, 'docs'));
     const replaced = await host.localBrain.files.reconcile();
     expect(replaced.heldNames).toBeUndefined();
-    expect(idOf(host, 'docs/a')).toBeUndefined();
+    expect(idOf(host, storedDocumentPath('docs/a.md'))).toBeUndefined();
     expect(linkRows(host)).toEqual([]);
 
-    await writeThroughApp(host, 'welcome', '# Welcome, edited in the app\n');
+    await writeThroughApp(host, 'welcome.md', '# Welcome, edited in the app\n');
     await host.localBrain.files.reconcile();
     expect(await readFile(join(folder, 'welcome.md'), 'utf8')).toBe(
       '# Welcome, edited in the app\n',
@@ -203,7 +205,7 @@ test.skipIf(process.platform === 'win32')(
     await host.localBrain.files.reconcile();
     const released = await host.localBrain.files.reconcile();
     expect(released.heldNames).toBeUndefined();
-    expect(idOf(host, 'docs/a')).toBeDefined();
+    expect(idOf(host, storedDocumentPath('docs/a.md'))).toBeDefined();
     expect(await readFile(join(folder, 'docs', 'a.md'), 'utf8')).toBe('# A\n');
     expect(await readFile(join(root, 'elsewhere', 'b.md'), 'utf8')).toBe('# B\n');
   },
@@ -217,15 +219,15 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     await symlink('../locked/inner', join(folder, 'shut'));
     const host = await boot(root, folder);
     await host.localBrain.files.reconcile();
-    expect(idOf(host, 'gone')).toBeDefined();
+    expect(idOf(host, storedDocumentPath('gone.md'))).toBeDefined();
 
     await chmod(join(root, 'locked'), 0o000);
     try {
       await rm(join(folder, 'gone.md'));
       const pass = await host.localBrain.files.reconcile();
       expect(pass.heldNames).toBeUndefined();
-      expect(idOf(host, 'gone')).toBeUndefined();
-      expect(idOf(host, 'kept')).toBeDefined();
+      expect(idOf(host, storedDocumentPath('gone.md'))).toBeUndefined();
+      expect(idOf(host, storedDocumentPath('kept.md'))).toBeDefined();
     } finally {
       await chmod(join(root, 'locked'), 0o755);
     }

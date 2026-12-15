@@ -1,3 +1,5 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type DocMutationAttribution,
   parseDocId,
@@ -36,7 +38,10 @@ afterEach(() => {
   fixture.close();
 });
 
-async function edited(name: string, edits: readonly (readonly [chars: number, at: number])[]) {
+async function edited(
+  name: DocumentPath,
+  edits: readonly (readonly [chars: number, at: number])[],
+) {
   const doc = await createSealDoc(fixture, name);
   for (const [chars, at] of edits) {
     await appendEdit(
@@ -113,7 +118,7 @@ test('the alarm due query seeks the seal due, block retry, park retry and seal f
 });
 
 test('a small edit comes due after the longest wait, a medium one after the idle window, and a large one at once', async () => {
-  const small = await edited('small', [[16, T0]]);
+  const small = await edited(storedDocumentPath('small.md'), [[16, T0]]);
   expect(await nextDue()).toBe(T0 + DAY);
 
   await appendEdit(
@@ -124,13 +129,13 @@ test('a small edit comes due after the longest wait, a medium one after the idle
   );
   expect(await nextDue()).toBe(T0 + 6 * MINUTE);
 
-  await edited('large', [[MIB, T0 + 5 * MINUTE]]);
+  await edited(storedDocumentPath('large.md'), [[MIB, T0 + 5 * MINUTE]]);
   expect(await nextDue()).toBe(T0 + 5 * MINUTE);
 });
 
 test('a scheduled retry holds the document past its ready time until the retry, and clearing the block or deleting the document takes it off the clock', async () => {
-  const doc = await edited('retrying', [[MIB, T0]]);
-  await edited('other', [[16, T0 + MINUTE]]);
+  const doc = await edited(storedDocumentPath('retrying.md'), [[MIB, T0]]);
+  await edited(storedDocumentPath('other.md'), [[16, T0 + MINUTE]]);
   expect(await nextDue()).toBe(T0);
 
   await fixture.db.transaction((tx) =>
@@ -147,14 +152,20 @@ test('a scheduled retry holds the document past its ready time until the retry, 
   expect(await nextDue()).toBe(T0 + MINUTE + DAY);
 
   expect(
-    (await fixture.registry.delete({ scope: 'doc', name: 'other', attribution: ATTRIBUTION })).ok,
+    (
+      await fixture.registry.delete({
+        scope: 'doc',
+        path: storedDocumentPath('other.md'),
+        attribution: ATTRIBUTION,
+      })
+    ).ok,
   ).toBe(true);
   expect(await nextDue()).toBeNull();
 });
 
 test('changing the thresholds moves every pending document to its new due time', async () => {
-  await edited('first', [[16, T0]]);
-  await edited('second', [[16, T0 + MINUTE]]);
+  await edited(storedDocumentPath('first.md'), [[16, T0]]);
+  await edited(storedDocumentPath('second.md'), [[16, T0 + MINUTE]]);
   expect(await nextDue()).toBe(T0 + DAY);
 
   const shorter = { ...DEFAULT_SEAL_THRESHOLDS, maxWaitMs: 2 * MINUTE };

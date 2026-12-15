@@ -41,9 +41,9 @@ afterEach(async () => {
   directory = '';
 });
 
-async function read(brain: NodeBrain, docName: string): Promise<string> {
+async function read(brain: NodeBrain, path: string): Promise<string> {
   const response = await fetch(
-    `${brain.url}/v1/brains/${brainId}/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${brain.url}/v1/brains/${brainId}/documents/content?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli', origin: brain.url } },
   );
   if (response.status === 404) return '';
@@ -79,10 +79,10 @@ async function boot(script?: {
   return { brain: booted, calls };
 }
 
-async function write(brain: NodeBrain, docName: string, content: string) {
+async function write(brain: NodeBrain, path: string, content: string) {
   const response = await writeDocumentAt(
     `${brain.url}/v1/brains/${brainId}`,
-    `${docName}.md`,
+    path,
     { content, mode: 'append' },
     { headers: { origin: brain.url } },
   );
@@ -92,7 +92,7 @@ async function write(brain: NodeBrain, docName: string, content: string) {
 test('a write over an outside change kept in both versions answers both-kept, its reconcile warning first', async () => {
   let intake: AgentWriteIntake = { kind: 'none' };
   const { brain, calls } = await boot({ before: () => intake });
-  expect((await write(brain, 'notes', '# Notes\n\nShared paragraph.\n')).status).toBe(200);
+  expect((await write(brain, 'notes.md', '# Notes\n\nShared paragraph.\n')).status).toBe(200);
   intake = {
     kind: 'taken-in',
     mergeOutcome: 'both-kept',
@@ -101,7 +101,7 @@ test('a write over an outside change kept in both versions answers both-kept, it
     diskBytes: 44,
   };
 
-  const { status, body } = await write(brain, 'notes', BROKEN_DIAGRAM);
+  const { status, body } = await write(brain, 'notes.md', BROKEN_DIAGRAM);
 
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body).toMatchObject({ outcome: 'both_kept', saved: true, nextStep: 're_read' });
@@ -113,10 +113,10 @@ test('a write over an outside change kept in both versions answers both-kept, it
   expect(warnings[0]?.detail).toContain('1 block also edited here, so both versions were kept');
   expect(warnings[0]?.detail).toContain('do not retry it');
   expect(calls.map(({ hook, name, intake }) => [hook, name, intake])).toEqual([
-    ['before', 'notes', undefined],
-    ['after', 'notes', false],
-    ['before', 'notes', undefined],
-    ['after', 'notes', false],
+    ['before', 'notes.md', undefined],
+    ['after', 'notes.md', false],
+    ['before', 'notes.md', undefined],
+    ['after', 'notes.md', false],
   ]);
   expect(calls[2]?.content).not.toContain('A[unclosed');
   expect(calls[3]?.content).toContain('A[unclosed');
@@ -131,21 +131,21 @@ function watchWarnings() {
 test('a refused intake answers that the document is in conflict and writes nothing', async () => {
   let intake: AgentWriteIntake = { kind: 'none' };
   const { brain, calls } = await boot({ before: () => intake });
-  await write(brain, 'notes', '# Notes\n');
+  await write(brain, 'notes.md', '# Notes\n');
   intake = { kind: 'refused', reason: 'invalid-utf8' };
   const warn = watchWarnings();
 
-  const { status, body } = await write(brain, 'notes', 'Agent line.\n');
+  const { status, body } = await write(brain, 'notes.md', 'Agent line.\n');
 
   const refusals = warn.mock.calls
     .map(([line]) => (typeof line === 'string' && line.startsWith('{') ? JSON.parse(line) : {}))
     .filter((entry) => entry.event === 'doc-in-conflict-write-refused');
   expect(status, JSON.stringify(body)).toBe(409);
-  expect(body).toMatchObject({ code: 'DOC_IN_CONFLICT', data: { file: 'notes' } });
+  expect(body).toMatchObject({ code: 'DOC_IN_CONFLICT', data: { file: 'notes.md' } });
   expect(JSON.stringify(body)).toContain('is not valid UTF-8 text');
   expect(JSON.stringify(body)).not.toContain('resolve it in the OpenKnowledge app');
   expect(refusals).toEqual([expect.objectContaining({ intakeRefusal: 'invalid-utf8' })]);
-  expect(await read(brain, 'notes')).not.toContain('Agent line.');
+  expect(await read(brain, 'notes.md')).not.toContain('Agent line.');
   expect(calls.filter(({ hook }) => hook === 'after')).toHaveLength(1);
 });
 
@@ -163,16 +163,16 @@ test('a save that fails after the write committed answers projection-held, not a
   });
   const warn = watchWarnings();
 
-  const { status, body } = await write(brain, 'notes', '# Notes\n');
+  const { status, body } = await write(brain, 'notes.md', '# Notes\n');
 
   const failed = loggedEvents(warn, 'agent-write-settle-failed');
   const unconfirmed = loggedEvents(warn, 'agent-write-save-unconfirmed');
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body).toMatchObject({ outcome: 'projection_held', saved: false, nextStep: 're_read' });
-  expect(await read(brain, 'notes')).toContain('# Notes');
+  expect(await read(brain, 'notes.md')).toContain('# Notes');
   expect(failed).toEqual([
     expect.objectContaining({
-      'doc.name': 'notes',
+      'doc.name': 'notes.md',
       error: expect.objectContaining({
         name: 'Error',
         message: 'projection crashed',
@@ -187,12 +187,14 @@ test('a save that ran out of time is logged as unconfirmed with its reason, not 
   const { brain } = await boot({ settle: () => ({ saved: false, reason: 'late' }) });
   const warn = watchWarnings();
 
-  const { body } = await write(brain, 'notes', '# Notes\n');
+  const { body } = await write(brain, 'notes.md', '# Notes\n');
 
   const failed = loggedEvents(warn, 'agent-write-settle-failed');
   const unconfirmed = loggedEvents(warn, 'agent-write-save-unconfirmed');
   expect(body).toMatchObject({ outcome: 'projection_held', saved: false, nextStep: 're_read' });
-  expect(unconfirmed).toEqual([expect.objectContaining({ 'doc.name': 'notes', reason: 'late' })]);
+  expect(unconfirmed).toEqual([
+    expect.objectContaining({ 'doc.name': 'notes.md', reason: 'late' }),
+  ]);
   expect(failed).toEqual([]);
 });
 
@@ -200,14 +202,14 @@ test('an intake that ran out of time is taken in at the save', async () => {
   let intake: AgentWriteIntake = { kind: 'none' };
   let settle: AgentWriteSettle = { saved: true };
   const { brain, calls } = await boot({ before: () => intake, settle: () => settle });
-  await write(brain, 'notes', '# Notes\n');
+  await write(brain, 'notes.md', '# Notes\n');
   intake = { kind: 'deferred' };
   settle = {
     saved: true,
     atSave: { kind: 'taken-in', mergeOutcome: 'both-kept', baseBytes: 8, diskBytes: 20 },
   };
 
-  const { body } = await write(brain, 'notes', 'Agent line.\n');
+  const { body } = await write(brain, 'notes.md', 'Agent line.\n');
 
   expect(body).toMatchObject({ outcome: 'both_kept', saved: true, nextStep: 're_read' });
   expect(body).not.toHaveProperty('warnings');
@@ -217,7 +219,7 @@ test('an intake that ran out of time is taken in at the save', async () => {
 test('a host that does not save to files itself answers without write outcome fields', async () => {
   const { brain } = await boot();
 
-  const { status, body } = await write(brain, 'notes', '# Notes\n');
+  const { status, body } = await write(brain, 'notes.md', '# Notes\n');
 
   expect(status).toBe(200);
   expect(body).not.toHaveProperty('outcome');
@@ -228,19 +230,19 @@ test('a host that does not save to files itself answers without write outcome fi
 test('a save still in conflict answers refused with no next step, as the Node server answers a hold only a person can end', async () => {
   let settle: AgentWriteSettle = { saved: true };
   const { brain } = await boot({ settle: () => settle });
-  expect((await write(brain, 'notes', '# Notes\n\nTail.\n')).status).toBe(200);
+  expect((await write(brain, 'notes.md', '# Notes\n\nTail.\n')).status).toBe(200);
   settle = { saved: false, reason: 'conflict' };
 
-  const { status, body } = await write(brain, 'notes', 'Agent line.\n');
+  const { status, body } = await write(brain, 'notes.md', 'Agent line.\n');
 
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body).toMatchObject({ outcome: 'refused', saved: false, nextStep: 'none' });
-  expect(await read(brain, 'notes')).toContain('Agent line.');
+  expect(await read(brain, 'notes.md')).toContain('Agent line.');
 });
 
-async function undo(brain: NodeBrain, docName: string, sessionId: unknown) {
+async function undo(brain: NodeBrain, path: string, sessionId: unknown) {
   const lookup = await fetch(
-    `${brain.url}/v1/brains/${brainId}/documents/lookup?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${brain.url}/v1/brains/${brainId}/documents/lookup?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli', origin: brain.url } },
   );
   expect(lookup.status).toBe(200);
@@ -260,14 +262,14 @@ async function undo(brain: NodeBrain, docName: string, sessionId: unknown) {
 test('an undo waits for its save, taking the file in at the save, and answers what the save merged', async () => {
   let settle: AgentWriteSettle = { saved: true };
   const { brain, calls } = await boot({ settle: () => settle });
-  await write(brain, 'notes', '# Notes\n');
-  const written = await write(brain, 'notes', 'Agent line.\n');
+  await write(brain, 'notes.md', '# Notes\n');
+  const written = await write(brain, 'notes.md', 'Agent line.\n');
   settle = {
     saved: true,
     atSave: { kind: 'taken-in', mergeOutcome: 'both-kept', baseBytes: 21, diskBytes: 40 },
   };
 
-  const { status, body } = await undo(brain, 'notes', written.body.sessionId);
+  const { status, body } = await undo(brain, 'notes.md', written.body.sessionId);
 
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body).toMatchObject({
@@ -277,17 +279,17 @@ test('an undo waits for its save, taking the file in at the save, and answers wh
     saved: true,
     nextStep: 're_read',
   });
-  expect(calls.at(-1)).toMatchObject({ hook: 'after', name: 'notes', intake: true });
+  expect(calls.at(-1)).toMatchObject({ hook: 'after', name: 'notes.md', intake: true });
   expect(calls.at(-1)?.content).not.toContain('Agent line.');
 });
 
 test('an undo whose save has not reached the file answers that it is not saved', async () => {
   let settle: AgentWriteSettle = { saved: true };
   const { brain } = await boot({ settle: () => settle });
-  const written = await write(brain, 'notes', '# Notes\n\nAgent line.\n');
+  const written = await write(brain, 'notes.md', '# Notes\n\nAgent line.\n');
   settle = { saved: false, reason: 'held' };
 
-  const { status, body } = await undo(brain, 'notes', written.body.sessionId);
+  const { status, body } = await undo(brain, 'notes.md', written.body.sessionId);
 
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body).toMatchObject({
@@ -300,13 +302,13 @@ test('an undo whose save has not reached the file answers that it is not saved',
 
 test('an undo with nothing left to undo answers applied without waiting for a save', async () => {
   const { brain, calls } = await boot({});
-  const written = await write(brain, 'notes', '# Notes\n');
-  expect((await undo(brain, 'notes', written.body.sessionId)).body).toMatchObject({
+  const written = await write(brain, 'notes.md', '# Notes\n');
+  expect((await undo(brain, 'notes.md', written.body.sessionId)).body).toMatchObject({
     undone: true,
   });
   const settles = calls.filter(({ hook }) => hook === 'after').length;
 
-  const { status, body } = await undo(brain, 'notes', written.body.sessionId);
+  const { status, body } = await undo(brain, 'notes.md', written.body.sessionId);
 
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body).toMatchObject({
@@ -321,9 +323,9 @@ test('an undo with nothing left to undo answers applied without waiting for a sa
 
 test('an undo on a host that does not save to files itself answers without write outcome fields', async () => {
   const { brain } = await boot();
-  const written = await write(brain, 'notes', '# Notes\n');
+  const written = await write(brain, 'notes.md', '# Notes\n');
 
-  const { status, body } = await undo(brain, 'notes', written.body.sessionId);
+  const { status, body } = await undo(brain, 'notes.md', written.body.sessionId);
 
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body).toMatchObject({ undone: true });

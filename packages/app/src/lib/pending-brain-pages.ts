@@ -1,6 +1,6 @@
 import { foldCase, portableNameKey } from '@inkeep/openknowledge-core/case-fold';
 import { isReservedCatalogPath } from '@inkeep/openknowledge-core/constants/cc1';
-import { newPagePath } from '@inkeep/openknowledge-core/document-path';
+import { type DocumentPath, DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import { fileRouteOfName, isAdmissibleDocumentName } from '@inkeep/openknowledge-core/route-admit';
 import {
   type DocumentListEntry,
@@ -17,6 +17,7 @@ import {
 import { getBrowserBrainId, getBrowserBrainPrincipal } from './brain-capabilities';
 import { getBrainScopeGeneration } from './brain-scope';
 import { emitDocumentsChanged } from './documents-events';
+import { pageExtensionOf } from './listed-entry';
 import { presentedPendingBrain } from './pending-brain-presentation';
 import {
   notePageMadeDuringSetup,
@@ -27,7 +28,7 @@ import {
 import { cloudAccountRef, cloudBrainStorageScope } from './storage-scope';
 
 export type PendingPageName =
-  | { readonly kind: 'page'; readonly docName: string }
+  | { readonly kind: 'page'; readonly docName: DocumentPath }
   | {
       readonly kind: 'refused';
       readonly reason: 'invalid' | 'reserved' | 'secret' | 'after-setup';
@@ -56,12 +57,15 @@ type PendingBrainListing =
 
 export function pendingPageName(path: string): PendingPageName {
   if (!isAdmissibleDocumentName(path)) return { kind: 'refused', reason: 'invalid' };
-  const docName = path.replace(/\.md$/i, '');
-  if (isReservedCatalogPath(docName)) return { kind: 'refused', reason: 'reserved' };
-  if (docName === path || docName.includes('/') || fileRouteOfName(path) !== 'page')
+  if (isReservedCatalogPath(path)) return { kind: 'refused', reason: 'reserved' };
+  if (
+    path.includes('/') ||
+    pageExtensionOf(path).toLowerCase() !== '.md' ||
+    fileRouteOfName(path) !== 'page'
+  )
     return { kind: 'refused', reason: 'after-setup' };
-  if (isSecretPath(`${docName}.md`)) return { kind: 'refused', reason: 'secret' };
-  return { kind: 'page', docName };
+  if (isSecretPath(path)) return { kind: 'refused', reason: 'secret' };
+  return { kind: 'page', docName: DocumentPathSchema.parse(path) };
 }
 
 async function storedPages(brainId: string): Promise<readonly string[]> {
@@ -71,7 +75,7 @@ async function storedPages(brainId: string): Promise<readonly string[]> {
   const left = draftsLeftByPendingMoves(scope);
   return (await listAccountBoundCopies(scope.storageScope, scope.accountId)).flatMap(
     ({ docName }) =>
-      pendingPageName(`${docName}.md`).kind === 'page' && !left.has(docName) ? [docName] : [],
+      pendingPageName(docName).kind === 'page' && !left.has(docName) ? [docName] : [],
   );
 }
 
@@ -88,12 +92,12 @@ async function pendingBrainPages(brainId: string): Promise<readonly string[]> {
 export async function pendingBrainListEntries(
   brainId: string,
 ): Promise<readonly DocumentListEntry[]> {
-  return (await pendingBrainPages(brainId)).map((docName) =>
+  return (await pendingBrainPages(brainId)).map((path) =>
     DocumentListEntrySchema.parse({
       kind: 'document',
-      docName,
-      path: newPagePath(docName),
-      docExt: '.md',
+      docName: path,
+      path,
+      docExt: pageExtensionOf(path),
     }),
   );
 }

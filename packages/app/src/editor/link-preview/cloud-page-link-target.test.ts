@@ -13,21 +13,21 @@ test.each([
   expect(cloudPageLinkTarget(server + path, server)).toEqual({
     workspace: 'studio',
     brain: 'plans',
-    lookup: { path: expected },
+    path: expected,
     anchor,
   });
 });
 
-test('recognizes a Studio page by the document name its link carries', () => {
+test('recognizes a Studio page by the full path its link carries', () => {
   expect(
     cloudPageLinkTarget(
-      `${server}/studio/plans/~/skills/.claude/skills/triage/SKILL#checks`,
+      `${server}/studio/plans/~/skills/.claude/skills/triage/SKILL.md#checks`,
       server,
     ),
   ).toEqual({
     workspace: 'studio',
     brain: 'plans',
-    lookup: { name: '.claude/skills/triage/SKILL' },
+    path: '.claude/skills/triage/SKILL.md',
     anchor: 'checks',
   });
 });

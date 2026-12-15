@@ -1,5 +1,5 @@
 import { parseDocRoute } from '@inkeep/openknowledge-core/doc-route';
-import { type DocumentPath, newPagePath } from '@inkeep/openknowledge-core/document-path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
 import { currentRoute, subscribeRoute } from '@/lib/app-route';
 import { docPathFromHash, isContentRootHash } from '@/lib/doc-hash';
@@ -87,5 +87,5 @@ export function matchesShareReceiveMiss(
   armed: PendingReceiveNav | null,
 ): PendingReceiveNav | null {
   if (activeTarget?.kind !== 'missing' || armed?.kind !== 'doc') return null;
-  return newPagePath(activeTarget.target) === armed.path ? armed : null;
+  return activeTarget.target === armed.path ? armed : null;
 }

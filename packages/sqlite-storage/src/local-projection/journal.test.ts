@@ -246,7 +246,7 @@ async function settleWithCustody(): Promise<void> {
 test('restart acknowledgements recover exact settled vectors and honor the page cursor', async () => {
   await settleWithCustody();
   expect(await db.transaction((tx) => LocalProjectionJournal.settledDiskAcks(tx, binding))).toEqual(
-    [{ docId: doc, docName: 'folder/doc', stateVector: Y.encodeStateVector(source) }],
+    [{ docId: doc, path: 'folder/doc.md', stateVector: Y.encodeStateVector(source) }],
   );
   expect(
     await db.transaction((tx) => LocalProjectionJournal.settledDiskAcks(tx, binding, doc, 1)),

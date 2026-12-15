@@ -59,12 +59,12 @@ describe('restart-with-embed-doc: server restart preserves single PM image with 
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    pool.open('test-doc');
-    pool.setActive('test-doc');
+    pool.open('test-doc.md');
+    pool.setActive('test-doc.md');
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
 
-    const preState = await createTestClient(server.port, 'test-doc', { resetOnCleanup: false });
+    const preState = await createTestClient(server.port, 'test-doc.md', { resetOnCleanup: false });
     const preJson = yXmlFragmentToProseMirrorRootNode(
       preState.fragment,
       schema,
@@ -143,7 +143,7 @@ describe('restart-with-embed-doc: server restart preserves single PM image with 
     const clientSource = entry.provider.document.getText('source').toString();
     expect((clientSource.match(/!\[\[photo\.png\]\]/g) ?? []).length).toBe(1);
 
-    const postState = await createTestClient(server.port, 'test-doc');
+    const postState = await createTestClient(server.port, 'test-doc.md');
     cleanups.push(() => postState.cleanup());
     const postJson = yXmlFragmentToProseMirrorRootNode(
       postState.fragment,

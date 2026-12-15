@@ -4759,6 +4759,9 @@ msgstr "تعذّر فتح {fileName}."
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "تعذّر فتح {fileName}. تحقق من اتصالك بـ OpenKnowledge وأعد المحاولة."
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "تعذّر فتح {fileName}. هناك عدة ملفات بهذا الاسم. أضف امتداد الملف إلى الرابط."
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "تعذّر فتح {fileName}. حاول مرة أخرى بعد قليل."
 
@@ -4851,9 +4854,6 @@ msgstr "تعذّرت قراءة {fileName}."
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "تعذّرت قراءة {fileName}. ربما نُقل أو حُذف أو لم يكتمل تنزيله. حاول إضافته مرة أخرى."
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "تعذّرت قراءة ملفات المهارة. حاول مرة أخرى بعد قليل."
 
 msgid "Couldn't read the spelling languages."
 msgstr "تعذّر قراءة لغات التدقيق الإملائي."
@@ -4998,6 +4998,9 @@ msgstr "تعذّر إرسال التقرير"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "تعذّر إرسال موجّهك — يرجى المحاولة مرة أخرى."
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "تعذّر وضع المسودة جانبًا. حاول مرة أخرى."
 
 msgid "Couldn't set up"
 msgstr "تعذّر الإعداد"
@@ -12802,6 +12805,9 @@ msgstr "الخدمات"
 msgid "Sessions"
 msgstr "الجلسات"
 
+msgid "Set draft aside"
+msgstr "وضع المسودة جانبًا"
+
 msgid "Set up a workspace"
 msgstr "إعداد مساحة عمل"
 
@@ -14746,6 +14752,9 @@ msgstr "الصفحة لا تطابق تلك النسخة. استعدها مرة 
 msgid "The page link is still being prepared."
 msgstr "لا يزال رابط الصفحة قيد التجهيز."
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "الصفحة التي أُضيف إليها هذا الملف لم تعد موجودة. افتح الصفحة مرة أخرى وأضف الملف."
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "تم نشر الصفحة مرة أخرى في هذه الأثناء، لذا تبقى منشورة."
 
@@ -16072,6 +16081,9 @@ msgstr "لم يعد من الممكن قراءة هذه النسخة."
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "يتعذّر عرض هذه النسخة الآن: {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "يتعذّر على هذا الإصدار قراءة مسودة محفوظة. ضعها جانبًا لمواصلة الكتابة. ستبقى المسودة على هذا الجهاز."
 
 msgid "This version can't save to the cloud anymore"
 msgstr "لم يعد بإمكان هذا الإصدار الحفظ في السحابة"

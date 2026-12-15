@@ -142,10 +142,10 @@ test('a bundle file written with a mixed-case suffix answers the name it is stor
     text: ((await read.json()) as { content?: string }).content,
     onDisk: readdirSync(join(skillDir, 'scripts')).sort(),
   }).toEqual({
-    path: docName('scripts/notes.mdx'),
+    path: docName('scripts/notes.MDX'),
     read: 200,
     text: 'Hello.\n',
-    onDisk: ['existing.md', 'notes.mdx'],
+    onDisk: ['existing.md', 'notes.MDX'],
   });
 });
 

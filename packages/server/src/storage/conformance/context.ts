@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import {
-  FILE_LIST_MAX_LIMIT,
-  SESSION_ID_HEADER,
-  SESSION_NAME_HEADER,
-} from '@inkeep/openknowledge-core/public-api';
+import { newPagePath } from '@inkeep/openknowledge-core/document-path';
+import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
 import type {
   CapabilityProfile,
   ConformanceContext,
@@ -13,7 +10,6 @@ import type {
 } from './types.ts';
 
 const CONFORMANCE_ACTOR = 'conformance-agent';
-const CREATED_PAGE_EXTENSION = '.md';
 
 async function toResult(res: Response): Promise<HttpResult> {
   const text = await res.text();
@@ -22,19 +18,6 @@ async function toResult(res: Response): Promise<HttpResult> {
   } catch {
     return { status: res.status, body: text };
   }
-}
-
-function listedPathOf(body: unknown, docName: string): string | null {
-  const items = (body as { items?: unknown } | null)?.items;
-  if (!Array.isArray(items)) return null;
-  for (const item of items) {
-    const entry = item as { kind?: unknown; path?: unknown; documentType?: unknown };
-    if (entry.kind !== 'document' || typeof entry.path !== 'string') continue;
-    const name =
-      entry.documentType === 'markdown' ? entry.path.replace(/\.mdx?$/i, '') : entry.path;
-    if (name === docName) return entry.path;
-  }
-  return null;
 }
 
 function versionOfListedItem(body: unknown): string | null {
@@ -60,21 +43,19 @@ export function createConformanceContext(
       },
       body: JSON.stringify(body),
     });
-  const pathOf = (docName: string): string => `${docName}${CREATED_PAGE_EXTENSION}`;
   const byPath = (route: string, path: string): Promise<HttpResult> =>
     request(`${documents}/${route}?${new URLSearchParams({ path }).toString()}`).then(toResult);
   const byId = (documentId: string, route = ''): Promise<HttpResult> =>
     request(`${documents}/${encodeURIComponent(documentId)}${route}`).then(toResult);
   const lookupMeta = (path: string): Promise<HttpResult> => byPath('lookup', path);
-  const documentOf = async (docName: string): Promise<string> => {
-    const { status, body } = await lookupMeta(pathOf(docName));
+  const documentOf = async (path: string): Promise<string> => {
+    const { status, body } = await lookupMeta(path);
     const id = (body as { id?: unknown } | null)?.id;
     if (typeof id !== 'string')
-      throw new Error(`reading the document ID of ${docName} failed: ${status}`);
+      throw new Error(`reading the document ID of ${path} failed: ${status}`);
     return `${documents}/${encodeURIComponent(id)}`;
   };
-  const versionsOf = async (docName: string): Promise<string> =>
-    `${await documentOf(docName)}/versions`;
+  const versionsOf = async (path: string): Promise<string> => `${await documentOf(path)}/versions`;
   return {
     baseUrl,
     projectApiUrl: brainApiUrl,
@@ -86,58 +67,45 @@ export function createConformanceContext(
     readStoredHead: probes.readStoredHead,
     contentGeneration: probes.contentGeneration,
     async createDoc(): Promise<string> {
-      const path = pathOf(`conformance-${randomUUID()}`);
+      const path = newPagePath(`conformance-${randomUUID()}`);
       const res = await postJson(documents, { path, content: '' });
       if (!res.ok) {
         throw new Error(`creating ${path} failed: ${res.status} ${await res.text()}`);
       }
       const created = (await res.json()) as { document: { path: string } };
-      return created.document.path.slice(0, -CREATED_PAGE_EXTENSION.length);
+      return created.document.path;
     },
-    async editDoc(docName, markdown): Promise<HttpResult> {
+    async editDoc(path, markdown): Promise<HttpResult> {
       return toResult(
-        await postJson(`${await documentOf(docName)}/content/write`, {
+        await postJson(`${await documentOf(path)}/content/write`, {
           content: markdown,
           mode: 'replace',
         }),
       );
     },
-    async listHistory(docName, query): Promise<HttpResult> {
+    async listHistory(path, query): Promise<HttpResult> {
       const params = new URLSearchParams(query);
-      return toResult(await request(`${await versionsOf(docName)}?${params.toString()}`));
+      return toResult(await request(`${await versionsOf(path)}?${params.toString()}`));
     },
-    async readVersion(docName, version): Promise<HttpResult> {
-      return toResult(await request(`${await versionsOf(docName)}/${encodeURIComponent(version)}`));
+    async readVersion(path, version): Promise<HttpResult> {
+      return toResult(await request(`${await versionsOf(path)}/${encodeURIComponent(version)}`));
     },
-    async newestVersion(docName): Promise<string | null> {
+    async newestVersion(path): Promise<string | null> {
       const params = new URLSearchParams({ limit: '1' });
       const { body } = await toResult(
-        await request(`${await versionsOf(docName)}?${params.toString()}`),
+        await request(`${await versionsOf(path)}?${params.toString()}`),
       );
       const items = (body as { items?: unknown } | null)?.items;
       return Array.isArray(items) ? versionOfListedItem(items[0]) : null;
     },
-    async restore(docName, version): Promise<HttpResult> {
+    async restore(path, version): Promise<HttpResult> {
       return toResult(
-        await postJson(`${await versionsOf(docName)}/${encodeURIComponent(version)}/restore`, {}),
+        await postJson(`${await versionsOf(path)}/${encodeURIComponent(version)}/restore`, {}),
       );
     },
-    pathOf,
     readContent: (path) => byPath('content', path),
     readContentById: (documentId) => byId(documentId, '/content'),
     lookupMeta,
-    async lookupMetaOfName(docName): Promise<HttpResult> {
-      const slash = docName.lastIndexOf('/');
-      const params = new URLSearchParams({
-        kind: 'document',
-        folderPath: slash < 0 ? '' : docName.slice(0, slash),
-        limit: String(FILE_LIST_MAX_LIMIT),
-      });
-      const listing = await toResult(await request(`${brainApiUrl}/files?${params.toString()}`));
-      if (listing.status !== 200) return listing;
-      const path = listedPathOf(listing.body, docName);
-      return path === null ? { status: 404, body: null } : lookupMeta(path);
-    },
     readMeta: (documentId) => byId(documentId),
   };
 }

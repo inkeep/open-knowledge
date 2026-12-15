@@ -1,6 +1,9 @@
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
+import {
+  type ResolvedNavigationTarget,
+  resolveNavigationTarget,
+} from '@/components/navigation-targets';
 import {
   createPendingReceiveNavStore,
   hashSelectsPendingNav,
@@ -19,29 +22,32 @@ function doc(docName: string): ResolvedNavigationTarget {
 }
 
 describe('matchesShareReceiveMiss', () => {
-  test('a missing target matching the armed pending nav is a share-receive miss', () => {
-    expect(matchesShareReceiveMiss(missing('notes/plan'), DOC_NAV)).toEqual(DOC_NAV);
-  });
+  test.each(['notes/plan.md', 'notes/plan.mdx', 'notes/plan.md.md'])(
+    'matches the missing navigation target for the received path %s',
+    (path) => {
+      const armed: PendingReceiveNav = { kind: 'doc', path: storedDocumentPath(path) };
+      const target = resolveNavigationTarget(path, { pages: new Set() });
+      expect(matchesShareReceiveMiss(target, armed)).toEqual(armed);
+    },
+  );
 
   test('a missing target with no armed nav is not a share-receive miss', () => {
-    expect(matchesShareReceiveMiss(missing('notes/plan'), null)).toBeNull();
+    expect(matchesShareReceiveMiss(missing('notes/plan.md'), null)).toBeNull();
   });
 
-  test('a missing target whose path differs from the armed nav is not a miss', () => {
-    expect(matchesShareReceiveMiss(missing('other/doc'), DOC_NAV)).toBeNull();
-  });
-
-  test('a missing page whose new-page path is not the armed file path is not a miss', () => {
-    const mdxNav: PendingReceiveNav = { kind: 'doc', path: storedDocumentPath('docs/moved.mdx') };
-    expect(matchesShareReceiveMiss(missing('docs/moved'), mdxNav)).toBeNull();
-  });
+  test.each(['other/doc.md', 'notes/plan', 'notes/plan.mdx', 'notes/plan.md.md'])(
+    'does not match %s to the received notes/plan.md',
+    (target) => {
+      expect(matchesShareReceiveMiss(missing(target), DOC_NAV)).toBeNull();
+    },
+  );
 
   test('an armed folder is never a page miss', () => {
     expect(matchesShareReceiveMiss(missing('notes'), { kind: 'folder', path: 'notes' })).toBeNull();
   });
 
   test('a present doc target is never a miss even while a nav is armed', () => {
-    expect(matchesShareReceiveMiss(doc('notes/plan'), DOC_NAV)).toBeNull();
+    expect(matchesShareReceiveMiss(doc('notes/plan.md'), DOC_NAV)).toBeNull();
   });
 
   test('a null active target is not a miss', () => {

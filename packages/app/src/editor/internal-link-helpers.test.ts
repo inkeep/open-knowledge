@@ -1,6 +1,7 @@
 import { classifyMarkdownHref } from '@inkeep/openknowledge-core';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { toWikiLinkSlug } from '@inkeep/openknowledge-core/utils/slug';
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deriveKnownFolderPaths } from '../components/navigation-targets';
 import { anchorFromHash } from '../lib/doc-hash';
@@ -26,11 +27,9 @@ import {
 
 const originalWindow = globalThis.window;
 
-function listDocuments(documents: Readonly<Record<string, string>>): void {
-  const paths = new Map(
-    Object.entries(documents).map(([docName, path]) => [docName, storedDocumentPath(path)]),
-  );
-  const pages = new Set(paths.keys());
+function listDocuments(documentPaths: readonly string[]): void {
+  const paths = new Map(documentPaths.map((path) => [path, storedDocumentPath(path)]));
+  const pages = createTargetNamespace('document', paths.keys());
   setPageListCache({
     pages,
     folderPaths: deriveKnownFolderPaths(pages),
@@ -515,36 +514,43 @@ describe('toInternalHashHref', () => {
   });
 
   it('builds standard fragment anchors for document sections', () => {
-    listDocuments({ 'docs/guide': 'docs/guide.mdx' });
-    expect(toInternalHashHref({ docName: 'docs/guide', anchor: 'install' })).toBe(
+    listDocuments(['docs/guide.mdx']);
+    expect(toInternalHashHref({ docName: 'docs/guide.mdx', anchor: 'install' })).toBe(
       '#/docs/guide.mdx#install',
     );
   });
 
   it('encodes section anchors', () => {
-    listDocuments({ 'docs/guide': 'docs/guide.mdx' });
-    expect(toInternalHashHref({ docName: 'docs/guide', anchor: 'hello world' })).toBe(
+    listDocuments(['docs/guide.mdx']);
+    expect(toInternalHashHref({ docName: 'docs/guide.mdx', anchor: 'hello world' })).toBe(
       '#/docs/guide.mdx#hello%20world',
     );
   });
 
   it('omits the fragment for null anchors', () => {
-    listDocuments({ 'docs/guide': 'docs/guide.mdx' });
+    listDocuments(['docs/guide.mdx']);
+    expect(toInternalHashHref({ docName: 'docs/guide.mdx', anchor: null })).toBe(
+      '#/docs/guide.mdx',
+    );
+  });
+
+  it('links extensionless link text to the listed page it names', () => {
+    listDocuments(['docs/guide.mdx']);
     expect(toInternalHashHref({ docName: 'docs/guide', anchor: null })).toBe('#/docs/guide.mdx');
   });
 
-  it('links a page whose name ends in .md to the file that holds it', () => {
-    listDocuments({ 'beta.md': 'beta.md.md' });
-    expect(toInternalHashHref({ docName: 'beta.md', anchor: null })).toBe('#/beta.md.md');
+  it('links a page whose path ends in .md.md to that file', () => {
+    listDocuments(['beta.md.md']);
+    expect(toInternalHashHref({ docName: 'beta.md.md', anchor: null })).toBe('#/beta.md.md');
   });
 
   it('links a folder at its folder address', () => {
-    listDocuments({ 'guides/setup': 'guides/setup.md' });
+    listDocuments(['guides/setup.md']);
     expect(toInternalHashHref({ docName: 'guides', anchor: null })).toBe('#/guides/');
   });
 
   it('links a page that does not exist yet to the .md file creating it would make', () => {
-    listDocuments({ 'docs/guide': 'docs/guide.mdx' });
+    listDocuments(['docs/guide.mdx']);
     expect(toInternalHashHref({ docName: 'docs/Brand New', anchor: null })).toBe(
       '#/docs/Brand%20New.md',
     );
@@ -556,10 +562,10 @@ describe('the page a link is written on', () => {
     __resetPageListCacheForTests();
   });
 
-  it('is the document listed at the address, not the address with its extension cut', () => {
-    listDocuments({ 'notes/index': 'notes/index.md', 'beta.md': 'beta.md.md' });
-    expect(currentLinkSourceDocName('#/notes/index.md')).toBe('notes/index');
-    expect(currentLinkSourceDocName('#/beta.md.md')).toBe('beta.md');
+  it('is the document path listed at the address', () => {
+    listDocuments(['notes/index.md', 'beta.md.md']);
+    expect(currentLinkSourceDocName('#/notes/index.md')).toBe('notes/index.md');
+    expect(currentLinkSourceDocName('#/beta.md.md')).toBe('beta.md.md');
     expect(currentLinkSourceDocName('#/notes/index')).toBe('');
     expect(currentLinkSourceDocName('#/__skill__/global/demo')).toBe('__skill__/global/demo');
   });
@@ -569,26 +575,28 @@ describe('links written on a page that is not a document', () => {
   it('resolves a relative link beside the open attachment', () => {
     expect(classifyCurrentMarkdownHref('./b.md', '#/__asset__/img/x.png')).toEqual({
       kind: 'doc',
-      docName: 'img/b',
+      docName: 'img/b.md',
       anchor: null,
     });
-    expect(buildCurrentRelativeMarkdownHref('img/b', null, '#/__asset__/img/x.png')).toBe('./b.md');
+    expect(buildCurrentRelativeMarkdownHref('img/b.md', null, '#/__asset__/img/x.png')).toBe(
+      './b.md',
+    );
   });
 
   it('resolves a relative link against the open skill file, as the skill file viewer does', () => {
     expect(
-      classifyCurrentMarkdownHref('./b.md', '#/__skill-file__/global/trip-log/references/a.md'),
-    ).toEqual({ kind: 'doc', docName: '__skill__/global/trip-log/references/b', anchor: null });
+      classifyCurrentMarkdownHref('./b.mdx', '#/__skill-file__/global/trip-log/references/a.md'),
+    ).toEqual({ kind: 'doc', docName: '__skill__/global/trip-log/references/b.mdx', anchor: null });
   });
 
   it('resolves a relative link beside the skill open in the Studio view, as at its file address', () => {
-    const studio = '#/__skills__/.claude/skills/x/SKILL';
-    expect(buildCurrentRelativeMarkdownHref('.claude/skills/x/references/a', null, studio)).toBe(
-      './references/a.md',
-    );
+    const studio = '#/__skills__/.claude/skills/x/SKILL.md';
+    expect(
+      buildCurrentRelativeMarkdownHref('.claude/skills/x/references/a.mdx', null, studio),
+    ).toBe('./references/a.mdx');
     expect(classifyCurrentMarkdownHref('./references/a.md', studio)).toEqual({
       kind: 'doc',
-      docName: '.claude/skills/x/references/a',
+      docName: '.claude/skills/x/references/a.md',
       anchor: null,
     });
   });
@@ -597,10 +605,10 @@ describe('links written on a page that is not a document', () => {
     expect(currentLinkSourceDocName('#/a%ZZ/page')).toBe('');
     expect(classifyCurrentMarkdownHref('./b.md', '#/a%ZZ/page')).toEqual({
       kind: 'doc',
-      docName: 'b',
+      docName: 'b.md',
       anchor: null,
     });
-    expect(buildCurrentRelativeMarkdownHref('notes/b', null, '#/notes/%E0%A4%A')).toBe(
+    expect(buildCurrentRelativeMarkdownHref('notes/b.md', null, '#/notes/%E0%A4%A')).toBe(
       './notes/b.md',
     );
   });
@@ -626,9 +634,9 @@ describe('section links written in markdown', () => {
   }
 
   it('a markdown link spelled differently from its page lands on the page exact address', () => {
-    listDocuments({ 'notes/Roadmap': 'notes/Roadmap.md' });
+    listDocuments(['notes/Roadmap.md']);
     try {
-      const target = classifyMarkdownHref('roadmap.md#launch%20steps', 'notes/today');
+      const target = classifyMarkdownHref('roadmap.md#launch%20steps', 'notes/today.md');
       expect(target?.kind).toBe('doc');
       if (target?.kind !== 'doc') return;
       expect(toMarkdownTargetHashHref(target)).toBe('#/notes/Roadmap.md#launch%20steps');
@@ -638,10 +646,10 @@ describe('section links written in markdown', () => {
   });
 
   it('an already-encoded anchor is decoded once, so it names the heading text', () => {
-    const target = classifyMarkdownHref('p.md#my%20heading', 'q');
+    const target = classifyMarkdownHref('p.mdx#my%20heading', 'q.md');
     expect(target?.kind).toBe('doc');
     if (target?.kind !== 'doc') return;
-    listDocuments({ p: 'p.mdx' });
+    listDocuments(['p.mdx']);
     try {
       const href = toMarkdownTargetHashHref(target);
       expect(href).toBe('#/p.mdx#my%20heading');
@@ -653,9 +661,9 @@ describe('section links written in markdown', () => {
 
   it('navigating a markdown section link lands on the decoded anchor', () => {
     const location = stubLocation('#/q.md');
-    listDocuments({ p: 'p.mdx', q: 'q.md' });
+    listDocuments(['p.mdx', 'q.md']);
     try {
-      navigateToMarkdownTarget({ kind: 'doc', docName: 'p', anchor: 'my%20heading' });
+      navigateToMarkdownTarget({ kind: 'doc', docName: 'p.mdx', anchor: 'my%20heading' });
       expect(location.hash).toBe('#/p.mdx#my%20heading');
     } finally {
       __resetPageListCacheForTests();
@@ -669,7 +677,7 @@ describe('section links written in markdown', () => {
   });
 
   it('an in-page anchor in the Studio view of a skill stays in that view', () => {
-    const studio = '#/__skills__/.claude/skills/triage/SKILL';
+    const studio = '#/__skills__/.claude/skills/triage/SKILL.md';
     const location = stubLocation(studio);
     navigateToMarkdownTarget({ kind: 'anchor', anchor: 'my%20heading' }, studio);
     expect(location.hash).toBe(`${studio}#my%20heading`);
@@ -682,7 +690,7 @@ describe('section links written in markdown', () => {
   });
 
   it('a wiki-style anchor is literal text and is not decoded again', () => {
-    listDocuments({ p: 'p.md' });
+    listDocuments(['p.md']);
     try {
       expect(toInternalHashHref({ docName: 'p', anchor: '100%25 done' })).toBe(
         '#/p.md#100%2525%20done',
@@ -694,24 +702,26 @@ describe('section links written in markdown', () => {
 });
 
 describe('buildCurrentRelativeMarkdownHref — popover field round-trip', () => {
-  it('emits an href that classifies straight back to the picked doc', () => {
-    listDocuments({ 'notes/index': 'notes/index.md' });
-    let href: string;
+  it('emits an href that leads straight back to the picked page', () => {
+    listDocuments(['notes/index.md', 'notes/Agent Memory.mdx']);
     try {
-      href = buildCurrentRelativeMarkdownHref('notes/Agent Memory', null, '#/notes/index.md');
+      const href = buildCurrentRelativeMarkdownHref(
+        'notes/Agent Memory.mdx',
+        null,
+        '#/notes/index.md',
+      );
+      expect(href).toBe('./Agent%20Memory.mdx');
+      const classified = classifyMarkdownHref(href, 'notes/index.md');
+      expect(classified?.kind).toBe('doc');
+      if (classified?.kind !== 'doc') return;
+      expect(toMarkdownTargetHashHref(classified)).toBe('#/notes/Agent%20Memory.mdx');
     } finally {
       __resetPageListCacheForTests();
     }
-    expect(href).toBe('./Agent%20Memory.md');
-    expect(classifyMarkdownHref(href, 'notes/index')).toEqual({
-      kind: 'doc',
-      docName: 'notes/Agent Memory',
-      anchor: null,
-    });
   });
 
   it('shows the decoded name on the friendly display surface', () => {
-    const classified = classifyMarkdownHref('./Agent%20Memory.md', 'notes/index');
-    expect(classified?.kind === 'doc' && classified.docName).toBe('notes/Agent Memory');
+    const classified = classifyMarkdownHref('./Agent%20Memory.md', 'notes/index.md');
+    expect(classified?.kind === 'doc' && classified.docName).toBe('notes/Agent Memory.md');
   });
 });

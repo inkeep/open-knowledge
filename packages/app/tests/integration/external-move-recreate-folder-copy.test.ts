@@ -44,11 +44,11 @@ async function watcherDispatchCount(event: string, pathSuffix: string): Promise<
 }
 
 async function watcherCreateCount(docName: string): Promise<number> {
-  return watcherDispatchCount('create', `${docName}.md`);
+  return watcherDispatchCount('create', docName);
 }
 
 async function seedFile(docName: string, content: string): Promise<string> {
-  const path = join(server.contentDir, `${docName}.md`);
+  const path = join(server.contentDir, docName);
   if (!existsSync(dirname(path))) {
     const folder = dirname(docName);
     mkdirSync(dirname(path));
@@ -99,9 +99,9 @@ async function assertAdmission(
   content: string,
   destinationPath: string,
 ): Promise<void> {
-  expect(readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8')).toBe(content);
+  expect(readFileSync(join(server.contentDir, docName), 'utf-8')).toBe(content);
   const response = await cliFetch(
-    brainApiUrl(server.baseUrl, 'documents/content', { path: `${docName}.md` }),
+    brainApiUrl(server.baseUrl, 'documents/content', { path: docName }),
     { headers: { [CONNECTION_TYPE_HEADER]: 'cli' } },
   );
   expect(response.status).toBe(200);
@@ -110,13 +110,13 @@ async function assertAdmission(
     path: document.document.path,
     content: document.content,
     movedDisk: readFileSync(destinationPath, 'utf-8'),
-  }).toEqual({ path: `${docName}.md`, content, movedDisk: ORIGINAL });
+  }).toEqual({ path: docName, content, movedDisk: ORIGINAL });
 }
 
 test('folder duplication exposes copied child content and active lifecycle at its reused path', async () => {
   const folder = `folder-${randomUUID()}`;
-  await seedFile(`${folder}/entry`, COPIED);
-  const docName = `${folder} copy/entry`;
+  await seedFile(`${folder}/entry.md`, COPIED);
+  const docName = `${folder} copy/entry.md`;
   const destinationPath = await moveLoadedDocument(docName);
   rmdirSync(join(server.contentDir, `${folder} copy`));
   await pollUntil(

@@ -125,7 +125,7 @@ function logRecoveryEvent(logger: DaemonLogger, event: DaemonEvent): void {
 
 export interface RunCliDeps {
   readonly logger?: DaemonLogger;
-  readonly docFilter?: (serverDocName: string) => boolean;
+  readonly docFilter?: (cloudPath: string) => boolean;
   readonly desktopTransport?: (
     serverUrl: string,
     deps?: { readonly identity?: TransportIdentity },

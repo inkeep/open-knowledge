@@ -86,6 +86,7 @@ async function backfillSaved(): Promise<boolean> {
 const PAGES = 300;
 const MOVED = 300;
 const pageName = (index: number): string => `page-${String(index).padStart(4, '0')}`;
+const pagePath = (index: number): string => `${pageName(index)}.md`;
 
 test('pages written on disk before the folder host opens drain into ready link tables', async () => {
   await writeFile(join(folder, 'heron.md'), '# Heron\n\nSee [[pelican]] and [[egret]].\n');
@@ -94,8 +95,12 @@ test('pages written on disk before the folder host opens drain into ready link t
   await open();
 
   await expect
-    .poll(() => backlinkSources('pelican', 'egret', 'heron'), { timeout: 15_000 })
-    .toEqual({ pelican: ['egret', 'heron'], egret: ['heron'], heron: [] });
+    .poll(() => backlinkSources('pelican.md', 'egret.md', 'heron.md'), { timeout: 15_000 })
+    .toEqual({
+      'pelican.md': ['egret.md', 'heron.md'],
+      'egret.md': ['heron.md'],
+      'heron.md': [],
+    });
   await expect.poll(readiness, { timeout: 15_000 }).toBe('ready');
 }, 60_000);
 
@@ -108,7 +113,7 @@ test('a backfill cut short by a restart resumes from its saved cursor and builds
   await writeFile(join(folder, 'hub.md'), '# Hub\n');
   await open();
   await expect
-    .poll(async () => (await backlinkSources('hub')).hub?.length, { timeout: 30_000 })
+    .poll(async () => (await backlinkSources('hub.md'))['hub.md']?.length, { timeout: 30_000 })
     .toBe(PAGES);
   await expect.poll(readiness, { timeout: 30_000 }).toBe('ready');
   await close();
@@ -124,18 +129,18 @@ test('a backfill cut short by a restart resumes from its saved cursor and builds
     readiness: await readiness(),
   }).toEqual({ steps: ['cataloged'], settled: false, saved: true, readiness: 'backfill' });
   await db.query('DELETE FROM lg_edge');
-  expect((await backlinkSources('hub')).hub).toEqual([]);
+  expect((await backlinkSources('hub.md'))['hub.md']).toEqual([]);
   await close();
 
   await open();
   await expect.poll(readiness, { timeout: 30_000 }).toBe('ready');
   expect(await backfillSaved()).toBe(false);
-  const linked = await backlinkSources('hub', pageName(0), pageName(PAGES - 1));
+  const linked = await backlinkSources('hub.md', pagePath(0), pagePath(PAGES - 1));
   expect({
-    hub: linked.hub?.length,
-    first: linked[pageName(0)],
-    last: linked[pageName(PAGES - 1)],
-  }).toEqual({ hub: PAGES, first: [pageName(PAGES - 1)], last: [pageName(PAGES - 2)] });
+    hub: linked['hub.md']?.length,
+    first: linked[pagePath(0)],
+    last: linked[pagePath(PAGES - 1)],
+  }).toEqual({ hub: PAGES, first: [pagePath(PAGES - 1)], last: [pagePath(PAGES - 2)] });
 }, 120_000);
 
 test('link re-resolution a folder rename leaves split into chunks drains after a restart and points backlinks at the new paths', async () => {
@@ -148,8 +153,8 @@ test('link re-resolution a folder rename leaves split into chunks drains after a
   );
   await open();
   await expect
-    .poll(() => backlinkSources(`birds/${pageName(0)}`), { timeout: 30_000 })
-    .toEqual({ [`birds/${pageName(0)}`]: ['flock'] });
+    .poll(() => backlinkSources(`birds/${pagePath(0)}`), { timeout: 30_000 })
+    .toEqual({ [`birds/${pagePath(0)}`]: ['flock.md'] });
   await expect.poll(readiness, { timeout: 30_000 }).toBe('ready');
   await close();
 
@@ -175,13 +180,13 @@ test('link re-resolution a folder rename leaves split into chunks drains after a
   expect(await rows('SELECT 1 FROM link_resolve_pending')).toEqual([]);
   expect(
     await backlinkSources(
-      `animals/birds/${pageName(0)}`,
-      `animals/birds/${pageName(MOVED - 1)}`,
-      `birds/${pageName(0)}`,
+      `animals/birds/${pagePath(0)}`,
+      `animals/birds/${pagePath(MOVED - 1)}`,
+      `birds/${pagePath(0)}`,
     ),
   ).toEqual({
-    [`animals/birds/${pageName(0)}`]: ['flock'],
-    [`animals/birds/${pageName(MOVED - 1)}`]: ['flock'],
-    [`birds/${pageName(0)}`]: [],
+    [`animals/birds/${pagePath(0)}`]: ['flock.md'],
+    [`animals/birds/${pagePath(MOVED - 1)}`]: ['flock.md'],
+    [`birds/${pagePath(0)}`]: [],
   });
 }, 120_000);

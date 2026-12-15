@@ -36,7 +36,7 @@ describe('the live docs quickstart page through the bridge', () => {
 
   test('an agent write of the live quickstart page loads in a client byte for byte', async () => {
     const page = readFileSync(QUICKSTART, 'utf8');
-    const docName = `live-quickstart-${crypto.randomUUID()}`;
+    const docName = `live-quickstart-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, page, { docName, position: 'replace' });
     const client = await createTestClient(server.port, docName);
     try {

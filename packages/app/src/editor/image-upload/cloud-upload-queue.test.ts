@@ -617,7 +617,7 @@ describe('createCloudUploadQueue', () => {
       kind: 'done',
       path: 'docs/notes.md',
       src: 'docs/notes.md',
-      docName: 'docs/notes',
+      docName: 'docs/notes.md',
       deduped: false,
     });
     expect(imported).toEqual(['docs/notes.md']);
@@ -1308,7 +1308,7 @@ describe('createCloudUploadQueue', () => {
       server.connect();
       server.answer();
 
-      expect(await handle.settled).toMatchObject({ kind: 'done', docName: 'docs/notes' });
+      expect(await handle.settled).toMatchObject({ kind: 'done', docName: 'docs/notes.md' });
       expect(kept).toEqual(['sent docs/notes.md']);
     });
 
@@ -1739,7 +1739,7 @@ describe('createCloudUploadQueue', () => {
       path: 'docs/brief.md',
       src: 'docs/brief.md',
       deduped: false,
-      docName: 'docs/brief',
+      docName: 'docs/brief.md',
     });
   });
 

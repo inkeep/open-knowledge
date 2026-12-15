@@ -17,7 +17,7 @@ export function readsOver(
         entries: entries.map((entry) => ({
           kind: 'document' as const,
           documentId: entry.id,
-          path: entry.canonicalPath,
+          path: entry.path,
         })),
       };
     },
@@ -25,16 +25,16 @@ export function readsOver(
       const entry = entries.find((candidate) => candidate.id === request.documentId);
       if (!entry) return { status: 'not-found' };
       if (request.source === 'mirror') {
-        const mirrored = await store.corpus.readMirroredHead(entry.name);
+        const mirrored = await store.corpus.readMirroredHead(entry.path);
         return mirrored.ok
           ? { status: 'ok', text: mirrored.content, version: mirrored.version }
           : { status: 'mirror-unavailable' };
       }
       if (request.version !== undefined) {
-        const at = await store.ledger.readStoredTextAt(entry.name, request.version);
+        const at = await store.ledger.readStoredTextAt(entry.path, request.version);
         if (at.ok) return { status: 'ok', text: at.content, version: at.version };
       }
-      const row = await store.ledger.readStoredHead(entry.name);
+      const row = await store.ledger.readStoredHead(entry.path);
       if (!row.ok || row.version === undefined) return { status: 'not-found' };
       return { status: 'ok', text: row.content, version: row.version };
     },
@@ -43,13 +43,13 @@ export function readsOver(
         documentIds.map(async (documentId) => {
           const entry = entries.find((candidate) => candidate.id === documentId);
           const row =
-            entry === undefined ? undefined : await store.ledger.readStoredHead(entry.name);
+            entry === undefined ? undefined : await store.ledger.readStoredHead(entry.path);
           return entry === undefined || row === undefined || !row.ok || row.version === undefined
             ? { status: 'not-found' as const, documentId }
             : {
                 status: 'ok' as const,
                 documentId,
-                path: entry.canonicalPath,
+                path: entry.path,
                 persistedVersion: row.version,
                 mirror: null,
               };

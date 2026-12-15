@@ -29,7 +29,7 @@ describe('delete-path envelope (RFC 9457)', () => {
   test('happy path emits flat success body with application/json', async () => {
     const id = crypto.randomUUID().slice(0, 8);
     const path = `delete-src-${id}.md`;
-    const docName = `delete-src-${id}`;
+    const docName = `delete-src-${id}.md`;
 
     await postCreate({ path });
 

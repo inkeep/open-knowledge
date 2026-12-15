@@ -86,7 +86,7 @@ import { DOCUMENT_MIN_WIDTH_PX, fileSidebarWidthPx, readSidePanelOpen } from '@/
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
 import {
   docNameFromHash,
-  hashFromListedDoc,
+  hashFromDocOrArtifactName,
   hashNamesDocumentOrFolder,
   isSameHash,
 } from '@/lib/doc-hash';
@@ -1385,8 +1385,8 @@ function EditorAreaInner({
   }, [activeDocumentHistoryName]);
 
   function navigateBackToDoc(prev: string) {
-    const nextHash = hashFromListedDoc(currentDocumentIndex(), prev);
-    if (nextHash === null || isSameHash(currentRoute(), nextHash)) {
+    const nextHash = hashFromDocOrArtifactName(prev);
+    if (isSameHash(currentRoute(), nextHash)) {
       openDocumentTransition(prev);
     } else {
       pushRoute(nextHash);

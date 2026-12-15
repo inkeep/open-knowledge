@@ -9,8 +9,8 @@ import {
   passageNoteText,
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { passageNoteForAgent } from '@inkeep/openknowledge-core/comments-api';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { fileRouteOfName, isDocumentName } from '@inkeep/openknowledge-core/route-admit';
-import type { DocExtensions } from '../doc-extensions.ts';
 import { assetContentTypeForPath } from '../services/asset-classification.ts';
 
 function mimeTypeOf(path: string): string | null {
@@ -27,7 +27,7 @@ const EMBED_MAX_BYTES = 512 * 1024;
 
 export type AttachmentPathResolver = (
   requestedPath: string,
-) => Promise<{ abs: string; rel: string; docName: string | null }>;
+) => Promise<{ abs: string; rel: string; docName: DocumentPath | null }>;
 
 interface ConversionDepsCommon {
   readonly readFile?: typeof readFile;
@@ -38,12 +38,10 @@ export type ConversionDeps = ConversionDepsCommon &
   (
     | {
         readonly attachmentSources: 'project';
-        readonly docExtensions: DocExtensions;
-        readonly readDocText?: (docName: string) => Promise<string | null>;
+        readonly readDocText?: (path: DocumentPath) => Promise<string | null>;
       }
     | {
         readonly attachmentSources: 'embedded';
-        readonly docExtensions?: never;
         readonly readDocText?: never;
       }
   );
@@ -104,9 +102,8 @@ export async function partToBlock(
     }
     let uri = `attachment:///${encodeURIComponent(part.name || 'attachment')}`;
     if (part.source !== undefined && deps.attachmentSources === 'project') {
-      const docPath = deps.docExtensions.docNameToRelativePath(part.source.docName);
       try {
-        uri = fileUri((await resolve(docPath)).abs);
+        uri = fileUri((await resolve(part.source.docName)).abs);
       } catch {
         return { dropped: true, reason: 'path-refused' };
       }
@@ -162,7 +159,7 @@ export async function partToBlock(
   }
 
   let abs: string;
-  let docName: string | null;
+  let docName: DocumentPath | null;
   try {
     ({ abs, docName } = await resolve(part.path));
   } catch {
@@ -220,10 +217,10 @@ export async function partToBlock(
 
 async function docPartToBlock(
   part: AttachmentPart & { readonly kind: 'file' },
-  docName: string,
+  docName: DocumentPath,
   abs: string,
   capabilities: PromptCapabilities | null | undefined,
-  readDocText: (docName: string) => Promise<string | null>,
+  readDocText: (path: DocumentPath) => Promise<string | null>,
 ): Promise<
   | { readonly block: ContentBlock }
   | { readonly dropped: true; readonly reason: AttachmentDropReason }

@@ -38,8 +38,8 @@ test.each([
     skill: brainSkill,
     opened: {
       kind: 'doc',
-      target: '.agents/skills/demo/references/new',
-      docName: '.agents/skills/demo/references/new',
+      target: '.agents/skills/demo/references/new.mdx',
+      docName: '.agents/skills/demo/references/new.mdx',
     },
   },
 ])('$label', async (row) => {

@@ -61,7 +61,6 @@ function folder(path: string): DocumentListEntry {
     docExt: '.md',
     modified: MODIFIED,
     isSymlink: false,
-    canonicalDocName: null,
     targetPath: null,
   };
 }
@@ -73,7 +72,6 @@ function documentEntry(docName: string): DocumentListEntry {
     docExt: '.md',
     modified: MODIFIED,
     isSymlink: false,
-    canonicalDocName: null,
     targetPath: null,
   };
 }

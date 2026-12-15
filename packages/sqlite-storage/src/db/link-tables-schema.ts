@@ -12,7 +12,6 @@ export const lgDoc = sqliteTable(
       .unique('lg_doc_doc_id_unique')
       .references(() => docs.docId),
     name: text('name').notNull().unique('lg_doc_name_unique'),
-    sortPath: text('sort_path').notNull().default(''),
     idKey: text('id_key').notNull(),
     pathSlug: text('path_slug'),
     baseSlug: text('base_slug'),
@@ -28,7 +27,6 @@ export const lgDoc = sqliteTable(
   },
   (t) => [
     index('lg_doc_id_key').on(t.idKey),
-    index('lg_doc_sort_path').on(t.sortPath),
     index('lg_doc_path_slug').on(t.pathSlug).where(sql`${t.pathSlug} is not null`),
     index('lg_doc_base_slug').on(t.baseSlug).where(sql`${t.baseSlug} is not null`),
   ],

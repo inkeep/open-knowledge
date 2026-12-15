@@ -140,7 +140,7 @@ describe('listBrainEntries', () => {
 
     const listing = await listBrainEntries({ recursive: true });
 
-    expect(names(listing)).toEqual(['a', 'b', 'c', 'd']);
+    expect(names(listing)).toEqual(['a.md', 'b.md', 'c.md', 'd.md']);
     expect(asked.map(({ cursor }) => cursor)).toEqual([null, 'page-2', 'page-3']);
   });
 
@@ -180,7 +180,7 @@ describe('listBrainEntries', () => {
     ]);
   });
 
-  test('names each page by its path without the page extension and keeps a text document whole', async () => {
+  test('names each page and text document by its full path', async () => {
     const page1 = documentItem('guides/Setup.MDX', {
       title: 'Setting up',
       size: 12,
@@ -196,13 +196,12 @@ describe('listBrainEntries', () => {
     expect(entries).toEqual([
       {
         kind: 'document',
-        docName: 'guides/Setup',
+        docName: 'guides/Setup.MDX',
         path: 'guides/Setup.MDX',
         docExt: '.MDX',
         docId: page1.id,
         size: 12,
         isSymlink: false,
-        canonicalDocName: null,
         targetPath: null,
         title: 'Setting up',
         revision: 'e2.7',
@@ -297,7 +296,7 @@ describe('listBrainEntries', () => {
     const second = await listBrainEntries({ recursive: true });
 
     expect(second).toBe(first);
-    expect(names(second)).toEqual(['kept']);
+    expect(names(second)).toEqual(['kept.md']);
     expect(asked.map(({ ifNoneMatch }) => ifNoneMatch)).toEqual([null, '"e1"']);
   });
 
@@ -336,7 +335,7 @@ describe('listBrainEntries', () => {
       entries: [],
     }));
 
-    expect(names(listing)).toEqual(['fresh']);
+    expect(names(listing)).toEqual(['fresh.md']);
     expect(asked.map(({ ifNoneMatch }) => ifNoneMatch)).toEqual([null]);
   });
 
@@ -348,7 +347,7 @@ describe('listBrainEntries', () => {
     version = 2;
     const next = await listBrainEntries({ recursive: true });
 
-    expect(names(next)).toEqual(['v2']);
+    expect(names(next)).toEqual(['v2.md']);
     expect(next.etag).toBe('"e2"');
   });
 
@@ -389,8 +388,8 @@ describe('listBrainEntries', () => {
     expect(firstPages).toBe(2);
     expect(listing).toEqual({
       entries: [
-        expect.objectContaining({ docName: 'a2' }),
-        expect.objectContaining({ docName: 'b' }),
+        expect.objectContaining({ docName: 'a2.md' }),
+        expect.objectContaining({ docName: 'b.md' }),
       ],
       etag: '"e2"',
     });

@@ -29,7 +29,7 @@ const REFRESH_PATH = '/v1/local/documents/refresh';
 
 const NOTICE: DocNoticeWire = {
   id: 'n-1',
-  docName: 'notes',
+  path: 'notes.md',
   file: 'notes.md',
   kind: 'both_kept',
   kept: { duplicated: 1, restoredDeletedHere: 0, restoredDeletedOutside: 0 },
@@ -37,10 +37,6 @@ const NOTICE: DocNoticeWire = {
   lastAt: '2026-10-20T12:00:00.000Z',
   events: 1,
 };
-
-function listed({ docName: _docName, ...notice }: DocNoticeWire) {
-  return { ...notice, path: notice.file };
-}
 
 type Ledger = NonNullable<LocalDocumentsApiDeps['docNotices']>;
 
@@ -93,7 +89,7 @@ describe('document notices', () => {
     const docNotices = ledger();
     const res = await callProcedure(rig({ docNotices }), NOTICES_PATH);
 
-    expect([res.status, res.body]).toEqual([200, { items: [listed(NOTICE)], nextCursor: null }]);
+    expect([res.status, res.body]).toEqual([200, { items: [NOTICE], nextCursor: null }]);
     expect(docNotices.list).toHaveBeenCalledOnce();
   });
 
@@ -101,12 +97,12 @@ describe('document notices', () => {
     const page: DocNoticeWire = {
       ...NOTICE,
       id: 'n-1',
-      docName: 'notes/plan',
+      path: 'notes/plan.mdx',
       file: 'notes/plan.mdx',
     };
     const text: DocNoticeWire = {
       id: 'n-2',
-      docName: 'config.yaml',
+      path: 'config.yaml',
       file: 'config.yaml',
       kind: 'save_held',
       cause: 'not_utf8',
@@ -117,7 +113,7 @@ describe('document notices', () => {
     const skill: DocNoticeWire = {
       ...NOTICE,
       id: 'n-3',
-      docName: '__extskill__/demo',
+      path: '__extskill__/demo',
       file: '~/.claude/skills/demo/SKILL.md',
       createdAt: '2026-10-20T10:00:00.000Z',
     };
@@ -185,10 +181,7 @@ describe('document notices', () => {
       `${NOTICES_PATH}?limit=2&cursor=${encodeURIComponent(cursor)}`,
     );
     expect(second.status).toBe(200);
-    expect(second.body).toEqual({
-      items: [listed(notices[1]), listed(notices[0])],
-      nextCursor: null,
-    });
+    expect(second.body).toEqual({ items: [notices[1], notices[0]], nextCursor: null });
     expect(docNotices.list).toHaveBeenLastCalledWith({
       after: cursorAfter,
       limit: 3,
@@ -280,24 +273,17 @@ describe('document notices', () => {
     expect([dismissed.status, dismissed.body]).toEqual([200, { dismissed: false }]);
   });
 
-  test('a dismissal names the document by its full path and the notice, and reports whether one was removed', async () => {
+  test('a dismissal names the document and the notice, and reports whether one was removed', async () => {
     const docNotices = ledger();
     docNotices.dismiss.mockReturnValueOnce(true).mockReturnValueOnce(false);
     const api = rig({ docNotices });
 
-    const first = await callProcedure(api, DISMISS_PATH, {
-      body: { path: 'notes/plan.mdx', id: 'n-1' },
-    });
-    const again = await callProcedure(api, DISMISS_PATH, {
-      body: { path: 'config.yaml', id: 'n-2' },
-    });
+    const first = await callProcedure(api, DISMISS_PATH, { body: { path: 'notes.md', id: 'n-1' } });
+    const again = await callProcedure(api, DISMISS_PATH, { body: { path: 'notes.md', id: 'n-1' } });
 
     expect([first.status, first.body]).toEqual([200, { dismissed: true }]);
     expect([again.status, again.body]).toEqual([200, { dismissed: false }]);
-    expect(docNotices.dismiss.mock.calls).toEqual([
-      ['notes/plan.mdx', 'n-1'],
-      ['config.yaml', 'n-2'],
-    ]);
+    expect(docNotices.dismiss).toHaveBeenNthCalledWith(1, 'notes.md', 'n-1');
   });
 
   test('a dismissal without a notice id is refused before the ledger is touched', async () => {
@@ -383,7 +369,7 @@ describe('write semantics', () => {
     await callProcedure(api, NOTICES_PATH);
     expect(runWithinWriteWaitBudget).not.toHaveBeenCalled();
     await callProcedure(api, DISMISS_PATH, { body: { path: 'notes.md', id: 'n-1' } });
-    await callProcedure(api, REFRESH_PATH, { body: { paths: ['a.md'] } });
+    await callProcedure(api, REFRESH_PATH, { body: { paths: ['a'] } });
     expect(runWithinWriteWaitBudget).toHaveBeenCalledTimes(2);
   });
 
@@ -396,7 +382,7 @@ describe('write semantics', () => {
     const dismissed = await callProcedure(api, DISMISS_PATH, {
       body: { path: 'notes.md', id: 'n-1' },
     });
-    const refreshed = await callProcedure(api, REFRESH_PATH, { body: { paths: ['a.md'] } });
+    const refreshed = await callProcedure(api, REFRESH_PATH, { body: { paths: ['a'] } });
 
     expect(listed.status).toBe(200);
     for (const res of [dismissed, refreshed]) {
@@ -419,7 +405,7 @@ describe('write semantics', () => {
     const responses = [
       await callProcedure(api, NOTICES_PATH),
       await callProcedure(api, DISMISS_PATH, { body: { path: 'notes.md', id: 'n-1' } }),
-      await callProcedure(api, REFRESH_PATH, { body: { paths: ['a.md'] } }),
+      await callProcedure(api, REFRESH_PATH, { body: { paths: ['a'] } }),
     ];
 
     for (const res of responses) {

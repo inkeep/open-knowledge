@@ -89,11 +89,21 @@ test('a brain with folder custody keeps every row and value when its time column
     ]),
   );
 
-  await applyLocalBrainMigrations(db);
-  await applyLocalBrainMigrations(db);
-
+  await applyMigrationBundle(db, migrations.slice(0, CUSTODY_TIME_NAMES_MIGRATION + 1));
   expect(Object.values(renamed).every((rows) => rows.length === 2)).toBe(true);
   expect(await storedRows(db)).toEqual(renamed);
+
+  const upgraded = {
+    ...renamed,
+    asset_link: renamed.asset_link.map((row) => ({
+      ...row,
+      doc_name: `//unresolved/${row.doc_name}`,
+    })),
+  };
+  await applyLocalBrainMigrations(db);
+  expect(await storedRows(db)).toEqual(upgraded);
+  await applyLocalBrainMigrations(db);
+  expect(await storedRows(db)).toEqual(upgraded);
 });
 
 test('the rename leaves no millisecond suffix on a folder custody column and drops no table', async () => {

@@ -1,3 +1,4 @@
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { brainCapabilities } from '../lib/brain-capabilities';
 import { toast as noticeToast } from '../lib/toast';
@@ -135,7 +136,7 @@ const cases: readonly {
   },
   {
     label: 'a page deleted and unlisted',
-    docName: 'notes/draft',
+    docName: 'notes/draft.md',
     reason: 'document-deleted',
     listedTextDocuments: [],
     markdown: '# Draft\n',
@@ -183,10 +184,10 @@ describe('a recovery copy of the text document README', () => {
     reason,
     ...(editorKind === 'not recorded' ? {} : { editorKind }),
   });
-  const listPageBesideStoredFile = () =>
+  const listPageBesideStoredFile = (page = `${readme}.md`) =>
     setPageListCache({
-      pages: new Set([readme]),
-      pageExtensions: new Map([[readme, '.md']]),
+      pages: createTargetNamespace('document', [page]),
+      pageExtensions: new Map([[page, page.slice(readme.length)]]),
       assetPaths: new Set([readme]),
       filePaths: new Set(),
       storedFileReasons: new Map([[readme, 'page_collision' as const]]),
@@ -205,6 +206,39 @@ describe('a recovery copy of the text document README', () => {
       `${readme} is now a read-only file because the page ${readme}.md took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device.`,
     );
     expect((await downloadThrough(props)).fileName).toBe('README-unsaved');
+  });
+
+  test.each([{ page: `${readme}.md` }, { page: `${readme}.mdx` }, { page: `${readme}.MD` }])(
+    'kept when its room ended after the page $page took the name names that page',
+    ({ page }) => {
+      listPageBesideStoredFile(page);
+      const copy = copyOf('document-deleted', 'text');
+
+      showRecoveredEdit(scope, copy);
+
+      expect(shownToast(copy.id).message).toBe(
+        `${readme} is now a read-only file because the page ${page} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device.`,
+      );
+    },
+  );
+
+  test('kept when its room ended and README became a stored file for another reason keeps the deleted-elsewhere message', () => {
+    setPageListCache({
+      pages: createTargetNamespace('document', [`${readme}.md`]),
+      pageExtensions: new Map([[`${readme}.md`, '.md']]),
+      assetPaths: new Set([readme]),
+      filePaths: new Set(),
+      storedFileReasons: new Map([[readme, 'not_text' as const]]),
+      folderPaths: new Set(['notes']),
+      pagesBySlug: new Map(),
+    });
+    const copy = copyOf('document-deleted', 'text');
+
+    showRecoveredEdit(scope, copy);
+
+    expect(shownToast(copy.id).message).toBe(
+      `Unsent edits to ${readme} were saved on this device because the document was deleted elsewhere.`,
+    );
   });
 
   test('kept while README is still listed as a text document keeps the changed-elsewhere message', () => {

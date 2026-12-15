@@ -85,7 +85,7 @@ export class SlideSourceApi implements SlideSourceReader {
     const { docRegistry, collaborationPersistence } = this.options.storage;
     const { readAssets } = this.options;
     const unchanged = (etag: string) => ifNoneMatchMatches(ifNoneMatch ?? null, etag);
-    const name = docRegistry.nameForId(documentId);
+    const name = docRegistry.pathForId(documentId);
     if (!name || isSystemDoc(name)) return;
     const cached = this.revisions.get(documentId);
     const stat = await collaborationPersistence.statStoredHeads?.([name]);

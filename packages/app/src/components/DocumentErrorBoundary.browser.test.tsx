@@ -161,11 +161,11 @@ describe('DocumentErrorBoundary', () => {
       }
       const provider = new HocuspocusProvider({
         url: 'ws://localhost:1/collab',
-        name: 'busy-project',
+        name: 'busy-project.md',
         autoConnect: false,
       });
       onTestFinished(() => provider.destroy());
-      const { recycle, ui } = capacityRefusedPage('busy-project', provider);
+      const { recycle, ui } = capacityRefusedPage('busy-project.md', provider);
       await act(async () => renderWithI18n(ui));
 
       const waiting = screen.getByRole('region', { name: 'Brain is at capacity' });
@@ -199,13 +199,13 @@ describe('DocumentErrorBoundary', () => {
       new CollaborationLifecycle(),
     );
     vi.spyOn(session.websocket, 'connect').mockResolvedValue();
-    const provider = session.createProvider({ name: 'busy-project' });
+    const provider = session.createProvider({ name: 'busy-project.md' });
     onTestFinished(() => {
       provider.destroy();
       session.dispose();
     });
     await act(async () => {});
-    const { recycle, ui } = capacityRefusedPage('busy-project', provider);
+    const { recycle, ui } = capacityRefusedPage('busy-project.md', provider);
     await act(async () => renderWithI18n(ui));
     const refusedAddress = provider.effectiveName;
 
@@ -228,17 +228,17 @@ describe('DocumentErrorBoundary', () => {
       new CollaborationLifecycle(),
     );
     vi.spyOn(session.websocket, 'connect').mockResolvedValue();
-    const provider = session.createProvider({ name: 'busy-project' });
+    const provider = session.createProvider({ name: 'busy-project.md' });
     onTestFinished(() => {
       provider.destroy();
       session.dispose();
     });
     await act(async () => {});
-    const { page } = capacityRefusedPage('busy-project', provider);
+    const { page } = capacityRefusedPage('busy-project.md', provider);
     function Pane({ mode, children }: { mode: 'visible' | 'hidden'; children: ReactNode }) {
       return (
         <Activity mode={mode}>
-          <DocumentErrorBoundary activeDocName="busy-project" onRecycle={vi.fn()}>
+          <DocumentErrorBoundary activeDocName="busy-project.md" onRecycle={vi.fn()}>
             {children}
           </DocumentErrorBoundary>
         </Activity>
@@ -274,18 +274,18 @@ describe('DocumentErrorBoundary', () => {
       new CollaborationLifecycle(),
     );
     vi.spyOn(session.websocket, 'connect').mockResolvedValue();
-    const provider = session.createProvider({ name: 'busy-project' });
+    const provider = session.createProvider({ name: 'busy-project.md' });
     onTestFinished(() => {
       provider.destroy();
       session.dispose();
     });
     await act(async () => {});
-    const { page } = capacityRefusedPage('busy-project', provider);
+    const { page } = capacityRefusedPage('busy-project.md', provider);
     function Pane({ selected, children }: { selected: boolean; children: ReactNode }) {
       return (
         <Activity mode={selected ? 'visible' : 'hidden'}>
           <DocumentErrorBoundary
-            activeDocName="busy-project"
+            activeDocName="busy-project.md"
             onRecycle={vi.fn()}
             canClaimFocus={selected}
           >
@@ -316,11 +316,11 @@ describe('DocumentErrorBoundary', () => {
   test('a page waiting for room is announced in the pane, announces its open, and hands focus on from Retry now', async () => {
     const provider = new HocuspocusProvider({
       url: 'ws://localhost:1/collab',
-      name: 'notes/busy-project',
+      name: 'notes/busy-project.md',
       autoConnect: false,
     });
     onTestFinished(() => provider.destroy());
-    const { page } = capacityRefusedPage('notes/busy-project', provider);
+    const { page } = capacityRefusedPage('notes/busy-project.md', provider);
     const leave = vi.fn();
     function Pane() {
       const [announcement, announce] = useAnnouncement();
@@ -328,7 +328,7 @@ describe('DocumentErrorBoundary', () => {
         <>
           <LiveAnnouncement announcement={announcement} slot="test-pane-announcement" />
           <DocumentErrorBoundary
-            activeDocName="notes/busy-project"
+            activeDocName="notes/busy-project.md"
             onRecycle={vi.fn()}
             announce={announce}
             onFallbackLeave={leave}
@@ -357,11 +357,11 @@ describe('DocumentErrorBoundary', () => {
   test('a page that opened while its pane was hidden announces the open, not the wait, when shown again', async () => {
     const provider = new HocuspocusProvider({
       url: 'ws://localhost:1/collab',
-      name: 'notes/busy-project',
+      name: 'notes/busy-project.md',
       autoConnect: false,
     });
     onTestFinished(() => provider.destroy());
-    const { page } = capacityRefusedPage('notes/busy-project', provider);
+    const { page } = capacityRefusedPage('notes/busy-project.md', provider);
     function Pane({ mode, children }: { mode: 'visible' | 'hidden'; children: ReactNode }) {
       const [announcement, announce] = useAnnouncement();
       return (
@@ -369,7 +369,7 @@ describe('DocumentErrorBoundary', () => {
           <LiveAnnouncement announcement={announcement} slot="test-pane-announcement" />
           <Activity mode={mode}>
             <DocumentErrorBoundary
-              activeDocName="notes/busy-project"
+              activeDocName="notes/busy-project.md"
               onRecycle={vi.fn()}
               announce={announce}
             >
@@ -398,11 +398,11 @@ describe('DocumentErrorBoundary', () => {
   test('a page that opened while its pane was hidden but lost its connection before being shown does not announce an open', async () => {
     const provider = new HocuspocusProvider({
       url: 'ws://localhost:1/collab',
-      name: 'notes/busy-project',
+      name: 'notes/busy-project.md',
       autoConnect: false,
     });
     onTestFinished(() => provider.destroy());
-    const { page } = capacityRefusedPage('notes/busy-project', provider);
+    const { page } = capacityRefusedPage('notes/busy-project.md', provider);
     function Pane({ mode, children }: { mode: 'visible' | 'hidden'; children: ReactNode }) {
       const [announcement, announce] = useAnnouncement();
       return (
@@ -410,7 +410,7 @@ describe('DocumentErrorBoundary', () => {
           <LiveAnnouncement announcement={announcement} slot="test-pane-announcement" />
           <Activity mode={mode}>
             <DocumentErrorBoundary
-              activeDocName="notes/busy-project"
+              activeDocName="notes/busy-project.md"
               onRecycle={vi.fn()}
               announce={announce}
             >
@@ -441,11 +441,11 @@ describe('DocumentErrorBoundary', () => {
   test('a refusal in a pane the person is not using leaves their focus where it is', async () => {
     const provider = new HocuspocusProvider({
       url: 'ws://localhost:1/collab',
-      name: 'busy-project',
+      name: 'busy-project.md',
       autoConnect: false,
     });
     onTestFinished(() => provider.destroy());
-    const { page } = capacityRefusedPage('busy-project', provider);
+    const { page } = capacityRefusedPage('busy-project.md', provider);
     await act(async () =>
       renderWithI18n(
         <>
@@ -456,7 +456,7 @@ describe('DocumentErrorBoundary', () => {
             tabIndex={-1}
           />
           <DocumentErrorBoundary
-            activeDocName="busy-project"
+            activeDocName="busy-project.md"
             onRecycle={vi.fn()}
             canClaimFocus={false}
           >
@@ -487,7 +487,7 @@ describe('DocumentErrorBoundary', () => {
           busy-project
         </div>
         <DocumentErrorBoundary
-          activeDocName="busy-project"
+          activeDocName="busy-project.md"
           onRecycle={vi.fn()}
           canClaimFocus={selected}
         >
@@ -500,7 +500,7 @@ describe('DocumentErrorBoundary', () => {
   test('a refusal in the selected pane leaves focus on the control the person moved to', async () => {
     const provider = new HocuspocusProvider({
       url: 'ws://localhost:1/collab',
-      name: 'busy-project',
+      name: 'busy-project.md',
       autoConnect: false,
     });
     onTestFinished(() => provider.destroy());
@@ -510,7 +510,7 @@ describe('DocumentErrorBoundary', () => {
     const filesRow = screen.getByTestId('files-row');
     filesRow.focus();
 
-    const { page } = capacityRefusedPage('busy-project', provider);
+    const { page } = capacityRefusedPage('busy-project.md', provider);
     await act(async () => view.rerender(<FilesAndPane selected>{page}</FilesAndPane>));
 
     expect(screen.getByRole('region', { name: 'Brain is at capacity' })).toBeTruthy();
@@ -520,11 +520,11 @@ describe('DocumentErrorBoundary', () => {
   test('selecting a pane already waiting for room leaves focus on the control the person is on', async () => {
     const provider = new HocuspocusProvider({
       url: 'ws://localhost:1/collab',
-      name: 'busy-project',
+      name: 'busy-project.md',
       autoConnect: false,
     });
     onTestFinished(() => provider.destroy());
-    const { page } = capacityRefusedPage('busy-project', provider);
+    const { page } = capacityRefusedPage('busy-project.md', provider);
     const view = await act(async () =>
       renderWithI18n(<FilesAndPane selected={false}>{page}</FilesAndPane>),
     );
@@ -838,27 +838,27 @@ describe('document connection recovery', () => {
   test('a page refused for capacity on reconnect waits for room and opens once a retry gets it, with no second recycle', async () => {
     const provider = new HocuspocusProvider({
       url: 'ws://localhost:1/collab',
-      name: 'busy-project',
+      name: 'busy-project.md',
       autoConnect: false,
     });
     onTestFinished(() => provider.destroy());
     onTestFinished(() => syncPromiseModule.__resetSyncPromiseCache());
-    syncPromiseModule.trackSyncFailure('busy-project', provider);
+    syncPromiseModule.trackSyncFailure('busy-project.md', provider);
     function ReconnectingDocument() {
-      if (shouldThrow) throw new PreSyncDisconnectError('busy-project', 'none');
+      if (shouldThrow) throw new PreSyncDisconnectError('busy-project.md', 'none');
       return (
-        <DocumentBoundary docName="busy-project" provider={provider}>
+        <DocumentBoundary docName="busy-project.md" provider={provider}>
           <span data-testid="recovered-document">Loaded</span>
         </DocumentBoundary>
       );
     }
     const recycle = vi.fn(() => {
-      const syncing = syncPromiseModule.syncPromise('busy-project', provider);
+      const syncing = syncPromiseModule.syncPromise('busy-project.md', provider);
       provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
       return syncing;
     });
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="busy-project" onRecycle={recycle}>
+      <DocumentErrorBoundary activeDocName="busy-project.md" onRecycle={recycle}>
         <Suspense fallback={<span>Loading</span>}>
           <ReconnectingDocument />
         </Suspense>

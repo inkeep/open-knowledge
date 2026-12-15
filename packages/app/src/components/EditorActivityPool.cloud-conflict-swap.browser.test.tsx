@@ -67,13 +67,13 @@ function issued<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('a fixture value was refused');
   return value;
 }
-const DOC = 'docs/notes';
+const DOC = 'docs/notes.md';
 
 function stuckConflict(docName: string): CloudFolderStuckDoc {
   return {
     incidentId: `incident-${docName}`,
     docName,
-    relPath: `${docName}.md`,
+    relPath: docName,
     reason: 'conflict',
     owner: 'user',
     shape: 'both-modified',
@@ -183,12 +183,12 @@ describe('ActivityEntry in a cloud window', () => {
 
     await act(async () => answer(folderState([stuckConflict(DOC)])));
 
-    expect((await screen.findByTestId('diff-view')).textContent).toBe(`${DOC}.md`);
+    expect((await screen.findByTestId('diff-view')).textContent).toBe(DOC);
     expect(screen.queryByTestId('tiptap-editor')).toBeNull();
   });
 
   test('a conflict on another page leaves this page on its editor', async () => {
-    installCloudWindow(Promise.resolve(folderState([stuckConflict('other/doc')])));
+    installCloudWindow(Promise.resolve(folderState([stuckConflict('other/doc.md')])));
     mountPool();
 
     await waitFor(() => expect(cloudFolderStateIsRead(BRAIN_URL)).toBe(true));

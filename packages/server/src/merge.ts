@@ -1,5 +1,4 @@
 import { isEditableTextDoc, isExcalidrawDoc, isMermaidDoc, isSystemDoc } from './cc1-broadcast.ts';
-import { localDocExtensions } from './local-doc-extensions.ts';
 import { containsConflictMarkers, MAX_LCS_CELLS, type ReconcileInput } from './reconciliation.ts';
 
 export {
@@ -68,7 +67,7 @@ export function reconcile(input: ReconcileInput): ReconcileOutcome {
     isSystemDoc(input.docName) ||
     isMermaidDoc(input.docName) ||
     isExcalidrawDoc(input.docName) ||
-    isEditableTextDoc(localDocExtensions, input.docName)
+    isEditableTextDoc(input.docName)
   )
     return { kind: 'noop' };
   return mergeMarkdownBlocks(input);

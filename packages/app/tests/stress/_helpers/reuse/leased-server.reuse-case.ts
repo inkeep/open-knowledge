@@ -9,9 +9,9 @@ import { CASE_SERVER_ANNOTATION } from './reuse-run.test-helper.ts';
 import { connectLeaseClient } from './supervisor-socket.ts';
 
 const STORAGE_PROBE_KEY = 'ok-reuse-probe';
-const CREATED_PAGE = 'reuse-created';
-const CREATED_FOLDER_PAGE = 'sidebar-folder/reuse-created-inside';
-const NESTED_FIXTURE = 'sidebar-folder/nested-doc';
+const CREATED_PAGE = 'reuse-created.md';
+const CREATED_FOLDER_PAGE = 'sidebar-folder/reuse-created-inside.md';
+const NESTED_FIXTURE = 'sidebar-folder/nested-doc.md';
 const BRAIN_SETTINGS_FILE = ['.openknowledge', 'config.yml'] as const;
 const leavesStateTest = test.extend({
   workerContent: async ({ workerServer: _server }, use) => {
@@ -19,7 +19,7 @@ const leavesStateTest = test.extend({
   },
 });
 
-function pageDocNames(server: WorkerServer): Promise<string[]> {
+function listedDocumentPaths(server: WorkerServer): Promise<string[]> {
   return readListedDocumentNames(server.baseURL);
 }
 
@@ -42,20 +42,20 @@ leavesStateTest(
     });
     expect(brainSettingsChange.status).toBe(200);
     expect(existsSync(join(workerServer.contentDir, ...BRAIN_SETTINGS_FILE))).toBe(true);
-    await api.createPage(`${CREATED_PAGE}.md`);
+    await api.createPage(CREATED_PAGE);
     await api.writeAsAgent(CREATED_PAGE, '# left by an earlier run\n', {
       agentId: 'reuse-probe',
       agentName: 'Reuse probe',
     });
-    await api.replaceDoc('test-doc', 'edited by an earlier run\n');
-    await api.createPage(`${CREATED_FOLDER_PAGE}.md`);
+    await api.replaceDoc('test-doc.md', 'edited by an earlier run\n');
+    await api.createPage(CREATED_FOLDER_PAGE);
     await api.replaceDoc(NESTED_FIXTURE, 'edited by an earlier run\n');
     await page.goto(`${workerServer.baseURL}/`);
     await page.evaluate(
       (key) => localStorage.setItem(key, 'from an earlier run'),
       STORAGE_PROBE_KEY,
     );
-    expect(await pageDocNames(workerServer)).toEqual(
+    expect(await listedDocumentPaths(workerServer)).toEqual(
       expect.arrayContaining([CREATED_PAGE, CREATED_FOLDER_PAGE]),
     );
   },
@@ -76,15 +76,15 @@ test('a later run finds none of an earlier run’s settings, content or browser 
     Object.values(brainSettings.settings).map(({ source }) => source),
     'brain settings',
   ).toEqual(['default', 'default']);
-  const pages = await pageDocNames(workerServer);
+  const pages = await listedDocumentPaths(workerServer);
   expect(pages).toContain(NESTED_FIXTURE);
   expect(pages).not.toContain(CREATED_PAGE);
   expect(pages).not.toContain(CREATED_FOLDER_PAGE);
   await page.goto(`${workerServer.baseURL}/`);
   await expect(page.getByRole('treeitem', { name: 'test-doc.md', exact: true })).toBeVisible();
-  await expect(page.getByRole('treeitem', { name: `${CREATED_PAGE}.md` })).toHaveCount(0);
+  await expect(page.getByRole('treeitem', { name: CREATED_PAGE })).toHaveCount(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_PROBE_KEY)).toBeNull();
-  for (const path of ['test-doc.md', `${NESTED_FIXTURE}.md`]) {
+  for (const path of ['test-doc.md', NESTED_FIXTURE]) {
     const response = await fetch(documentContentUrl(path, workerServer.baseURL), {
       headers: { 'openknowledge-connection-type': 'browser' },
     });

@@ -15,8 +15,14 @@ export * from './asset-links.ts';
 
 export const RenamedDocMappingSchema = z
   .object({
-    fromDocName: z.string().min(1).meta({ description: 'Document name before the rename.' }),
-    toDocName: z.string().min(1).meta({ description: 'Document name after the rename.' }),
+    fromPath: z
+      .string()
+      .min(1)
+      .meta({ description: 'Full document path before the rename, including the file extension.' }),
+    toPath: z
+      .string()
+      .min(1)
+      .meta({ description: 'Full document path after the rename, including the file extension.' }),
   })
   .loose();
 export type RenamedDocMapping = z.infer<typeof RenamedDocMappingSchema>;
@@ -45,7 +51,7 @@ export const CreatePageSuccessSchema = z
   .object({
     docName: z.string().min(1).meta({
       description:
-        'Path of the new document relative to the brain root. Markdown document names omit the file extension. Text documents keep it.',
+        'Path of the new document relative to the brain root, including the file extension.',
     }),
   })
   .loose();
@@ -202,7 +208,9 @@ export function normalizeMoveReceipt(receipt: unknown): unknown {
 
 const RewriteSkippedPageSchema = z
   .object({
-    docName: z.string().min(1).meta({ description: 'Name of the document left unchanged.' }),
+    path: z.string().min(1).meta({
+      description: 'Full path of the document left unchanged, including the file extension.',
+    }),
     reason: z.enum(SKIPPED_LINK_PAGE_REASONS).meta({
       description:
         "Why OpenKnowledge skipped this document.\n\n- `unreadable` means OpenKnowledge couldn't read the document.\n- `changing` means the document kept changing during the move.\n- `too_large` means updating the links would exceed the page size limit.\n- `rewrite_failed` means the link update failed.",
@@ -232,7 +240,7 @@ export type LinksNotRewritten = z.infer<typeof LinksNotRewrittenSchema>;
 export const RenamePathSuccessSchema = z
   .object({
     renamed: z.array(RenamedDocMappingSchema).meta({
-      description: 'Old and new names of each document that moved.',
+      description: 'Old and new paths of each document that moved, including file extensions.',
     }),
     renamedAssets: z.array(RenamedAssetMappingSchema).meta({
       description: 'Old and new paths of each asset that moved.',

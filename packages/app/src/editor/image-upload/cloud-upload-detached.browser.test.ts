@@ -19,7 +19,7 @@ import {
   UPLOAD_REFUSAL_CASES,
 } from './upload-refusal-cases.test-helper.ts';
 
-const BRAIN_PAGE = '/projects/12345678-1234-4234-8234-123456789012#/docs/note';
+const BRAIN_PAGE = '/projects/12345678-1234-4234-8234-123456789012#/docs/note.md';
 
 let previousUrl = '';
 let editor: Editor | null = null;
@@ -62,7 +62,7 @@ function mountPage(): Editor {
     ],
     content: '<p>body</p>',
   });
-  setEditorDocName(mounted, 'docs/note');
+  setEditorDocName(mounted, 'docs/note.md');
   return mounted;
 }
 

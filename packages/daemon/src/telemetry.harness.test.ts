@@ -115,7 +115,7 @@ describe('composed edit-propagation trace chain', () => {
     const content = '# OTel move\n\nmoved on disk\n';
     writeFileSync(join(folder, `${doc}-a.md`), content, 'utf-8');
     const coordinator = await startCoordinator('otelmv', { watchFolder: false });
-    await pollUntil(() => getServerState(server, `${doc}-a`)?.ytext.toString() === content);
+    await pollUntil(() => getServerState(server, `${doc}-a.md`)?.ytext.toString() === content);
     await coordinator.handleBatch([]);
 
     renameSync(join(folder, `${doc}-a.md`), join(folder, `${doc}-b.md`));
@@ -123,7 +123,7 @@ describe('composed edit-propagation trace chain', () => {
       { kind: 'add', relPath: `${doc}-b.md`, absPath: join(folder, `${doc}-b.md`), content },
     ]);
 
-    const op = spansFor('daemon.op', `${doc}-b`)[0];
+    const op = spansFor('daemon.op', `${doc}-b.md`)[0];
     expect(op?.attributes['op.kind']).toBe('rename');
     expect(op?.attributes['rename.origin']).toBe('vacated');
     expect(op?.attributes['rename.match']).toBe('inode');
@@ -134,7 +134,7 @@ describe('composed edit-propagation trace chain', () => {
     const coordinator = await startCoordinator('otelsearch', { watchFolder: false });
     const content = '# OTel search\n\nmoved before its add arrived\n';
     writeFileSync(join(folder, `${doc}-a.md`), content, 'utf-8');
-    await pollUntil(() => getServerState(server, `${doc}-a`)?.ytext.toString() === content);
+    await pollUntil(() => getServerState(server, `${doc}-a.md`)?.ytext.toString() === content);
     await coordinator.handleBatch([]);
 
     renameSync(join(folder, `${doc}-a.md`), join(folder, `${doc}-b.md`));
@@ -142,7 +142,7 @@ describe('composed edit-propagation trace chain', () => {
       { kind: 'unlink', relPath: `${doc}-a.md`, absPath: join(folder, `${doc}-a.md`) },
     ]);
 
-    expect(spansFor('daemon.op', `${doc}-b`)[0]?.attributes).toMatchObject({
+    expect(spansFor('daemon.op', `${doc}-b.md`)[0]?.attributes).toMatchObject({
       'op.kind': 'rename',
       'rename.origin': 'moved-destination',
       'rename.match': 'inode',
@@ -181,8 +181,8 @@ describe('composed edit-propagation trace chain', () => {
         });
         await pollUntil(
           () =>
-            getServerState(server, `${dir}/one`)?.ytext.toString() === '# One\n' &&
-            getServerState(server, `${dir}/two`)?.ytext.toString() === '# Two\n',
+            getServerState(server, `${dir}/one.md`)?.ytext.toString() === '# One\n' &&
+            getServerState(server, `${dir}/two.md`)?.ytext.toString() === '# Two\n',
         );
       } finally {
         chmodSync(join(folder, dir, 'locked.md'), 0o644);
@@ -210,8 +210,8 @@ describe('composed edit-propagation trace chain', () => {
     });
     await pollUntil(
       () =>
-        getServerState(server, `${dir}/one`)?.ytext.toString() === '# One\n' &&
-        getServerState(server, `${dir}/two`)?.ytext.toString() === '# Two\n',
+        getServerState(server, `${dir}/one.md`)?.ytext.toString() === '# One\n' &&
+        getServerState(server, `${dir}/two.md`)?.ytext.toString() === '# Two\n',
     );
 
     await coordinator.handleBatch([{ kind: 'addDir', relPath: dir, absPath: join(folder, dir) }]);
@@ -223,8 +223,8 @@ describe('composed edit-propagation trace chain', () => {
   });
 
   test('intake counts the daemon’s own writes and a stale unlink of its file as echoes, never a same-text replacement', async () => {
-    const doc = `otelecho-${crypto.randomUUID()}`;
-    const relPath = `${doc}.md`;
+    const doc = `otelecho-${crypto.randomUUID()}.md`;
+    const relPath = doc;
     const content = '# OTel echo\n\nwritten by the daemon\n';
     writeFileSync(join(server.contentDir, relPath), content, 'utf-8');
     await awaitFileWatcherIndexed(server, doc);
@@ -233,8 +233,8 @@ describe('composed edit-propagation trace chain', () => {
     await coordinator.bindExisting(doc, relPath);
     const abs = join(folder, relPath);
     await pollUntil(() => existsSync(abs) && readFileSync(abs, 'utf-8') === content);
-    const userDoc = `otelecho-user-${crypto.randomUUID()}`;
-    const userRelPath = `${userDoc}.md`;
+    const userDoc = `otelecho-user-${crypto.randomUUID()}.md`;
+    const userRelPath = userDoc;
     const userContent = '# OTel echo\n\nreplaced by the user with the same text\n';
     writeFileSync(join(server.contentDir, userRelPath), userContent, 'utf-8');
     await awaitFileWatcherIndexed(server, userDoc);
@@ -262,11 +262,11 @@ describe('composed edit-propagation trace chain', () => {
   });
 
   test('a disk create yields the full stitched up-sync chain', async () => {
-    const doc = `otelup-${crypto.randomUUID()}`;
+    const doc = `otelup-${crypto.randomUUID()}.md`;
     await startCoordinator('otelup');
 
     const content = '# OTel up\n\nborn on disk\n';
-    writeFileSync(join(folder, `${doc}.md`), content, 'utf-8');
+    writeFileSync(join(folder, doc), content, 'utf-8');
     await pollUntil(() => getServerState(server, doc)?.ytext.toString() === content);
 
     await pollUntil(() => spansFor('daemon.op', doc).length > 0);
@@ -313,15 +313,15 @@ describe('composed edit-propagation trace chain', () => {
   });
 
   test('a server edit yields the down-sync chain to the file', async () => {
-    const doc = `oteldown-${crypto.randomUUID()}`;
+    const doc = `oteldown-${crypto.randomUUID()}.md`;
     const initial = '# OTel down\n\nseed\n';
-    writeFileSync(join(server.contentDir, `${doc}.md`), initial, 'utf-8');
+    writeFileSync(join(server.contentDir, doc), initial, 'utf-8');
 
     const coordinator = await startCoordinator('oteldown');
     await coordinator.initialScanSettled;
-    await coordinator.bindExisting(doc, `${doc}.md`);
+    await coordinator.bindExisting(doc, doc);
     await pollUntil(() => {
-      const abs = join(folder, `${doc}.md`);
+      const abs = join(folder, doc);
       return existsSync(abs) && readFileSync(abs, 'utf-8') === initial;
     });
     exporter.reset();
@@ -334,7 +334,7 @@ describe('composed edit-propagation trace chain', () => {
       client.ytext.insert(0, edited);
     });
     await pollUntil(() => {
-      const abs = join(folder, `${doc}.md`);
+      const abs = join(folder, doc);
       return existsSync(abs) && readFileSync(abs, 'utf-8') === edited;
     });
 

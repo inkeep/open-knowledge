@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import { resolveUploadFolder, resolveUploadPlacement } from './policy.ts';
 
-const parentDocName = 'notes/trips/report';
+const parentDocName = 'notes/trips/report.md';
 
 describe('a named upload folder', () => {
   test.each([
@@ -50,9 +50,9 @@ describe('the attachment folder setting resolves to a folder with no empty segme
     ['./{{filename}}', 'notes/plan'],
     ['./', 'notes'],
   ])(
-    'the setting %j places uploads for a page in %j whether or not its name carries an extension',
+    'the setting %j places uploads for a page in %j whichever Markdown extension it carries',
     (attachmentFolderPath, folder) => {
-      for (const page of ['notes/plan', 'notes/plan.md', 'notes/plan.mdx']) {
+      for (const page of ['notes/plan.md', 'notes/plan.mdx', 'notes/plan.MD']) {
         expect(resolveUploadFolder({ parentDocName: page, attachmentFolderPath }), page).toBe(
           folder,
         );
@@ -64,11 +64,22 @@ describe('the attachment folder setting resolves to a folder with no empty segme
     ['guides/Next.js', 'guides/Next.js.assets'],
     ['notes/v1.2', 'notes/v1.2.assets'],
     ['logs/Release.log', 'logs/Release.log.assets'],
+  ])('under the default setting the dotted page %j places uploads in %j', (page, folder) => {
+    expect(resolveUploadFolder({ parentDocName: `${page}.md` })).toBe(folder);
+  });
+
+  test.each([
+    ['notes/plan', 'notes'],
+    ['guides/Next.js', 'guides'],
+    ['logs/Release.log', 'logs'],
+    ['config.yaml', ''],
   ])(
-    'under the default setting the dotted page %j places uploads in %j with or without its extension',
-    (page, folder) => {
-      expect(resolveUploadFolder({ parentDocName: page })).toBe(folder);
-      expect(resolveUploadFolder({ parentDocName: `${page}.md` })).toBe(folder);
+    'the parent %j is taken as written, with no Markdown extension assumed, so its uploads land beside it in %j',
+    (parent, folder) => {
+      expect(resolveUploadFolder({ parentDocName: parent })).toBe(folder);
+      expect(
+        resolveUploadFolder({ parentDocName: parent, attachmentFolderPath: './{{filename}}' }),
+      ).toBe(folder);
     },
   );
 
@@ -99,7 +110,10 @@ describe('the attachment folder setting resolves to a folder with no empty segme
 
   test('an absolute page path stays absolute, so it cannot pass as a folder inside the project', () => {
     expect(
-      resolveUploadFolder({ parentDocName: '/private/outside/page', attachmentFolderPath: './' }),
+      resolveUploadFolder({
+        parentDocName: '/private/outside/page.md',
+        attachmentFolderPath: './',
+      }),
     ).toBe('/private/outside');
   });
 

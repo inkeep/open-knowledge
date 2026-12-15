@@ -160,7 +160,7 @@ describe('the create lane against the real server', () => {
 
   async function cloudHas(docName: string): Promise<boolean> {
     const response = await globalThis.fetch(
-      `${server.baseUrl}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+      `${server.baseUrl}/v1/brains/local/documents/content?${new URLSearchParams({ path: docName })}`,
       { headers: { 'openknowledge-connection-type': 'cli' } },
     );
     await response.body?.cancel();
@@ -218,8 +218,8 @@ describe('the create lane against the real server', () => {
 
   test('a bound page that grows past the page line stays a page, keeps its cloud text and lists the page line', async () => {
     const prefix = `grown-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-doc`;
-    const relPath = `${docName}.md`;
+    const docName = `${prefix}-doc.md`;
+    const relPath = docName;
     const rig = await startRig(prefix, globalThis.fetch);
     await rig.coordinator.initialScanSettled;
 
@@ -284,7 +284,7 @@ describe('the create lane against the real server', () => {
     expect(sent()).toBe(1);
     await rig.coordinator.settled;
 
-    expect(await rig.coordinator.retryDoc(`${prefix}-template`)).toEqual({ ok: true });
+    expect(await rig.coordinator.retryDoc(`${prefix}-template.md`)).toEqual({ ok: true });
     await awaitInventoryTicks(rig, 5);
 
     expect(sent()).toBe(2);
@@ -316,7 +316,7 @@ describe('the create lane against the real server', () => {
       reentered = rig.coordinator.safety.phase === 'settling';
     });
 
-    expect(await rig.coordinator.retryDoc(`${prefix}-template`)).toEqual({ ok: true });
+    expect(await rig.coordinator.retryDoc(`${prefix}-template.md`)).toEqual({ ok: true });
     expect(reentered).toBe(true);
     await awaitInventoryTicks(rig, 5);
     expect(sent()).toBe(2);
@@ -353,7 +353,7 @@ describe('the create lane against the real server', () => {
     });
     onTestFinished(() => spy.mockRestore());
 
-    expect(await rig.coordinator.retryDoc(`${prefix}-template`)).toEqual({ ok: true });
+    expect(await rig.coordinator.retryDoc(`${prefix}-template.md`)).toEqual({ ok: true });
     expect(touchedWhileAdmitting).toBe(true);
     await awaitInventoryTicks(rig, 5);
     expect(sent()).toBe(2);
@@ -366,7 +366,7 @@ describe('the create lane against the real server', () => {
     const prefix = `cleared-${crypto.randomUUID().slice(0, 8)}`;
     const relPath = `${prefix}-template.md`;
     const absPath = join(folder, relPath);
-    const docName = `${prefix}-template`;
+    const docName = `${prefix}-template.md`;
     const rig = await startRig(prefix, rejecting(relPath));
     await rig.coordinator.initialScanSettled;
 
@@ -418,7 +418,7 @@ describe('the create lane against the real server', () => {
       { kind: 'change', relPath, absPath, content: '# Template\n' },
     ]);
     expect(rig.coordinator.safety.phase).toBe('settling');
-    const retried = rig.coordinator.retryDoc(`${prefix}-template`);
+    const retried = rig.coordinator.retryDoc(`${prefix}-template.md`);
     const started = Date.now();
     const [answer] = await Promise.all([retried, rig.coordinator.stop()]);
 
@@ -455,7 +455,7 @@ describe('the create lane against the real server', () => {
     expect(rig.coordinator.safety.phase).toBe('settling');
 
     const started = Date.now();
-    const answer = await rig.coordinator.retryDoc(`${prefix}-template`);
+    const answer = await rig.coordinator.retryDoc(`${prefix}-template.md`);
     answered = true;
     expect(Date.now() - started).toBeGreaterThanOrEqual(10_000);
     expect(answer).toEqual({
@@ -482,7 +482,7 @@ describe('the create lane against the real server', () => {
       emit: () => {},
       reachable: () => true,
     }).mark({
-      docId: `${prefix}/.openknowledge/skills/notes/SKILL`,
+      docId: relPath,
       relPath,
       reason: 'cloud-rejected',
       owner: 'system',
@@ -499,8 +499,8 @@ describe('the create lane against the real server', () => {
 
   test('a first bind that fails after create-page succeeded resumes the upload instead of raising a conflict (PRD-8791)', async () => {
     const prefix = `firstbind-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
-    const relPath = `${docName}.md`;
+    const docName = `${prefix}-note.md`;
+    const relPath = docName;
     const body = '# New page\n\nwritten before the first bind failed\n';
     let created = false;
     let severed = 0;
@@ -533,8 +533,8 @@ describe('the create lane against the real server', () => {
 
   test('deleting a new page whose first bind failed removes the empty cloud page instead of orphaning it', async () => {
     const prefix = `orphan-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
-    const relPath = `${docName}.md`;
+    const docName = `${prefix}-note.md`;
+    const relPath = docName;
     let created = false;
     let severing = true;
     let severed = 0;
@@ -566,8 +566,8 @@ describe('the create lane against the real server', () => {
 
   test('deleting a new page while the heal pass re-binds it removes the cloud page instead of restoring the file', async () => {
     const prefix = `orphan-heal-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-note`;
-    const relPath = `${docName}.md`;
+    const docName = `${prefix}-note.md`;
+    const relPath = docName;
     const existenceCheck = `/documents/lookup?${new URLSearchParams({ path: relPath })}`;
     let phase: 'creating' | 'severing' | 'deleting-on-bind' | 'open' = 'creating';
     let severed = 0;

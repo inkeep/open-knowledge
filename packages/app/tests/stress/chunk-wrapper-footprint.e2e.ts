@@ -627,7 +627,7 @@ for (const { order, editFirst } of [
       );
       try {
         const initial = await capture.evaluate(({ initial }) => initial);
-        expect(initial.documentName).toBe(docName);
+        expect(initial.documentName).toBe(`${docName}.md`);
         expect(initial.providerSynced).toBe(true);
         expect(initial.source).toMatchObject({
           connected: true,
@@ -666,7 +666,7 @@ for (const { order, editFirst } of [
           contentType: 'application/json',
         });
         expect(peerEdit.inserted).toBe(true);
-        expect(peerEdit.documentName).toBe(docName);
+        expect(peerEdit.documentName).toBe(`${docName}.md`);
         expect(peerEdit.providerSynced).toBe(true);
         expect(peerEdit.clientId).not.toBe(initial.clientId);
         expect(peerEdit.documentText).toEqual([

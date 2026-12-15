@@ -30,7 +30,7 @@ async function gotoSynced(page: Page, hash: string): Promise<void> {
 
 async function keptCopiesOfUntitled(): Promise<string[]> {
   const names = (await indexedDB.databases()).flatMap(({ name }) =>
-    name?.endsWith(':recovered-edits-v1') === true ? [name] : [],
+    name?.endsWith(':recovered-edits-v2') === true ? [name] : [],
   );
   const kept: string[] = [];
   for (const name of names) {
@@ -48,7 +48,7 @@ async function keptCopiesOfUntitled(): Promise<string[]> {
         request.onerror = () => reject(request.error);
       });
       for (const row of rows)
-        if (row.docName === 'untitled' && row.resume !== undefined) kept.push(row.markdown);
+        if (row.docName === 'untitled.md' && row.resume !== undefined) kept.push(row.markdown);
     }
     db.close();
   }
@@ -72,8 +72,8 @@ test.describe('new-item shortcut fast path', () => {
     page,
     workerServer,
   }) => {
-    await deleteBrainPath(workerServer.baseURL, 'file', 'untitled');
-    await deleteBrainPath(workerServer.baseURL, 'file', 'untitled-2');
+    await deleteBrainPath(workerServer.baseURL, 'file', 'untitled.md');
+    await deleteBrainPath(workerServer.baseURL, 'file', 'untitled-2.md');
     await gotoSynced(page, '/#/test-doc.md');
 
     await pressNewItemShortcut(page);
@@ -109,8 +109,8 @@ test.describe('new-item shortcut fast path', () => {
       )
       .toBe(true);
 
-    await deleteBrainPath(workerServer.baseURL, 'file', 'untitled');
-    await deleteBrainPath(workerServer.baseURL, 'file', 'untitled-2');
+    await deleteBrainPath(workerServer.baseURL, 'file', 'untitled.md');
+    await deleteBrainPath(workerServer.baseURL, 'file', 'untitled-2.md');
   });
 
   test('opens the new page before its create answers and saves what was typed once it lands', async ({
@@ -152,7 +152,7 @@ test.describe('new-item shortcut fast path', () => {
         .toBe('Typed before the create answered\n');
       await expect(savingDot(page)).toHaveCount(0, { timeout: 15_000 });
       expect(page.url()).toMatch(/#\/untitled\.md$/);
-    }, [() => deleteBrainPath(workerServer.baseURL, 'file', 'untitled')]);
+    }, [() => deleteBrainPath(workerServer.baseURL, 'file', 'untitled.md')]);
   });
 
   test('a fast create whose name was taken moves the open page to the next free name', async ({
@@ -194,7 +194,7 @@ test.describe('new-item shortcut fast path', () => {
         timeout: 10_000,
       });
       await expect(
-        page.locator('[data-ok-activity-host="untitled-2"] .ProseMirror:focus'),
+        page.locator('[data-ok-activity-host="untitled-2.md"] .ProseMirror:focus'),
       ).toHaveText('Kept under the free name', { timeout: 10_000 });
       await page.keyboard.type(' and after');
       expect(duplicateStatus).toBe(409);
@@ -206,9 +206,9 @@ test.describe('new-item shortcut fast path', () => {
         .toBe('Kept under the free name and after\n');
       expect(readIfPresent(join(workerServer.contentDir, 'untitled.md'))).toBeNull();
     }, [
-      () => deleteBrainPath(workerServer.baseURL, 'file', 'untitled'),
-      () => deleteBrainPath(workerServer.baseURL, 'file', taken),
-      () => deleteBrainPath(workerServer.baseURL, 'file', 'untitled-2'),
+      () => deleteBrainPath(workerServer.baseURL, 'file', 'untitled.md'),
+      () => deleteBrainPath(workerServer.baseURL, 'file', `${taken}.md`),
+      () => deleteBrainPath(workerServer.baseURL, 'file', 'untitled-2.md'),
     ]);
   });
 
@@ -277,17 +277,16 @@ test.describe('new-item shortcut fast path', () => {
       expect(keys[1]).toBe(keys[0]);
       expect(createsSent).toEqual([keys[0], keys[0]]);
       expect(readIfPresent(join(workerServer.contentDir, 'untitled-2.md'))).toBeNull();
-      await expect(reopened.locator('[data-ok-activity-host="untitled"] .ProseMirror')).toHaveText(
-        'Typed before the crash',
-        { timeout: 10_000 },
-      );
+      await expect(
+        reopened.locator('[data-ok-activity-host="untitled.md"] .ProseMirror'),
+      ).toHaveText('Typed before the crash', { timeout: 10_000 });
       await expect
         .poll(() => reopened.evaluate(keptCopiesOfUntitled), { timeout: 15_000 })
         .toEqual([]);
       await reopened.close();
     }, [
-      () => deleteBrainPath(workerServer.baseURL, 'file', 'untitled'),
-      () => deleteBrainPath(workerServer.baseURL, 'file', 'untitled-2'),
+      () => deleteBrainPath(workerServer.baseURL, 'file', 'untitled.md'),
+      () => deleteBrainPath(workerServer.baseURL, 'file', 'untitled-2.md'),
     ]);
   });
 });

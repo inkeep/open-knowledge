@@ -151,11 +151,7 @@ export function buildTrashConfirmCopyWeb(
       const realName = through.realPath.slice(through.realPath.lastIndexOf('/') + 1);
       const realTarget: FileTreeTarget = { ...only, path: through.realPath, name: realName };
       const shownPath = escapeNameForDisplay(
-        only.kind === 'folder'
-          ? `${through.realPath}/`
-          : only.kind === 'file'
-            ? `${through.realPath}${only.docExt ?? '.md'}`
-            : through.realPath,
+        only.kind === 'folder' ? `${through.realPath}/` : through.realPath,
       );
       const linkPath = escapeNameForDisplay(through.linkPath);
       return {
@@ -248,11 +244,7 @@ function ordinaryWebCopy(
   }
   const folderName = escapeNameForDisplay(primary.name);
   const itemName = escapeNameForDisplay(
-    primary.kind === 'folder'
-      ? `${primary.name}/`
-      : primary.kind === 'file'
-        ? `${primary.name}${primary.docExt ?? '.md'}`
-        : primary.name,
+    primary.kind === 'folder' ? `${primary.name}/` : primary.name,
   );
   if (!toTrash) {
     return {
@@ -320,10 +312,8 @@ function ordinaryWebCopy(
 }
 
 export function trashTargetDisplayName(target: FileTreeTarget): string {
-  if (target.kind === 'folder') return `${escapeNameForDisplay(target.name)}/`;
-  const name =
-    target.kind === 'file' && target.docExt ? `${target.name}${target.docExt}` : target.name;
-  return escapeNameForDisplay(name);
+  const name = escapeNameForDisplay(target.name);
+  return target.kind === 'folder' ? `${name}/` : name;
 }
 
 const NAMED_TARGET_LIMIT = 3;

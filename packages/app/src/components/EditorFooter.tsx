@@ -22,7 +22,7 @@ function EditorDocumentNotices({ docName }: { docName: string }) {
         key={docName}
         scope={skill.scope}
         name={skill.name}
-        path={skill.scope === 'project' ? `${docName}.md` : undefined}
+        path={skill.scope === 'project' ? docName : undefined}
       />
     </Suspense>
   );

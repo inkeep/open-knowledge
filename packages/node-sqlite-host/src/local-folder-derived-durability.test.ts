@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { SESSION_ID_HEADER } from '@inkeep/openknowledge-core/public-api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
@@ -194,10 +195,10 @@ async function heldAgentWrite(brain: LocalFolderBrain, docName: string) {
   };
 }
 
-async function drained(brain: LocalFolderBrain, stillWritten: readonly string[] = []) {
+async function drained(brain: LocalFolderBrain, stillWritten: readonly DocumentPath[] = []) {
   const { db } = brain.localBrain.project;
-  const writtenIds = stillWritten.map((name) =>
-    String(brain.localBrain.storage.docRegistry.idForName(name)),
+  const writtenIds = stillWritten.map((path) =>
+    String(brain.localBrain.storage.docRegistry.idForPath(path)),
   );
   await vi.waitFor(async () => {
     expect(await db.transaction((tx) => linkTablesReadiness(tx, db.now()))).toEqual({

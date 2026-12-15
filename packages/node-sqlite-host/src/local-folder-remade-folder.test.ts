@@ -119,7 +119,7 @@ test('on Linux, a folder made again at the served path that reports its predeces
   );
   expect(write.status).toBe(200);
   const pages = await livePageNames(host);
-  expect(pages).toEqual(expect.arrayContaining(['edited', 'other']));
+  expect(pages).toEqual(expect.arrayContaining(['edited.md', 'other.md']));
 
   const predecessor = await lstat(sandbox.folder, { bigint: true });
   const movedTo = `${sandbox.folder}-moved`;

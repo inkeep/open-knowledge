@@ -1,3 +1,4 @@
+import { wikiLinkStem } from '../constants/doc-extensions.ts';
 import {
   type AssetLinkTarget,
   classifyWikiLinkTarget,
@@ -44,7 +45,7 @@ export function buildPagesBySlugIndex(
 ): ReadonlyMap<string, string> {
   const index = new Map<string, string>();
   for (const page of pages) {
-    const key = slugFn(page);
+    const key = slugFn(wikiLinkStem(page));
     const previous = index.get(key);
     if (key && (previous === undefined || compareSpellings(page, previous) < 0)) {
       index.set(key, page);
@@ -60,7 +61,7 @@ export function buildPagesByBasenameIndex(
   const index = new Map<string, string>();
   const sorted = [...pages].sort(compareSpellings);
   for (const page of sorted) {
-    const key = slugFn(leafOf(page));
+    const key = slugFn(leafOf(wikiLinkStem(page)));
     if (key && !index.has(key)) index.set(key, page);
   }
   return index;
@@ -98,8 +99,12 @@ function leafOf(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }
 
+function pathSlugOf(page: string): string {
+  return toWikiLinkSlug(wikiLinkStem(page));
+}
+
 function basenameSlugOf(page: string): string {
-  return toWikiLinkSlug(leafOf(page));
+  return toWikiLinkSlug(leafOf(wikiLinkStem(page)));
 }
 
 export function wikiLinkTargetLookup(input: WikiLinkPagesInput): WikiLinkTargetLookup {
@@ -108,14 +113,14 @@ export function wikiLinkTargetLookup(input: WikiLinkPagesInput): WikiLinkTargetL
     return {
       resolvePage: (spelling) => resolveName(pages, spelling),
       pageWithSlug: (slug) => input.pagesBySlug.get(slug),
-      pagesWithSlug: (slug) => pagesMatching(pages, slug, toWikiLinkSlug),
+      pagesWithSlug: (slug) => pagesMatching(pages, slug, pathSlugOf),
       pageWithBasenameSlug: (slug) => input.pagesByBasename?.get(slug),
     };
   }
   return {
     resolvePage: (spelling) => resolveName(pages, spelling),
-    pageWithSlug: (slug) => bestPage(pages, slug, toWikiLinkSlug),
-    pagesWithSlug: (slug) => pagesMatching(pages, slug, toWikiLinkSlug),
+    pageWithSlug: (slug) => bestPage(pages, slug, pathSlugOf),
+    pagesWithSlug: (slug) => pagesMatching(pages, slug, pathSlugOf),
     pageWithBasenameSlug: (slug) => bestPage(pages, slug, basenameSlugOf),
   };
 }
@@ -142,22 +147,17 @@ export function resolveWikiLinkTargetIn(
   if (!trimmed) return undefined;
   const viaIdentity = lookup.resolvePage(trimmed);
   if (viaIdentity !== undefined) return viaIdentity;
-  const withoutMarkdownSuffix = trimmed.replace(/\.(md|mdx)$/i, '');
-  if (withoutMarkdownSuffix !== trimmed) {
-    const strippedMatch = resolveWithoutSuffixFallback(withoutMarkdownSuffix, lookup);
-    if (strippedMatch !== undefined) return strippedMatch;
+  const stem = wikiLinkStem(trimmed);
+  if (stem !== trimmed) {
+    const stemMatch = resolveBySlug(stem, lookup);
+    if (stemMatch !== undefined) return stemMatch;
   }
-  return resolveWithoutSuffixFallback(trimmed, lookup);
+  return resolveBySlug(trimmed, lookup);
 }
 
-function resolveWithoutSuffixFallback(
-  target: string,
-  lookup: WikiLinkTargetLookup,
-): string | undefined {
+function resolveBySlug(target: string, lookup: WikiLinkTargetLookup): string | undefined {
   const trimmed = target.trim();
   if (!trimmed) return undefined;
-  const viaIdentity = lookup.resolvePage(trimmed);
-  if (viaIdentity !== undefined) return viaIdentity;
   const targetSlug = toWikiLinkSlug(trimmed);
   const viaSlug = targetSlug ? lookup.pageWithSlug(targetSlug) : undefined;
   if (viaSlug) return viaSlug;
@@ -187,7 +187,7 @@ function resolveFolderIndexDocName(
   }
   for (const name of names) {
     const slug = toWikiLinkSlug(name);
-    const leafSlug = basenameSlugOf(name);
+    const leafSlug = toWikiLinkSlug(leafOf(name));
     const isIndexPage = (page: string) => page.includes('/') && basenameSlugOf(page) === leafSlug;
     const winner = lookup.pageWithSlug(slug);
     if (winner === undefined) continue;

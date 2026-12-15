@@ -19,7 +19,7 @@ export async function readCommittedSlideHead(
 ): Promise<Omit<SlidePreviewSource, 'assets'> | undefined> {
   const { storage } = options;
   const id = parseDocId(docId);
-  const name = storage.docRegistry.nameForId(id);
+  const name = storage.docRegistry.pathForId(id);
   if (!name || isSystemDoc(name)) return;
   const head = await storage.collaborationPersistence.readStoredHead(name);
   const current = storage.docRegistry.lookupForLoad(name);

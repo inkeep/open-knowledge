@@ -40,10 +40,10 @@ afterAll(async () => {
 test(
   'a page the daemon wrote is read again after the replace gap with no watcher event, so an edit made in that gap reaches the server',
   async () => {
-    const docName = `replace-recheck-${crypto.randomUUID()}`;
+    const docName = `replace-recheck-${crypto.randomUUID()}.md`;
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-replace-recheck-folder-')));
     const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-replace-recheck-state-')));
-    const relPath = `${docName}.md`;
+    const relPath = docName;
     const absPath = join(folder, relPath);
     const base = `# ${docName}\n\nfrom the server\n`;
     const edited = `${base}edited right after the rename\n`;

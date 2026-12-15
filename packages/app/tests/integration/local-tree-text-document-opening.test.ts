@@ -129,7 +129,7 @@ describe('the local sidebar tree', () => {
       });
       expect(resolveFileTreeSelectionAction('bare/page.md', entries)).toEqual({
         kind: 'document',
-        path: 'bare/page',
+        path: 'bare/page.md',
       });
     });
   });

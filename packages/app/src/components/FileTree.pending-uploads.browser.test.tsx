@@ -40,8 +40,8 @@ function makeFetchMock() {
       mutationRequests.push({ url, body: JSON.parse(String(init?.body)) });
       return Response.json({
         kind: 'file',
-        path: 'README copy',
-        duplicatedDocNames: ['README copy'],
+        path: 'README copy.md',
+        duplicatedDocNames: ['README copy.md'],
       });
     }
     if (url === '/api/rename-path' || url === '/api/delete-path') {

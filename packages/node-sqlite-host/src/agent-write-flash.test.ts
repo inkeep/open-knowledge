@@ -41,14 +41,14 @@ afterAll(async () => {
 });
 
 async function write(
-  docName: string,
+  path: string,
   content: string,
   position: 'replace' | 'append',
   headers: Record<string, string>,
 ) {
   const response = await writeDocumentAt(
     `${host.url}/v1/brains/${brainId}`,
-    `${docName}.md`,
+    path,
     { content, mode: position },
     { headers: { origin: host.url, ...headers } },
   );
@@ -57,9 +57,9 @@ async function write(
   return { session: sessionId };
 }
 
-async function documentIdAt(docName: string): Promise<string> {
+async function documentIdAt(path: string): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/${brainId}/documents/lookup?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/${brainId}/documents/lookup?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli', origin: host.url } },
   );
   expect(response.status, await response.clone().text()).toBe(200);
@@ -67,12 +67,12 @@ async function documentIdAt(docName: string): Promise<string> {
   return id;
 }
 
-async function open(docName: string) {
+async function open(path: string) {
   const document = new Y.Doc();
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `${host.url.replace('http:', 'ws:')}/collab`,
-    name: docName,
+    name: path,
     document,
   });
   await new Promise<void>((resolve) => provider.on('synced', () => resolve()));
@@ -100,15 +100,15 @@ const displayNamed = {
 };
 
 test('a /v1 write by a named agent reaches an open reader as one update carrying its content and flash', async () => {
-  const docName = `flash-${crypto.randomUUID().slice(0, 8)}`;
-  await write(docName, '# Seed\n', 'replace', {});
-  const reader = await open(docName);
+  const path = `flash-${crypto.randomUUID().slice(0, 8)}.md`;
+  await write(path, '# Seed\n', 'replace', {});
+  const reader = await open(path);
   try {
     expect(reader.flash()).toEqual({});
     const timestamp = Date.now() - ACTIVITY_TTL_MS - 1;
     const clock = vi.spyOn(Date, 'now').mockReturnValue(timestamp);
     onTestFinished(() => clock.mockRestore());
-    const previous = await write(docName, '# Earlier edit\n', 'replace', {
+    const previous = await write(path, '# Earlier edit\n', 'replace', {
       ...named,
       [SESSION_ID_HEADER]: 'earlier-writer',
     });
@@ -129,7 +129,7 @@ test('a /v1 write by a named agent reaches an open reader as one update carrying
       flashTransactions.push({ fragment: changed.has(fragment), source: changed.has(source) });
     });
 
-    const written = await write(docName, 'Added by the agent.\n', 'append', named);
+    const written = await write(path, 'Added by the agent.\n', 'append', named);
     expect(written.session).toMatch(/^api-caller-[\w-]{43}$/);
     await expect
       .poll(() => flashKey(reader.flash(), 'Added (ClaudeT1)'), { timeout: 5_000 })
@@ -151,11 +151,11 @@ test('a /v1 write by a named agent reaches an open reader as one update carrying
 });
 
 test('a /v1 write from no named agent leaves an open reader with no flash', async () => {
-  const docName = `flash-${crypto.randomUUID().slice(0, 8)}`;
-  await write(docName, '# Seed\n', 'replace', {});
-  const reader = await open(docName);
+  const path = `flash-${crypto.randomUUID().slice(0, 8)}.md`;
+  await write(path, '# Seed\n', 'replace', {});
+  const reader = await open(path);
   try {
-    await write(docName, 'Added anonymously.\n', 'append', {});
+    await write(path, 'Added anonymously.\n', 'append', {});
     await expect
       .poll(() => reader.document.getText('source').toString(), { timeout: 5_000 })
       .toContain('Added anonymously.');
@@ -171,11 +171,11 @@ test.each([
 ])(
   'a /v1 write named with %s whose connection id is invalid is refused and leaves an open reader with no flash',
   async (_, agentName) => {
-    const docName = `flash-${crypto.randomUUID().slice(0, 8)}`;
-    await write(docName, '# Seed\n', 'replace', {});
-    const reader = await open(docName);
+    const path = `flash-${crypto.randomUUID().slice(0, 8)}.md`;
+    await write(path, '# Seed\n', 'replace', {});
+    const reader = await open(path);
     try {
-      const id = await documentIdAt(docName);
+      const id = await documentIdAt(path);
       const malformed = {
         [SESSION_ID_HEADER]: 'w'.repeat(65),
         [SESSION_NAME_HEADER]: agentName,
@@ -208,12 +208,12 @@ test.each([
 );
 
 test('two /v1 edits from one connection under a display name leave one flash entry, keyed to the signed-in person', async () => {
-  const docName = `flash-${crypto.randomUUID().slice(0, 8)}`;
-  await write(docName, '# Seed\n', 'replace', {});
-  const reader = await open(docName);
+  const path = `flash-${crypto.randomUUID().slice(0, 8)}.md`;
+  await write(path, '# Seed\n', 'replace', {});
+  const reader = await open(path);
   try {
-    await write(docName, 'First named write.\n', 'append', displayNamed);
-    await write(docName, 'Second named write.\n', 'append', displayNamed);
+    await write(path, 'First named write.\n', 'append', displayNamed);
+    await write(path, 'Second named write.\n', 'append', displayNamed);
     await expect
       .poll(() => reader.document.getText('source').toString(), { timeout: 5_000 })
       .toContain('Second named write.');

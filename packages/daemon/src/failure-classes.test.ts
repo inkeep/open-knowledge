@@ -247,7 +247,7 @@ describe('classifyFailure', () => {
   });
 
   test('the same-path rename guard is an internal backstop failure', () => {
-    const err = new RenameGuardError('hii', 'hii.md', 'hii.md');
+    const err = new RenameGuardError('hii.md');
     expect(classifyFailure(err, 'batch-op')).toMatchObject({
       reason: 'internal',
       owner: 'system',

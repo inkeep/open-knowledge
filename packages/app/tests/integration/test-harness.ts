@@ -23,6 +23,7 @@ import type { Document, Hocuspocus, LocalTransactionOrigin } from '@hocuspocus/s
 import {
   type BridgeInvariantViolation,
   BridgeInvariantViolationError,
+  type DocumentPath,
   DocumentSchema,
   type InvariantViolation,
   isParseEquivalentBridge,
@@ -37,8 +38,6 @@ import {
 export { type BridgeInvariantViolation, BridgeInvariantViolationError, type InvariantViolation };
 
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
-import { SUPPORTED_DOC_EXTENSIONS } from '@inkeep/openknowledge-core/constants/doc-extensions';
-import { isTextDocumentName } from '@inkeep/openknowledge-core/constants/upload';
 import { createLocalApiClient } from '@inkeep/openknowledge-core/local-api';
 import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
 import {
@@ -119,10 +118,10 @@ export interface TestServer {
   cc1Broadcaster: LocalFolderHost['runtime']['cc1Broadcaster'];
   onImportAgain: LocalFolderHost['onImportAgain'];
   settleLocalFiles(): Promise<void>;
-  readMirroredHead(docName: string): Promise<string | undefined>;
-  readLineage(docName: string): { docId: string | undefined; epoch: string } | undefined;
-  readStoredHead(docName: string): Promise<string | undefined>;
-  readStoredWrites(docName: string): Promise<readonly StoredWrite[]>;
+  readMirroredHead(path: DocumentPath): Promise<string | undefined>;
+  readLineage(path: DocumentPath): { docId: string | undefined; epoch: string } | undefined;
+  readStoredHead(path: DocumentPath): Promise<string | undefined>;
+  readStoredWrites(path: DocumentPath): Promise<readonly StoredWrite[]>;
   readSkillImports(): Promise<SkillImportRecords>;
   changeSkillImports(update: (records: SkillImportRecords) => SkillImportRecords): Promise<void>;
   onRegistryChange(listener: () => void): () => void;
@@ -133,7 +132,7 @@ export interface TestServer {
   cleanup: () => Promise<void>;
 }
 
-const singleFileDocsByPort = new Map<number, { owner: object; docName: string }>();
+const singleFileDocsByPort = new Map<number, { owner: object; path: string }>();
 const keptSandboxes = new Map<string, string>();
 const liveSandboxes = new Map<string, string>();
 
@@ -156,8 +155,6 @@ function originOf(base: BrainApiBase | TestServer): string {
   return new URL(base).origin;
 }
 
-const withoutMarkdownExtension = (path: string): string => path.replace(/\.mdx?$/, '');
-
 export const cliFetch: typeof globalThis.fetch = (input, init) => {
   const headers = new Headers(
     init?.headers ?? (input instanceof Request ? input.headers : undefined),
@@ -174,7 +171,7 @@ function isSingleFileSessionDocument(base: BrainApiBase | TestServer, path: stri
   return (
     served !== undefined &&
     (typeof base !== 'object' || served.owner === base) &&
-    withoutMarkdownExtension(path) === served.docName
+    path === served.path
   );
 }
 
@@ -182,7 +179,7 @@ function registered(server: TestServer): TestServer {
   if (server.singleFileDoc === undefined) return server;
   singleFileDocsByPort.set(server.port, {
     owner: server,
-    docName: withoutMarkdownExtension(server.singleFileDoc),
+    path: server.singleFileDoc,
   });
   const { cleanup } = server;
   server.cleanup = async () => {
@@ -555,12 +552,12 @@ async function bootStoreBackedHost(
       await drain(HARNESS_BOOT_TIMEOUT_MS, { stop: false });
       await host.localBrain.files.reconcile();
     },
-    readStoredHead: async (docName) => {
-      const head = await host.localBrain.storage.collaborationPersistence.readStoredHead(docName);
+    readStoredHead: async (path) => {
+      const head = await host.localBrain.storage.collaborationPersistence.readStoredHead(path);
       return head.ok ? head.content : undefined;
     },
-    readStoredWrites: async (docName) => {
-      const docId = host.localBrain.storage.docRegistry.idForName(docName);
+    readStoredWrites: async (path) => {
+      const docId = host.localBrain.storage.docRegistry.idForPath(path);
       if (docId === undefined) return [];
       const { rows } = await host.localBrain.project.db.query<StoredWrite>(
         'SELECT session, principal_id FROM doc_updates WHERE doc_id = $1 ORDER BY seq DESC',
@@ -570,10 +567,10 @@ async function bootStoreBackedHost(
     },
     readSkillImports: async () => skillImportsOf(host).read(),
     changeSkillImports: (update) => skillImportsOf(host).change(update),
-    readLineage: (docName) => {
+    readLineage: (path) => {
       const registry = host.localBrain.storage.docRegistry;
-      const epoch = registry.currentEpochForName?.(docName);
-      return epoch === undefined ? undefined : { docId: registry.idForName(docName), epoch };
+      const epoch = registry.currentEpochForPath?.(path);
+      return epoch === undefined ? undefined : { docId: registry.idForPath(path), epoch };
     },
     onRegistryChange: (listener) => {
       const subscribe = host.localBrain.storage.docRegistry.onChange;
@@ -581,10 +578,10 @@ async function bootStoreBackedHost(
         throw new Error('The store-backed rig has no registry change event');
       return subscribe.call(host.localBrain.storage.docRegistry, listener);
     },
-    readMirroredHead: async (docName) => {
+    readMirroredHead: async (path) => {
       const read = host.localBrain.storage.collaborationPersistence.readMirroredHead;
       if (read === undefined) throw new Error('The store-backed rig has no mirrored head reader');
-      const head = await read(docName);
+      const head = await read(path);
       return head.ok ? head.content : undefined;
     },
     createAgentThreads: (localDir) =>
@@ -631,10 +628,10 @@ async function bootStoreBackedHost(
       Object.defineProperty(files, 'recheckDocuments', {
         configurable: true,
         enumerable: true,
-        value: (names: readonly string[]) => {
+        value: (paths: readonly DocumentPath[]) => {
           Reflect.deleteProperty(files, 'recheckDocuments');
           const written = files.reconcile().then(write);
-          return Promise.all([written, recheck.call(files, names)]).then(([, result]) => result);
+          return Promise.all([written, recheck.call(files, paths)]).then(([, result]) => result);
         },
       });
     },
@@ -706,12 +703,8 @@ export async function createTestClient(
   docName?: string,
   options?: CreateTestClientOptions,
 ): Promise<TestClient> {
-  const resolvedDocName = docName ?? `test-${crypto.randomUUID()}`;
-  if (options?.createOnStoreBacked !== false)
-    await createDocument(
-      port,
-      /\.mdx?$/.test(resolvedDocName) ? resolvedDocName : `${resolvedDocName}.md`,
-    );
+  const path = docName ?? `test-${crypto.randomUUID()}.md`;
+  if (options?.createOnStoreBacked !== false) await createDocument(port, path);
 
   const doc = new Y.Doc();
   const ytext = doc.getText('source');
@@ -720,7 +713,7 @@ export async function createTestClient(
   let controllableWs: ControllableWebSocket | undefined;
   const providerOpts: Record<string, unknown> = {
     url: `ws://127.0.0.1:${port}/collab`,
-    name: resolvedDocName,
+    name: path,
     document: doc,
     connect: true,
     token: options?.token ?? JSON.stringify({ clientConnectionType: 'browser' }),
@@ -757,7 +750,7 @@ export async function createTestClient(
     ytext,
     fragment,
     provider,
-    docName: resolvedDocName,
+    docName: path,
     pauseSync: () => {
       if (!controllableWs) throw new Error('pauseSync requires syncControl: true');
       controllableWs.pauseInbound();
@@ -775,11 +768,9 @@ export async function createTestClient(
       observerCleanup();
       if (options?.resetOnCleanup !== false) {
         try {
-          await testReset(port, resolvedDocName);
+          await testReset(port, path);
         } catch (error) {
-          console.warn(
-            `[createTestClient] cleanup could not reset ${resolvedDocName}: ${String(error)}`,
-          );
+          console.warn(`[createTestClient] cleanup could not reset ${path}: ${String(error)}`);
         }
       }
       provider.destroy();
@@ -1021,9 +1012,9 @@ export function classifyFinalState(
   return { outcome: 'converged-late' };
 }
 
-export function readTestDoc(contentDir: string, docName = 'test-doc'): string {
+export function readTestDoc(contentDir: string, docName = 'test-doc.md'): string {
   try {
-    return readFileSync(join(contentDir, `${docName}.md`), 'utf-8');
+    return readFileSync(join(contentDir, docName), 'utf-8');
   } catch (err) {
     if (err instanceof Error && 'code' in err && (err as NodeJS.ErrnoException).code === 'ENOENT') {
       return '';
@@ -1052,20 +1043,10 @@ const HOST_EDIT_FIELDS = new Set([
   'docName',
   'markdown',
   'position',
-  'extension',
   'idempotencyKey',
   'agentId',
   'agentName',
 ]);
-
-export function documentEditPath(docName: string, extension?: string): string {
-  if (extension !== undefined) return `${docName}${extension}`;
-  const leaf = docName.slice(docName.lastIndexOf('/') + 1);
-  const named = (SUPPORTED_DOC_EXTENSIONS as readonly string[]).some((ext) =>
-    leaf.toLowerCase().endsWith(ext),
-  );
-  return named || isTextDocumentName(leaf) ? docName : `${docName}.md`;
-}
 
 export function agentWriteMdRequest(
   base: BrainApiBase | TestServer,
@@ -1086,8 +1067,7 @@ export function agentWriteMdRequest(
     throw new Error(
       `agentWriteMdRequest cannot send the ${typeof fields.agentId === 'string' ? 'agentId' : 'agentName'} ${JSON.stringify(agentId)} as the store-backed host's ${SESSION_ID_HEADER} header, because validateAgentId rejects it; pass an agentId it accepts`,
     );
-  const docName = typeof fields.docName === 'string' ? fields.docName : 'test-doc';
-  const extension = typeof fields.extension === 'string' ? fields.extension : undefined;
+  const docName = typeof fields.docName === 'string' ? fields.docName : 'test-doc.md';
   const position = fields.position ?? 'append';
   if (position !== 'append' && position !== 'prepend' && position !== 'replace')
     throw new Error(`agentWriteMdRequest cannot send the position ${JSON.stringify(position)}`);
@@ -1095,7 +1075,7 @@ export function agentWriteMdRequest(
     throw new Error('agentWriteMdRequest needs the markdown to write as a string');
   return writeDocumentAt(
     `${originOf(base)}/v1/brains/local`,
-    documentEditPath(docName, extension),
+    docName,
     {
       content: fields.markdown,
       mode: position,
@@ -1138,7 +1118,7 @@ export async function createdDocName(response: Response): Promise<string> {
   if (response.status !== 201)
     throw new Error(`the documents create answered ${response.status}: ${await response.text()}`);
   const { document } = (await response.json()) as { document?: unknown };
-  return withoutMarkdownExtension(DocumentSchema.parse(document).path);
+  return DocumentSchema.parse(document).path;
 }
 
 export function fileActionsAt(base: BrainApiBase | TestServer) {
@@ -1165,9 +1145,7 @@ export async function deletePageRequest(
   base: BrainApiBase | TestServer,
   docName: string,
 ): Promise<Response> {
-  return fileActionResponse(
-    await fileActionsAt(base).delete({ kind: 'file', path: `${docName}.md` }),
-  );
+  return fileActionResponse(await fileActionsAt(base).delete({ kind: 'file', path: docName }));
 }
 
 export async function movePathRequest(
@@ -1259,7 +1237,6 @@ export async function agentWriteMd(
   markdown: string,
   opts?: {
     docName?: string;
-    extension?: string;
     position?: 'append' | 'prepend' | 'replace';
     agentId?: string;
     agentName?: string;
@@ -1269,7 +1246,6 @@ export async function agentWriteMd(
     markdown,
     position: opts?.position ?? 'append',
     docName: opts?.docName,
-    extension: opts?.extension,
     agentId: opts?.agentId,
     agentName: opts?.agentName,
   });
@@ -1291,7 +1267,7 @@ export async function agentWriteMdNewestVersion(
   },
 ): Promise<string> {
   await agentWriteMd(base, markdown, opts);
-  const [newest] = (await listDocumentVersions(base, `${opts.docName}.md`, { limit: 1 })).items;
+  const [newest] = (await listDocumentVersions(base, opts.docName, { limit: 1 })).items;
   if (newest === undefined) throw new Error(`${opts.docName} lists no versions after the write`);
   return newest.version;
 }
@@ -1315,7 +1291,7 @@ export async function agentPatchRequest(
     readonly agentId?: string;
   },
 ): Promise<Response> {
-  const path = documentEditPath(body.docName ?? 'test-doc');
+  const path = body.docName ?? 'test-doc.md';
   if (body.occurrence === undefined) {
     const found = await lookupDocumentIdRequest(base, path);
     if ('refused' in found) return found.refused;
@@ -1429,7 +1405,7 @@ export async function agentUndoRequest(
     readonly agentId?: string;
   },
 ): Promise<Response> {
-  const found = await lookupDocumentIdRequest(base, documentEditPath(opts.docName));
+  const found = await lookupDocumentIdRequest(base, opts.docName);
   if ('refused' in found) return found.refused;
   return postJson(
     brainApiUrl(originOf(base), `documents/${encodeURIComponent(found.id)}/undo`),
@@ -1446,7 +1422,7 @@ export async function restoreVersionRequest(
   base: BrainApiBase | TestServer,
   opts: { readonly docName: string; readonly version: string; readonly agentId?: string },
 ): Promise<Response> {
-  const found = await lookupDocumentIdRequest(base, documentEditPath(opts.docName));
+  const found = await lookupDocumentIdRequest(base, opts.docName);
   if ('refused' in found) return found.refused;
   return postJson(
     brainApiUrl(
@@ -1472,7 +1448,7 @@ export async function frontmatterPatchRequest(
   change: { readonly set?: Record<string, unknown>; readonly remove?: readonly string[] },
   opts: { readonly agentId?: string } = {},
 ): Promise<Response> {
-  const found = await lookupDocumentIdRequest(base, documentEditPath(docName));
+  const found = await lookupDocumentIdRequest(base, docName);
   if ('refused' in found) return found.refused;
   return postJson(
     brainApiUrl(
@@ -1919,10 +1895,11 @@ export async function unloadDocument(
   { whenLoaded = false }: { readonly whenLoaded?: boolean } = {},
 ): Promise<void> {
   const hocuspocus = target.hocuspocus;
-  const document = hocuspocus.documents.get(docName);
+  const path = docName;
+  const document = hocuspocus.documents.get(path);
   if (!document) {
     if (whenLoaded) return;
-    throw new Error(`document ${docName} not loaded`);
+    throw new Error(`document ${path} not loaded`);
   }
   const shouldUnload = hocuspocus.shouldUnloadDocument;
   hocuspocus.shouldUnloadDocument = (candidate) =>
@@ -2170,7 +2147,7 @@ export async function createTestClients(
   port: number,
   opts: { count: number; docName?: string; perClientOptions?: CreateTestClientOptions },
 ): Promise<TestClient[]> {
-  const docName = opts.docName ?? `test-${crypto.randomUUID()}`;
+  const docName = opts.docName ?? `test-${crypto.randomUUID()}.md`;
   const clients: TestClient[] = [];
   for (let i = 0; i < opts.count; i++) {
     clients.push(await createTestClient(port, docName, opts.perClientOptions));

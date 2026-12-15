@@ -12,12 +12,11 @@ import {
 } from 'react';
 import { EntityName } from '@/components/entity-name';
 import { getEditorForDoc } from '@/editor/active-editor';
-import { currentDocumentIndex } from '@/editor/page-list-cache';
 import { publicApiBrainId } from '@/lib/brain-capabilities';
 import { registerBrainScopeReset } from '@/lib/brain-scope';
 import { chunkLoadCopy } from '@/lib/chunk-load-copy';
 import { isChunkLoadError } from '@/lib/chunk-load-error';
-import { hashFromListedDoc, navigateToHash } from '@/lib/doc-hash';
+import { hashFromDocOrArtifactName, navigateToHash } from '@/lib/doc-hash';
 import {
   clientOutdatedGuidance,
   gatewayFailureGuidance,
@@ -499,8 +498,7 @@ function usePublishSiteState() {
     const showDetails = () => {
       if (!forgetDetailsToast(id, toastId)) return;
       setDetailsFor(build.docName);
-      const hash = hashFromListedDoc(currentDocumentIndex(), build.docName);
-      if (hash !== null) navigateToHash(hash);
+      navigateToHash(hashFromDocOrArtifactName(build.docName));
     };
     const toastId = toast.show({
       title: heading,

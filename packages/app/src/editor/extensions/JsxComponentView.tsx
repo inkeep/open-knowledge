@@ -65,6 +65,7 @@ import {
 } from '../components/lazy-code-mirror-surfaces';
 import { MermaidLightbox } from '../components/Mermaid';
 import { MermaidFilePicker } from '../components/MermaidFilePicker.tsx';
+import { mirrorSourcePath } from '../components/mirror-source-pages.ts';
 import { emptyStringRemovesProp, PropPanel, settleFocusedProp } from '../components/PropPanel.tsx';
 import { useDocumentAccessRefusesEdits, useEditorTakesEdits } from '../document-access';
 import { useEditorDocumentIsActive } from '../document-activity-context';
@@ -992,7 +993,11 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
             (() => {
               const mirrorSrc = authoredText(primitiveProps.src);
               const mirrorName = authoredText(primitiveProps.name);
-              const sourcePath = pageList?.documentIndex.pathOf(mirrorSrc);
+              const listedSource = mirrorSourcePath(mirrorSrc, pageList?.pages);
+              const sourcePath =
+                listedSource === undefined
+                  ? undefined
+                  : pageList?.documentIndex.pathOf(listedSource);
               if (sourcePath === undefined) return null;
               return (
                 <a

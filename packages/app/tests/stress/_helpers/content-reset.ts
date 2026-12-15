@@ -1,5 +1,6 @@
 import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { isPagePath } from '../../../src/lib/listed-entry.ts';
 import { BrainListingError, readListedDocumentNames } from '../../brain-listing.test-helper.ts';
 import { REQUIRED_FIXTURE_DOC_NAMES, REQUIRED_FIXTURE_ENTRY_NAMES } from './fixtures.ts';
 
@@ -31,9 +32,8 @@ async function removeEntriesOutside(
       await deletePathIfExists(baseURL, 'folder', path);
       continue;
     }
-    const docName = path.replace(/\.(md|mdx)$/i, '');
-    if (docName !== path) {
-      await deletePathIfExists(baseURL, 'file', docName);
+    if (isPagePath(path)) {
+      await deletePathIfExists(baseURL, 'file', path);
       continue;
     }
     rmSync(join(contentDir, path), { recursive: true, force: true });
@@ -46,21 +46,21 @@ export async function resetContentToFixtureBaseline(
 ): Promise<void> {
   const preserved = new Set<string>(REQUIRED_FIXTURE_ENTRY_NAMES);
   await removeEntriesOutside(baseURL, contentDir, '', preserved);
-  for (const docName of await listedDocNames(baseURL)) {
-    if (docName.startsWith('.')) continue;
-    if (preserved.has(`${docName}.md`) || preserved.has(docName.split('/')[0] ?? '')) continue;
-    await deletePathIfExists(baseURL, 'file', docName);
+  for (const path of await listedDocumentPaths(baseURL)) {
+    if (path.startsWith('.')) continue;
+    if (preserved.has(path) || preserved.has(path.split('/')[0] ?? '')) continue;
+    await deletePathIfExists(baseURL, 'file', path);
   }
 }
 
 export async function resetFixtureFolders(baseURL: string, contentDir: string): Promise<void> {
   const preservedByFolder = new Map<string, Set<string>>();
-  for (const docName of REQUIRED_FIXTURE_DOC_NAMES) {
-    const slash = docName.lastIndexOf('/');
+  for (const path of REQUIRED_FIXTURE_DOC_NAMES) {
+    const slash = path.lastIndexOf('/');
     if (slash === -1) continue;
-    const folder = docName.slice(0, slash);
+    const folder = path.slice(0, slash);
     const preserved = preservedByFolder.get(folder) ?? new Set<string>();
-    preserved.add(`${docName.slice(slash + 1)}.md`);
+    preserved.add(path.slice(slash + 1));
     preservedByFolder.set(folder, preserved);
   }
   for (const [folder, preserved] of preservedByFolder) {
@@ -68,7 +68,7 @@ export async function resetFixtureFolders(baseURL: string, contentDir: string): 
   }
 }
 
-async function listedDocNames(baseURL: string): Promise<string[]> {
+async function listedDocumentPaths(baseURL: string): Promise<string[]> {
   try {
     return await readListedDocumentNames(baseURL);
   } catch (error) {

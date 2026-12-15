@@ -2,7 +2,7 @@ import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, expect, onTestFinished, test } from 'vitest';
 import { pushRoute, subscribeRoute } from '@/lib/app-route';
 import { getBrainScope, switchBrainScope } from '@/lib/brain-scope';
-import { hashFromListedDoc } from '@/lib/doc-hash';
+import { hashIfListed } from '@/lib/doc-hash';
 import { forgetAwaitedListedAddress } from '@/lib/followed-rename-address';
 import { attachToastHost, type PresentedNotice } from '@/lib/toast';
 import { pushLinkedHashOnceListed } from './internal-link-helpers';
@@ -31,19 +31,19 @@ function routeChanged(): Promise<void> {
 }
 
 function linkToCopy(): string | null {
-  return hashFromListedDoc(currentDocumentIndex(), 'copy');
+  return hashIfListed(currentDocumentIndex(), 'copy.md');
 }
 
 test('a link to a page the listing has not named yet does not open once the person has gone elsewhere', async () => {
   window.history.replaceState(null, '', '#/other.md');
   const refresh = beginPageListRefresh();
   onTestFinished(() => endPageListRefresh(refresh));
-  const followed = pushLinkedHashOnceListed('copy', linkToCopy);
+  const followed = pushLinkedHashOnceListed('copy.md', linkToCopy);
 
   const left = routeChanged();
   pushRoute('#/elsewhere.md');
   await left;
-  onTestFinished(showSoleDocument('copy', storedDocumentPath('copy.md')));
+  onTestFinished(showSoleDocument('copy.md', storedDocumentPath('copy.md')));
   await followed;
 
   expect(window.location.hash).toBe('#/elsewhere.md');
@@ -63,7 +63,7 @@ test('a link followed while the page list cannot be read says so and offers Try 
   );
   await Promise.resolve();
   const refresh = beginPageListRefresh();
-  const followed = pushLinkedHashOnceListed('copy', linkToCopy);
+  const followed = pushLinkedHashOnceListed('copy.md', linkToCopy);
 
   endPageListRefresh(refresh);
   await followed;
@@ -93,7 +93,7 @@ function collectNotices() {
 
 async function followWhileListingFails(...links: readonly (() => string | null)[]): Promise<void> {
   const refresh = beginPageListRefresh();
-  const followed = links.map((link) => pushLinkedHashOnceListed('copy', link));
+  const followed = links.map((link) => pushLinkedHashOnceListed('copy.md', link));
   endPageListRefresh(refresh);
   await Promise.all(followed);
 }
@@ -107,7 +107,7 @@ test('Try again after the page list could not be read asks for the list again an
 
   shown[0]?.actions?.main?.onSelect(document.body);
   await Promise.resolve();
-  onTestFinished(showSoleDocument('copy', storedDocumentPath('copy.md')));
+  onTestFinished(showSoleDocument('copy.md', storedDocumentPath('copy.md')));
   await Promise.resolve();
 
   expect(shown.map((notice) => notice.title)).toEqual(["Couldn't check this link."]);
@@ -131,14 +131,13 @@ test('when two links into the same unlisted page wait for the list, the notice a
   const { shown } = collectNotices();
   onTestFinished(cancelScheduledPageListRefresh);
   await Promise.resolve();
-  const linkTo = (anchor: string) => () =>
-    hashFromListedDoc(currentDocumentIndex(), 'copy', anchor);
+  const linkTo = (anchor: string) => () => hashIfListed(currentDocumentIndex(), 'copy.md', anchor);
   await followWhileListingFails(linkTo('first'), linkTo('later'));
   expect(shown).toHaveLength(1);
 
   shown[0]?.actions?.main?.onSelect(document.body);
   await Promise.resolve();
-  onTestFinished(showSoleDocument('copy', storedDocumentPath('copy.md')));
+  onTestFinished(showSoleDocument('copy.md', storedDocumentPath('copy.md')));
   await Promise.resolve();
 
   expect(window.location.hash).toBe(linkTo('later')());

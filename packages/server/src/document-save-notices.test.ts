@@ -26,7 +26,7 @@ function rig() {
   const notices = createDocumentSaveNotices({
     hocuspocus: { documents: new Map([['plan', document]]) as never },
     admission: { residentLineage: (doc) => (doc as unknown as typeof document).lineage },
-    registry: { nameForId: (id) => (id === lineage.id ? ('plan' as never) : undefined) },
+    registry: { pathForId: (id) => (id === lineage.id ? ('plan' as never) : undefined) },
     persistence: {
       segmentRefusalCause: (l) => held.get(`${l.id}/${l.epoch}`),
       onWriteRefusal: (listener) => {

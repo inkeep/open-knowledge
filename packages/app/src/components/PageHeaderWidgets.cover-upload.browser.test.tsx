@@ -1,5 +1,4 @@
 import { assetNameShapeRefusalOf } from '@inkeep/openknowledge-core/asset-naming';
-import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { cleanup, screen } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -7,7 +6,6 @@ import { userEvent } from 'vitest/browser';
 import { BaseToaster } from '@/components/ui/base-toast';
 import { shownNotices } from '@/components/ui/base-toast.test-helper';
 import { registerEditor, unregisterEditor } from '@/editor/active-editor';
-import { documentIndexOf } from '@/editor/document-index';
 import { sharedExtensions } from '@/editor/extensions/shared';
 import {
   assetBytes,
@@ -21,7 +19,7 @@ import {
   cloudUploadQueue,
   hasPendingCloudUploads,
 } from '@/editor/image-upload/cloud-upload-queue';
-import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
+import { __resetPageListCacheForTests } from '@/editor/page-list-cache';
 import {
   bindBrowserBrainPrincipal,
   setBrowserBrainEntryAccess,
@@ -46,24 +44,16 @@ let page: Editor;
 beforeEach(() => {
   previousUrl = window.location.href;
   window.history.replaceState(null, '', `${BRAIN_PATH}#/docs/note.md`);
-  setPageListCache({
-    pages: new Set(['docs/note']),
-    folderPaths: new Set(),
-    pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(
-      new Map([['docs/note', storedDocumentPath('docs/note.md')]]),
-      true,
-    ),
-  });
+  publishListedDocuments(['docs/note.md']);
   setBrowserBrainEntryAccess({ canEdit: true, canComment: true });
   setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: true }, true);
   page = new Editor({ element: document.createElement('div'), extensions: sharedExtensions });
-  registerEditor('docs/note', page);
+  registerEditor('docs/note.md', page);
 });
 
 afterEach(async () => {
   cleanup();
-  unregisterEditor('docs/note', page);
+  unregisterEditor('docs/note.md', page);
   const cancelledOnLeave = hasPendingCloudUploads() ? vi.spyOn(toast, 'show') : undefined;
   if (!page.isDestroyed) page.destroy();
   try {
@@ -226,7 +216,7 @@ test('a cover refusal shows where the filename with a trailing space ends', asyn
   });
   vi.stubGlobal('fetch', cloud.fetch);
   installTestCloudUploadQueue();
-  publishListedDocuments({ 'docs/note': 'docs/note.md' });
+  publishListedDocuments(['docs/note.md']);
   const { container } = renderWithI18n(
     <PageCoverWidget keyName="cover" value="" onCommit={vi.fn()} />,
   );

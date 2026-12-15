@@ -1,3 +1,4 @@
+import { resolveName } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { fetchBrainSearchEntries } from '@/components/command-palette-search';
 import { useServerServesSearch } from '@/lib/brain-capabilities';
@@ -39,4 +40,11 @@ export function useMirrorSourceFiles(): ReadonlySet<string> | null {
     queryClient,
   );
   return served && !isError && data ? new Set(data) : null;
+}
+
+export function mirrorSourcePath(
+  src: string,
+  pages: ReadonlySet<string> | undefined,
+): string | undefined {
+  return src === '' || pages === undefined ? undefined : resolveName(pages, src);
 }

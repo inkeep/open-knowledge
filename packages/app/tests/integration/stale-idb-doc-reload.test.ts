@@ -71,8 +71,8 @@ describe('client-persisted state meets a re-seeded doc lineage (same server inst
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
 
-    const docName = `lineage-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `lineage-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 

@@ -45,17 +45,14 @@ vi.mock('@/lib/share/clipboard-adapter', () => ({
 }));
 vi.mock('@/components/PageListContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/PageListContext')>()),
-  useOptionalPageList: () => pageListDouble({ pages: new Set(Object.keys(LISTED_DOCUMENTS)) }),
+  useOptionalPageList: () => pageListDouble({ pages: new Set(LISTED_DOCUMENTS) }),
 }));
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
   useDocumentContext: () => ({ principal: { id: 'usr_sarah' } }),
 }));
 
-const LISTED_DOCUMENTS = {
-  'launch-plan': 'launch-plan.md',
-  '.claude/skills/triage/SKILL': '.claude/skills/triage/SKILL.md',
-};
+const LISTED_DOCUMENTS = ['launch-plan.md', '.claude/skills/triage/SKILL.md'];
 
 function issued<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('a fixture value was refused');
@@ -87,7 +84,7 @@ function openDesktopCloudWindow(): void {
 function openBrowserCloudPage(): void {
   const originalUrl = location.href;
   vi.stubGlobal('okDesktop', undefined);
-  history.replaceState(null, '', `${BRAIN_PATH}/launch-plan`);
+  history.replaceState(null, '', `${BRAIN_PATH}/launch-plan.md`);
   switchBrainScope({ brainPath: BRAIN_PATH });
   setBrowserBrainId(BRAIN_ID);
   installShellClients();
@@ -119,7 +116,7 @@ function sharePage(document: Y.Doc, labelled: boolean | 'menu') {
     <I18nProvider i18n={i18n}>
       <PublishSiteProvider>
         <DocumentShare
-          docName="launch-plan"
+          docName="launch-plan.md"
           provider={{ document } as unknown as HocuspocusProvider}
           labelled={labelled === true}
         >
@@ -267,10 +264,10 @@ async function openPendingShare(result: 'share' | 'hidden' | 'copy') {
       <QueryClientProvider client={queryClient}>
         <PublishSiteProvider>
           <div style={{ width: 48 }}>
-            <DocumentShare docName="launch-plan" provider={provider} labelled={false}>
+            <DocumentShare docName="launch-plan.md" provider={provider} labelled={false}>
               {(sharing) => (
                 <DocumentPageActions
-                  activeDocName="launch-plan"
+                  activeDocName="launch-plan.md"
                   activeProvider={provider}
                   sharing={sharing}
                   isSourceMode={false}
@@ -280,7 +277,7 @@ async function openPendingShare(result: 'share' | 'hidden' | 'copy') {
                   onAddProperty={() => {}}
                   renderExport={(menu) => (
                     <DocumentExport
-                      docName="launch-plan"
+                      docName="launch-plan.md"
                       provider={provider}
                       printable
                       menu={menu}
@@ -464,7 +461,7 @@ test.each(['owner'] as const)(
       <I18nProvider i18n={i18n}>
         <PublishSiteProvider>
           <DocumentShare
-            docName="launch-plan"
+            docName="launch-plan.md"
             provider={{ document } as unknown as HocuspocusProvider}
           />
         </PublishSiteProvider>
@@ -488,10 +485,10 @@ test.each(['owner'] as const)(
 );
 
 test.each([
-  { view: 'Studio', studio: true, address: '~/skills/.claude/skills/triage/SKILL' },
+  { view: 'Studio', studio: true, address: '~/skills/.claude/skills/triage/SKILL.md' },
   { view: 'plain', studio: false, address: '~/.claude/skills/triage/SKILL.md' },
 ])("Desktop copies a skill's SKILL.md link at its $view address", async ({ studio, address }) => {
-  const skillDoc = '.claude/skills/triage/SKILL';
+  const skillDoc = '.claude/skills/triage/SKILL.md';
   publishStudioDocNames(new Set(studio ? [skillDoc] : []));
   const api = fakeShareApi({
     role: 'owner',
@@ -541,7 +538,7 @@ test.for([
       <I18nProvider i18n={i18n}>
         <PublishSiteProvider>
           <DocumentShare
-            docName="launch-plan"
+            docName="launch-plan.md"
             provider={{ document } as unknown as HocuspocusProvider}
             labelled={labelled}
           />

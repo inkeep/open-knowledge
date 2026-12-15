@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
-import type { DocName } from '@inkeep/openknowledge-server';
 import { createBrainDocumentsPublicApi } from '@inkeep/openknowledge-server/brain-public-api';
-import { createDocExtensions } from '@inkeep/openknowledge-server/doc-extensions';
 import { afterEach, assert, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { NULL_ARCHIVE } from '../archive/archive.ts';
@@ -44,14 +44,14 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function create(name: string): Promise<void> {
-  const created = await registry.create(name, '.md', attribution);
+async function create(name: DocumentPath): Promise<void> {
+  const created = await registry.create(name, attribution);
   if (!created.ok) throw new Error(`create failed: ${created.reason}`);
   pages.set(created.id, { doc: new Y.Doc(), seq: 0 });
 }
 
-async function edit(name: string, text: string, actorTimestamp: number): Promise<string> {
-  const lookup = registry.lookupForLoad(name as DocName);
+async function edit(name: DocumentPath, text: string, actorTimestamp: number): Promise<string> {
+  const lookup = registry.lookupForLoad(name);
   const page = lookup && pages.get(lookup.id);
   if (!lookup || !page) throw new Error(`no page named ${name}`);
   const before = Y.encodeStateVector(page.doc);
@@ -76,8 +76,16 @@ async function edit(name: string, text: string, actorTimestamp: number): Promise
   return encodeSqliteVersionId(lookup.epoch, seq);
 }
 
-async function rename(scope: 'doc' | 'subtree', from: string, to: string): Promise<void> {
-  expect(await registry.rename({ scope, from, to, attribution })).toMatchObject({ ok: true });
+async function renamePage(from: DocumentPath, to: DocumentPath): Promise<void> {
+  expect(await registry.rename({ scope: 'doc', from, to, attribution })).toMatchObject({
+    ok: true,
+  });
+}
+
+async function renameFolder(from: string, to: string): Promise<void> {
+  expect(await registry.rename({ scope: 'subtree', from, to, attribution })).toMatchObject({
+    ok: true,
+  });
 }
 
 const history = () =>
@@ -89,22 +97,21 @@ const history = () =>
     lineage: LOCAL_HISTORY_LINEAGE,
   });
 
-async function listed(name: string): Promise<readonly string[]> {
-  const listing = await history().listHistory({ doc: name as DocName, limit: 50, offset: 0 });
+async function listed(name: DocumentPath): Promise<readonly string[]> {
+  const listing = await history().listHistory({ doc: name, limit: 50, offset: 0 });
   return listing.entries.map((entry) => entry.version);
 }
 
-async function renameEntry(name: string): Promise<{ version: string; content: unknown }> {
+async function renameEntry(name: DocumentPath): Promise<{ version: string; content: unknown }> {
   const version = (await listed(name)).find((entry) => entry.startsWith('r.'));
   if (version === undefined) throw new Error(`no rename entry for ${name}`);
-  const read = await history().readVersionContent({ doc: name as DocName, version });
+  const read = await history().readVersionContent({ doc: name, version });
   return { version, content: read.ok ? read.content : read };
 }
 
 function documentsClient() {
   const handler = createBrainDocumentsPublicApi({
     projectId: brainId,
-    docExtensions: createDocExtensions(),
     history: history(),
     documents: {
       exists: (name) => registry.lookupForLoad(name) !== undefined,
@@ -125,25 +132,25 @@ function documentsClient() {
 }
 
 test('an edit captured in the same millisecond right after a rename sits after its rename entry', async () => {
-  await create('draft');
-  const first = await edit('draft', 'one ', T - 5);
-  await rename('doc', 'draft', 'essay');
-  const second = await edit('essay', 'two ', T);
+  await create(storedDocumentPath('draft.md'));
+  const first = await edit(storedDocumentPath('draft.md'), 'one ', T - 5);
+  await renamePage(storedDocumentPath('draft.md'), storedDocumentPath('essay.md'));
+  const second = await edit(storedDocumentPath('essay.md'), 'two ', T);
 
-  const renamed = await renameEntry('essay');
+  const renamed = await renameEntry(storedDocumentPath('essay.md'));
   expect(renamed.content).toBe('one ');
-  expect(await listed('essay')).toEqual([second, renamed.version, first]);
+  expect(await listed(storedDocumentPath('essay.md'))).toEqual([second, renamed.version, first]);
 });
 
 test('a rename version with an imported event ID reads back through REST exactly as listed', async () => {
-  await create('draft');
-  await edit('draft', 'before rename', T - 5);
-  await rename('doc', 'draft', 'essay');
+  await create(storedDocumentPath('draft.md'));
+  await edit(storedDocumentPath('draft.md'), 'before rename', T - 5);
+  await renamePage(storedDocumentPath('draft.md'), storedDocumentPath('essay.md'));
   const eventId = 'Imported Rename Event.1';
   await db.query("UPDATE catalog_events SET event_id = ? WHERE op = 'rename'", [eventId]);
 
   const versions = documentsClient().versions;
-  const documentId = registry.idForName('essay' as DocName);
+  const documentId = registry.idForPath(storedDocumentPath('essay.md'));
   assert.isDefined(documentId);
   const ref = { brainId, documentId };
   const listing = await versions.list(ref);
@@ -151,70 +158,82 @@ test('a rename version with an imported event ID reads back through REST exactly
   assert.isDefined(renamed);
   expect(await versions.get({ ...ref, version: renamed.version })).toMatchObject({
     version: renamed.version,
-    rename: { from: 'draft', to: 'essay' },
+    rename: { from: 'draft.md', to: 'essay.md' },
     content: 'before rename',
   });
 });
 
 test('after a burst of renames and a clock that steps backwards, later edits still sit after the rename entry', async () => {
-  for (const name of ['x', 'y', 'z']) await create(name);
-  await create('draft');
-  const first = await edit('draft', 'one ', T - 120_000);
-  for (const name of ['x', 'y', 'z']) await rename('doc', name, `${name}-moved`);
+  const others = [
+    [storedDocumentPath('x.md'), storedDocumentPath('x-moved.md')],
+    [storedDocumentPath('y.md'), storedDocumentPath('y-moved.md')],
+    [storedDocumentPath('z.md'), storedDocumentPath('z-moved.md')],
+  ] as const;
+  for (const [name] of others) await create(name);
+  await create(storedDocumentPath('draft.md'));
+  const first = await edit(storedDocumentPath('draft.md'), 'one ', T - 120_000);
+  for (const [from, to] of others) await renamePage(from, to);
   clock = () => T - 60_000;
-  await rename('doc', 'draft', 'essay');
-  const second = await edit('essay', 'two ', clock());
+  await renamePage(storedDocumentPath('draft.md'), storedDocumentPath('essay.md'));
+  const second = await edit(storedDocumentPath('essay.md'), 'two ', clock());
 
-  const renamed = await renameEntry('essay');
+  const renamed = await renameEntry(storedDocumentPath('essay.md'));
   expect(renamed.content).toBe('one ');
-  expect(await listed('essay')).toEqual([second, renamed.version, first]);
+  expect(await listed(storedDocumentPath('essay.md'))).toEqual([second, renamed.version, first]);
 });
 
 test("a folder rename places each moved page's entry at that page's own log position", async () => {
-  await create('drafts/long');
-  await create('drafts/short');
-  await edit('drafts/long', 'long one ', T - 10);
-  await edit('drafts/long', 'long two ', T - 5);
-  const shortFirst = await edit('drafts/short', 'short one ', T - 5);
-  await rename('subtree', 'drafts', 'published');
-  const longAfter = await edit('published/long', 'long three ', T);
-  const shortAfter = await edit('published/short', 'short two ', T);
+  await create(storedDocumentPath('drafts/long.md'));
+  await create(storedDocumentPath('drafts/short.md'));
+  await edit(storedDocumentPath('drafts/long.md'), 'long one ', T - 10);
+  await edit(storedDocumentPath('drafts/long.md'), 'long two ', T - 5);
+  const shortFirst = await edit(storedDocumentPath('drafts/short.md'), 'short one ', T - 5);
+  await renameFolder('drafts', 'published');
+  const longAfter = await edit(storedDocumentPath('published/long.md'), 'long three ', T);
+  const shortAfter = await edit(storedDocumentPath('published/short.md'), 'short two ', T);
 
-  const long = await renameEntry('published/long');
+  const long = await renameEntry(storedDocumentPath('published/long.md'));
   expect(long.content).toBe('long one long two ');
-  expect((await listed('published/long')).slice(0, 2)).toEqual([longAfter, long.version]);
-  const short = await renameEntry('published/short');
+  expect((await listed(storedDocumentPath('published/long.md'))).slice(0, 2)).toEqual([
+    longAfter,
+    long.version,
+  ]);
+  const short = await renameEntry(storedDocumentPath('published/short.md'));
   expect(short.content).toBe('short one ');
-  expect(await listed('published/short')).toEqual([shortAfter, short.version, shortFirst]);
+  expect(await listed(storedDocumentPath('published/short.md'))).toEqual([
+    shortAfter,
+    short.version,
+    shortFirst,
+  ]);
 });
 
 test('a rename recorded before log positions were stored is placed by its time and reads the content at that time', async () => {
-  await create('draft');
-  const first = await edit('draft', 'one ', T - 10);
-  await rename('doc', 'draft', 'essay');
-  const second = await edit('essay', 'two ', T + 10);
+  await create(storedDocumentPath('draft.md'));
+  const first = await edit(storedDocumentPath('draft.md'), 'one ', T - 10);
+  await renamePage(storedDocumentPath('draft.md'), storedDocumentPath('essay.md'));
+  const second = await edit(storedDocumentPath('essay.md'), 'two ', T + 10);
   await db.query("UPDATE catalog_events SET doc_log_seq = NULL WHERE op = 'rename'");
 
-  const renamed = await renameEntry('essay');
+  const renamed = await renameEntry(storedDocumentPath('essay.md'));
   expect(renamed.content).toBe('one ');
-  expect(await listed('essay')).toEqual([second, renamed.version, first]);
+  expect(await listed(storedDocumentPath('essay.md'))).toEqual([second, renamed.version, first]);
 });
 
 test('pages tied renames in their history order before the first edit', async () => {
-  await create('draft');
-  await rename('doc', 'draft', 'essay');
+  await create(storedDocumentPath('draft.md'));
+  await renamePage(storedDocumentPath('draft.md'), storedDocumentPath('essay.md'));
   await db.query("UPDATE catalog_events SET rowid = 9007199254740992 WHERE op = 'rename'");
-  await rename('doc', 'essay', 'finished');
+  await renamePage(storedDocumentPath('essay.md'), storedDocumentPath('finished.md'));
   await db.query("UPDATE catalog_events SET actor_timestamp = ? WHERE op = 'rename'", [T]);
   const versions = documentsClient().versions;
-  const documentId = registry.idForName('finished' as DocName);
+  const documentId = registry.idForPath(storedDocumentPath('finished.md'));
   assert.isDefined(documentId);
   const query = { brainId, documentId, limit: 1 };
   const first = await versions.list(query);
-  expect(first.items).toMatchObject([{ rename: { from: 'essay', to: 'finished' } }]);
+  expect(first.items).toMatchObject([{ rename: { from: 'essay.md', to: 'finished.md' } }]);
   assert.isNotNull(first.nextCursor);
   expect(first.nextCursor.length).toBeLessThanOrEqual(200);
   const second = await versions.list({ ...query, cursor: first.nextCursor });
-  expect(second.items).toMatchObject([{ rename: { from: 'draft', to: 'essay' } }]);
+  expect(second.items).toMatchObject([{ rename: { from: 'draft.md', to: 'essay.md' } }]);
   expect(second.nextCursor).toBeNull();
 });

@@ -77,14 +77,7 @@ function listedDocumentIndex(): DocumentIndex {
     indexedListing.savedListing !== savedListing
   ) {
     const paths = new Map([
-      ...Array.from(
-        pages,
-        (docName) =>
-          [
-            docName,
-            storedDocumentPath(`${docName}${pageExtensions.get(docName) ?? '.md'}`),
-          ] as const,
-      ),
+      ...Array.from(pages, (path) => [path, storedDocumentPath(path)] as const),
       ...Array.from(filesListedByName, (path) => [path, storedDocumentPath(path)] as const),
     ]);
     indexedListing = {
@@ -449,13 +442,13 @@ describe('App runtime wiring', () => {
     setHash('');
     activeTarget = null;
     pages = new Set([
-      'reports/index',
-      'page-a',
-      'page-b',
-      'page-c',
-      'poison-doc',
-      'other-doc',
-      'kept-doc',
+      'reports/index.md',
+      'page-a.md',
+      'page-b.md',
+      'page-c.md',
+      'poison-doc.md',
+      'other-doc.md',
+      'kept-doc.md',
     ]);
     pageMeta = new Map();
     pageExtensions = new Map();
@@ -518,12 +511,12 @@ describe('App runtime wiring', () => {
     });
 
     test('opens the root README ahead of a root index and nested READMEs', async () => {
-      pages = new Set(['docs/README', 'index', 'README']);
+      pages = new Set(['docs/README.md', 'index.md', 'README.md']);
       renderApp();
 
       await waitFor(() =>
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'README', docName: 'README' },
+          { kind: 'doc', target: 'README.md', docName: 'README.md' },
           { disposition: 'permanent', consumeActiveNewTab: true, sidebarActivation: 'automatic' },
         ),
       );
@@ -531,12 +524,12 @@ describe('App runtime wiring', () => {
     });
 
     test('opens a root index when there is no root README', async () => {
-      pages = new Set(['docs/README', 'index']);
+      pages = new Set(['docs/README.md', 'index.md']);
       renderApp();
 
       await waitFor(() =>
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'index', docName: 'index' },
+          { kind: 'doc', target: 'index.md', docName: 'index.md' },
           { disposition: 'permanent', consumeActiveNewTab: true, sidebarActivation: 'automatic' },
         ),
       );
@@ -555,29 +548,29 @@ describe('App runtime wiring', () => {
     });
 
     test('does not replace an explicit link or restored tab', async () => {
-      pages = new Set(['README', 'docs/guide']);
+      pages = new Set(['README.md', 'docs/guide.md']);
       setHash('#/docs/guide.md');
       renderApp();
       await waitFor(() => expect(openTargetTransitionMock).toHaveBeenCalled());
       expect(openTargetTransitionMock).not.toHaveBeenCalledWith(
-        { kind: 'doc', target: 'README', docName: 'README' },
+        { kind: 'doc', target: 'README.md', docName: 'README.md' },
         expect.anything(),
       );
       cleanup();
 
       setHash('');
-      activeTarget = { kind: 'doc', target: 'docs/guide', docName: 'docs/guide' };
+      activeTarget = { kind: 'doc', target: 'docs/guide.md', docName: 'docs/guide.md' };
       renderApp();
       await Promise.resolve();
       expect(openTargetTransitionMock).not.toHaveBeenCalledWith(
-        { kind: 'doc', target: 'README', docName: 'README' },
+        { kind: 'doc', target: 'README.md', docName: 'README.md' },
         expect.anything(),
       );
     });
 
     test('does not open a nested README or an MDX-only root README', async () => {
-      pages = new Set(['docs/README', 'README']);
-      pageMeta = new Map([['README', { docExt: '.mdx' }]]);
+      pages = new Set(['docs/README.md', 'README.mdx']);
+      pageMeta = new Map([['README.mdx', { docExt: '.mdx' }]]);
       renderApp();
 
       await Promise.resolve();
@@ -586,13 +579,13 @@ describe('App runtime wiring', () => {
     });
 
     test('leaves the explicit root folder route alone', async () => {
-      pages = new Set(['README']);
+      pages = new Set(['README.md']);
       setHash('#/');
       renderApp();
 
       await waitFor(() => expect(openTargetTransitionMock).toHaveBeenCalled());
       expect(openTargetTransitionMock).not.toHaveBeenCalledWith(
-        { kind: 'doc', target: 'README', docName: 'README' },
+        { kind: 'doc', target: 'README.md', docName: 'README.md' },
         expect.anything(),
       );
       expect(window.location.hash).toBe('#/');
@@ -600,7 +593,7 @@ describe('App runtime wiring', () => {
 
     test('leaves the local project startup unchanged', async () => {
       window.history.replaceState(null, '', '/');
-      pages = new Set(['README']);
+      pages = new Set(['README.md']);
       renderApp();
 
       await Promise.resolve();
@@ -609,7 +602,7 @@ describe('App runtime wiring', () => {
     });
 
     test('waits for the page list and restored tab session', async () => {
-      pages = new Set(['README']);
+      pages = new Set(['README.md']);
       loading = true;
       tabSessionLoaded = false;
       const view = renderApp();
@@ -670,7 +663,7 @@ describe('App runtime wiring', () => {
 
   test('passes tracked non-markdown files to tab reconciliation', async () => {
     filePaths = new Set(['LICENSE', 'pnpm-workspace.yaml']);
-    pageMeta = new Map([['reports/index', { docExt: '' }]]);
+    pageMeta = new Map([['reports/index.md', { docExt: '' }]]);
 
     const view = renderApp();
 
@@ -681,11 +674,11 @@ describe('App runtime wiring', () => {
         folderPaths,
         assetPaths,
         filePaths,
-        pageExtensions: new Map([['reports/index', '']]),
+        pageExtensions: new Map([['reports/index.md', '']]),
       });
     });
 
-    pageMeta = new Map([['reports/index', { docExt: '.md' }]]);
+    pageMeta = new Map([['reports/index.md', { docExt: '.md' }]]);
     view.rerender(<App />);
 
     await waitFor(() => {
@@ -695,7 +688,7 @@ describe('App runtime wiring', () => {
         folderPaths,
         assetPaths,
         filePaths,
-        pageExtensions: new Map([['reports/index', '.md']]),
+        pageExtensions: new Map([['reports/index.md', '.md']]),
       });
     });
   });
@@ -807,19 +800,22 @@ describe('App runtime wiring', () => {
     renderApp();
 
     await waitFor(() => {
-      expect(openTargetTransitionMock).toHaveBeenCalledWith(missing, OPEN_FROM_ADDRESS);
+      expect(openTargetTransitionMock).toHaveBeenCalledWith(
+        { kind: 'missing', target: 'articles/brand-new.md' },
+        OPEN_FROM_ADDRESS,
+      );
     });
   });
 
   test('a document whose name contains a "#" opens instead of clearing the target', async () => {
-    pages = new Set(['# 2 - Tokens']);
+    pages = new Set(['# 2 - Tokens.md']);
     setHash('#/%23%202%20-%20Tokens.md');
 
     renderApp();
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: '# 2 - Tokens', docName: '# 2 - Tokens' },
+        { kind: 'doc', target: '# 2 - Tokens.md', docName: '# 2 - Tokens.md' },
         OPEN_FROM_ADDRESS,
       );
     });
@@ -827,14 +823,14 @@ describe('App runtime wiring', () => {
   });
 
   test('delegates an already-active hash target to the provider without reopening it', async () => {
-    activeTarget = { kind: 'doc', target: 'page-a', docName: 'page-a' };
+    activeTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
     setHash('#/page-a.md');
 
     renderApp();
 
     await Promise.resolve();
     expect(openTargetTransitionMock).toHaveBeenCalledWith(
-      { kind: 'doc', target: 'page-a', docName: 'page-a' },
+      { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' },
       {
         deliberate: false,
         disposition: 'permanent',
@@ -845,14 +841,14 @@ describe('App runtime wiring', () => {
   });
 
   test('refreshes an active missing target after the page list resolves it', async () => {
-    activeTarget = { kind: 'missing', target: 'page-a' };
+    activeTarget = { kind: 'missing', target: 'page-a.md' };
     setHash('#/page-a.md');
 
     renderApp();
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-a', docName: 'page-a' },
+        { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' },
         {
           deliberate: false,
           disposition: 'permanent',
@@ -875,7 +871,7 @@ describe('App runtime wiring', () => {
     });
 
     test('a typed address to a stored diagram opens its read-only view, never a session', async () => {
-      pages = new Set(['notes']);
+      pages = new Set(['notes.md']);
       assetPaths = new Set(['flows/a.mmd']);
       assetSizes = new Map([['flows/a.mmd', 40]]);
       setHash('#/flows/a.mmd');
@@ -916,7 +912,7 @@ describe('App runtime wiring', () => {
     });
 
     test('a typed address to a stored code file opens its read-only view, never a session or a page', async () => {
-      pages = new Set(['notes']);
+      pages = new Set(['notes.md']);
       assetPaths = new Set(['src/a.ts']);
       assetSizes = new Map([['src/a.ts', 40]]);
       setHash('#/src/a.ts');
@@ -1144,8 +1140,8 @@ describe('App runtime wiring', () => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
         {
           kind: 'doc',
-          target: 'page-a',
-          docName: 'page-a',
+          target: 'page-a.md',
+          docName: 'page-a.md',
         },
         {
           deliberate: false,
@@ -1167,8 +1163,8 @@ describe('App runtime wiring', () => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
         {
           kind: 'doc',
-          target: 'page-b',
-          docName: 'page-b',
+          target: 'page-b.md',
+          docName: 'page-b.md',
         },
         expect.objectContaining({
           deliberate: true,
@@ -1187,8 +1183,8 @@ describe('App runtime wiring', () => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
         {
           kind: 'doc',
-          target: 'page-a',
-          docName: 'page-a',
+          target: 'page-a.md',
+          docName: 'page-a.md',
         },
         expect.objectContaining({
           deliberate: true,
@@ -1207,8 +1203,8 @@ describe('App runtime wiring', () => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
         {
           kind: 'doc',
-          target: 'page-b',
-          docName: 'page-b',
+          target: 'page-b.md',
+          docName: 'page-b.md',
         },
         expect.objectContaining({
           deliberate: true,
@@ -1226,7 +1222,7 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-a', docName: 'page-a' },
+        { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' },
         expect.objectContaining({ disposition: 'permanent' }),
       );
     });
@@ -1240,7 +1236,7 @@ describe('App runtime wiring', () => {
     await waitFor(() => {
       expect(window.location.hash).toBe('#/page-b.md');
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-b', docName: 'page-b' },
+        { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' },
         expect.objectContaining({ disposition: 'preview' }),
       );
     });
@@ -1257,18 +1253,18 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => expect(retryTransitionMock).toHaveBeenCalledTimes(1));
     expect(retryTransitionMock).toHaveBeenCalledWith(
-      { kind: 'doc', target: 'page-b', docName: 'page-b' },
+      { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' },
       expect.objectContaining({ disposition: 'preview' }),
     );
 
-    activeTarget = { kind: 'doc', target: 'page-b', docName: 'page-b' };
+    activeTarget = { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' };
     view.rerender(<App />);
     retryTransitionMock.mockClear();
 
     window.location.hash = '#/page-c.md';
     await waitFor(() => {
       expect(retryTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-c', docName: 'page-c' },
+        { kind: 'doc', target: 'page-c.md', docName: 'page-c.md' },
         expect.objectContaining({ disposition: 'permanent' }),
       );
     });
@@ -1280,7 +1276,7 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-a', docName: 'page-a' },
+        { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' },
         expect.objectContaining({ disposition: 'permanent' }),
       );
     });
@@ -1305,7 +1301,7 @@ describe('App runtime wiring', () => {
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-b', docName: 'page-b' },
+        { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' },
         expect.objectContaining({ disposition: 'preview' }),
       );
     });
@@ -1319,8 +1315,8 @@ describe('App runtime wiring', () => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
         {
           kind: 'doc',
-          target: 'page-a',
-          docName: 'page-a',
+          target: 'page-a.md',
+          docName: 'page-a.md',
         },
         {
           deliberate: false,
@@ -1340,8 +1336,8 @@ describe('App runtime wiring', () => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
         {
           kind: 'doc',
-          target: 'page-b',
-          docName: 'page-b',
+          target: 'page-b.md',
+          docName: 'page-b.md',
         },
         {
           deliberate: true,
@@ -1354,8 +1350,8 @@ describe('App runtime wiring', () => {
   });
 
   test('keeps a sidebar preview disposition while the active workspace publication lags', async () => {
-    activeTarget = { kind: 'doc', target: 'page-a', docName: 'page-a' };
-    openTabs = ['page-a'];
+    activeTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
+    openTabs = ['page-a.md'];
     setHash('#/page-a.md');
     const view = renderApp();
 
@@ -1363,12 +1359,12 @@ describe('App runtime wiring', () => {
     openTargetTransitionMock.mockClear();
 
     pushHashWithoutNavigation('#/page-b.md', 'preview');
-    openTabs = ['page-a', 'page-b'];
+    openTabs = ['page-a.md', 'page-b.md'];
     view.rerender(<App />);
 
     await waitFor(() => {
       expect(openTargetTransitionMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'page-b', docName: 'page-b' },
+        { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' },
         expect.objectContaining({ disposition: 'preview' }),
       );
     });
@@ -1421,7 +1417,7 @@ describe('App runtime wiring', () => {
   });
 
   test('an address change to the document already open shows a hidden editor unless the workspace wrote it', async () => {
-    activeTarget = { kind: 'doc', target: 'page-a', docName: 'page-a' };
+    activeTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
     setHash('#/page-a.md');
     renderApp();
     await Promise.resolve();
@@ -1436,7 +1432,7 @@ describe('App runtime wiring', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     expect(requests).toEqual([{ pane: 'editor', open: true }]);
     expect(openTargetTransitionMock).toHaveBeenCalledWith(
-      { kind: 'doc', target: 'page-a', docName: 'page-a' },
+      { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' },
       {
         deliberate: true,
         disposition: 'permanent',
@@ -1449,7 +1445,7 @@ describe('App runtime wiring', () => {
 
   test('active doc and folder targets are pushed to the desktop bridge', async () => {
     const bridge = createBridge();
-    activeTarget = { kind: 'doc', target: 'docs/readme', docName: 'docs/readme' };
+    activeTarget = { kind: 'doc', target: 'docs/readme.mdx', docName: 'docs/readme.mdx' };
 
     renderApp({ bridge });
     await act(async () => {});
@@ -1458,8 +1454,8 @@ describe('App runtime wiring', () => {
     );
 
     cleanup();
-    pages = new Set(['docs/readme']);
-    pageExtensions = new Map([['docs/readme', '.mdx']]);
+    pages = new Set(['docs/readme.mdx']);
+    pageExtensions = new Map([['docs/readme.mdx', '.mdx']]);
     renderApp({ bridge });
 
     await waitFor(() => {
@@ -1554,7 +1550,7 @@ describe('App runtime wiring', () => {
   });
 
   test('active-target push is a web-mode no-op without the desktop bridge', () => {
-    activeTarget = { kind: 'doc', target: 'docs/readme', docName: 'docs/readme' };
+    activeTarget = { kind: 'doc', target: 'docs/readme.mdx', docName: 'docs/readme.mdx' };
 
     renderApp();
 
@@ -1634,7 +1630,7 @@ describe('App runtime wiring', () => {
     });
 
     test('a suppressed cloud mount does not reopen the root README', async () => {
-      pages = new Set(['README']);
+      pages = new Set(['README.md']);
       window.history.replaceState(null, '', '/projects/12345678-1234-4234-8234-123456789012');
       recordAppShellCrashTrip(new Error('same shell crash'));
       recordAppShellCrashTrip(new Error('same shell crash'));
@@ -1690,7 +1686,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() => {
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'other-doc', docName: 'other-doc' },
+          { kind: 'doc', target: 'other-doc.md', docName: 'other-doc.md' },
           {
             deliberate: true,
             disposition: 'permanent',
@@ -1709,7 +1705,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() => {
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'kept-doc', docName: 'kept-doc' },
+          { kind: 'doc', target: 'kept-doc.md', docName: 'kept-doc.md' },
           {
             deliberate: false,
             disposition: 'permanent',
@@ -1737,7 +1733,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() => {
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'kept-doc', docName: 'kept-doc' },
+          { kind: 'doc', target: 'kept-doc.md', docName: 'kept-doc.md' },
           {
             deliberate: false,
             disposition: 'permanent',
@@ -1762,7 +1758,7 @@ describe('App runtime wiring', () => {
 
       await waitFor(() => {
         expect(openTargetTransitionMock).toHaveBeenCalledWith(
-          { kind: 'doc', target: 'poison-doc', docName: 'poison-doc' },
+          { kind: 'doc', target: 'poison-doc.md', docName: 'poison-doc.md' },
           {
             deliberate: false,
             disposition: 'permanent',

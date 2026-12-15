@@ -11,6 +11,7 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/base-breadcrumb';
 import { tabParts } from '@/editor/editor-tabs';
+import { pageExtensionOf } from '@/lib/listed-entry';
 import { cn } from '@/lib/utils';
 
 interface EditorBreadcrumbProps {
@@ -45,7 +46,9 @@ export function EditorBreadcrumb({
       ? []
       : tabParts(docName, '').prefix.replace(/\/$/, '').split('/').filter(Boolean);
   const segments = (
-    includeCurrentPage ? [...folderSegments, tabParts(docName, '').label] : folderSegments
+    includeCurrentPage
+      ? [...folderSegments, tabParts(docName, pageExtensionOf(docName)).baseName]
+      : folderSegments
   ).map(escapeNameForDisplay);
   if (segments.length === 0) return null;
   const currentPageKey = includeCurrentPage ? segments.join('/') : null;

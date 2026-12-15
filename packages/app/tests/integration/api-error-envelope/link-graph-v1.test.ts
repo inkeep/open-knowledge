@@ -36,7 +36,7 @@ const ABSENT_PATH = 'any-doc.md';
 beforeAll(async () => {
   server = await createTestServer();
   const written = await agentWriteMdRequest(server.port, {
-    docName: 'alpha',
+    docName: 'alpha.md',
     markdown: '# Alpha\n\nNo links here.\n',
     position: 'replace',
   });

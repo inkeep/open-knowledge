@@ -85,7 +85,7 @@ async function seedCloudDocument(
   docName: string,
   markdown: string,
 ): Promise<void> {
-  const created = await createPageRequest(host, { path: `${docName}.md` });
+  const created = await createPageRequest(host, { path: docName });
   expect(created.ok).toBe(true);
   await created.body?.cancel();
   const written = await agentWriteMdRequest(host, { docName, markdown, position: 'replace' });
@@ -148,9 +148,9 @@ async function start(overrides: Partial<SyncCoordinatorConfig> = {}): Promise<Sy
 }
 
 test('a server that does not answer its facts does not bypass Cloud admission', async () => {
-  const docId = `${prefix}-unknown`;
+  const docId = `${prefix}-unknown.md`;
   const content = '# Retained pending provider verification\n';
-  writeFileSync(join(folder, `${docId}.md`), content);
+  writeFileSync(join(folder, docId), content);
   let creates = 0;
   const coordinator = await start({
     transport: {
@@ -165,14 +165,14 @@ test('a server that does not answer its facts does not bypass Cloud admission', 
   expect(coordinator.documentRecoveryProvider.kind).toBe('unknown');
   expect(creates).toBe(0);
   expect(getServerState(fixtureServer(), docId)).toBeNull();
-  expect(readFileSync(join(folder, `${docId}.md`), 'utf8')).toBe(content);
+  expect(readFileSync(join(folder, docId), 'utf8')).toBe(content);
   expect(inspect('SELECT operation_id FROM recovery_operation WHERE doc_id = ?', docId)).toEqual(
     [],
   );
 });
 
 test('a change an inventory pass carried while the capability was unknown is sent once the capability returns', async () => {
-  const docId = `${prefix}-regained`;
+  const docId = `${prefix}-regained.md`;
   const content = '# Held until the server answers again\n';
   let capabilityKnown = false;
   const coordinator = await start({
@@ -185,7 +185,7 @@ test('a change an inventory pass carried while the capability was unknown is sen
       },
     },
   });
-  writeFileSync(join(folder, `${docId}.md`), content);
+  writeFileSync(join(folder, docId), content);
   await coordinator.rescan();
   await time.idle(coordinator);
   expect(coordinator.documentRecoveryProvider.kind).toBe('unknown');
@@ -203,7 +203,7 @@ test('a change an inventory pass carried while the capability was unknown is sen
 });
 
 test('the coordinator reports its lifecycle and each push through its transition logs', async () => {
-  const docName = `${prefix}-logged`;
+  const docName = `${prefix}-logged.md`;
   await seedCloudDocument(fixtureServer(), docName, '# Logged\n');
   const records: Record<string, unknown>[] = [];
   const at = (level: string) => (fields: object) =>
@@ -212,7 +212,7 @@ test('the coordinator reports its lifecycle and each push through its transition
     watchFolder: false,
     logger: { debug: at('debug'), info: at('info'), warn: at('warn'), error: at('error') },
   });
-  const relPath = `${docName}.md`;
+  const relPath = docName;
   await coordinator.reconcileServerIndex();
   await pollUntil(() => readPublished(join(folder, relPath)) === '# Logged\n', 20_000);
   const edited = '# Logged\n\nedited here\n';
@@ -344,8 +344,8 @@ test('a failing stop settles with its own error when recording the failure and i
 });
 
 test('a merged cloud change pushes the merge as a landing push, not as an agreed pending push', async () => {
-  const docName = `${prefix}-landing`;
-  const relPath = `${docName}.md`;
+  const docName = `${prefix}-landing.md`;
+  const relPath = docName;
   await seedCloudDocument(fixtureServer(), docName, '# Landing\n\nalpha\n\nbravo\n');
   const records: Record<string, unknown>[] = [];
   const at = (level: string) => (fields: object) =>
@@ -378,7 +378,7 @@ test('a merged cloud change pushes the merge as a landing push, not as an agreed
 });
 
 test('a stable-ID provider with missing document identity cannot fetch an unassociated body', async () => {
-  const docId = `${prefix}-no-identity`;
+  const docId = `${prefix}-no-identity.md`;
   await seedCloudDocument(fixtureServer(), docId, '# Identity required\n');
   let bodyReads = 0;
   let identityReads = 0;
@@ -403,7 +403,7 @@ test('a stable-ID provider with missing document identity cannot fetch an unasso
   await coordinator.reconcileServerIndex();
   expect(identityReads).toBeGreaterThan(0);
   expect(bodyReads).toBe(0);
-  expect(existsSync(join(folder, `${docId}.md`))).toBe(false);
+  expect(existsSync(join(folder, docId))).toBe(false);
   expect(inspect('SELECT operation_id FROM recovery_operation WHERE doc_id = ?', docId)).toEqual(
     [],
   );
@@ -412,8 +412,8 @@ test('a stable-ID provider with missing document identity cannot fetch an unasso
 test.each(['watcher', 'inventory', 'startup'] as const)(
   '%s creation is charged before HTTP effects and nested binding settles one receipt',
   async (producer) => {
-    const docId = `${prefix}-note`;
-    const relPath = `${docId}.md`;
+    const docId = `${prefix}-note.md`;
+    const relPath = docId;
     const content = '# Original admission\n';
     let creates = 0;
     let admissions = 0;
@@ -465,8 +465,8 @@ test.each(['watcher', 'inventory', 'startup'] as const)(
 );
 
 test('a refused SQLite admission leaves HTTP untouched and a healthy sibling can still start', async () => {
-  const held = `${prefix}-held`;
-  const sibling = `${prefix}-sibling`;
+  const held = `${prefix}-held.md`;
+  const sibling = `${prefix}-sibling.md`;
   const created: string[] = [];
   const events: DaemonEvent[] = [];
   const coordinator = await start({
@@ -483,12 +483,12 @@ test('a refused SQLite admission leaves HTTP untouched and a healthy sibling can
     fault.exec(
       `CREATE TRIGGER refuse_original BEFORE INSERT ON recovery_operation WHEN NEW.doc_id = '${held}' BEGIN SELECT RAISE(ABORT, 'admission unavailable'); END`,
     );
-    writeFileSync(join(folder, `${held}.md`), '# Kept local\n');
+    writeFileSync(join(folder, held), '# Kept local\n');
     await coordinator.handleBatch([
       {
         kind: 'add',
-        relPath: `${held}.md`,
-        absPath: join(folder, `${held}.md`),
+        relPath: held,
+        absPath: join(folder, held),
         content: '# Kept local\n',
       },
     ]);
@@ -503,13 +503,13 @@ test('a refused SQLite admission leaves HTTP untouched and a healthy sibling can
     expect(inspect('SELECT operation_id FROM recovery_operation WHERE doc_id = ?', held)).toEqual(
       [],
     );
-    expect(readFileSync(join(folder, `${held}.md`), 'utf8')).toBe('# Kept local\n');
-    writeFileSync(join(folder, `${sibling}.md`), '# Healthy\n');
+    expect(readFileSync(join(folder, held), 'utf8')).toBe('# Kept local\n');
+    writeFileSync(join(folder, sibling), '# Healthy\n');
     await coordinator.handleBatch([
       {
         kind: 'add',
-        relPath: `${sibling}.md`,
-        absPath: join(folder, `${sibling}.md`),
+        relPath: sibling,
+        absPath: join(folder, sibling),
         content: '# Healthy\n',
       },
     ]);
@@ -524,8 +524,8 @@ test('a refused SQLite admission leaves HTTP untouched and a healthy sibling can
 });
 
 test('a collision notice failure keeps one charged subject after the conflict copy and reopen while a sibling syncs', async () => {
-  const docId = `${prefix}-collision`;
-  const relPath = `${docId}.md`;
+  const docId = `${prefix}-collision.md`;
+  const relPath = docId;
   const conflictCopy = () =>
     join(
       folder,
@@ -592,13 +592,13 @@ test('a collision notice failure keeps one charged subject after the conflict co
     expect(inspect('SELECT attempts FROM recovery_episode WHERE doc_id = ?', docId)).toEqual([
       { attempts: 1 },
     ]);
-    const healthy = `${prefix}-healthy`;
-    writeFileSync(join(folder, `${healthy}.md`), body);
+    const healthy = `${prefix}-healthy.md`;
+    writeFileSync(join(folder, healthy), body);
     await coordinator.handleBatch([
       {
         kind: 'add',
-        relPath: `${healthy}.md`,
-        absPath: join(folder, `${healthy}.md`),
+        relPath: healthy,
+        absPath: join(folder, healthy),
         content: body,
       },
     ]);
@@ -616,9 +616,9 @@ test('a collision notice failure keeps one charged subject after the conflict co
 test.each(['observation', 'stranded-reconcile'] as const)(
   '%s work retains its bytes and charges once before reading or binding',
   async (origin) => {
-    const docId = `${prefix}-document`;
-    const neighbor = `${prefix}-neighbor`;
-    const relPath = `${docId}.md`;
+    const docId = `${prefix}-document.md`;
+    const neighbor = `${prefix}-neighbor.md`;
+    const relPath = docId;
     const base = '# Original base\n';
     const outside = `${base}An outside save.\n`;
     let armed = false;
@@ -656,7 +656,7 @@ test.each(['observation', 'stranded-reconcile'] as const)(
       },
     });
     await coordinator.bindExisting(docId, relPath);
-    await coordinator.bindExisting(neighbor, `${neighbor}.md`);
+    await coordinator.bindExisting(neighbor, neighbor);
     expect(coordinator.residentBindingCount).toBe(1);
     const previous = inspect('SELECT operation_id FROM recovery_operation WHERE doc_id = ?', docId);
     await time.idle(coordinator);
@@ -699,9 +699,9 @@ async function expectWaitingBytesSentOnceIdleBindingFreed(
   fallsDue: 'before-listing-scan' | 'after-listing-scan-check' | 'during-spent-round-admission',
 ): Promise<void> {
   const host = fixtureServer();
-  const docId = `${prefix}-waiting`;
-  const neighbor = `${prefix}-neighbor`;
-  const relPath = `${docId}.md`;
+  const docId = `${prefix}-waiting.md`;
+  const neighbor = `${prefix}-neighbor.md`;
+  const relPath = docId;
   const waitingPath = join(folder, relPath);
   const content = '# Waiting\n\nbytes that wait for editing capacity\n';
   let wall = Date.now();
@@ -820,7 +820,7 @@ async function expectWaitingBytesSentOnceIdleBindingFreed(
 
   expect(coordinator.residentBindingCount).toBe(0);
   capturing = true;
-  await coordinator.bindExisting(neighbor, `${neighbor}.md`);
+  await coordinator.bindExisting(neighbor, neighbor);
   capturing = false;
   await time.idle(coordinator);
   expect(neighborSockets.length).toBeGreaterThan(0);
@@ -888,9 +888,9 @@ test('a spent capacity round whose retry falls due while the listing turn admits
 test('Cloud reads, startup binding of an unconfirmed push and remote changes retain pre-effect admission while provider reconnect adds no start', async () => {
   const identityHost = await createTestServer({ debounce: 80, maxDebounce: 400 });
   onTestFinished(() => identityHost.cleanup());
-  const docId = `${prefix}-cloud`;
-  const renamed = `${prefix}-moved`;
-  const relPath = `${docId}.md`;
+  const docId = `${prefix}-cloud.md`;
+  const renamed = `${prefix}-moved.md`;
+  const relPath = docId;
   const content = '# Cloud original\n';
   const changed = '# Cloud changed\n';
   const sockets: WebSocket[] = [];
@@ -916,8 +916,7 @@ test('Cloud reads, startup binding of an unconfirmed push and remote changes ret
       origins.push(operation.origin);
       if (operation.origin === 'server-change')
         expect(readFileSync(join(folder, relPath), 'utf8')).toBe(content);
-      if (operation.origin === 'cloud-delete')
-        expect(existsSync(join(folder, `${renamed}.md`))).toBe(true);
+      if (operation.origin === 'cloud-delete') expect(existsSync(join(folder, renamed))).toBe(true);
     },
     transport: {
       WebSocketPolyfill: ObservedSocket,
@@ -966,30 +965,30 @@ test('Cloud reads, startup binding of an unconfirmed push and remote changes ret
   const moved = await fetch(`${identityHost.baseUrl}/api/rename-path`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'file', fromPath: relPath, toPath: `${renamed}.md` }),
+    body: JSON.stringify({ kind: 'file', fromPath: relPath, toPath: renamed }),
   });
   expect(moved.ok).toBe(true);
   await moved.body?.cancel();
   await coordinator.reconcileServerIndex();
-  expect(readFileSync(join(folder, `${renamed}.md`), 'utf8')).toBe(changed);
+  expect(readFileSync(join(folder, renamed), 'utf8')).toBe(changed);
   expect(inspect('SELECT rel_path FROM doc_mapping WHERE doc_id = ?', docId)).toEqual([
-    { rel_path: `${renamed}.md` },
+    { rel_path: renamed },
   ]);
   const removed = await fetch(`${identityHost.baseUrl}/api/delete-path`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'file', path: `${renamed}.md` }),
+    body: JSON.stringify({ kind: 'file', path: renamed }),
   });
   expect(removed.ok).toBe(true);
   await removed.body?.cancel();
   await coordinator.reconcileServerIndex();
-  expect(existsSync(join(folder, `${renamed}.md`))).toBe(false);
+  expect(existsSync(join(folder, renamed))).toBe(false);
   expect(origins).toContain('cloud-delete');
 });
 
 test('startup rolls back an already charged capture and retains incoming custody when SQLite refuses fresh starts', async () => {
-  const docId = `${prefix}-publication`;
-  const relPath = `${docId}.md`;
+  const docId = `${prefix}-publication.md`;
+  const relPath = docId;
   const base = '# Publication base\n';
   const incoming = '# Publication incoming\n';
   await seedCloudDocument(fixtureServer(), docId, incoming);
@@ -1104,8 +1103,8 @@ for (const transition of ['save', 'recreated-new', 'recreated-same'] as const) {
   ])(
     `publication ${transition} charges fresh work after settling the published original with refusal=$refuseFresh and existingFailure=$existingFailure`,
     async ({ refuseFresh, existingFailure }) => {
-      const docId = `${prefix}-publication`;
-      const relPath = `${docId}.md`;
+      const docId = `${prefix}-publication.md`;
+      const relPath = docId;
       const target = join(folder, relPath);
       const base = '# Publication\n\nBase content.\n';
       const incoming = `Remote line.\n${base}`;
@@ -1328,8 +1327,8 @@ for (const transition of ['save', 'recreated-new', 'recreated-same'] as const) {
 }
 
 test('a lost creation response retains one charged local hold through reopen while unrelated Cloud discovery progresses', async () => {
-  const docId = `${prefix}-uncertain`;
-  const relPath = `${docId}.md`;
+  const docId = `${prefix}-uncertain.md`;
+  const relPath = docId;
   const content = '# Preserve after lost response\n';
   let creates = 0;
   const config: Partial<SyncCoordinatorConfig> = {
@@ -1363,15 +1362,15 @@ test('a lost creation response retains one charged local hold through reopen whi
       detail: expect.stringContaining('identity'),
     }),
   );
-  const renamed = `${prefix}-renamed`;
+  const renamed = `${prefix}-renamed.md`;
   const rename = await fetch(`${fixtureServer().baseUrl}/api/rename-path`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ kind: 'file', fromPath: relPath, toPath: `${renamed}.md` }),
+    body: JSON.stringify({ kind: 'file', fromPath: relPath, toPath: renamed }),
   });
   expect(rename.ok).toBe(true);
   await rename.body?.cancel();
-  const sibling = `${prefix}-cloud-sibling`;
+  const sibling = `${prefix}-cloud-sibling.md`;
   await seedCloudDocument(fixtureServer(), sibling, '# Cloud sibling\n');
   for (let reopen = 0; reopen < 2; reopen++) {
     await coordinator.stop();
@@ -1382,7 +1381,7 @@ test('a lost creation response retains one charged local hold through reopen whi
       inspect('SELECT attempts, outcome FROM recovery_episode WHERE doc_id = ?', docId),
     ).toEqual([{ attempts: 1, outcome: 'identity-uncertain' }]);
     expect(readFileSync(join(folder, relPath), 'utf8')).toBe(content);
-    expect(readFileSync(join(folder, `${sibling}.md`), 'utf8')).toBe('# Cloud sibling\n');
+    expect(readFileSync(join(folder, sibling), 'utf8')).toBe('# Cloud sibling\n');
     expect(coordinator.stuckDocs()).toContainEqual(
       expect.objectContaining({ docName: docId, attempts: 1, nextRetryAt: null }),
     );

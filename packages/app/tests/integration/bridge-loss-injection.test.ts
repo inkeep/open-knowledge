@@ -119,7 +119,7 @@ describe('H3 paired-intake loss injection through public paths', () => {
   });
 
   test('agent-write overwrite of un-propagated content trips the detector', async () => {
-    const docName = `loss-agent-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `loss-agent-${crypto.randomUUID().slice(0, 8)}.md`;
     const created = await agentWriteMdRequest(server.port, {
       markdown: GEN1,
       position: 'replace',
@@ -149,7 +149,7 @@ describe('H3 paired-intake loss injection through public paths', () => {
   });
 
   test('an out-of-band disk edit over un-propagated content trips the detector', async () => {
-    const docName = `loss-watcher-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `loss-watcher-${crypto.randomUUID().slice(0, 8)}.md`;
     const created = await agentWriteMdRequest(server.port, {
       markdown: GEN1,
       position: 'replace',
@@ -157,7 +157,7 @@ describe('H3 paired-intake loss injection through public paths', () => {
     });
     expect(created.status).toBe(200);
 
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const filePath = join(server.contentDir, docName);
     await vi.waitFor(() => {
       expect(readFileSync(filePath, 'utf-8')).toContain('Step one bod');
     });
@@ -213,14 +213,14 @@ describe('an out-of-band disk edit beside a keystroke the page already holds', (
   });
 
   test('keeps the keystroke in the page and on disk, and reports no loss', async () => {
-    const docName = `loss-kept-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `loss-kept-${crypto.randomUUID().slice(0, 8)}.md`;
     const created = await agentWriteMdRequest(server.port, {
       markdown: GEN1,
       position: 'replace',
       docName,
     });
     expect(created.status).toBe(200);
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const filePath = join(server.contentDir, docName);
     const state = getServerState(server, docName);
     const doc = server.hocuspocus.documents.get(docName) as unknown as Y.Doc;
     const ytext = state?.ytext as Y.Text;

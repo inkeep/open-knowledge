@@ -73,7 +73,7 @@ describe('seedImportedBinding', () => {
   function snapshotDoc(relPath: string, body: string): ImportedDocumentSeed {
     return {
       relPath,
-      docName: relPath.replace(/\.mdx?$/, ''),
+      docName: relPath,
       replicaUpdate: replicaOf(body),
       baseBytes: encoder.encode(body),
     };
@@ -120,7 +120,7 @@ describe('seedImportedBinding', () => {
       held: [],
     });
     withCustody((custody) => {
-      const key = { workspaceId: WORKSPACE, docId: 'team/notes' };
+      const key = { workspaceId: WORKSPACE, docId: 'team/notes.md' };
       expect(custody.readReplica(key)?.updateBytes).toEqual(doc.replicaUpdate);
       expect(decoder.decode(custody.readBase(key)?.baseBytes)).toBe(body);
       expect(custody.readMapping(key)).toEqual({
@@ -131,7 +131,7 @@ describe('seedImportedBinding', () => {
         mtimeMs: stat.mtimeMs,
         contentHash: contentHash(body),
       });
-      expect(custody.findMappingByPath(WORKSPACE, 'team/notes.md')?.docId).toBe('team/notes');
+      expect(custody.findMappingByPath(WORKSPACE, 'team/notes.md')?.docId).toBe('team/notes.md');
     });
   });
 
@@ -145,7 +145,7 @@ describe('seedImportedBinding', () => {
 
     expect(result.documents.changedSinceSnapshot).toEqual(['plan.mdx']);
     withCustody((custody) => {
-      const key = { workspaceId: WORKSPACE, docId: 'plan' };
+      const key = { workspaceId: WORKSPACE, docId: 'plan.mdx' };
       expect(decoder.decode(custody.readBase(key)?.baseBytes)).toBe(snapshot);
       expect(custody.readMapping(key)).toEqual({
         relPath: 'plan.mdx',
@@ -167,7 +167,7 @@ describe('seedImportedBinding', () => {
     expect(result.documents.skipped).toEqual([{ relPath: 'gone.md', reason: 'absent' }]);
     expect(result.stamp.documents).toBe(1);
     withCustody((custody) => {
-      const key = { workspaceId: WORKSPACE, docId: 'gone' };
+      const key = { workspaceId: WORKSPACE, docId: 'gone.md' };
       expect(custody.readBase(key)).toBeNull();
       expect(custody.readReplica(key)).toBeNull();
       expect(custody.readMapping(key)).toBeNull();
@@ -193,9 +193,8 @@ describe('seedImportedBinding', () => {
         { ...snapshotDoc('b.md', 'b\n'), docName: 'B' },
         snapshotDoc('link.md', 'secret\n'),
       ]);
-      expect(result.documents.seeded).toEqual(['a.md', 'config.yaml']);
+      expect(result.documents.seeded).toEqual(['a.md', 'a.mdx', 'config.yaml']);
       expect(result.documents.skipped).toEqual([
-        { relPath: 'a.mdx', reason: 'duplicate' },
         { relPath: 'notes.bin', reason: 'not-a-document' },
         { relPath: 'b.md', reason: 'name-mismatch' },
         { relPath: 'link.md', reason: 'refused' },
@@ -332,9 +331,9 @@ describe('seedImportedBinding', () => {
       ]);
     }
     withCustody((custody) => {
-      const changed = { workspaceId: WORKSPACE, docId: 'changed' };
-      const deleted = { workspaceId: WORKSPACE, docId: 'deleted' };
-      const missing = { workspaceId: WORKSPACE, docId: 'missing' };
+      const changed = { workspaceId: WORKSPACE, docId: 'changed.md' };
+      const deleted = { workspaceId: WORKSPACE, docId: 'deleted.md' };
+      const missing = { workspaceId: WORKSPACE, docId: 'missing.md' };
       expect(custody.readDocStatus(changed)).toMatchObject({
         relPath: 'changed.md',
         reason: 'conflict',
@@ -371,7 +370,7 @@ describe('seedImportedBinding', () => {
     expect(result.documents.held).toEqual([]);
     expect(result.documents.skipped).toEqual([{ relPath: 'moved-away.md', reason: 'absent' }]);
     withCustody((custody) => {
-      const key = { workspaceId: WORKSPACE, docId: 'moved-away' };
+      const key = { workspaceId: WORKSPACE, docId: 'moved-away.md' };
       expect(custody.readDocStatus(key)).toBeNull();
       expect(custody.readConflicts(key)).toEqual([]);
     });
@@ -399,7 +398,7 @@ describe('seedImportedBinding', () => {
       expect(custody.allMappings(WORKSPACE).map((mapping) => mapping.relPath)).toEqual(
         second.documents.seeded,
       );
-      const gone = { workspaceId: WORKSPACE, docId: 'gone' };
+      const gone = { workspaceId: WORKSPACE, docId: 'gone.md' };
       expect(custody.readConflicts(gone)).toEqual([]);
       expect(custody.readReplica(gone)).toBeNull();
       expect(custody.readBase(gone)).toBeNull();
@@ -437,7 +436,7 @@ describe('seedImportedBinding', () => {
       expect(result.documents.seeded).toEqual(['page.md']);
     }
     withCustody((custody) => {
-      const strandedKey = { workspaceId: WORKSPACE, docId: 'old-name' };
+      const strandedKey = { workspaceId: WORKSPACE, docId: 'old-name.md' };
       expect(custody.readDocStatus(strandedKey)).toMatchObject({
         relPath: 'old-name.md',
         reason: 'conflict',
@@ -449,8 +448,8 @@ describe('seedImportedBinding', () => {
         { base: '', ours: 'saved again before the seed was retried\n', theirs: '' },
       ]);
       expect(custody.readMapping(strandedKey)).toBeNull();
-      expect(custody.readDocStatus({ workspaceId: WORKSPACE, docId: 'vanished' })).toBeNull();
-      expect(custody.readDocStatus({ workspaceId: WORKSPACE, docId: 'page' })).toBeNull();
+      expect(custody.readDocStatus({ workspaceId: WORKSPACE, docId: 'vanished.md' })).toBeNull();
+      expect(custody.readDocStatus({ workspaceId: WORKSPACE, docId: 'page.md' })).toBeNull();
       expect(custody.readDocStatus({ workspaceId: WORKSPACE, docId: 'picture.png' })).toBeNull();
     });
   });
@@ -476,7 +475,7 @@ describe('seedImportedBinding', () => {
     expect(second.documents.changedSinceSnapshot).toEqual(['a.md']);
     expect(readImportStamp(stateDir)).toEqual(second.stamp);
     withCustody((custody) => {
-      expect(custody.readReplica({ workspaceId: WORKSPACE, docId: 'a' })?.seq).toBe(1);
+      expect(custody.readReplica({ workspaceId: WORKSPACE, docId: 'a.md' })?.seq).toBe(1);
     });
   });
 
@@ -500,7 +499,9 @@ describe('seedImportedBinding', () => {
       expect(result.documents.seeded).toEqual(['a.md']);
       expect(readImportStamp(stateDir)).toEqual(result.stamp);
       withCustody((custody) => {
-        expect(custody.readMapping({ workspaceId: WORKSPACE, docId: 'a' })?.relPath).toBe('a.md');
+        expect(custody.readMapping({ workspaceId: WORKSPACE, docId: 'a.md' })?.relPath).toBe(
+          'a.md',
+        );
       });
     },
   );
@@ -539,7 +540,7 @@ describe('seedImportedBinding', () => {
       running.release();
     }
     withCustody((custody) => {
-      expect(custody.readMapping({ workspaceId: WORKSPACE, docId: 'a' })?.relPath).toBe('a.md');
+      expect(custody.readMapping({ workspaceId: WORKSPACE, docId: 'a.md' })?.relPath).toBe('a.md');
     });
   });
 

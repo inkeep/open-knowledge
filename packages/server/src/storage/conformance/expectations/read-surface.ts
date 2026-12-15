@@ -58,7 +58,7 @@ export const documentAndMetaAgreeForAReadableDoc = universalExpectation({
   id: 'document-and-meta-agree-for-a-readable-document',
   async run(ctx) {
     const doc = await ctx.createDoc();
-    const path = ctx.pathOf(doc);
+    const path = doc;
     const marker = `readable-${randomUUID()}`;
     const edit = await ctx.editDoc(doc, `# Present\n\n${marker}\n`);
     assert.equal(edit.status, 200, `seeding the document should be 200, got ${edit.status}`);
@@ -114,7 +114,7 @@ export const anEmptyBodyReadsAsPresentNotAbsent = universalExpectation({
     const edit = await ctx.editDoc(doc, '');
     assert.equal(edit.status, 200, `clearing the body should be 200, got ${edit.status}`);
 
-    const read = await ctx.readContent(ctx.pathOf(doc));
+    const read = await ctx.readContent(doc);
     assert.equal(read.status, 200, `an empty-body document is present (200), got ${read.status}`);
     assert.equal(
       stringField(read.body, 'content'),
@@ -133,7 +133,7 @@ export const readingMetadataDoesNotMaterializeADocument = universalExpectation({
     const doc = await ctx.createDoc();
     assert.equal(await ctx.isDocLoaded(doc), false, 'creating a document materializes nothing');
 
-    const id = await settledIdOf(ctx, ctx.pathOf(doc));
+    const id = await settledIdOf(ctx, doc);
     assert.equal(
       await ctx.isDocLoaded(doc),
       false,
@@ -153,7 +153,7 @@ export const readingMetadataDoesNotMaterializeADocument = universalExpectation({
 export const aReservedNameIsRejectedOnBothReadSurfaces = universalExpectation({
   id: 'a-reserved-name-is-rejected-on-both-read-surfaces',
   async run(ctx) {
-    const reserved = ctx.pathOf(SYSTEM_DOC_NAME);
+    const reserved = SYSTEM_DOC_NAME;
     const read = await ctx.readContent(reserved);
     assert.equal(
       read.status,
@@ -186,7 +186,7 @@ export const anUnloadedRegistryResidentDocumentReadsWithoutLoading = universalEx
     const doc = await ctx.createDoc();
     assert.equal(await ctx.isDocLoaded(doc), false, 'creating a document loads nothing');
 
-    const path = ctx.pathOf(doc);
+    const path = doc;
     const id = await settledIdOf(ctx, path);
     assert.equal(await ctx.isDocLoaded(doc), false, 'existence settles without loading');
 

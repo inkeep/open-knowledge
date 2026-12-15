@@ -31,20 +31,20 @@ vi.doMock('../../components/InteractionPropPanel', () => ({
   ),
 }));
 
-let createdDocName = 'created/doc';
+let createdPath = 'created/doc.md';
 vi.doMock('../../lib/create-page', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/create-page')>()),
   createPageFromSeedAndUpdate: async (
     _seed: unknown,
     options: {
-      addPage: (d: string, ext?: string, path?: DocumentPath) => void;
-      onCreated: (d: string, path: DocumentPath) => void;
+      addPage: (path: DocumentPath) => void;
+      onCreated: (path: DocumentPath) => void;
     },
   ) => {
-    const requestedPath = storedDocumentPath(`${createdDocName}.md`);
-    options.addPage(createdDocName, '.md', requestedPath);
-    options.onCreated(createdDocName, requestedPath);
-    return { docName: createdDocName, requestedPath };
+    const path = storedDocumentPath(createdPath);
+    options.addPage(path);
+    options.onCreated(path);
+    return { path };
   },
 }));
 
@@ -118,7 +118,7 @@ describe('WikiLinkPropPanel — unresolved target keeps create-page, no card', (
 
 describe('WikiLinkPropPanel — creating the missing page navigates to it', () => {
   test('a created name carrying a `#` opens that doc, not a truncation of it', async () => {
-    createdDocName = 'ghost/# 2 - Tokens';
+    createdPath = 'ghost/# 2 - Tokens.md';
     window.location.hash = '#/somewhere-else';
     const { container } = await renderPanel('ghost/# 2 - Tokens');
 

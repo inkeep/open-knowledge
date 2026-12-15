@@ -12,7 +12,7 @@ import type { FileEntry } from './file-tree-utils';
 const listed: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '' },
   { kind: 'folder', path: 'notes/old', size: 0, modified: '' },
-  { kind: 'document', docName: 'notes/old/draft', docExt: '.md', size: 1, modified: '' },
+  { kind: 'document', docName: 'notes/old/draft.md', docExt: '.md', size: 1, modified: '' },
   {
     kind: 'asset',
     path: 'notes/old/photo.png',
@@ -21,7 +21,7 @@ const listed: FileEntry[] = [
     size: 1,
     modified: '',
   },
-  { kind: 'document', docName: 'notes/plan', docExt: '.md', size: 1, modified: '' },
+  { kind: 'document', docName: 'notes/plan.md', docExt: '.md', size: 1, modified: '' },
   { kind: 'document', docName: 'notes/test.py', docExt: '', size: 1, modified: '' },
   {
     kind: 'asset',
@@ -31,8 +31,8 @@ const listed: FileEntry[] = [
     size: 1,
     modified: '',
   },
-  { kind: 'document', docName: 'notes/older', docExt: '.md', size: 1, modified: '' },
-  { kind: 'document', docName: 'notes/old', docExt: '.md', size: 1, modified: '' },
+  { kind: 'document', docName: 'notes/older.md', docExt: '.md', size: 1, modified: '' },
+  { kind: 'document', docName: 'notes/old.md', docExt: '.md', size: 1, modified: '' },
 ];
 
 test('a row being moved to the Trash leaves the tree with everything inside it', () => {
@@ -58,16 +58,16 @@ test('a folder being moved to the Trash covers what is inside it, not a page of 
   const folder: PendingTreeRemoval = { kind: 'folder', path: 'notes' };
 
   expect(removalCovers(folder, { kind: 'folder', path: 'notes' })).toBe(true);
-  expect(removalCovers(folder, { kind: 'file', path: 'notes/plan' })).toBe(true);
-  expect(removalCovers(folder, { kind: 'file', path: 'notes' })).toBe(false);
-  expect(removalCovers(folder, { kind: 'file', path: 'notes-archive/plan' })).toBe(false);
+  expect(removalCovers(folder, { kind: 'file', path: 'notes/plan.md' })).toBe(true);
+  expect(removalCovers(folder, { kind: 'file', path: 'notes.md' })).toBe(false);
+  expect(removalCovers(folder, { kind: 'file', path: 'notes-archive/plan.md' })).toBe(false);
 });
 
-test('a page being moved to the Trash covers only the page with exactly its name', () => {
-  const page: PendingTreeRemoval = { kind: 'file', path: 'a' };
+test('a page being moved to the Trash covers only the page at exactly its path', () => {
+  const page: PendingTreeRemoval = { kind: 'file', path: 'a.md' };
 
-  expect(removalCovers(page, { kind: 'file', path: 'a' })).toBe(true);
-  expect(removalCovers(page, { kind: 'file', path: 'a.md' })).toBe(false);
+  expect(removalCovers(page, { kind: 'file', path: 'a.md' })).toBe(true);
+  expect(removalCovers(page, { kind: 'file', path: 'a.mdx' })).toBe(false);
   expect(removalCovers(page, { kind: 'folder', path: 'a' })).toBe(false);
 });
 
@@ -75,18 +75,18 @@ test('a change waits for a move to the Trash still in flight that is, holds or s
   const folderMove = Promise.withResolvers<readonly PendingTreeRemoval[]>();
   const pageMove = Promise.withResolvers<readonly PendingTreeRemoval[]>();
   trackTrash([{ kind: 'folder', path: 'notes' }], folderMove.promise);
-  trackTrash([{ kind: 'file', path: 'plans/q1' }], pageMove.promise);
+  trackTrash([{ kind: 'file', path: 'plans/q1.md' }], pageMove.promise);
 
-  expect(trashesTouching([{ kind: 'file', path: 'notes-archive/plan' }])).toBeNull();
-  expect(trashesTouching([{ kind: 'file', path: 'plans' }])).toBeNull();
+  expect(trashesTouching([{ kind: 'file', path: 'notes-archive/plan.md' }])).toBeNull();
+  expect(trashesTouching([{ kind: 'file', path: 'plans.md' }])).toBeNull();
   expect(trashesTouching([{ kind: 'folder', path: 'plans' }])).not.toBeNull();
-  const inside = trashesTouching([{ kind: 'file', path: 'notes/plan' }]);
+  const inside = trashesTouching([{ kind: 'file', path: 'notes/plan.md' }]);
   expect(inside).not.toBeNull();
 
   folderMove.resolve([{ kind: 'folder', path: 'notes' }]);
   pageMove.resolve([]);
 
   await expect(inside).resolves.toEqual([{ kind: 'folder', path: 'notes' }]);
-  expect(trashesTouching([{ kind: 'file', path: 'notes/plan' }])).toBeNull();
+  expect(trashesTouching([{ kind: 'file', path: 'notes/plan.md' }])).toBeNull();
   expect(trashesTouching([{ kind: 'folder', path: 'plans' }])).toBeNull();
 });

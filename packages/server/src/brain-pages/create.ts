@@ -1,15 +1,17 @@
 import { textFileYieldsToPageSibling } from '@inkeep/openknowledge-core';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { RawWriterId } from '../agent-id.ts';
 import type { BrainActionAuthority } from '../brain-action-authority.ts';
-import { catalogRouteScope, createsStoredFile, routedCreateSuffix } from '../brain-create-route.ts';
+import { catalogRouteScope, createsStoredFile, routedCreatePath } from '../brain-create-route.ts';
 import {
-  admittedCreateName,
+  admittedCreatePath,
   admittedFolderName,
-  createSuffix,
+  admittedNewPath,
   linkedParentPath,
 } from '../brain-document-name.ts';
 import { operationProblem } from '../brain-operation-error.ts';
 import { caseClashProblem } from '../case-clash-refusal.ts';
+import { isSupportedDocFile } from '../doc-extensions.ts';
 import type { BoundFolderIdentity } from '../folder-sync/admission.ts';
 import {
   createPageOverTextSibling,
@@ -19,7 +21,7 @@ import {
 } from '../page-create-over-text-sibling.ts';
 import { getLogger } from '../runtime-logger.ts';
 import { secretPathProblem } from '../secret-path-refusal.ts';
-import type { DocFileSuffix } from '../storage/providers.ts';
+import type { DocRegistry } from '../storage/providers.ts';
 import { type PageWrite, recordPageCreator, textSiblingTakeover } from './context.ts';
 import { createStoredFile, type ImportedFileUpload } from './import.ts';
 import { nameCollision, parentFolderCollision, unavailable } from './problems.ts';
@@ -32,7 +34,7 @@ export async function createBrainFolder(
 ): Promise<{ path: string }> {
   const authority = await actionAccess?.require();
   const name = admittedFolderName(linkedParentPath(application.docRegistry, path));
-  const result = await application.createFolder?.({ name, attribution, authority });
+  const result = await application.createFolder?.({ path: name, attribution, authority });
   if (!result) throw unavailable('Folder creation');
   if (result.ok) return { path: name };
   if (result.reason === 'case-clash') throw caseClashProblem(name, result.clashesWith);
@@ -53,68 +55,72 @@ interface PageInput {
 export async function createBrainDocument(
   write: PageWrite,
   input: PageInput & { readonly content: string },
-): Promise<{ docName: string }> {
+): Promise<{ docName: DocumentPath }> {
   const authority = await write.actionAccess?.require();
-  const name = admittedCreateName(input.path, write.application.readOnlySkillNames);
-  const suffix = routedCreateSuffix(input.path, name);
+  const path = routedCreatePath(input.path, write.application.readOnlySkillNames);
   const { content, ...target } = input;
   return createDocumentAt(
     write,
-    content === '' && suffix !== '' ? target : input,
-    name,
-    suffix,
+    content === '' && isSupportedDocFile(path) ? target : input,
+    path,
     authority,
   );
+}
+
+function sameStemCollision(
+  registry: Pick<DocRegistry, 'stemHolder' | 'pathForId'>,
+  requested: string,
+): string {
+  const holder = registry.stemHolder?.(requested);
+  const stored = (holder === undefined ? undefined : registry.pathForId(holder)) ?? requested;
+  return `A document stored as '${stored}' already exists under a different file extension.`;
 }
 
 export async function createBrainPage(
   write: PageWrite,
   input: PageInput,
   uploadFile?: ImportedFileUpload,
-): Promise<{ docName: string }> {
+): Promise<{ docName: DocumentPath }> {
   const { application, actionAccess } = write;
   const authority = await actionAccess?.require();
-  const name = admittedCreateName(input.path, application.readOnlySkillNames);
   const { content } = input;
   const routeScope = catalogRouteScope(application.docRegistry);
   if (uploadFile && textFileYieldsToPageSibling(input.path, routeScope.pageExists))
     throw operationProblem(
       409,
       'doc-already-exists',
-      `A document stored as '${name}' already exists under a different file extension.`,
+      sameStemCollision(application.docRegistry, input.path),
     );
   if (uploadFile && createsStoredFile(input.path, content ?? '', routeScope)) {
     const created = await createStoredFile(
       write,
       authority,
-      name,
+      admittedNewPath(input.path, application.readOnlySkillNames),
       uploadFile,
       new TextEncoder().encode(content ?? ''),
     );
-    return { docName: created.path };
+    return { docName: storedDocumentPath(created.path) };
   }
-  const suffix = uploadFile ? routedCreateSuffix(input.path, name) : createSuffix(input.path, name);
-  return createDocumentAt(write, input, name, suffix, authority);
+  const path = uploadFile
+    ? routedCreatePath(input.path, application.readOnlySkillNames)
+    : admittedCreatePath(input.path, application.readOnlySkillNames);
+  return createDocumentAt(write, input, path, authority);
 }
 
 async function createDocumentAt(
   write: PageWrite,
   input: PageInput,
-  name: string,
-  suffix: DocFileSuffix,
+  requested: DocumentPath,
   authority: BrainActionAuthority | undefined,
-): Promise<{ docName: string }> {
+): Promise<{ docName: DocumentPath }> {
   const { application, attribution } = write;
   const { content } = input;
   const { createDocument, createDocumentWithContent, releaseTextSibling } = application;
   const createPage =
     content !== undefined
       ? createDocumentWithContent &&
-        ((pageName: string, pageSuffix: DocFileSuffix) =>
-          createDocumentWithContent(pageName, pageSuffix, attribution, content, authority))
-      : createDocument &&
-        ((pageName: string, pageSuffix: DocFileSuffix) =>
-          createDocument(pageName, pageSuffix, attribution, authority));
+        ((path: DocumentPath) => createDocumentWithContent(path, attribution, content, authority))
+      : createDocument && ((path: DocumentPath) => createDocument(path, attribution, authority));
   if (!createPage) throw unavailable('Document creation');
   const create =
     releaseTextSibling === undefined
@@ -122,18 +128,19 @@ async function createDocumentAt(
       : createPageOverTextSibling(createPage, textSiblingReleaseOf(releaseTextSibling));
   const takeover = textSiblingTakeover(write);
   const result = await overTextSibling(
-    () => create(name, suffix),
+    () => create(requested),
     async () =>
       takenFromTextSibling(
-        await takeover({ kind: 'create', path: `${name}${suffix}`, content: content ?? '' }),
+        await takeover({ kind: 'create', path: requested, content: content ?? '' }),
       ),
   );
   if (result.ok) {
-    recordPageCreator(application, name, content, input.suppliedWriterId);
+    const path = 'path' in result ? result.path : requested;
+    recordPageCreator(application, path, content, input.suppliedWriterId);
     if (input.boundFolder !== undefined) {
       // oxlint-disable-next-line ok/no-unchecked-executable-bit-write -- sets the bit only with the bound folder identity boundFolderIdentityOf minted
       const marked = await application.docRegistry.setExecutable?.({
-        name,
+        name: path,
         executable: true,
         boundFolder: input.boundFolder,
         authority,
@@ -150,13 +157,13 @@ async function createDocumentAt(
           'A bound folder created a document executable',
         );
     }
-    return { docName: name };
+    return { docName: path };
   }
   switch (result.reason) {
     case 'case-clash':
-      throw caseClashProblem(`${name}${suffix}`, result.clashesWith);
+      throw caseClashProblem(requested, result.clashesWith);
     case 'secret-path':
-      throw secretPathProblem(`${name}${suffix}`);
+      throw secretPathProblem(requested);
     case 'parent-collision':
       throw parentFolderCollision();
     case 'asset-collision':
@@ -167,9 +174,13 @@ async function createDocumentAt(
       throw operationProblem(
         409,
         'doc-already-exists',
-        `A document stored as '${name}' already exists under a different file extension.`,
+        sameStemCollision(application.docRegistry, requested),
       );
     case 'reserved-name':
-      throw operationProblem(400, 'reserved-doc-name', `'${name}' is a reserved document name.`);
+      throw operationProblem(
+        400,
+        'reserved-doc-name',
+        `'${requested}' is a reserved document name.`,
+      );
   }
 }

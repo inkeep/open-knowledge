@@ -27,7 +27,7 @@ import {
 
 vi.mock('@/editor/DocumentContext', async () => {
   const { useSyncExternalStore } = await import('react');
-  const { docNameFromHash, hashFromListedDoc } = await import('@/lib/doc-hash');
+  const { docNameFromHash, hashFromDocOrArtifactName } = await import('@/lib/doc-hash');
   const { currentDocumentIndex } = await import('@/editor/page-list-cache');
   const subscribe = (listener: () => void) => {
     window.addEventListener('hashchange', listener);
@@ -38,10 +38,7 @@ vi.mock('@/editor/DocumentContext', async () => {
     activeDocName: useSyncExternalStore(subscribe, () =>
       docNameFromHash(window.location.hash, currentDocumentIndex()),
     ),
-    openDocument: (docName: string) => {
-      const hash = hashFromListedDoc(currentDocumentIndex(), docName);
-      if (hash !== null) window.location.assign(hash);
-    },
+    openDocument: (docName: string) => window.location.assign(hashFromDocOrArtifactName(docName)),
     readOnlyDocument: undefined,
   });
   return { useDocumentContext, useOptionalDocumentContext: useDocumentContext };
@@ -69,13 +66,13 @@ const agentWrite = (toolCallId: string, docName: string): ThreadEvent => ({
 
 test("a chat's own page changes keep the follow that its message started", async () => {
   setPageListCache({
-    pages: new Set(['notes/one', 'notes/two']),
+    pages: new Set(['notes/one.md', 'notes/two.md']),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     documentIndex: documentIndexOf(
       new Map([
-        ['notes/one', storedDocumentPath('notes/one.md')],
-        ['notes/two', storedDocumentPath('notes/two.md')],
+        ['notes/one.md', storedDocumentPath('notes/one.md')],
+        ['notes/two.md', storedDocumentPath('notes/two.md')],
       ]),
       true,
     ),
@@ -101,7 +98,7 @@ test("a chat's own page changes keep the follow that its message started", async
     op: 'events',
     threadId: info.threadId,
     fromSeq: 2,
-    events: [agentWrite('w1', 'notes/one')],
+    events: [agentWrite('w1', 'notes/one.md')],
   });
   expect(window.location.hash).toBe('#/notes/one.md');
   await act(async () => {
@@ -112,7 +109,7 @@ test("a chat's own page changes keep the follow that its message started", async
     op: 'events',
     threadId: info.threadId,
     fromSeq: 3,
-    events: [agentWrite('w2', 'notes/two')],
+    events: [agentWrite('w2', 'notes/two.md')],
   });
 
   expect(window.location.hash).toBe('#/notes/two.md');

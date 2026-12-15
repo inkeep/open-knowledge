@@ -65,7 +65,7 @@ function liveText(server: TestServer, docName: string): string {
 }
 
 async function seedAndOpen(server: TestServer, docName: string) {
-  const file = join(server.contentDir, `${docName}.md`);
+  const file = join(server.contentDir, docName);
   await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
   await pollUntil(() => disk(file) === SEED, 10_000, 25);
   const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
@@ -75,7 +75,7 @@ async function seedAndOpen(server: TestServer, docName: string) {
 }
 
 function holdSave(docName: string): void {
-  publication.hold(`${docName}.md`);
+  publication.hold(docName);
 }
 
 function writingAgent(localDir: string, writes: readonly FileWrite[], answerFile: string) {
@@ -156,8 +156,8 @@ async function writeThroughAcp(
 describe('an in-app agent Markdown write answers with its outcome', () => {
   test('a saved write returns the outcome under _meta, and closing the thread ends its session', async () => {
     const server = await boot();
-    const docName = `acp-applied-${randomUUID()}`;
-    const file = join(server.contentDir, `${docName}.md`);
+    const docName = `acp-applied-${randomUUID()}.md`;
+    const file = join(server.contentDir, docName);
     let writer = '';
     let sessionWhileOpen = false;
 
@@ -178,7 +178,7 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
 
   test('a replace refused by a recent edit keeps code -32009 and names the outcome', async () => {
     const server = await boot();
-    const docName = `acp-refused-${randomUUID()}`;
+    const docName = `acp-refused-${randomUUID()}.md`;
     const { client, file } = await seedAndOpen(server, docName);
     client.doc.transact(() => {
       client.ytext.insert(client.ytext.length, '\ntyped by a person\n');
@@ -201,7 +201,7 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
 
   test('a write whose save is held returns code -32010 with projection-held, not success', async () => {
     const server = await boot();
-    const docName = `acp-held-${randomUUID()}`;
+    const docName = `acp-held-${randomUUID()}.md`;
     const { file } = await seedAndOpen(server, docName);
     holdSave(docName);
 
@@ -213,7 +213,7 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
     expect(answer?.error?.message).toContain('Do not repeat this write');
     expect(answer?.error?.data).toEqual({
       type: 'urn:openknowledge:error:save-held',
-      file: `${docName}.md`,
+      file: docName,
       outcome: 'projection-held',
       saved: false,
       nextStep: 're-read',
@@ -223,10 +223,10 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
 
   test('a whole-file write over unsaved edits and an outside change keeps all three and answers merged-first', async () => {
     const server = await boot();
-    const docName = `acp-merge-${randomUUID()}`;
-    publication.holdIntake(`${docName}.md`);
+    const docName = `acp-merge-${randomUUID()}.md`;
+    publication.holdIntake(docName);
     const { client, file } = await seedAndOpen(server, docName);
-    publication.hold(`${docName}.md`);
+    publication.hold(docName);
     client.doc.transact(() => {
       const at = client.ytext.toString().indexOf('Alpha paragraph.');
       client.ytext.insert(at + 'Alpha paragraph.'.length, ' Typed here.');
@@ -250,8 +250,8 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
 
   test('a document that already holds a control character can still be edited', async () => {
     const server = await boot();
-    const docName = `acp-control-${randomUUID()}`;
-    const file = join(server.contentDir, `${docName}.md`);
+    const docName = `acp-control-${randomUUID()}.md`;
+    const file = join(server.contentDir, docName);
     const pasted = '# Log\n\n\u001b[31mred\u001b[0m output\n';
     writeFileSync(file, pasted);
     await recheckLocalFiles(server);

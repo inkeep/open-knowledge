@@ -28,7 +28,6 @@ describe('openSidebarDropPayload', () => {
         {
           v: 2,
           kind: 'doc',
-          docName: 'notes/Intro',
           path: storedDocumentPath('notes/Intro.md'),
           size: null,
         },
@@ -40,7 +39,7 @@ describe('openSidebarDropPayload', () => {
     }
 
     expect(openTarget).toHaveBeenCalledWith(
-      { kind: 'doc', target: 'notes/Intro', docName: 'notes/Intro' },
+      { kind: 'doc', target: 'notes/Intro.md', docName: 'notes/Intro.md' },
       { disposition: 'permanent', consumeActiveNewTab: true },
     );
     expect(fakePushState).toHaveBeenCalledWith(
@@ -59,27 +58,25 @@ describe('sidebarDropReference', () => {
         writtenInThisWindow({
           v: 2,
           kind: 'doc',
-          docName: 'notes/Intro',
           path: storedDocumentPath('notes/Intro.md'),
           size: null,
         }),
       ),
-    ).toEqual({ kind: 'page', docName: 'notes/Intro' });
+    ).toEqual({ kind: 'page', docName: 'notes/Intro.md' });
   });
 
   test('a non-Markdown document drag references its file path', () => {
-    for (const docName of ['diagrams/flow.mmd', 'boards/plan.excalidraw', 'data/config.json']) {
+    for (const path of ['diagrams/flow.mmd', 'boards/plan.excalidraw', 'data/config.json']) {
       expect(
         sidebarDropReference(
           writtenInThisWindow({
             v: 2,
             kind: 'doc',
-            docName,
-            path: storedDocumentPath(docName),
+            path: storedDocumentPath(path),
             size: 12,
           }),
         ),
-      ).toEqual({ kind: 'file', path: docName });
+      ).toEqual({ kind: 'file', path });
     }
   });
 
@@ -107,21 +104,18 @@ describe('sidebarDropReference', () => {
       {
         v: 2,
         kind: 'doc',
-        docName: 'notes/a\nb',
         path: storedDocumentPath('notes/a\nb.md'),
         size: null,
       },
       {
         v: 2,
         kind: 'doc',
-        docName: 'notes/a\rb',
         path: storedDocumentPath('notes/a\rb.md'),
         size: null,
       },
       {
         v: 2,
         kind: 'doc',
-        docName: 'diagrams/a\nb.mmd',
         path: storedDocumentPath('diagrams/a\nb.mmd'),
         size: 1,
       },

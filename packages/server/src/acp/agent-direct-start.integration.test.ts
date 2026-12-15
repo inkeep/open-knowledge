@@ -4,7 +4,6 @@ import { delimiter, join } from 'node:path';
 import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import {
   ACP_FIXTURE_ENV_LOG_ENV,
@@ -120,7 +119,6 @@ function chatHarness(home: string, version: string, options: HarnessOptions = {}
   if (options.localDir === undefined) dirs.push(localDir);
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir: home,
     localDir,
     projectSkillSourceDir: null,

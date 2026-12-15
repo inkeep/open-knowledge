@@ -1,10 +1,8 @@
 import {
   type DocNoticeWire,
   docNoticeFromRecord,
-  docNoticePath,
   storedDocNoticeHoldCause,
   storedDocNoticeKind,
-  stripMdExt,
 } from '@inkeep/openknowledge-core';
 import { localServerContract } from '@inkeep/openknowledge-core/local-api';
 import { getPublicApiMeta, timeIdOrder } from '@inkeep/openknowledge-core/public-api';
@@ -121,7 +119,7 @@ export class StoreDocumentNotices {
   }
 
   async observe(unreadable: readonly string[]): Promise<void> {
-    const current = new Map(unreadable.map((file) => [stripMdExt(file), file]));
+    const current = new Map(unreadable.map((file) => [file, file]));
     const changes = await this.#db.transaction((tx) => {
       const rows = tx.query<NoticeRow>(
         'SELECT id, detail FROM notice WHERE workspace_id = ? AND actor = ? AND reason = ? ORDER BY id',
@@ -256,7 +254,7 @@ export class StoreDocumentNotices {
         ? undefined
         : {
             id: String(row.id),
-            docName: detail.docName,
+            path: detail.docName,
             file: detail.file,
             kind: 'save_held',
             cause: 'not_utf8',
@@ -274,7 +272,7 @@ export class StoreDocumentNotices {
     return undefined;
   }
 
-  async dismiss(path: string, id: string): Promise<boolean> {
+  async dismiss(docName: string, id: string): Promise<boolean> {
     const numericId = Number(id);
     if (!Number.isSafeInteger(numericId) || numericId <= 0 || String(numericId) !== id)
       return false;
@@ -294,9 +292,7 @@ export class StoreDocumentNotices {
       const resolved = this.#resolved(tx, row);
       if (resolved !== undefined) {
         const notice =
-          'notice' in resolved && docNoticePath(resolved.notice) === path
-            ? resolved.notice
-            : undefined;
+          'notice' in resolved && resolved.notice.docName === docName ? resolved.notice : undefined;
         if (notice !== undefined || resolved.state === 'withdrawn')
           tx.query('DELETE FROM notice WHERE id = ? AND workspace_id = ?', [
             numericId,
@@ -305,7 +301,7 @@ export class StoreDocumentNotices {
         return notice === undefined ? undefined : storedDocNoticeKind(notice.kind);
       }
       const detail = detailOf(row);
-      if (docNoticePath(detail) !== path || detail.dismissed) return undefined;
+      if (detail.docName !== docName || detail.dismissed) return undefined;
       tx.query('UPDATE notice SET detail = ? WHERE id = ? AND workspace_id = ?', [
         JSON.stringify({ ...detail, dismissed: true }),
         numericId,

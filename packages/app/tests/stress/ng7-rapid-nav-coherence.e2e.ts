@@ -34,7 +34,7 @@ test.describe('NG7 Pattern D — rapid-nav coherence', () => {
       (target: string) =>
         Boolean(window.__activeProvider?.isSynced) &&
         window.__activeProvider?.configuration?.name === target,
-      docB,
+      `${docB}.md`,
       { timeout: 30_000 },
     );
     await expect(
@@ -66,7 +66,7 @@ test.describe('NG7 Pattern D — rapid-nav coherence', () => {
             return props.find(([k]) => k === 'docName')?.[1] === targetDoc;
           });
       },
-      { targetDoc: docA, since: navStartTime },
+      { targetDoc: `${docA}.md`, since: navStartTime },
       { timeout: 30_000 },
     );
     const aSettleMarks = await page.evaluate(
@@ -89,7 +89,7 @@ test.describe('NG7 Pattern D — rapid-nav coherence', () => {
           })
           .filter((m) => m.docName === targetDoc);
       },
-      { targetDoc: docA, since: navStartTime },
+      { targetDoc: `${docA}.md`, since: navStartTime },
     );
     expect(aSettleMarks.length).toBeGreaterThanOrEqual(1);
     const validReasons = new Set([undefined, 'aborted']);

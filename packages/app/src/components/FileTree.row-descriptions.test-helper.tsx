@@ -36,7 +36,7 @@ export const defaultListing = DocumentListEntrySchema.array().parse([
   },
   {
     kind: 'document',
-    docName: 'welcome',
+    docName: 'welcome.md',
     docExt: '.md',
     path: 'welcome.md',
     size: 10,

@@ -6,8 +6,6 @@ import {
   fileHoldsDocumentBytes,
   holdsDocumentBytes,
   importedDocClassForFile,
-  importedDocNameForFile,
-  importedSuffixForFile,
   inImportScope,
   lexicalDocClass,
 } from './document-class.ts';
@@ -49,37 +47,15 @@ describe('importedDocClassForFile', () => {
     expect(importedDocClassForFile('diagram.mmd', 0)).toBe('mermaid');
   });
 
-  test('markdown suffixes match case-insensitively and preserve the original base spelling', () => {
+  test('markdown suffixes match case-insensitively', () => {
     expect(importedDocClassForFile('README.MD', 10)).toBe('markdown');
     expect(importedDocClassForFile('README.MDX', 10)).toBe('markdown');
-    expect(importedDocNameForFile('README.MD')).toBe('README');
-    expect(importedSuffixForFile('README.MdX')).toBe('.mdx');
   });
 
   test('the size rule never applies to markdown, mermaid or excalidraw files', () => {
     expect(importedDocClassForFile('empty.mmd', 0)).toBe('mermaid');
     expect(importedDocClassForFile('empty.excalidraw', 0)).toBe('excalidraw');
     expect(importedDocClassForFile('empty.md', 0)).toBe('markdown');
-  });
-});
-
-describe('importedDocNameForFile', () => {
-  test('markdown strips the suffix; text-only names carry their extension', () => {
-    expect(importedDocNameForFile('notes/readme.md')).toBe('notes/readme');
-    expect(importedDocNameForFile('notes/readme.mdx')).toBe('notes/readme');
-    expect(importedDocNameForFile('diagram.mmd')).toBe('diagram.mmd');
-    expect(importedDocNameForFile('data/run.log')).toBe('data/run.log');
-    expect(importedDocNameForFile('Makefile')).toBe('Makefile');
-    expect(importedDocNameForFile('LICENSE.md')).toBe('LICENSE');
-  });
-});
-
-describe('importedSuffixForFile', () => {
-  test('text-only files carry no catalog suffix', () => {
-    expect(importedSuffixForFile('notes/readme.md')).toBe('.md');
-    expect(importedSuffixForFile('notes/readme.mdx')).toBe('.mdx');
-    expect(importedSuffixForFile('diagram.mmd')).toBe('');
-    expect(importedSuffixForFile('.gitignore')).toBe('');
   });
 });
 

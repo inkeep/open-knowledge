@@ -212,13 +212,16 @@ test('a path names exactly one document, beside a page with a doubled extension,
         );
         expect(read, path).toMatchObject({ document: { path }, content });
       }
-      for (const path of ['upper.MD', 'upper.md']) {
-        const read = await vi.waitFor(
-          () => api.brains.documents.content.lookup({ brainId, path }),
-          SETTLED,
-        );
-        expect(read, path).toMatchObject({ document: { path: 'upper.md' }, content: '# Upper\n' });
-      }
+      const upper = await vi.waitFor(
+        () => api.brains.documents.content.lookup({ brainId, path: 'upper.MD' }),
+        SETTLED,
+      );
+      expect(upper).toMatchObject({ document: { path: 'upper.MD' }, content: '# Upper\n' });
+      const otherCase = await fetch(
+        `${rig.url}/v1/brains/${brainId}/documents/content?path=upper.md`,
+        { headers: { 'openknowledge-connection-type': 'cli' } },
+      );
+      expect(otherCase.status).toBe(404);
       symlinkSync('target.md', join(rig.folder, 'alias.md'));
       await vi.waitFor(async () => {
         const listed = await fetch(`${rig.url}/v1/brains/${brainId}/files?limit=50`, {

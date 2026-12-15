@@ -26,7 +26,7 @@ vi.mock('@/components/handoff/useHandoffDispatch', () => ({
   useHandoffDispatch: () => ({ dispatch: vi.fn() }),
 }));
 vi.mock('@/components/PageListContext', () => ({
-  usePageList: () => pageListDouble({ pages: new Set(['guides/onboarding']) }),
+  usePageList: () => pageListDouble({ pages: new Set(['guides/onboarding.md']) }),
 }));
 
 const { EditorTabTargetMenuItems } = await import('./EditorTabTargetMenuItems');
@@ -45,8 +45,11 @@ async function openTabMenuAs(role: 'viewer' | 'editor') {
         <ContextMenuTrigger>onboarding</ContextMenuTrigger>
         <ContextMenuContent>
           <EditorTabTargetMenuItems
-            docExt=".md"
-            target={{ kind: 'doc', target: 'guides/onboarding', docName: 'guides/onboarding' }}
+            target={{
+              kind: 'doc',
+              target: 'guides/onboarding.md',
+              docName: 'guides/onboarding.md',
+            }}
             onRename={() => {}}
           />
         </ContextMenuContent>

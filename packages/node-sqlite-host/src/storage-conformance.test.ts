@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import {
@@ -54,7 +55,8 @@ async function startFolderHostBox(): Promise<ConformanceBox> {
         assetStore,
         isDocLoaded: async (docName) => runtime.hocuspocus.documents.has(docName),
         readStoredHeads: () => runtime.application.documentCorpusReadService.readStoredHeads(),
-        readStoredHead: (docName) => storage.collaborationPersistence.readStoredHead(docName),
+        readStoredHead: (path) =>
+          storage.collaborationPersistence.readStoredHead(storedDocumentPath(path)),
         contentGeneration: async () => storage.changeSignal.getContentGeneration(),
       },
       async stop() {

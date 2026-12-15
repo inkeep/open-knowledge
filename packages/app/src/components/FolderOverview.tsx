@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/table';
 import { useDocumentAccess } from '@/editor/document-access';
 import { routeHref } from '@/lib/app-route';
-import { hashFromFolderPath, hashFromListedDoc } from '@/lib/doc-hash';
+import { hashFromDocOrArtifactName, hashFromFolderPath } from '@/lib/doc-hash';
 import { showEditAccessRefusal } from '@/lib/edit-access-refusal';
 import { refuseOverStorageLimit } from '@/lib/storage-limit-capability';
 import { compareTimes } from '@/lib/time';
@@ -99,7 +99,7 @@ const FOLDER_COLUMN_CLASS =
 export function FolderOverview({ folderPath }: { folderPath: string }) {
   const { t, i18n } = useLingui();
   const now = useActivityClock();
-  const { folderPaths, loading, pages, pageTitles, pageMeta, documentIndex } = usePageList();
+  const { folderPaths, loading, pages, pageTitles, pageMeta } = usePageList();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const { canEdit } = useDocumentAccess();
   const [sortKey, setSortKey] = useState<SortKey>('name');
@@ -220,12 +220,12 @@ export function FolderOverview({ folderPath }: { folderPath: string }) {
                     const hash =
                       entry.kind === 'folder'
                         ? hashFromFolderPath(entry.path)
-                        : hashFromListedDoc(documentIndex, entry.path);
+                        : hashFromDocOrArtifactName(entry.path);
                     return (
                       <TableRow key={entry.path}>
                         <TableCell>
                           <a
-                            href={hash === null ? undefined : routeHref(hash)}
+                            href={routeHref(hash)}
                             className="flex items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             {entry.kind === 'folder' ? (

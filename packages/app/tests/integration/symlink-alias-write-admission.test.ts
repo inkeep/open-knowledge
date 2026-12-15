@@ -127,9 +127,11 @@ async function expectNothingCreated(): Promise<void> {
   expect(lstatSync(join(contentDir, 'linked')).isSymbolicLink()).toBe(true);
   expect(readFileSync(join(contentDir, 'target.md'), 'utf-8')).toBe('# Target\n');
   expect(readdirSync(join(contentDir, 'real'))).toEqual(['inner.md']);
-  const names = (await readBrainListing(server.port, {})).items.map((item) => item.docName);
-  expect(names).toEqual(expect.arrayContaining(['target', 'other', 'real/inner']));
-  expect(names).not.toContain('alias');
+  const names = (await readBrainListing(server.port, {})).items.flatMap((item) =>
+    item.kind === 'document' && !item.isSymlink ? [item.path] : [],
+  );
+  expect(names).toEqual(expect.arrayContaining(['target.md', 'other.md', 'real/inner.md']));
+  expect(names).not.toContain('alias.md');
   expect(names.filter((name) => name?.startsWith('linked'))).toEqual([]);
   expect(await storedContent('alias.md')).toBeUndefined();
 }
@@ -188,11 +190,14 @@ async function execRefusal(command: string): Promise<unknown> {
 async function assertAliasWriteLeavesTheTargetIntact(): Promise<void> {
   const aliasPath = join(server.contentDir, 'alias.md');
   const targetPath = join(server.contentDir, 'target.md');
-  await agentWriteMd(server, '# First target edit\n', { docName: 'target', position: 'replace' });
+  await agentWriteMd(server, '# First target edit\n', {
+    docName: 'target.md',
+    position: 'replace',
+  });
   await targetFileReaches(targetPath, 'First target edit', 'the first edit to reach target.md');
   const aliasWrite = await agentWriteMdRequest(server, {
     markdown: '# Via alias\n',
-    docName: 'alias',
+    docName: 'alias.md',
     position: 'replace',
   });
   await expectV1NameCollision(aliasWrite);
@@ -204,7 +209,10 @@ async function assertAliasWriteLeavesTheTargetIntact(): Promise<void> {
   ]);
   expect(target).toBe('# First target edit\n');
   expect(alias).toBeUndefined();
-  await agentWriteMd(server, '# Later target edit\n', { docName: 'target', position: 'replace' });
+  await agentWriteMd(server, '# Later target edit\n', {
+    docName: 'target.md',
+    position: 'replace',
+  });
   await targetFileReaches(targetPath, 'Later target edit', 'the later edit to reach target.md');
   expect(await storedContent('target.md')).toContain('Later target edit');
 }
@@ -216,13 +224,13 @@ test('a write to a page name whose file is a link leaves no document of its own 
 describe('every write surface of the folder host reaches the real item through a link in the folder', () => {
   test('a /v1 patch to a page name whose file is a link finds no page, a create refuses the occupied name, and a patch or write under a symlinked folder lands in the real folder', async () => {
     const missing = await agentPatchRequest(server, {
-      docName: 'alias',
+      docName: 'alias.md',
       find: 'Target',
       replace: 'Changed',
     });
     expect(missing.status, await missing.clone().text()).toBe(404);
     const patched = await agentPatchRequest(server, {
-      docName: 'linked/inner',
+      docName: 'linked/inner.md',
       find: 'Inner',
       replace: 'Patched',
     });
@@ -237,7 +245,7 @@ describe('every write surface of the folder host reaches the real item through a
     );
     const written = await agentWriteMdRequest(server, {
       markdown: '# New\n',
-      docName: 'linked/new',
+      docName: 'linked/new.md',
       position: 'replace',
     });
     expect(written.status, await written.clone().text()).toBe(200);
@@ -272,7 +280,7 @@ describe('every write surface of the folder host reaches the real item through a
     });
     expect(into.status, await into.clone().text()).toBe(200);
     expect(await into.json()).toMatchObject({
-      renamed: [{ fromDocName: 'other', toDocName: 'real/other' }],
+      renamed: [{ fromPath: 'other.md', toPath: 'real/other.md' }],
     });
     const outOf = await post('/api/rename-path', {
       kind: 'file',
@@ -281,7 +289,7 @@ describe('every write surface of the folder host reaches the real item through a
     });
     expect(outOf.status, await outOf.clone().text()).toBe(200);
     expect(await outOf.json()).toMatchObject({
-      renamed: [{ fromDocName: 'real/inner', toDocName: 'moved' }],
+      renamed: [{ fromPath: 'real/inner.md', toPath: 'moved.md' }],
     });
     await targetFileReaches(join(contentDir, 'real', 'other.md'), '# Other', 'real/other.md');
     await targetFileReaches(join(contentDir, 'moved.md'), '# Inner', 'moved.md');
@@ -321,7 +329,9 @@ describe('every write surface of the folder host reaches the real item through a
     expect(created.status, await created.clone().text()).toBe(201);
     expect(await created.json()).toMatchObject({ kind: 'folder', path: 'real/sub' });
     await pollUntil(
-      () => lstatSync(join(contentDir, 'real', 'sub'), { throwIfNoEntry: false })?.isDirectory(),
+      () =>
+        lstatSync(join(contentDir, 'real', 'sub'), { throwIfNoEntry: false })?.isDirectory() ===
+        true,
       10_000,
       100,
       'real/sub to be made on disk',
@@ -330,7 +340,7 @@ describe('every write surface of the folder host reaches the real item through a
   });
 
   test('a trash restore of a page onto a path that is now a link row lands under the first free name and leaves the link as it was', async () => {
-    const deleted = await deletePageRequest(server, 'other');
+    const deleted = await deletePageRequest(server, 'other.md');
     const deletedBody = await deleted.text();
     expect(deleted.status, deletedBody).toBe(200);
     const trashEntryId = (JSON.parse(deletedBody) as { trashEntry: { id: string } }).trashEntry.id;
@@ -357,7 +367,7 @@ describe('every write surface of the folder host reaches the real item through a
       filesMissing: false,
     });
     await pollUntil(
-      () => lstatSync(join(contentDir, 'other-1.md'), { throwIfNoEntry: false })?.isFile(),
+      () => lstatSync(join(contentDir, 'other-1.md'), { throwIfNoEntry: false })?.isFile() === true,
       10_000,
       100,
       'other-1.md to be written',
@@ -411,7 +421,7 @@ describe('every write surface of the folder host reaches the real item through a
   });
 
   test('a trash restore with no link on its path succeeds while another page is a link', async () => {
-    const deleted = await deletePageRequest(server, 'other');
+    const deleted = await deletePageRequest(server, 'other.md');
     const deletedBody = await deleted.text();
     expect(deleted.status, deletedBody).toBe(200);
     const trashEntryId = (JSON.parse(deletedBody) as { trashEntry: { id: string } }).trashEntry.id;
@@ -444,7 +454,7 @@ describe('every write surface of the folder host reaches the real item through a
       100,
       'real/kept.md to be stored',
     );
-    const deleted = await deletePageRequest(server, 'real/inner');
+    const deleted = await deletePageRequest(server, 'real/inner.md');
     const deletedBody = await deleted.text();
     expect(deleted.status, deletedBody).toBe(200);
     const trashEntryId = (JSON.parse(deletedBody) as { trashEntry: { id: string } }).trashEntry.id;
@@ -475,7 +485,9 @@ describe('every write surface of the folder host reaches the real item through a
     });
     await pollUntil(
       () =>
-        lstatSync(join(contentDir, 'elsewhere', 'inner.md'), { throwIfNoEntry: false })?.isFile(),
+        lstatSync(join(contentDir, 'elsewhere', 'inner.md'), {
+          throwIfNoEntry: false,
+        })?.isFile() === true,
       10_000,
       100,
       'elsewhere/inner.md to be written',
@@ -492,7 +504,7 @@ describe('every write surface of the folder host reaches the real item through a
   });
 
   test('a trash restore of a page whose folder is now a link out of the brain is refused before the restore, writes nothing through the link and keeps the trash entry', async () => {
-    const deleted = await deletePageRequest(server, 'real/inner');
+    const deleted = await deletePageRequest(server, 'real/inner.md');
     const deletedBody = await deleted.text();
     expect(deleted.status, deletedBody).toBe(200);
     const trashEntryId = (JSON.parse(deletedBody) as { trashEntry: { id: string } }).trashEntry.id;
@@ -756,15 +768,18 @@ describe('every write surface of the folder host reaches the real item through a
     expect(await storedContent('other.md')).toBe('# Other\n');
   });
 
-  test('a first edit over the collaboration socket to a symlinked name is refused, one under a symlinked folder is sent to the real folder, and later target edits still reach the file', async () => {
-    expect((await expectAuthRejection(server.port, 'alias')).kind).toBe('doc-deleted');
-    expect(await expectAuthRejection(server.port, 'linked/new')).toEqual({
+  test('a first edit over the collaboration socket to a symlinked name is sent to the page it links to, one under a symlinked folder is sent to the real folder, and later target edits still reach the file', async () => {
+    expect(await expectAuthRejection(server.port, 'alias.md')).toEqual({
       kind: 'rename-redirect',
-      payload: 'real/new',
+      payload: 'target.md',
+    });
+    expect(await expectAuthRejection(server.port, 'linked/new.md')).toEqual({
+      kind: 'rename-redirect',
+      payload: 'real/new.md',
     });
     expect(await storedContent('alias.md')).toBeUndefined();
     await agentWriteMd(server, '# After the socket refusal\n', {
-      docName: 'target',
+      docName: 'target.md',
       position: 'replace',
     });
     await targetFileReaches(
@@ -797,7 +812,7 @@ describe('a link in the folder that points outside it', () => {
     await expectV1Refusal(
       await agentWriteMdRequest(server, {
         markdown: '# Out\n',
-        docName: 'escape/new',
+        docName: 'escape/new.md',
         position: 'replace',
       }),
       linkRefusal('escape', CHOOSE_ANOTHER_PATH),
@@ -828,7 +843,7 @@ describe('a stored folder whose path becomes a link on the folder host', () => {
   }
 
   async function otherPageEditReachesDisk(): Promise<void> {
-    await agentWriteMd(server, '# Other edited\n', { docName: 'other', position: 'replace' });
+    await agentWriteMd(server, '# Other edited\n', { docName: 'other.md', position: 'replace' });
     await targetFileReaches(
       join(contentDir, 'other.md'),
       'Other edited',

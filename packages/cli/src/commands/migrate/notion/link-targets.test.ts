@@ -1,4 +1,4 @@
-import { resolveInternalHref } from '@inkeep/openknowledge-core';
+import { resolveInternalHrefPath } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { fixLinkTargets } from './link-targets.ts';
 
@@ -17,8 +17,8 @@ describe('fixLinkTargets', () => {
   ])('a page name containing %s still resolves to that page', (_char, encoded, name) => {
     const target = `${encoded}%20${ID}.md`;
     expect(fixLinkTargets(`[x](${target})`)).toBe(`[x](${target})`);
-    expect(resolveInternalHref(target, 'Home.md')).toEqual({
-      docName: `${name} ${ID}`,
+    expect(resolveInternalHrefPath(target, 'Home.md')).toEqual({
+      docName: `${name} ${ID}.md`,
       anchor: null,
     });
   });

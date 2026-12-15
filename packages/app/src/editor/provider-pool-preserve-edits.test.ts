@@ -967,7 +967,7 @@ describe('destructive cache paths preserve pending edits', () => {
       entry.provider.document.getText('source').insert(0, 'offline ');
       const r = reconciler(pool);
       if (kind === 'auth') await r.reconcileAuthRename({ fromDocName: from, toDocName: to });
-      else await r.reconcileLocalRename({ renamed: [{ fromDocName: from, toDocName: to }] });
+      else await r.reconcileLocalRename({ renamed: [{ fromPath: from, toPath: to }] });
       const renamed = pool.open(to);
       if (renamed?.kind !== 'active') throw new Error('Expected renamed entry');
       renamed.observerCleanup = () => {};
@@ -1374,7 +1374,7 @@ test('local reconciliation keeps the destination provider already opened by an a
   destination.provider.document.getText('source').insert(0, 'after rename ');
   const destroy = vi.spyOn(destination.provider, 'destroy');
   await reconciler(pool).reconcileLocalRename({
-    renamed: [{ fromDocName: from, toDocName: to }],
+    renamed: [{ fromPath: from, toPath: to }],
   });
   expect(pool.peek(to)).toBe(destination);
   expect(destroy).not.toHaveBeenCalled();
@@ -1396,7 +1396,7 @@ test.each(['auth-first', 'local-first'] as const)(
     source.provider.document.getText('source').insert(0, 'offline ');
     const r = reconciler(pool);
     const auth = () => r.reconcileAuthRename({ fromDocName: from, toDocName: to });
-    const local = () => r.reconcileLocalRename({ renamed: [{ fromDocName: from, toDocName: to }] });
+    const local = () => r.reconcileLocalRename({ renamed: [{ fromPath: from, toPath: to }] });
     await (order === 'auth-first' ? auth() : local());
     expect(
       await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: to }),
@@ -1434,7 +1434,7 @@ test('delayed rename confirmation keeps edits in an inactive destination documen
   destination.provider.emit('synced', { state: true });
   destination.provider.document.getText('source').insert(0, 'after rename ');
   pool.clearActive();
-  await r.reconcileLocalRename({ renamed: [{ fromDocName: from, toDocName: to }] });
+  await r.reconcileLocalRename({ renamed: [{ fromPath: from, toPath: to }] });
   expect(pool.peek(to)).toBe(destination);
   expect(destination.provider.document.getText('source').toString()).toBe('after rename baseline');
   expect(await edits()).toEqual([]);

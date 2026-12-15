@@ -62,7 +62,7 @@ describe('StuckRegistry', () => {
     return events.filter((event) => event.kind === 'doc-stuck');
   }
 
-  describe('finding a row by page name', () => {
+  describe('finding a row by page path', () => {
     const resume = {
       nfc: 'résumé'.normalize('NFC'),
       nfd: 'résumé'.normalize('NFD'),
@@ -76,17 +76,17 @@ describe('StuckRegistry', () => {
       markAt(registry, 'composed', resume.nfc);
       markAt(registry, 'decomposed', resume.nfd);
 
-      expect(registry.byDocName(resume.nfd)?.docId).toBe('decomposed');
-      expect(registry.byDocName(resume.nfc)?.docId).toBe('composed');
+      expect(registry.byDocName(`${resume.nfd}.md`)?.docId).toBe('decomposed');
+      expect(registry.byDocName(`${resume.nfc}.md`)?.docId).toBe('composed');
     });
 
     test('takes the one row that differs only in Unicode form, and none when two do', () => {
       const registry = build();
       markAt(registry, 'decomposed', resume.nfd);
-      expect(registry.byDocName(resume.nfc)?.docId).toBe('decomposed');
+      expect(registry.byDocName(`${resume.nfc}.md`)?.docId).toBe('decomposed');
 
       markAt(registry, 'mixed', resume.mixed);
-      expect(registry.byDocName(resume.nfc)).toBeNull();
+      expect(registry.byDocName(`${resume.nfc}.md`)).toBeNull();
     });
   });
 
@@ -101,7 +101,7 @@ describe('StuckRegistry', () => {
     });
 
     expect(entry.attempts).toBe(1);
-    expect(entry.docName).toBe('note');
+    expect(entry.docName).toBe('note.md');
     expect(entry.nextRetryAtMs).toBe(now + 100);
     expect(stuckEvents()).toHaveLength(1);
     expect(custody.readDocStatus(key('note'))).toMatchObject({
@@ -884,7 +884,13 @@ describe('StuckRegistry', () => {
     const unstuck = events.filter((event) => event.kind === 'doc-unstuck');
     expect(unstuck).toHaveLength(1);
     expect(registry.history()).toMatchObject([
-      { docName: 'note', reason: 'conflict', owner: 'user', outcome: 'resolve', resolvedAt: now },
+      {
+        docName: 'note.md',
+        reason: 'conflict',
+        owner: 'user',
+        outcome: 'resolve',
+        resolvedAt: now,
+      },
     ]);
   });
 
@@ -923,19 +929,19 @@ describe('StuckRegistry', () => {
     custody = CustodyStore.open(join(dir, 'custody.db'));
     const second = build();
     second.hydrate();
-    expect(second.byDocName('renamed')).toMatchObject({
+    expect(second.byDocName('renamed.md')).toMatchObject({
       incidentId: entry.incidentId,
       relPath: 'renamed.md',
       reason: 'conflict',
       attempts: 1,
     });
-    expect(second.byDocName('note')).toBeNull();
+    expect(second.byDocName('note.md')).toBeNull();
     expect(custody.readConflicts(key('note'))).toContainEqual(
       expect.objectContaining({ ours: 'o' }),
     );
     events = [];
     second.announce();
-    expect(stuckEvents()).toMatchObject([{ incidentId: entry.incidentId, docName: 'renamed' }]);
+    expect(stuckEvents()).toMatchObject([{ incidentId: entry.incidentId, docName: 'renamed.md' }]);
     expect(custody.readDocStatus(key('note'))).toMatchObject({ relPath: 'renamed.md' });
   });
 
@@ -984,7 +990,7 @@ describe('StuckRegistry', () => {
     registry.announce();
 
     const byDoc = new Map(stuckEvents().map((event) => [event.docName, event]));
-    expect(byDoc.get('notes/old-conflict')).toMatchObject({
+    expect(byDoc.get('notes/old-conflict.md')).toMatchObject({
       reason: 'conflict',
       owner: 'user',
       shape: 'both-modified',
@@ -1073,7 +1079,7 @@ describe('StuckRegistry', () => {
     expect(registry.snapshot()).toEqual([
       {
         incidentId: entry.incidentId,
-        docName: 'notes/note',
+        docName: 'notes/note.md',
         relPath: 'notes/note.md',
         reason: 'conflict',
         owner: 'user',
@@ -1239,34 +1245,34 @@ describe('StuckRegistry', () => {
     }
     const history = registry.history();
     expect(history).toHaveLength(200);
-    expect(history[0]?.docName).toBe('d204');
+    expect(history[0]?.docName).toBe('d204.md');
   });
 
   describe('announcing an automatic recheck that a withdrawn download origin changes', () => {
     const subjectRecheck: StuckRegistryConfig['subjectRecheck'] = (entry) =>
       entry.owner === 'user' && isBestEffortDownload(entry) ? 'background' : undefined;
 
-    function announcedRow(docId: string) {
-      return stuckEvents().findLast((event) => event.docName === docId);
+    function announcedRow(path: string) {
+      return stuckEvents().findLast((event) => event.docName === path);
     }
 
     test('a recurring failure without the download announces the changed recheck', () => {
       const registry = build({ subjectRecheck });
       registry.markExcludedDownload({ docId: 'page', relPath: 'page.md', reason: 'permission' });
-      expect(announcedRow('page')).toMatchObject({ automaticRecheck: 'background' });
+      expect(announcedRow('page.md')).toMatchObject({ automaticRecheck: 'background' });
 
       registry.mark({ docId: 'page', relPath: 'page.md', reason: 'permission', owner: 'user' });
 
       const [row] = registry.snapshot();
       expect(row).toMatchObject({ relPath: 'page.md', owner: 'user' });
       expect(row?.automaticRecheck).toBeUndefined();
-      expect(announcedRow('page')).toEqual({ kind: 'doc-stuck', ...row });
+      expect(announcedRow('page.md')).toEqual({ kind: 'doc-stuck', ...row });
     });
 
     test('custody retained after the download announces the changed recheck', () => {
       const registry = build({ subjectRecheck });
       registry.markExcludedDownload({ docId: 'page', relPath: 'page.md', reason: 'unreachable' });
-      expect(announcedRow('page')).toMatchObject({ automaticRecheck: 'background' });
+      expect(announcedRow('page.md')).toMatchObject({ automaticRecheck: 'background' });
       custody.recordConflict(key('page'), {
         reason: 'block-conflict',
         base: 'b0',
@@ -1279,7 +1285,7 @@ describe('StuckRegistry', () => {
       const [row] = registry.snapshot();
       expect(row).toMatchObject({ relPath: 'page.md' });
       expect(row?.automaticRecheck).toBeUndefined();
-      expect(announcedRow('page')).toEqual({ kind: 'doc-stuck', ...row });
+      expect(announcedRow('page.md')).toEqual({ kind: 'doc-stuck', ...row });
     });
 
     test('a custody write that fails while withdrawing the download leaves the withdrawal to the next failure', () => {
@@ -1301,14 +1307,14 @@ describe('StuckRegistry', () => {
       expect(registry.snapshot()).toMatchObject([
         { relPath: 'page.md', automaticRecheck: 'background' },
       ]);
-      expect(announcedRow('page')).toMatchObject({ automaticRecheck: 'background' });
+      expect(announcedRow('page.md')).toMatchObject({ automaticRecheck: 'background' });
 
       registry.markExcludedDownload({ docId: 'page', relPath: 'page.md', reason: 'unreachable' });
 
       const [row] = registry.snapshot();
       expect(row).toMatchObject({ relPath: 'page.md' });
       expect(row?.automaticRecheck).toBeUndefined();
-      expect(announcedRow('page')).toEqual({ kind: 'doc-stuck', ...row });
+      expect(announcedRow('page.md')).toEqual({ kind: 'doc-stuck', ...row });
     });
   });
 
@@ -1319,7 +1325,7 @@ describe('StuckRegistry', () => {
           ? 'document-access'
           : undefined,
     });
-    const announced = () => stuckEvents().findLast((event) => event.docName === 'page');
+    const announced = () => stuckEvents().findLast((event) => event.docName === 'page.md');
     registry.mark({ docId: 'page', relPath: 'page.md', reason: 'permission', owner: 'user' });
     expect(announced()).toMatchObject({ automaticRecheck: 'document-access' });
 

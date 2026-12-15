@@ -66,6 +66,7 @@ describe('asset upload policy over the store contract', () => {
   function serviceOver(store: AssetStore, hostNameRules: HostNameRules = 'posix') {
     return createAssetService({
       contentDir,
+      documentAt: () => true,
       uploadStagingDir: stagingDir,
       getAssetStore: () => store,
       isPathWithheldFromReads: () => false,
@@ -121,6 +122,7 @@ describe('asset upload policy over the store contract', () => {
       const staged = stageBytes('unplaced payload');
       const outcome = await createAssetService({
         contentDir,
+        documentAt: () => true,
         uploadStagingDir: stagingDir,
         getAssetStore: () => store,
         isPathWithheldFromReads: () => false,
@@ -151,6 +153,7 @@ describe('asset upload policy over the store contract', () => {
       const staged = stageBytes('placed payload');
       const outcome = await createAssetService({
         contentDir,
+        documentAt: () => true,
         uploadStagingDir: stagingDir,
         getAssetStore: () => store,
         isPathWithheldFromReads: () => false,
@@ -473,6 +476,7 @@ describe('a generic clipboard name takes a pasted name only from a clipboard pas
     const assetStore = new LocalAssetStore({ contentDir, uploadStagingDir });
     return createAssetService({
       contentDir,
+      documentAt: () => true,
       uploadStagingDir,
       getAssetStore: () => assetStore,
       isPathWithheldFromReads: () => false,
@@ -592,6 +596,7 @@ describe.skipIf(process.platform === 'win32')(
     function grammarService() {
       return createAssetService({
         contentDir,
+        documentAt: () => true,
         uploadStagingDir: stagingDir,
         getAssetStore: () => store,
         isPathWithheldFromReads: () => false,
@@ -720,6 +725,7 @@ describe('duplicating an asset writes an independent byte copy', () => {
   function duplicatorOver(store: AssetStore = localStore()) {
     return createAssetService({
       contentDir,
+      documentAt: () => true,
       uploadStagingDir,
       getAssetStore: () => store,
       isPathWithheldFromReads: () => false,
@@ -842,6 +848,7 @@ describe('duplicating an asset writes an independent byte copy', () => {
       symlinkSync(join(contentDir, target), join(contentDir, 'img', 'logo.png'));
       const service = createAssetService({
         contentDir,
+        documentAt: () => true,
         uploadStagingDir,
         getAssetStore: () => localStore(),
         isPathWithheldFromReads: () => false,
@@ -874,6 +881,7 @@ describe('duplicating an asset writes an independent byte copy', () => {
     writeFileSync(join(contentDir, 'img', 'secret.png'), PNG);
     const service = createAssetService({
       contentDir,
+      documentAt: () => true,
       uploadStagingDir,
       getAssetStore: () => localStore(),
       isPathWithheldFromReads: () => false,
@@ -913,6 +921,7 @@ describe('duplicating an asset writes an independent byte copy', () => {
     writeFileSync(join(contentDir, 'img', 'secret.png'), PNG);
     const service = createAssetService({
       contentDir,
+      documentAt: () => true,
       uploadStagingDir,
       getAssetStore: () => localStore(),
       isPathWithheldFromReads: () => false,
@@ -934,6 +943,7 @@ describe('duplicating an asset writes an independent byte copy', () => {
     const indexed: Array<{ relativePath: string; size: number; inode: string }> = [];
     const service = createAssetService({
       contentDir,
+      documentAt: () => true,
       uploadStagingDir,
       getAssetStore: () => localStore(),
       isPathWithheldFromReads: () => false,
@@ -966,6 +976,7 @@ describe('duplicating an asset writes an independent byte copy', () => {
     });
     const service = createAssetService({
       contentDir,
+      documentAt: () => true,
       uploadStagingDir,
       getAssetStore: () => store,
       isPathWithheldFromReads: () => false,
@@ -983,6 +994,7 @@ describe('duplicating an asset writes an independent byte copy', () => {
   test('a copy name the content scope refuses answers invalid-path and writes nothing', async () => {
     const service = createAssetService({
       contentDir,
+      documentAt: () => true,
       uploadStagingDir,
       getAssetStore: () => localStore(),
       isPathWithheldFromReads: () => false,

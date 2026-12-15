@@ -10,11 +10,12 @@ import type {
   LoneFileLinkOutcome,
   LoneFileLinkRequest,
 } from '@inkeep/openknowledge-core/shell-bridge';
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { BaseToaster } from '@/components/ui/base-toast';
 import { shownNotices } from '@/components/ui/base-toast.test-helper';
 import { enterBrain, enterLoneFile, switchBrainScope } from '@/lib/brain-scope';
@@ -32,6 +33,7 @@ import { createBareHtmlImageDecoration } from '../extensions/bare-html-image-dec
 import { setEditorDocName } from '../extensions/doc-context';
 import { sharedExtensions } from '../extensions/shared';
 import { buildMediaJsxNodeData } from '../image-upload/index';
+import { __resetPageListCacheForTests, setPageListCache } from '../page-list-cache';
 
 const DOC_NAME = 'notes/readme';
 const CLOUD_SERVER = window.location.origin;
@@ -633,6 +635,12 @@ describe('asset context menu on a desktop window showing a local brain', () => {
   test('right-clicking a [[doc]] chip sends the linked document to the native asset menu', async () => {
     const harness = newHarness();
     showLocalBrain(harness);
+    setPageListCache({
+      pages: createTargetNamespace('document', ['guides/install.mdx']),
+      folderPaths: new Set(['guides']),
+      pagesBySlug: new Map(),
+    });
+    onTestFinished(() => __resetPageListCacheForTests());
     const root = await mountExtendedEditor();
 
     const event = rightClick(
@@ -642,7 +650,7 @@ describe('asset context menu on a desktop window showing a local brain', () => {
     expect(event.defaultPrevented).toBe(true);
     await waitFor(() =>
       expect(harness.nativeMenuCalls).toEqual([
-        { relPath: 'guides/install.md', title: 'guides/install', kind: 'wiki-link' },
+        { relPath: 'guides/install.mdx', title: 'guides/install', kind: 'wiki-link' },
       ]),
     );
     expect(screen.queryByRole('menu')).toBeNull();
@@ -758,7 +766,7 @@ describe('asset context menu Open in default app in a desktop single-file window
       expect(menuWindow.linkRequests).toEqual([{ text: 'missing page', kind: 'wiki' }]),
     );
     await waitFor(() =>
-      expect(shownNotices().map(({ title }) => title)).toEqual(["Couldn't find missing page.md."]),
+      expect(shownNotices().map(({ title }) => title)).toEqual(["Couldn't find missing page."]),
     );
   });
 

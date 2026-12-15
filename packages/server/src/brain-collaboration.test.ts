@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { createBrainCollaboration } from './brain-collaboration.ts';
 
-test('direct connections use the supplied namespace and persistence extension', async () => {
+test('direct connections use the supplied persistence extension', async () => {
   const loaded: string[] = [];
   const server = createBrainCollaboration({
     persistence: {
@@ -12,12 +12,11 @@ test('direct connections use the supplied namespace and persistence extension', 
         },
       },
     },
-    canonicalizeName: (name) => name.replace(/\.md$/, ''),
     quiet: true,
   });
   try {
     const connection = await server.openDirectConnection('notes.md');
-    expect(loaded).toEqual(['notes']);
+    expect(loaded).toEqual(['notes.md']);
     expect(connection.document.getText('source').toString()).toBe('Stored content');
     await connection.disconnect();
   } finally {

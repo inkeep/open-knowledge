@@ -43,12 +43,12 @@ describe('store-time compare: an outside write between the pre-write merge and t
   test(KEEP_BOTH_APPEND, async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     const { contentDir } = server;
-    const docName = `keep-both-append-${randomUUID()}`;
+    const docName = `keep-both-append-${randomUUID()}.md`;
     const seed = await writeMd(server.port, '# V1\n\nbody-v1\n', { docName, position: 'replace' });
     expect(seed.status).toBe(200);
     await pollUntil(() => readTestDoc(contentDir, docName).includes('body-v1'));
 
-    writeFileSync(join(contentDir, `${docName}.md`), `# NATIVE\n\n${INJECTED_MARKER}\n`, 'utf-8');
+    writeFileSync(join(contentDir, docName), `# NATIVE\n\n${INJECTED_MARKER}\n`, 'utf-8');
     const appended = await writeMd(server.port, 'AGENT-APPEND-XYZ\n', {
       docName,
       position: 'append',
@@ -65,7 +65,7 @@ describe('store-time compare: an outside write between the pre-write merge and t
   test(KEEP_BOTH_UNDO, async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     const { contentDir } = server;
-    const docName = `keep-both-undo-${randomUUID()}`;
+    const docName = `keep-both-undo-${randomUUID()}.md`;
     const live = () =>
       server?.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
     const seed = await agentWriteMdRequest(server, {
@@ -87,7 +87,7 @@ describe('store-time compare: an outside write between the pre-write merge and t
     await pollUntil(() => readTestDoc(contentDir, docName).includes('UNDO-ME-LINE'));
 
     writeFileSync(
-      join(contentDir, `${docName}.md`),
+      join(contentDir, docName),
       `${readTestDoc(contentDir, docName)}\n${INJECTED_MARKER}\n`,
       'utf-8',
     );
@@ -113,7 +113,7 @@ describe('store-time compare: an outside write between the pre-write merge and t
   test(PERSON_STORE, async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     const { port, contentDir } = server;
-    const docName = `l3-gate-human-${randomUUID()}`;
+    const docName = `l3-gate-human-${randomUUID()}.md`;
 
     const seed = await writeMd(port, '# V1\n\nseed-body\n', { docName, position: 'replace' });
     expect(seed.status).toBe(200);
@@ -124,7 +124,7 @@ describe('store-time compare: an outside write between the pre-write merge and t
       await pollUntil(() => client.ytext.toString().includes('seed-body'), 5000);
 
       writeFileSync(
-        join(contentDir, `${docName}.md`),
+        join(contentDir, docName),
         `${readTestDoc(contentDir, docName)}\n${INJECTED_MARKER}\n`,
         'utf-8',
       );

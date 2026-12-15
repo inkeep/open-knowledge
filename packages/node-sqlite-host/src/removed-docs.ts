@@ -1,3 +1,4 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core';
 import type { LocalNamespaceChange } from '@inkeep/openknowledge-local-brain';
 import {
   isReservedForUserTree,
@@ -13,9 +14,9 @@ const RENAMED_ON_DISK_LIMIT = 10_000;
 export interface FolderRemovedDocs {
   readonly cache: RecentlyRemovedDocs;
   noteChange(change: LocalNamespaceChange): void;
-  renamedOnDiskTo(name: string): string | undefined;
-  restore(isNamed: (name: string) => boolean): void;
-  forget(name: string): void;
+  renamedOnDiskTo(path: DocumentPath): DocumentPath | undefined;
+  restore(isNamed: (path: DocumentPath) => boolean): void;
+  forget(path: DocumentPath): void;
   saveNotedChanges(): void;
   flush(): void;
   discard(): void;
@@ -54,8 +55,8 @@ export function openFolderRemovedDocs(brainDir: string, log: PinoLogger): Folder
     });
   };
   const cache = new RecentlyRemovedDocs(undefined, { onMutate: saveBeforeNextAwait });
-  const renamedOnDisk = new Map<string, string>();
-  const forgotten = new Set<string>();
+  const renamedOnDisk = new Map<DocumentPath, DocumentPath>();
+  const forgotten = new Set<DocumentPath>();
   const applyChange = (change: LocalNamespaceChange) => {
     switch (change.kind) {
       case 'renamed':
@@ -73,14 +74,14 @@ export function openFolderRemovedDocs(brainDir: string, log: PinoLogger): Folder
         }
         return;
       case 'created':
-        if (!isReservedForUserTree(change.name)) {
-          cache.delete(change.name);
-          renamedOnDisk.delete(change.name);
+        if (!isReservedForUserTree(change.path)) {
+          cache.delete(change.path);
+          renamedOnDisk.delete(change.path);
         }
         return;
       case 'deleted':
-        if (isReservedForUserTree(change.name)) return;
-        if (cache.peek(change.name)?.kind !== 'renamed') cache.setDeleted(change.name);
+        if (isReservedForUserTree(change.path)) return;
+        if (cache.peek(change.path)?.kind !== 'renamed') cache.setDeleted(change.path);
         return;
       default: {
         const exhaustive: never = change;
@@ -98,40 +99,40 @@ export function openFolderRemovedDocs(brainDir: string, log: PinoLogger): Folder
         noting = false;
       }
     },
-    renamedOnDiskTo(name) {
-      const movedTo = renamedOnDisk.get(name);
+    renamedOnDiskTo(path) {
+      const movedTo = renamedOnDisk.get(path);
       if (movedTo === undefined) return undefined;
-      const entry = cache.peek(name);
+      const entry = cache.peek(path);
       if (entry?.kind !== 'renamed' || entry.newDocName !== movedTo) {
-        renamedOnDisk.delete(name);
+        renamedOnDisk.delete(path);
         return undefined;
       }
-      return cache.renamedTo(name);
+      return cache.renamedTo(path);
     },
     restore(isNamed) {
       const changed = changedBeforeRestore;
-      for (const [name, entry] of loadRemovedDocsJournal(brainDir)) {
-        if (isReservedForUserTree(name) || !isSafeDocName(name)) continue;
-        if (cache.has(name) || isNamed(name)) continue;
-        if (entry.kind === 'deleted' && forgotten.has(name)) continue;
-        cache.restore(name, entry);
+      for (const [path, entry] of loadRemovedDocsJournal(brainDir)) {
+        if (isReservedForUserTree(path) || !isSafeDocName(path)) continue;
+        if (cache.has(path) || isNamed(path)) continue;
+        if (entry.kind === 'deleted' && forgotten.has(path)) continue;
+        cache.restore(path, entry);
       }
       restored = true;
       if (changed) saveBeforeNextAwait();
     },
-    forget(name) {
-      if (closed || cache.peek(name)?.kind === 'renamed') return;
+    forget(path) {
+      if (closed || cache.peek(path)?.kind === 'renamed') return;
       if (!restored) {
-        forgotten.add(name);
+        forgotten.add(path);
         changedBeforeRestore = true;
         return;
       }
-      if (cache.peek(name) === undefined) return;
+      if (cache.peek(path) === undefined) return;
       saveRemovedDocsJournal(
         brainDir,
-        cache.entries().filter(([entryName]) => entryName !== name),
+        cache.entries().filter(([entryPath]) => entryPath !== path),
       );
-      cache.delete(name);
+      cache.delete(path);
     },
     saveNotedChanges() {
       if (!closed && notedUnsaved) save();

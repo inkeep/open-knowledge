@@ -33,9 +33,9 @@ const page = [
 ].join('\n');
 
 const catalogPages: CorpusMutation[] = [
-  { kind: 'write-page', name: 'guides/intro', markdown: '# Intro\n' },
-  { kind: 'write-page', name: 'guides/index', markdown: '# Guides\n' },
-  { kind: 'write-page', name: 'ref/api', markdown: '# API\n' },
+  { kind: 'write-page', name: 'guides/intro.md', markdown: '# Intro\n' },
+  { kind: 'write-page', name: 'guides/index.md', markdown: '# Guides\n' },
+  { kind: 'write-page', name: 'ref/api.md', markdown: '# API\n' },
 ];
 
 function storeWith(mutations: readonly CorpusMutation[]): ReferenceLinkStore {
@@ -117,7 +117,7 @@ test('extractRawLinks keeps a markdown link whose label escapes closing brackets
 
 test('resolveRawLinks returns one edge per target, the externals and every dependency key', () => {
   const store = storeWith([...catalogPages, { kind: 'upload-file', path: 'guides/Makefile' }]);
-  const resolved = resolveRawLinks(extractRawLinks(page), 'guides/setup', store.catalog);
+  const resolved = resolveRawLinks(extractRawLinks(page), 'guides/setup.md', store.catalog);
   expect(
     resolved.edges.map(({ target, resolved, anchor, sourceForm }) => ({
       target,
@@ -126,9 +126,9 @@ test('resolveRawLinks returns one edge per target, the externals and every depen
       sourceForm,
     })),
   ).toEqual([
-    { target: 'guides/intro', resolved: true, anchor: 'Start', sourceForm: 'wiki' },
-    { target: 'guides/index', resolved: true, anchor: null, sourceForm: 'wiki' },
-    { target: 'ref/api', resolved: true, anchor: 'auth', sourceForm: 'wiki' },
+    { target: 'guides/intro.md', resolved: true, anchor: 'Start', sourceForm: 'wiki' },
+    { target: 'guides/index.md', resolved: true, anchor: null, sourceForm: 'wiki' },
+    { target: 'ref/api.md', resolved: true, anchor: 'auth', sourceForm: 'wiki' },
     { target: 'future', resolved: false, anchor: null, sourceForm: 'wiki' },
     { target: 'guides/LICENSE', resolved: false, anchor: null, sourceForm: 'markdown' },
     { target: 'guides/board.excalidraw', resolved: false, anchor: null, sourceForm: 'jsx' },
@@ -179,27 +179,27 @@ test('resolveRawLinks returns one edge per target, the externals and every depen
 
 test('the same raw links resolve against the page path they are resolved from', () => {
   const store = storeWith(catalogPages);
-  expect(targets('[auth](../ref/api.md) and [make](Makefile)', 'guides/setup', store)).toEqual([
-    ['ref/api', true],
+  expect(targets('[auth](../ref/api.md) and [make](Makefile)', 'guides/setup.md', store)).toEqual([
+    ['ref/api.md', true],
     ['guides/Makefile', false],
   ]);
-  expect(targets('[auth](../ref/api.md) and [make](Makefile)', 'archive/old/setup', store)).toEqual(
-    [
-      ['archive/ref/api', false],
-      ['archive/old/Makefile', false],
-    ],
-  );
+  expect(
+    targets('[auth](../ref/api.md) and [make](Makefile)', 'archive/old/setup.md', store),
+  ).toEqual([
+    ['archive/ref/api.md', false],
+    ['archive/old/Makefile', false],
+  ]);
 });
 
 test('a markdown link that names an existing file is dropped but keeps its file key', () => {
   const missing = storeWith(catalogPages);
   const present = storeWith([...catalogPages, { kind: 'upload-file', path: 'guides/makefile' }]);
   const raw = extractRawLinks('[make](Makefile)');
-  expect(resolveRawLinks(raw, 'guides/setup', missing.catalog)).toMatchObject({
+  expect(resolveRawLinks(raw, 'guides/setup.md', missing.catalog)).toMatchObject({
     edges: [{ target: 'guides/Makefile', resolved: false }],
     dependencies: ['p:guides-makefile', 'x:guides/makefile'],
   });
-  expect(resolveRawLinks(raw, 'guides/setup', present.catalog)).toMatchObject({
+  expect(resolveRawLinks(raw, 'guides/setup.md', present.catalog)).toMatchObject({
     edges: [],
     dependencies: ['x:guides/makefile'],
   });
@@ -209,24 +209,28 @@ test('skill bundle links resolve inside the skill folder of the page that holds 
   const store = storeWith([
     {
       kind: 'write-page',
-      name: '.openknowledge/skills/helper/references/usage',
+      name: '.openknowledge/skills/helper/references/usage.md',
       markdown: '# U\n',
     },
   ]);
-  expect(targets('[[references/usage]]', '.openknowledge/skills/helper/SKILL', store)).toEqual([
-    ['.openknowledge/skills/helper/references/usage', true],
+  expect(targets('[[references/usage]]', '.openknowledge/skills/helper/SKILL.md', store)).toEqual([
+    ['.openknowledge/skills/helper/references/usage.md', true],
   ]);
-  expect(targets('[[references/usage]]', 'guides/setup', store)).toEqual([
+  expect(targets('[[references/usage]]', 'guides/setup.md', store)).toEqual([
     ['references/usage', false],
   ]);
 });
 
 test('catalog changes name the keys that find the pages they may re-resolve', () => {
-  expect(pageDependencyKeys('guides/setup')).toEqual(['p:guides-setup', 'b:setup']);
-  expect(pageDependencyKeys('guides/index')).toEqual(['p:guides-index', 'b:index', 'f:guides']);
-  expect(pageDependencyKeys('guides/guides')).toEqual(['p:guides-guides', 'b:guides', 'f:guides']);
+  expect(pageDependencyKeys('guides/setup.md')).toEqual(['p:guides-setup', 'b:setup']);
+  expect(pageDependencyKeys('guides/index.md')).toEqual(['p:guides-index', 'b:index', 'f:guides']);
+  expect(pageDependencyKeys('guides/guides.mdx')).toEqual([
+    'p:guides-guides',
+    'b:guides',
+    'f:guides',
+  ]);
   expect(fileDependencyKeys('Guides/Makefile')).toEqual(['x:Guides/makefile']);
-  expect(pageCatalogKeys('Guides/Intro Page')).toEqual({
+  expect(pageCatalogKeys('Guides/Intro Page.md')).toEqual({
     identity: 'Guides/Intro Page',
     pathSlug: 'guides-intro-page',
     basenameSlug: 'intro-page',
@@ -240,53 +244,54 @@ test('catalog changes name the keys that find the pages they may re-resolve', ()
 
 test('creating a page re-resolves only the pages whose keys name it', () => {
   const store = storeWith([
-    { kind: 'write-page', name: 'a', markdown: '[[target]]' },
-    { kind: 'write-page', name: 'b', markdown: '[[other]]' },
-    { kind: 'write-page', name: 'c', markdown: '[x](notes/target.md)' },
+    { kind: 'write-page', name: 'a.md', markdown: '[[target]]' },
+    { kind: 'write-page', name: 'b.md', markdown: '[[other]]' },
+    { kind: 'write-page', name: 'c.md', markdown: '[x](notes/target.md)' },
   ]);
   const before = store.resolvedSourceCount;
-  store.apply([{ kind: 'write-page', name: 'notes/target', markdown: '# Target\n' }]);
+  store.apply([{ kind: 'write-page', name: 'notes/target.md', markdown: '# Target\n' }]);
   expect(store.resolvedSourceCount - before).toBe(3);
-  expect(targets('[[target]]', 'a', store)).toEqual([['notes/target', true]]);
+  expect(targets('[[target]]', 'a.md', store)).toEqual([['notes/target.md', true]]);
+  expect(targets('[x](notes/target.md)', 'c.md', store)).toEqual([['notes/target.md', true]]);
 });
 
 test('creating a folder index re-resolves a link written with a space before .md', async () => {
-  const store = storeWith([{ kind: 'write-page', name: 'notes', markdown: '[[a .md]]' }]);
-  store.apply([{ kind: 'write-page', name: 'a/index', markdown: '# A\n' }]);
-  expect(targets('[[a .md]]', 'notes', store)).toEqual([['a/index', true]]);
-  const { items: backlinks } = await store.reads.backlinks('a/index');
+  const store = storeWith([{ kind: 'write-page', name: 'notes.md', markdown: '[[a .md]]' }]);
+  store.apply([{ kind: 'write-page', name: 'a/index.md', markdown: '# A\n' }]);
+  expect(targets('[[a .md]]', 'notes.md', store)).toEqual([['a/index.md', true]]);
+  const { items: backlinks } = await store.reads.backlinks('a/index.md');
   expect(backlinks.map((entry) => entry.path)).toEqual(['notes.md']);
 });
 
 test('creating a same-name page re-resolves a spaced .md link to a folder whose name has no slug', async () => {
-  const store = storeWith([{ kind: 'write-page', name: 'notes', markdown: '[[!!! .md]]' }]);
-  store.apply([{ kind: 'write-page', name: '!!!/!!!', markdown: '# Bangs\n' }]);
-  const { items: backlinks } = await store.reads.backlinks('!!!/!!!');
+  const store = storeWith([{ kind: 'write-page', name: 'notes.md', markdown: '[[!!! .md]]' }]);
+  store.apply([{ kind: 'write-page', name: '!!!/!!!.md', markdown: '# Bangs\n' }]);
+  const { items: backlinks } = await store.reads.backlinks('!!!/!!!.md');
   expect(backlinks.map((entry) => entry.path)).toEqual(['notes.md']);
 });
 
 test('a link that names a folder in another case follows its index page as it comes and goes', async () => {
   const store = storeWith([
-    { kind: 'write-page', name: 'a', markdown: '[[Guides/Setup]]' },
-    { kind: 'write-page', name: 'guides/setup/index', markdown: '# Setup\n' },
+    { kind: 'write-page', name: 'a.md', markdown: '[[Guides/Setup]]' },
+    { kind: 'write-page', name: 'guides/setup/index.md', markdown: '# Setup\n' },
   ]);
   const sources = async () =>
-    (await store.reads.backlinks('guides/setup/index')).items.map((entry) => entry.path);
+    (await store.reads.backlinks('guides/setup/index.md')).items.map((entry) => entry.path);
   expect(await sources()).toEqual(['a.md']);
-  store.apply([{ kind: 'delete-page', name: 'guides/setup/index' }]);
+  store.apply([{ kind: 'delete-page', name: 'guides/setup/index.md' }]);
   expect(await sources()).toEqual([]);
-  store.apply([{ kind: 'write-page', name: 'guides/setup/index', markdown: '# Setup\n' }]);
+  store.apply([{ kind: 'write-page', name: 'guides/setup/index.md', markdown: '# Setup\n' }]);
   expect(await sources()).toEqual(['a.md']);
 });
 
 test('a flat page whose name slugs like a folder index does not hide that index', async () => {
   const store = storeWith([
-    { kind: 'write-page', name: 'a', markdown: '[[Guides/Setup]]' },
-    { kind: 'write-page', name: 'guides/setup/index', markdown: '# Setup\n' },
+    { kind: 'write-page', name: 'a.md', markdown: '[[Guides/Setup]]' },
+    { kind: 'write-page', name: 'guides/setup/index.md', markdown: '# Setup\n' },
   ]);
   const sources = async () =>
-    (await store.reads.backlinks('guides/setup/index')).items.map((entry) => entry.path);
-  store.apply([{ kind: 'write-page', name: 'guides-setup-index', markdown: '# Twin\n' }]);
+    (await store.reads.backlinks('guides/setup/index.md')).items.map((entry) => entry.path);
+  store.apply([{ kind: 'write-page', name: 'guides-setup-index.md', markdown: '# Twin\n' }]);
   expect(await sources()).toEqual(['a.md']);
 });
 
@@ -349,7 +354,7 @@ test('control: a catalog without basename lookup fails with named mismatches', a
   });
   const names = report.mismatches.map(describeMismatch);
   console.info(`control without basename lookup: ${names.length} mismatches, first ${names[0]}`);
-  expect(names).toContain('seed: backlinks(area-0/page-1)');
+  expect(names).toContain('seed: backlinks(area-0/page-1.md)');
 });
 
 test('control: stored dependencies without b: keys miss a new basename winner', async () => {
@@ -362,7 +367,7 @@ test('control: stored dependencies without b: keys miss a new basename winner', 
   const names = report.mismatches.map(describeMismatch);
   console.info(`control without b: keys: ${names.length} mismatches, first ${names[0]}`);
   expect(report.mismatches[0]?.step).toBe('create a basename winner');
-  expect(names).toContain('create a basename winner: backlinks(aaa/page-1)');
+  expect(names).toContain('create a basename winner: backlinks(aaa/page-1.md)');
 });
 
 test('control: stored dependencies without x: keys miss a file upload and delete', async () => {
@@ -386,7 +391,7 @@ test('control: stored dependencies without p: keys miss a slug twin', async () =
     }),
   });
   expect(report.mismatches.map(describeMismatch)[0]).toBe(
-    'create a dead target: forwardLinks(area-0/index)',
+    'create a dead target: backlinkCounts(130 names)',
   );
   expect(report.mismatches.map((mismatch) => mismatch.step)).toContain('create a slug twin');
 });
@@ -400,10 +405,10 @@ test('control: stored dependencies without f: or p: keys miss a new folder index
     }),
   });
   expect(report.mismatches.map(describeMismatch)[0]).toBe(
-    'create a dead target: forwardLinks(area-0/index)',
+    'create a dead target: backlinkCounts(130 names)',
   );
   expect(report.mismatches.map(describeMismatch)).toContain(
-    'create a folder index: backlinks(area-1/index)',
+    'create a folder index: backlinks(area-1/index.md)',
   );
 });
 
@@ -411,7 +416,7 @@ test('resolveRawLinks keeps the last label for a repeated external URL', () => {
   const raw = extractRawLinks(
     'First [early](https://example.com/dup) one.\n\nSecond [late](https://example.com/dup) two.\n',
   );
-  expect(resolveRawLinks(raw, 'notes/page', storeWith([]).catalog).externals).toEqual([
+  expect(resolveRawLinks(raw, 'notes/page.md', storeWith([]).catalog).externals).toEqual([
     { url: 'https://example.com/dup', label: 'late', snippet: null },
   ]);
 });

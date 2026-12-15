@@ -2461,7 +2461,7 @@ describe('captureRenameSnapshots', () => {
     h.ytext.insert(0, 'x');
   }
 
-  test('stores under toDocName (not fromDocName) when editor is live — full capture→consume', () => {
+  test('stores the snapshot under the destination path when the editor is live', () => {
     const h = makeTiptapHarness('from-doc');
     mountTiptapEditor({
       docName: h.docName,
@@ -2471,7 +2471,7 @@ describe('captureRenameSnapshots', () => {
     seedSource(h);
     (h.editor as unknown as { getHTML(): string }).getHTML = () => '<p>warm content</p>';
 
-    captureRenameSnapshots([{ fromDocName: h.docName, toDocName: 'to-doc' }]);
+    captureRenameSnapshots([{ fromPath: h.docName, toPath: 'to-doc' }]);
 
     const snap = __consumeRenameSnapshot('to-doc');
     expect(snap?.html).toBe('<p>warm content</p>');
@@ -2479,8 +2479,8 @@ describe('captureRenameSnapshots', () => {
   });
 
   test('skips a doc-class-changing rename — the markdown HTML has no consumer there', () => {
-    for (const toDocName of ['board.excalidraw', 'diagram.mmd', 'notes.txt']) {
-      const h = makeTiptapHarness(`from-${toDocName}`);
+    for (const toPath of ['board.excalidraw', 'diagram.mmd', 'notes.txt']) {
+      const h = makeTiptapHarness(`from-${toPath}`);
       mountTiptapEditor({
         docName: h.docName,
         container: h.container as unknown as HTMLElement,
@@ -2489,9 +2489,9 @@ describe('captureRenameSnapshots', () => {
       seedSource(h);
       (h.editor as unknown as { getHTML(): string }).getHTML = () => '<p>warm content</p>';
 
-      captureRenameSnapshots([{ fromDocName: h.docName, toDocName }]);
+      captureRenameSnapshots([{ fromPath: h.docName, toPath }]);
 
-      expect(__consumeRenameSnapshot(toDocName)).toBeNull();
+      expect(__consumeRenameSnapshot(toPath)).toBeNull();
     }
   });
 
@@ -2505,7 +2505,7 @@ describe('captureRenameSnapshots', () => {
     seedSource(h);
     (h.editor as unknown as { getHTML(): string }).getHTML = () => '<p>warm content</p>';
 
-    captureRenameSnapshots([{ fromDocName: h.docName, toDocName: 'future.canvas' }]);
+    captureRenameSnapshots([{ fromPath: h.docName, toPath: 'future.canvas' }]);
 
     expect(__consumeRenameSnapshot('future.canvas')?.html).toBe('<p>warm content</p>');
   });
@@ -2520,7 +2520,7 @@ describe('captureRenameSnapshots', () => {
     seedSource(h);
     (h.editor as unknown as { isDestroyed: boolean }).isDestroyed = true;
 
-    captureRenameSnapshots([{ fromDocName: h.docName, toDocName: 'to-doc' }]);
+    captureRenameSnapshots([{ fromPath: h.docName, toPath: 'to-doc' }]);
 
     expect(__consumeRenameSnapshot('to-doc')).toBeNull();
   });
@@ -2537,9 +2537,7 @@ describe('captureRenameSnapshots', () => {
       throw new Error('ProseMirror serialization failure');
     };
 
-    expect(() =>
-      captureRenameSnapshots([{ fromDocName: h.docName, toDocName: 'to-doc' }]),
-    ).not.toThrow();
+    expect(() => captureRenameSnapshots([{ fromPath: h.docName, toPath: 'to-doc' }])).not.toThrow();
     expect(__consumeRenameSnapshot('to-doc')).toBeNull();
   });
 
@@ -2562,8 +2560,8 @@ describe('captureRenameSnapshots', () => {
     (hB.editor as unknown as { getHTML(): string }).getHTML = () => '<p>beta</p>';
 
     captureRenameSnapshots([
-      { fromDocName: hA.docName, toDocName: 'to-a' },
-      { fromDocName: hB.docName, toDocName: 'to-b' },
+      { fromPath: hA.docName, toPath: 'to-a' },
+      { fromPath: hB.docName, toPath: 'to-b' },
     ]);
 
     expect(__consumeRenameSnapshot('to-a')?.html).toBe('<p>alpha</p>');
@@ -2580,7 +2578,7 @@ describe('captureRenameSnapshots', () => {
     seedSource(h);
     (h.editor as unknown as { getHTML(): string }).getHTML = () => '<p>no scroll</p>';
 
-    captureRenameSnapshots([{ fromDocName: h.docName, toDocName: 'to-doc' }]);
+    captureRenameSnapshots([{ fromPath: h.docName, toPath: 'to-doc' }]);
 
     const snap = __consumeRenameSnapshot('to-doc');
     expect(snap?.html).toBe('<p>no scroll</p>');
@@ -2604,7 +2602,7 @@ describe('captureRenameSnapshots', () => {
     (h.editor as unknown as { getHTML(): string }).getHTML = () => '<p>sel</p>';
     installFakeSelection(h, fakeSel);
 
-    captureRenameSnapshots([{ fromDocName: h.docName, toDocName: 'to-doc' }]);
+    captureRenameSnapshots([{ fromPath: h.docName, toPath: 'to-doc' }]);
 
     expect(__consumeRenameSnapshot('to-doc')?.selection).toEqual({
       type: 'text',
@@ -2629,7 +2627,7 @@ describe('captureRenameSnapshots', () => {
     (h.editor as unknown as { getHTML(): string }).getHTML = () => '<p>node-sel</p>';
     installFakeSelection(h, fakeSel);
 
-    captureRenameSnapshots([{ fromDocName: h.docName, toDocName: 'to-doc' }]);
+    captureRenameSnapshots([{ fromPath: h.docName, toPath: 'to-doc' }]);
 
     expect(__consumeRenameSnapshot('to-doc')?.selection).toEqual({ type: 'node', from: 8 });
   });
@@ -2644,7 +2642,7 @@ describe('captureRenameSnapshots', () => {
     seedSource(h);
     (h.editor as unknown as { getHTML(): string }).getHTML = () => '<p>default</p>';
 
-    captureRenameSnapshots([{ fromDocName: h.docName, toDocName: 'to-doc' }]);
+    captureRenameSnapshots([{ fromPath: h.docName, toPath: 'to-doc' }]);
 
     expect(__consumeRenameSnapshot('to-doc')?.selection).toBeNull();
   });
@@ -2663,7 +2661,7 @@ describe('captureRenameSnapshots', () => {
     expect(h.ytext.length).toBe(0);
     (h.editor as unknown as { getHTML(): string }).getHTML = () => '<p></p>';
 
-    captureRenameSnapshots([{ fromDocName: h.docName, toDocName: 'to-doc' }]);
+    captureRenameSnapshots([{ fromPath: h.docName, toPath: 'to-doc' }]);
 
     expect(__consumeRenameSnapshot('to-doc')).toBeNull();
     const emptyMarks = performance.getEntriesByName('ok/cache/snapshot-skipped-empty');
@@ -2681,7 +2679,7 @@ describe('captureRenameSnapshots', () => {
     expect(h.ytext.length).toBeGreaterThan(0);
     (h.editor as unknown as { getHTML(): string }).getHTML = () => '<p></p>';
 
-    captureRenameSnapshots([{ fromDocName: h.docName, toDocName: 'to-doc' }]);
+    captureRenameSnapshots([{ fromPath: h.docName, toPath: 'to-doc' }]);
 
     const snap = __consumeRenameSnapshot('to-doc');
     expect(snap?.html).toBe('<p></p>');

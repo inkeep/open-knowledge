@@ -30,7 +30,7 @@ vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
   callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes' }),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
 }));
 
 const NEWEST = 'a'.repeat(40);
@@ -104,7 +104,7 @@ function Timeline() {
   const view = useTimelineDiffView();
   return (
     <>
-      <TimelineContent docName="notes" onScreen />
+      <TimelineContent docName="notes.md" onScreen />
       {view === null ? null : <TimelineDiffPane view={view} />}
     </>
   );
@@ -179,7 +179,7 @@ beforeEach(() => {
   pageReads = 0;
   vi.stubGlobal('fetch', answer);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {

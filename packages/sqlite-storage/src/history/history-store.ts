@@ -1,10 +1,10 @@
 import type { TimelineEntry } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { User, WriterCredit } from '@inkeep/openknowledge-core/public-api/schemas';
 import { presentCredit, UNKNOWN_CREDIT } from '@inkeep/openknowledge-core/utils/identity';
 import {
   type CheckpointHistoryStore,
   type DocId,
-  type DocName,
   getLogger,
   type HistoryDocTarget,
   type HistoryListing,
@@ -81,14 +81,14 @@ interface MintFence {
 export interface HistoryDoc {
   readonly id: DocId;
   readonly epoch: string;
-  readonly name: DocName;
+  readonly name: DocumentPath;
 }
 
 interface HistoryDocResolver {
-  lookupForLoad(name: DocName): { readonly id: DocId; readonly epoch: string } | undefined;
-  historyHolder(name: DocName): Promise<HistoryDoc | undefined>;
+  lookupForLoad(name: DocumentPath): { readonly id: DocId; readonly epoch: string } | undefined;
+  historyHolder(name: DocumentPath): Promise<HistoryDoc | undefined>;
   historyHolderById(id: DocId): Promise<HistoryDoc | undefined>;
-  nameForId(id: DocId): DocName | undefined;
+  pathForId(id: DocId): DocumentPath | undefined;
 }
 
 export interface SqliteHistoryStoreOptions {

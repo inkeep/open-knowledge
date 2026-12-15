@@ -130,14 +130,14 @@ async function openCloudPageInFirstSync() {
   });
   pool.setExpectedServerInstanceId('server-one');
 
-  const docName = `never-opened-${randomUUID()}`;
-  const entry = pool.open(docName);
+  const path = `never-opened-${randomUUID()}.md`;
+  const entry = pool.open(path);
   if (entry?.kind !== 'active') throw new Error('Expected an active page');
-  pool.setActive(docName);
+  pool.setActive(path);
   await expect.poll(() => transport.sockets.length).toBeGreaterThan(0);
   transport.latest().open();
   await expect.poll(() => transport.latest().sentKinds()).toContain(SYNC_FRAME);
-  await expect.poll(() => lookups.map((lookup) => lookup.docName)).toEqual([docName]);
+  await expect.poll(() => lookups.map((lookup) => lookup.docName)).toEqual([path]);
 
   return {
     pool,
@@ -463,14 +463,14 @@ async function openDevicePageInFirstSync() {
   });
   pool.setExpectedServerInstanceId('server-one');
 
-  const docName = `never-opened-${randomUUID()}`;
-  const entry = pool.open(docName);
+  const path = `never-opened-${randomUUID()}.md`;
+  const entry = pool.open(path);
   if (entry?.kind !== 'active') throw new Error('Expected an active page');
-  pool.setActive(docName);
+  pool.setActive(path);
   await expect.poll(() => transport.sockets.length).toBeGreaterThan(0);
   transport.latest().open();
   await expect.poll(() => transport.latest().sentKinds()).toContain(SYNC_FRAME);
-  await expect.poll(() => lookups.map((lookup) => lookup.docName)).toEqual([docName]);
+  await expect.poll(() => lookups.map((lookup) => lookup.docName)).toEqual([path]);
   const copyName = clientPersistenceDbName(lookups[0]);
   if (copyName === undefined) throw new Error('expected a local copy name');
 
@@ -481,7 +481,7 @@ async function openDevicePageInFirstSync() {
     copyName,
     recoveredEdits: async () =>
       (await readRecoveredEdits({ namespace: null, storageScope }))
-        .filter((edit) => edit.docName === docName)
+        .filter((edit) => edit.docName === path)
         .map((edit) => edit.markdown),
     releaseStoredCopyLookup: () => storedCopyLookup.resolve(),
   };

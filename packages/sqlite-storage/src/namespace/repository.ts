@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { resolveLinkPath } from '@inkeep/openknowledge-core/link-resolution';
 import {
   DirectoryNotFoundError,
@@ -11,7 +12,6 @@ import type { BrainDb, BrainTransaction } from '../db/contract.ts';
 import type { AssetDigestKind } from '../db/schema.ts';
 import { ROOT_PARENT_SENTINEL } from '../db/schema.ts';
 import { assetEtagOf } from '../registry/asset-records.ts';
-import { splitDocFileName } from '../registry/catalog/names.ts';
 
 export interface NamespaceSymlinkResolver {
   symlinkResolution(path: string): StoredFileReference | null | undefined;
@@ -96,13 +96,13 @@ function splitLeaf(path: string): { readonly parent: string; readonly leaf: stri
     : { parent: path.slice(0, slash), leaf: path.slice(slash + 1) };
 }
 
+type StoredBlobRow = Extract<StoredFileRow, { readonly kind: 'asset' }>;
+
 type FolderPathOf = (folderId: string | null) => string | undefined;
 
 function placedIn(folderPath: string, row: StoredFileRow): StoredFileRow {
   const path = joinPath(folderPath, row.path);
-  return row.kind === 'document'
-    ? { ...row, path, docName: joinPath(folderPath, row.docName) }
-    : { ...row, path };
+  return row.kind === 'document' ? { ...row, path: storedDocumentPath(path) } : { ...row, path };
 }
 
 export class SqliteNamespaceRepository {
@@ -307,7 +307,11 @@ export class SqliteNamespaceRepository {
     return rows.flatMap((row) => (under(row.parentFolderId) ? this.#rowAt(loadedPathOf, row) : []));
   }
 
-  #folderRows(tx: BrainTransaction, where: string, params: readonly unknown[]): StoredFileRow[] {
+  #folderRows(
+    tx: BrainTransaction,
+    where: string,
+    params: readonly unknown[],
+  ): Extract<StoredFileRow, { readonly kind: 'folder' }>[] {
     return tx
       .query<FolderSqlRow>(`SELECT ${FOLDER_COLUMNS} FROM ${FOLDER_FROM} WHERE ${where}`, [
         ...params,
@@ -327,14 +331,11 @@ export class SqliteNamespaceRepository {
     return tx
       .query<DocSqlRow>(`SELECT ${DOC_COLUMNS} FROM docs WHERE ${where}`, [...params])
       .rows.map((row) => {
-        const { leaf, suffix } = splitDocFileName(row.name);
         return {
           kind: 'document',
           id: row.doc_id,
           parentFolderId: row.parent_folder_id,
-          path: row.name,
-          docName: leaf,
-          suffix,
+          path: storedDocumentPath(row.name),
           executable: Boolean(row.executable),
           createdAt: Number(row.created_at),
           updatedAt: Number(row.content_modified_at),
@@ -342,7 +343,7 @@ export class SqliteNamespaceRepository {
       });
   }
 
-  #assetRows(tx: BrainTransaction, where: string, params: readonly unknown[]): StoredFileRow[] {
+  #assetRows(tx: BrainTransaction, where: string, params: readonly unknown[]): StoredBlobRow[] {
     return tx
       .query<AssetSqlRow>(`SELECT ${ASSET_COLUMNS} FROM assets WHERE ${where}`, [...params])
       .rows.map((row) => ({
@@ -366,7 +367,7 @@ export class SqliteNamespaceRepository {
       }));
   }
 
-  #uploadRows(tx: BrainTransaction, where: string, params: readonly unknown[]): StoredFileRow[] {
+  #uploadRows(tx: BrainTransaction, where: string, params: readonly unknown[]): StoredBlobRow[] {
     return tx
       .query<UploadSqlRow>(`SELECT ${UPLOAD_COLUMNS} FROM uploads WHERE ${where}`, [...params])
       .rows.map((row) => ({

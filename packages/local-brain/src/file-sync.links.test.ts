@@ -14,9 +14,10 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DiskLinkFs } from '@inkeep/openknowledge-daemon';
 import { getLogger } from '@inkeep/openknowledge-server';
-import type { DocName } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { forgetNativeSubscriptions } from '../../server/src/parcel-watcher-double.test-helper.ts';
@@ -118,7 +119,7 @@ function linkRows(runtime: Runtime): Array<{ path: string; target: string }> {
 function catalogPathsUnder(runtime: Runtime, ...prefixes: string[]): string[] {
   return runtime.storage.docRegistry
     .catalogSnapshot()
-    .map((entry) => entry.canonicalPath)
+    .map((entry) => entry.path)
     .filter((path) => prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)))
     .sort();
 }
@@ -129,7 +130,7 @@ async function subtreeDelete(runtime: Runtime, name: string): Promise<void> {
   expect(
     await runtime.storage.docRegistry.delete({
       scope: 'subtree',
-      name: name as DocName,
+      path: name as DocumentPath,
       attribution,
       permanent: true,
     }),
@@ -247,7 +248,9 @@ test('a file link refused as a symlink lands as a managed copy that intake leave
   await runtime.files.reconcile();
   await runtime.files.reconcile();
   expect(await readFile(join(folder, 'docs/a.md'), 'utf8')).toBe('# A, edited through the copy\n');
-  expect(await readThroughApp(runtime, 'docs/a')).toBe('# A, edited through the copy\n');
+  expect(await readThroughApp(runtime, storedDocumentPath('docs/a.md'))).toBe(
+    '# A, edited through the copy\n',
+  );
   expect(catalogPathsUnder(runtime, 'top', 'top.md')).toEqual([]);
 
   await writeFile(join(folder, 'docs/a.md'), '# A, changed at its own path\n');
@@ -278,7 +281,7 @@ test('intake treats a symlink the projector wrote as settled', async () => {
   expect(
     runtime.storage.docRegistry
       .catalogSnapshot()
-      .map((entry) => entry.canonicalPath)
+      .map((entry) => entry.path)
       .filter((path) => path.startsWith('notes')),
   ).toEqual([]);
   await expect(runtime.files.withFilesSettled(async () => 'settled')).resolves.toBe('settled');
@@ -380,7 +383,7 @@ test('a link replaced by a folder at the same path becomes that folder in one pa
     await runtime.storage.docRegistry.removeSymlink({ path: 'notes', attribution }),
   ).toMatchObject({ ok: true });
   expect(
-    await runtime.storage.docRegistry.createFolder({ name: 'notes' as DocName, attribution }),
+    await runtime.storage.docRegistry.createFolder({ path: 'notes' as DocumentPath, attribution }),
   ).toMatchObject({ ok: true });
   await runtime.files.reconcile();
 
@@ -654,7 +657,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   },
 );
 
-async function readThroughApp(runtime: Runtime, name: string): Promise<string> {
+async function readThroughApp(runtime: Runtime, name: DocumentPath): Promise<string> {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
     NonNullable<typeof runtime.storage.collaborationPersistence.extension.onLoadDocument>

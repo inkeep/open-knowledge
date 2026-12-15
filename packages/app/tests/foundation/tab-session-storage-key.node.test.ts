@@ -66,7 +66,7 @@ test.each(['b1058f9d-ef68-4ce4-88f1-02eab6d09ae4', '12345678-1234-4234-8234-1234
   'uses the advertised browser brain %s',
   async (brainId) => {
     await withConfigResponse(200, JSON.stringify({ projectId: brainId }), async (baseURL) => {
-      expect(await browserTabSessionStorageKey(baseURL)).toBe(`ok@local/${brainId}:editor-tabs-v2`);
+      expect(await browserTabSessionStorageKey(baseURL)).toBe(`ok@local/${brainId}:editor-tabs-v3`);
     });
   },
 );

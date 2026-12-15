@@ -5,6 +5,7 @@ import type {
   ThreadEvent,
   ThreadServerFrame,
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { AcpRegistry } from '../../server/src/acp/registry.ts';
 import type { AcpThreadManager } from '../../server/src/acp/thread-manager.ts';
@@ -240,20 +241,21 @@ describe('ACP fs reads through the folder host document read seam (real subproce
       const { hocuspocus, application } = rig.host.runtime;
       await waitFor(
         () =>
-          application.documentReadService.exists('alpha') &&
-          application.documentReadService.exists('beta'),
+          application.documentReadService.exists(storedDocumentPath('alpha.md')) &&
+          application.documentReadService.exists(storedDocumentPath('beta.md')),
         10_000,
         'seeded docs indexed',
       );
 
-      const conn = await hocuspocus.openDirectConnection('alpha');
+      const conn = await hocuspocus.openDirectConnection('alpha.md');
       try {
         await waitFor(
-          () => hocuspocus.documents.get('alpha')?.getText('source').toString() === persistedAlpha,
+          () =>
+            hocuspocus.documents.get('alpha.md')?.getText('source').toString() === persistedAlpha,
           10_000,
           'alpha loaded',
         );
-        const alphaDoc = hocuspocus.documents.get('alpha');
+        const alphaDoc = hocuspocus.documents.get('alpha.md');
         if (!alphaDoc) throw new Error('alpha did not load');
         alphaDoc.transact(() => alphaDoc.getText('source').insert(0, 'LIVE UNPERSISTED EDIT\n'));
 
@@ -291,7 +293,7 @@ describe('ACP fs reads through the folder host document read seam (real subproce
 
         expect(opens).not.toHaveBeenCalled();
         expect(hocuspocus.documents.size).toBe(residentBefore);
-        expect(hocuspocus.documents.has('beta')).toBe(false);
+        expect(hocuspocus.documents.has('beta.md')).toBe(false);
         expect(hocuspocus.documents.has('ghost')).toBe(false);
       } finally {
         await conn.disconnect();
@@ -306,7 +308,11 @@ describe('ACP fs reads through the folder host document read seam (real subproce
       const storedBeta = '# Beta\n\nstored beta body — ünïcode\n';
       const { rig, manager, opens } = await folderHostThreads({ 'beta.md': storedBeta });
       const { hocuspocus, application } = rig.host.runtime;
-      await waitFor(() => application.documentReadService.exists('beta'), 10_000, 'beta indexed');
+      await waitFor(
+        () => application.documentReadService.exists(storedDocumentPath('beta.md')),
+        10_000,
+        'beta indexed',
+      );
 
       const thread = await openFixtureThread(manager, 'fs-reader-no-embed');
       await thread.runTurn('SKIP_READ', [{ kind: 'file', path: 'beta.md', name: 'beta.md' }]);
@@ -315,7 +321,7 @@ describe('ACP fs reads through the folder host document read seam (real subproce
         | undefined;
       expect(link?.size).toBe(Buffer.byteLength(storedBeta, 'utf8'));
       expect(Buffer.byteLength(storedBeta, 'utf8')).toBeGreaterThan(storedBeta.length);
-      expect(hocuspocus.documents.has('beta')).toBe(false);
+      expect(hocuspocus.documents.has('beta.md')).toBe(false);
       expect(opens).not.toHaveBeenCalled();
     },
     TEST_TIMEOUT_MS,

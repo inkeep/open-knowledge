@@ -18,7 +18,7 @@ import {
 } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
 import { deriveFragmentFromYtext } from './bridge-intake.ts';
-import { type DocumentKindFacts, isSystemDoc, isTextOnlyDoc } from './cc1-broadcast.ts';
+import { isSystemDoc, isTextOnlyDoc } from './cc1-broadcast.ts';
 import { createDocCanonicalizer } from './doc-canonicalizer.ts';
 import { identifiedLineageOfLoadedDoc } from './doc-lineage-guard.ts';
 import { seedEmptyFragment } from './empty-fragment-seed.ts';
@@ -36,7 +36,6 @@ import {
 const log = getLogger('server-observers');
 
 export interface ServerObserverExtensionOptions {
-  docExtensions: DocumentKindFacts;
   mdManager: MarkdownManager;
   schema: Schema;
   resolveEmbed?: (basename: string, sourcePath: string) => string | null;
@@ -118,11 +117,8 @@ export function bridgeConverges(
   return fragmentMatchesSource(document, documentName, opts);
 }
 
-export function isObserverBridgedDoc(
-  docExtensions: DocumentKindFacts,
-  documentName: string,
-): boolean {
-  return !(isSystemDoc(documentName) || isTextOnlyDoc(docExtensions, documentName));
+export function isObserverBridgedDoc(documentName: string): boolean {
+  return !(isSystemDoc(documentName) || isTextOnlyDoc(documentName));
 }
 
 export interface FragmentSourceCheck {
@@ -379,7 +375,7 @@ export function createServerObserverExtension(opts: ServerObserverExtensionOptio
   return {
     async afterLoadDocument({ documentName, document, instance }) {
       const doc = document as unknown as Y.Doc;
-      if (!isObserverBridgedDoc(opts.docExtensions, documentName)) {
+      if (!isObserverBridgedDoc(documentName)) {
         bridgeAttachments.set(doc, 'not-applicable');
         return;
       }

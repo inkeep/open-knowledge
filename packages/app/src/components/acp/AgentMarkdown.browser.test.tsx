@@ -17,8 +17,8 @@ import { DocPathResolverReadyContext } from './doc-path-links-context';
 const workspace: Brain = { contentDir: '/Users/sam/wine-notes', pathSeparator: '/' };
 const documentIndex = documentIndexOf(
   new Map([
-    ['wineries/atwater-vineyards', storedDocumentPath('wineries/atwater-vineyards.md')],
-    ['tasting-log', storedDocumentPath('tasting-log.md')],
+    ['wineries/atwater-vineyards.md', storedDocumentPath('wineries/atwater-vineyards.md')],
+    ['tasting-log.md', storedDocumentPath('tasting-log.md')],
   ]),
   true,
 );

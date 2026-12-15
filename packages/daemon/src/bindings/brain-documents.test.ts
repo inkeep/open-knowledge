@@ -1,11 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { createBrainNamespacePublicApi } from '@inkeep/openknowledge-server/brain-public-api';
-import type {
-  StoredDocumentRow,
-  StoredFileRow,
-} from '@inkeep/openknowledge-server/storage-runtime';
+import type { StoredFileRow } from '@inkeep/openknowledge-server/storage-runtime';
 import { describe, expect, test, vi } from 'vitest';
 import { cloudBrainHasDocuments, documentsProbeFailure } from './brain-documents.ts';
 
@@ -487,9 +485,7 @@ describe('cloudBrainHasDocuments against the brain documents handler', () => {
   const storedDocument: StoredFileRow = {
     kind: 'document',
     id: crypto.randomUUID(),
-    path: 'only.md',
-    docName: 'only' as StoredDocumentRow['docName'],
-    suffix: '.md',
+    path: storedDocumentPath('only.md'),
     executable: false,
     ...stored,
   };

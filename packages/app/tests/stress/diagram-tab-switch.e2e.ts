@@ -1,11 +1,9 @@
-import { rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, waitForActiveProviderSynced } from './_helpers';
 import { browserTabSessionStorageKey } from './_helpers/tab-session-storage-key.ts';
 
-const NOTES_DOC = 'diagram-tabs-notes';
-const DIAGRAMS_DOC = 'diagram-tabs-diagrams';
+const NOTES_DOC = 'diagram-tabs-notes.md';
+const DIAGRAMS_DOC = 'diagram-tabs-diagrams.md';
 const FLOW_DOC = 'diagram-tabs-flow.mmd';
 
 const DIAGRAMS_MARKDOWN = [
@@ -33,7 +31,13 @@ function readyDiagrams(docName: string): string {
   return `[data-ok-activity-host="${docName}"] [data-component-type="mermaid"].mermaid-ready .mw-svg-host > svg`;
 }
 
-function editorTab(page: Page, name: string | RegExp) {
+async function expectVisibleDiagrams(page: Page, docName: string, count: number) {
+  const diagrams = page.locator(readyDiagrams(docName));
+  await expect(diagrams).toHaveCount(count);
+  await expect(diagrams.filter({ visible: true })).toHaveCount(count);
+}
+
+function editorTab(page: Page, name: string) {
   return page.getByRole('main').getByRole('button', { name, exact: true });
 }
 
@@ -86,12 +90,6 @@ async function showsKeptDiagrams(page: Page, docName: string): Promise<boolean> 
   );
 }
 
-const ownedContentPaths: string[] = [];
-
-test.afterEach(() => {
-  for (const path of ownedContentPaths.splice(0)) rmSync(path, { force: true });
-});
-
 test('switching back to a tab shows the diagrams it already rendered', async ({
   page,
   api,
@@ -100,33 +98,36 @@ test('switching back to a tab shows the diagrams it already rendered', async ({
   await api.seedDocs([
     { name: NOTES_DOC, markdown: '# Notes\n\nPlain text.\n' },
     { name: DIAGRAMS_DOC, markdown: DIAGRAMS_MARKDOWN },
+    { name: FLOW_DOC, markdown: FLOW_SOURCE },
   ]);
-  ownedContentPaths.push(join(workerServer.contentDir, FLOW_DOC));
-  writeFileSync(join(workerServer.contentDir, FLOW_DOC), FLOW_SOURCE, 'utf-8');
   const storageKey = await browserTabSessionStorageKey(workerServer.baseURL);
   await openTabs(page, storageKey, [NOTES_DOC, DIAGRAMS_DOC], NOTES_DOC);
-  await page.goto(`/#/${NOTES_DOC}.md`);
+  await page.goto(`/#/${NOTES_DOC}`);
   await waitForActiveProviderSynced(page);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
-  await editorTab(page, `${DIAGRAMS_DOC}.md`).click();
-  await expect(page.locator(readyDiagrams(DIAGRAMS_DOC))).toHaveCount(2);
+  const notes = page.getByRole('heading', { name: 'Notes', exact: true });
+  await expect(notes).toBeVisible();
+  await editorTab(page, DIAGRAMS_DOC).click();
+  await expectVisibleDiagrams(page, DIAGRAMS_DOC, 2);
   await keepDiagrams(page, DIAGRAMS_DOC);
 
   await page
     .locator('[data-slot="sidebar-container"]')
     .getByRole('treeitem', { name: FLOW_DOC, exact: true })
     .dblclick();
-  await expect(page.locator(readyDiagrams(FLOW_DOC))).toHaveCount(1);
+  await expectVisibleDiagrams(page, FLOW_DOC, 1);
   await keepDiagrams(page, FLOW_DOC);
 
-  await editorTab(page, `${NOTES_DOC}.md`).click();
-  await editorTab(page, `${DIAGRAMS_DOC}.md`).click();
-  await expect(page.locator(readyDiagrams(DIAGRAMS_DOC))).toHaveCount(2);
+  await editorTab(page, NOTES_DOC).click();
+  await expect(notes).toBeVisible();
+  await editorTab(page, DIAGRAMS_DOC).click();
+  await expectVisibleDiagrams(page, DIAGRAMS_DOC, 2);
   expect(await showsKeptDiagrams(page, DIAGRAMS_DOC)).toBe(true);
 
-  await editorTab(page, `${NOTES_DOC}.md`).click();
-  await editorTab(page, /^diagram-tabs-flow\.mmd(\.md)?$/).click();
-  await expect(page.locator(readyDiagrams(FLOW_DOC))).toHaveCount(1);
+  await editorTab(page, NOTES_DOC).click();
+  await expect(notes).toBeVisible();
+  await editorTab(page, FLOW_DOC).click();
+  await expectVisibleDiagrams(page, FLOW_DOC, 1);
   expect(await showsKeptDiagrams(page, FLOW_DOC)).toBe(true);
 });

@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { isWithinContentDir, safeContentPath } from './content-path.ts';
-import { localDocExtensions } from './local-doc-extensions.ts';
 
 let root: string;
 
@@ -25,29 +24,21 @@ test('refuses existing and new documents owned by a nested brain', () => {
   markBrain(root);
   markBrain(child);
   writeFileSync(join(child, 'existing.md'), '# Child\n');
-  expect(() => safeContentPath(localDocExtensions, 'child/existing', root)).toThrow(
-    /nested brain/i,
-  );
-  expect(() => safeContentPath(localDocExtensions, 'child/new/deep', root)).toThrow(
-    /nested brain/i,
-  );
-  expect(safeContentPath(localDocExtensions, 'existing', child)).toBe(join(child, 'existing.md'));
+  expect(() => safeContentPath('child/existing.md', root)).toThrow(/nested brain/i);
+  expect(() => safeContentPath('child/new/deep.md', root)).toThrow(/nested brain/i);
+  expect(safeContentPath('existing.md', child)).toBe(join(child, 'existing.md'));
 });
 
 test('folder metadata does not split project ownership', () => {
   mkdirSync(join(root, 'notes', '.openknowledge'), { recursive: true });
   writeFileSync(join(root, 'notes', '.openknowledge', 'frontmatter.yml'), 'icon: note\n');
-  expect(safeContentPath(localDocExtensions, 'notes/new', root)).toBe(
-    join(root, 'notes', 'new.md'),
-  );
+  expect(safeContentPath('notes/new.md', root)).toBe(join(root, 'notes', 'new.md'));
 });
 
 test('detects a project marker created after an earlier path resolution', () => {
-  expect(safeContentPath(localDocExtensions, 'child/new', root)).toBe(
-    join(root, 'child', 'new.md'),
-  );
+  expect(safeContentPath('child/new.md', root)).toBe(join(root, 'child', 'new.md'));
   markBrain(join(root, 'child'));
-  expect(() => safeContentPath(localDocExtensions, 'child/new', root)).toThrow(/nested brain/i);
+  expect(() => safeContentPath('child/new.md', root)).toThrow(/nested brain/i);
 });
 
 test('refuses an alias into a nested project, including a missing destination', () => {
@@ -56,58 +47,48 @@ test('refuses an alias into a nested project, including a missing destination', 
   writeFileSync(join(child, 'existing.md'), '# Child\n');
   symlinkSync(child, join(root, 'alias'), 'junction');
   symlinkSync(join(child, 'existing.md'), join(root, 'file-alias.md'), 'file');
-  expect(() => safeContentPath(localDocExtensions, 'file-alias', root)).toThrow(/nested brain/i);
-  expect(() => safeContentPath(localDocExtensions, 'alias/existing', root)).toThrow(
-    /nested brain/i,
-  );
-  expect(() => safeContentPath(localDocExtensions, 'alias/new/deep', root)).toThrow(
-    /nested brain/i,
-  );
+  expect(() => safeContentPath('file-alias.md', root)).toThrow(/nested brain/i);
+  expect(() => safeContentPath('alias/existing.md', root)).toThrow(/nested brain/i);
+  expect(() => safeContentPath('alias/new/deep.md', root)).toThrow(/nested brain/i);
 });
 
 test('a symlink to the current brain root does not create a new brain', () => {
   markBrain(root);
   writeFileSync(join(root, 'own.md'), '# Own\n');
   symlinkSync(root, join(root, 'self'), 'junction');
-  expect(safeContentPath(localDocExtensions, 'self/own', root)).toBe(join(root, 'self', 'own.md'));
+  expect(safeContentPath('self/own.md', root)).toBe(join(root, 'self', 'own.md'));
 });
 
 describe('safeContentPath', () => {
   const contentDir = '/app/content';
 
   test('allows simple document names', () => {
-    const result = safeContentPath(localDocExtensions, 'test-doc', contentDir);
+    const result = safeContentPath('test-doc.md', contentDir);
     expect(result).toBe(resolve(contentDir, 'test-doc.md'));
   });
 
   test('rejects path traversal with ../', () => {
-    expect(() => safeContentPath(localDocExtensions, '../etc/passwd', contentDir)).toThrow(
-      'Invalid document name',
-    );
+    expect(() => safeContentPath('../etc/passwd', contentDir)).toThrow('Invalid document name');
   });
 
   test('rejects absolute path injection', () => {
-    expect(() => safeContentPath(localDocExtensions, '/etc/passwd', contentDir)).toThrow(
-      'Invalid document name',
-    );
+    expect(() => safeContentPath('/etc/passwd', contentDir)).toThrow('Invalid document name');
   });
 
   test('rejects traversal to parent directory', () => {
-    expect(() => safeContentPath(localDocExtensions, '../../package.json', contentDir)).toThrow(
+    expect(() => safeContentPath('../../package.json', contentDir)).toThrow(
       'Invalid document name',
     );
   });
 
   test('allows subdirectory within content', () => {
-    const result = safeContentPath(localDocExtensions, 'sub/nested', contentDir);
+    const result = safeContentPath('sub/nested.md', contentDir);
     expect(result).toBe(resolve(contentDir, 'sub/nested.md'));
   });
 
   test('preserves document names that already include a supported extension', () => {
-    expect(safeContentPath(localDocExtensions, 'sub/nested.md', contentDir)).toBe(
-      resolve(contentDir, 'sub/nested.md'),
-    );
-    expect(safeContentPath(localDocExtensions, 'sub/nested.mdx', contentDir)).toBe(
+    expect(safeContentPath('sub/nested.md', contentDir)).toBe(resolve(contentDir, 'sub/nested.md'));
+    expect(safeContentPath('sub/nested.mdx', contentDir)).toBe(
       resolve(contentDir, 'sub/nested.mdx'),
     );
   });

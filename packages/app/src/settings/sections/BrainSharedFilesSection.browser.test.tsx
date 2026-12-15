@@ -336,7 +336,7 @@ describe('Shared files on brain People and access', () => {
     if (!ravi) throw new Error('Expected Ravi’s row');
 
     expect(within(ravi).getByRole('link', { name: 'Q3 plan' }).getAttribute('title')).toBe(
-      'Plans/Q3 plan',
+      'Plans/Q3 plan.md',
     );
   });
 
@@ -346,7 +346,7 @@ describe('Shared files on brain People and access', () => {
     if (!ravi) throw new Error('Expected Ravi’s row');
 
     const link = within(ravi).getByRole('link', { name: 'Pricing notes' });
-    expect(link.getAttribute('href')).toBe('/acme/docs/#/Plans/Pricing%20notes');
+    expect(link.getAttribute('href')).toBe('/acme/docs/#/Plans/Pricing%20notes.md');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     expect(link).toHaveAccessibleDescription('Opens in a new tab');
@@ -364,7 +364,7 @@ describe('Shared files on brain People and access', () => {
     );
     await h.user.click(await screen.findByRole('menuitem', { name: 'Stop sharing with Ravi' }));
     const dialog = await screen.findByRole('alertdialog', {
-      name: 'Stop sharing Plans/Pricing notes with Ravi Menon?',
+      name: 'Stop sharing Plans/Pricing notes.md with Ravi Menon?',
     });
     await h.user.click(within(dialog).getByRole('button', { name: 'Stop sharing' }));
 

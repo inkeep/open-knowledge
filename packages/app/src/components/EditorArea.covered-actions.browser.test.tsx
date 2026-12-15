@@ -8,7 +8,7 @@ test('Timeline diff blocks keyboard access only to the covered page until dismis
   const timestamp = '2026-12-01T12:00:00Z';
   await openBrainWindow({
     viewport: { width: 1800, height: 900 },
-    documents: ['other', 'notes'],
+    documents: ['other.md', 'notes.md'],
     answerRequest(url) {
       if (url.pathname.endsWith(`/documents/versions/${version}`))
         return Response.json({ version, content: 'Revision text', author: 'Editor', timestamp });
@@ -34,7 +34,7 @@ test('Timeline diff blocks keyboard access only to the covered page until dismis
 
   onTestFinished(closeTimelineDiff);
   openTimelineDiff({
-    docName: 'notes',
+    docName: 'notes.md',
     version,
     parentVersion: null,
     laterEdits: 0,

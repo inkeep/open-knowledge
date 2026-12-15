@@ -1,10 +1,9 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangle } from 'lucide-react';
-import { usePageList } from '@/components/PageListContext';
 import { Button } from '@/components/ui/base-button';
 import { useConflicts } from '@/hooks/use-conflicts';
 import { currentRoute, pushRoute } from '@/lib/app-route';
-import { hashFromListedDoc, isSameHash } from '@/lib/doc-hash';
+import { hashFromDocOrArtifactName, isSameHash } from '@/lib/doc-hash';
 
 function navigateToConflictedDoc(nextHash: string) {
   if (typeof window === 'undefined') return;
@@ -15,7 +14,6 @@ function navigateToConflictedDoc(nextHash: string) {
 
 export function ConflictsSection() {
   const { conflicts, loading } = useConflicts();
-  const { documentIndex } = usePageList();
   const { t } = useLingui();
 
   if (loading) return null;
@@ -42,8 +40,7 @@ export function ConflictsSection() {
       </header>
       <ul className="flex flex-col gap-px">
         {conflicts.map((entry) => {
-          const hash =
-            entry.docName === null ? null : hashFromListedDoc(documentIndex, entry.docName);
+          const hash = entry.docName === null ? null : hashFromDocOrArtifactName(entry.docName);
           return (
             <li key={entry.file}>
               <Button

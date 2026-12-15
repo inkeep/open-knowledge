@@ -30,8 +30,8 @@ afterEach(async () => {
 test('after a restart, the version an acknowledged HTTP save displaced is still taken as an older copy', async () => {
   server = await createTestServer({ keepContentDir: true, debounce: 50, maxDebounce: 200 });
   contentDir = server.contentDir;
-  const docName = 'durable-store';
-  const file = join(contentDir, `${docName}.md`);
+  const docName = 'durable-store.md';
+  const file = join(contentDir, docName);
   await agentWriteMd(server.port, 'original body\n', { docName, position: 'replace' });
   const original = readTestDoc(contentDir, docName);
   expect(original).toBe('original body\n');
@@ -73,5 +73,5 @@ test('after a restart, the version an acknowledged HTTP save displaced is still 
   );
   const api = createLocalApiClient({ validation: 'except-outputs', origin: restarted.baseUrl });
   const { items: notices } = await api.docNotices.list({});
-  expect(notices.filter((notice) => notice.path === `${docName}.md`)).toEqual([]);
+  expect(notices.filter((notice) => notice.path === docName)).toEqual([]);
 });

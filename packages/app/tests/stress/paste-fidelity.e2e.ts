@@ -1010,9 +1010,9 @@ test.describe('OpenKnowledge→OpenKnowledge round-trip through Branch C (data-p
   let docName: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-paste-rt-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    docName = `test-paste-rt-${randomUUID().slice(0, 8)}.md`;
+    await api.createPage(docName);
+    await page.goto(`/#/${docName}`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
@@ -1370,7 +1370,7 @@ test.describe('Clipboard component contract — drag-and-drop (US-009)', () => {
           source: provider.document.getText('source').toString(),
         }),
       };
-    }, docName);
+    }, `${docName}.md`);
     await pasteWithMimes(page, { 'text/plain': captured.plain, 'text/html': captured.html });
     const release = await paste.evaluate((paste) => paste.release);
     expect(release.duringDraw).toBe(true);

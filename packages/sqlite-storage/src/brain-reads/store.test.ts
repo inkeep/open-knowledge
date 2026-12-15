@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getLogger } from '@inkeep/openknowledge-server';
 import { createBrainReadService } from '@inkeep/openknowledge-server/brain-reads';
 import { setRuntimeLoggerFactory } from '@inkeep/openknowledge-server/runtime-logger';
-import type { DocName } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { NULL_ARCHIVE } from '../archive/archive.ts';
@@ -56,10 +57,10 @@ function backend(maxEntries?: number) {
   });
 }
 
-async function written(name: DocName, parts: readonly string[]) {
+async function written(name: DocumentPath, parts: readonly string[]) {
   const created = await registry.create(name);
   if (!created.ok) throw new Error(created.reason);
-  const epoch = registry.currentEpochForName(name);
+  const epoch = registry.currentEpochForPath(name);
   if (!epoch) throw new Error('missing epoch');
   const document = new Y.Doc();
   for (const part of parts) {
@@ -84,7 +85,7 @@ async function written(name: DocName, parts: readonly string[]) {
 }
 
 test('reads current persisted content independently from a stale mirrored head', async () => {
-  const page = await written('notes/page', ['alpha', ' beta']);
+  const page = await written(storedDocumentPath('notes/page.md'), ['alpha', ' beta']);
   const reads = backend();
   expect(await reads.read({ documentId: page.id, source: 'persisted' })).toEqual({
     ok: true,
@@ -95,10 +96,10 @@ test('reads current persisted content independently from a stale mirrored head',
     ok: false,
     reason: 'not-mirrored',
   });
-  expect((await reads.catalog()).documents).toMatchObject([{ id: page.id, name: 'notes/page' }]);
+  expect((await reads.catalog()).documents).toMatchObject([{ id: page.id, path: 'notes/page.md' }]);
 });
 
-async function append(name: DocName, part: string) {
+async function append(name: DocumentPath, part: string) {
   const lineage = registry.lookupForLoad(name);
   if (!lineage) throw new Error('missing lineage');
   const persistence = createSqlitePersistence({
@@ -130,12 +131,12 @@ async function append(name: DocName, part: string) {
 }
 
 test('keeps persisted and mirrored versions separate and refuses stale catalog candidates', async () => {
-  const page = await written('page', ['first']);
+  const page = await written(storedDocumentPath('page.md'), ['first']);
   const projector = new HeadMirrorProjector({ db, registry });
   await projector.project(page.id);
   const reads = backend();
   const before = await reads.catalog();
-  await append('page', ' second');
+  await append(storedDocumentPath('page.md'), ' second');
   expect(await reads.read({ documentId: page.id, source: 'mirror' })).toEqual({
     ok: true,
     content: 'first',
@@ -170,7 +171,7 @@ test('keeps persisted and mirrored versions separate and refuses stale catalog c
 });
 
 test('reads an exact earlier sequence and refuses a different epoch or mirrored version', async () => {
-  const page = await written('page', ['first', ' second']);
+  const page = await written(storedDocumentPath('page.md'), ['first', ' second']);
   const reads = backend();
   expect(
     await reads.read({
@@ -197,14 +198,14 @@ test('reads an exact earlier sequence and refuses a different epoch or mirrored 
 });
 
 test('narrows ASCII mirrors but retains Unicode and unmirrored candidates within this brain', async () => {
-  const matching = await written('matching', ['a needle here']);
-  const absent = await written('absent', ['ordinary text']);
-  const unicode = await written('unicode', ['Kelvin']);
-  const missing = await written('missing', ['new text']);
+  const matching = await written(storedDocumentPath('matching.md'), ['a needle here']);
+  const absent = await written(storedDocumentPath('absent.md'), ['ordinary text']);
+  const unicode = await written(storedDocumentPath('unicode.md'), ['Kelvin']);
+  const missing = await written(storedDocumentPath('missing.md'), ['new text']);
   const projector = new HeadMirrorProjector({ db, registry });
   for (const page of [matching, absent, unicode]) await projector.project(page.id);
   const otherRegistry = await createSqliteDocRegistry({ db, brainId: randomUUID() });
-  const other = await otherRegistry.create('other');
+  const other = await otherRegistry.create(storedDocumentPath('other.md'));
   if (!other.ok) throw new Error(other.reason);
   const reads = backend();
   const { revision } = await reads.catalog();
@@ -229,15 +230,17 @@ test('narrows ASCII mirrors but retains Unicode and unmirrored candidates within
 });
 
 test('excludes projected ASCII misses with whitespace while retaining uncertain sources and literal matches', async () => {
-  const matching = await written('matching', ['# Title\nneedle\tvalue\r\n']);
-  const absent = await written('absent', ['# Ordinary\n\ttext\r\n']);
-  const kelvin = await written('kelvin', ['Kelvin\n']);
-  const accented = await written('accented', ['café\n']);
-  const stale = await written('stale', ['ordinary\n']);
-  const missing = await written('missing', ['ordinary\n']);
-  const literal = await written('literal', ['# Paths\n100%_done\\path\n']);
-  const wildcardMiss = await written('wildcard-miss', ['# Paths\n100XXdone/path\n']);
-  const historicalNul = await written('historical-nul', ['ordinary\0text']);
+  const matching = await written(storedDocumentPath('matching.md'), ['# Title\nneedle\tvalue\r\n']);
+  const absent = await written(storedDocumentPath('absent.md'), ['# Ordinary\n\ttext\r\n']);
+  const kelvin = await written(storedDocumentPath('kelvin.md'), ['Kelvin\n']);
+  const accented = await written(storedDocumentPath('accented.md'), ['café\n']);
+  const stale = await written(storedDocumentPath('stale.md'), ['ordinary\n']);
+  const missing = await written(storedDocumentPath('missing.md'), ['ordinary\n']);
+  const literal = await written(storedDocumentPath('literal.md'), ['# Paths\n100%_done\\path\n']);
+  const wildcardMiss = await written(storedDocumentPath('wildcard-miss.md'), [
+    '# Paths\n100XXdone/path\n',
+  ]);
+  const historicalNul = await written(storedDocumentPath('historical-nul.md'), ['ordinary\0text']);
   const projector = new HeadMirrorProjector({ db, registry });
   for (const page of [
     matching,
@@ -251,7 +254,7 @@ test('excludes projected ASCII misses with whitespace while retaining uncertain 
   ]) {
     await projector.project(page.id);
   }
-  await append('stale', 'needle');
+  await append(storedDocumentPath('stale.md'), 'needle');
   const reads = backend();
   const { revision } = await reads.catalog();
   const documentIds = [
@@ -278,8 +281,8 @@ test('excludes projected ASCII misses with whitespace while retaining uncertain 
 });
 
 test('refuses an oversized catalog rather than silently returning a partial listing', async () => {
-  await written('one', ['a']);
-  await written('two', ['b']);
+  await written(storedDocumentPath('one.md'), ['a']);
+  await written(storedDocumentPath('two.md'), ['b']);
   await expect(backend(1).catalog()).rejects.toMatchObject({
     name: 'ProjectReadBackendLimitError',
     maxEntries: 1,
@@ -287,9 +290,9 @@ test('refuses an oversized catalog rather than silently returning a partial list
 });
 
 test('reads one page and its metadata without listing the whole brain', async () => {
-  const page = await written('notes/page', ['original']);
-  await written('one', ['a']);
-  await written('two', ['b']);
+  const page = await written(storedDocumentPath('notes/page.md'), ['original']);
+  await written(storedDocumentPath('one.md'), ['a']);
+  await written(storedDocumentPath('two.md'), ['b']);
   const store = createSqliteBrainReadStore({
     db,
     registry,
@@ -328,7 +331,9 @@ test('reads one page and its metadata without listing the whole brain', async ()
 });
 
 test('retains ASCII matches crossing stored markdown chunk boundaries', async () => {
-  const page = await written('large', [`${'x'.repeat(512 * 1024 - 3)}boundary-needle`]);
+  const page = await written(storedDocumentPath('large.md'), [
+    `${'x'.repeat(512 * 1024 - 3)}boundary-needle`,
+  ]);
   await new HeadMirrorProjector({ db, registry }).project(page.id);
   const reads = backend();
   const { revision } = await reads.catalog();
@@ -338,7 +343,7 @@ test('retains ASCII matches crossing stored markdown chunk boundaries', async ()
 });
 
 test('normalizes actual folder identities, filenames and metadata for the shared service', async () => {
-  const page = await written('notes/page', ['original']);
+  const page = await written(storedDocumentPath('notes/page.md'), ['original']);
   const store = createSqliteBrainReadStore({
     db,
     registry,
@@ -392,7 +397,7 @@ test('normalizes actual folder identities, filenames and metadata for the shared
 });
 
 test('replays a current persisted head when its mirrored payload fails integrity validation', async () => {
-  const page = await written('page', ['intact text']);
+  const page = await written(storedDocumentPath('page.md'), ['intact text']);
   await new HeadMirrorProjector({ db, registry }).project(page.id);
   await db.query('UPDATE doc_md_heads SET total_bytes = total_bytes + 1 WHERE doc_id = ?', [
     page.id,
@@ -409,7 +414,7 @@ test('replays a current persisted head when its mirrored payload fails integrity
 });
 
 test('catalog, metadata, candidates and exact text acquisition perform no SQLite writes', async () => {
-  const page = await written('notes/page', ['first', ' second']);
+  const page = await written(storedDocumentPath('notes/page.md'), ['first', ' second']);
   await new HeadMirrorProjector({ db, registry }).project(page.id);
   const reads = backend();
   statements.length = 0;
@@ -439,7 +444,7 @@ test('catalog, metadata, candidates and exact text acquisition perform no SQLite
 
 test('a temporary archived exact-version read failure stays service-unavailable and can recover', async () => {
   const fixture = await openSealFixture();
-  const page = await createSealDoc(fixture, 'archived');
+  const page = await createSealDoc(fixture, storedDocumentPath('archived.md'));
   try {
     await appendText(fixture, page, ['first', ' second']);
     await sealCommitted(fixture, page, Date.UTC(2026, 9, 21));
@@ -476,7 +481,7 @@ test('a temporary archived exact-version read failure stays service-unavailable 
 });
 
 test('a normalized candidate scan rejects an obsolete SQLite revision with a typed precondition', async () => {
-  const page = await written('page', ['first']);
+  const page = await written(storedDocumentPath('page.md'), ['first']);
   const store = createSqliteBrainReadStore({
     db,
     registry,
@@ -488,14 +493,14 @@ test('a normalized candidate scan rejects an obsolete SQLite revision with a typ
     }),
   });
   const { revision } = await store.catalog();
-  await append('page', ' second');
+  await append(storedDocumentPath('page.md'), ' second');
   await expect(
     store.candidates({ revision, documentIds: [page.id], texts: ['second'] }),
   ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
 });
 
 test('reuses saved text across callers while observing new heads and keeping stale mirrors separate', async () => {
-  const page = await written('reuse', ['one']);
+  const page = await written(storedDocumentPath('reuse.md'), ['one']);
   const sources: string[] = [];
   const reads = createSqliteBrainReadBackend({
     db,
@@ -514,7 +519,7 @@ test('reuses saved text across callers while observing new heads and keeping sta
   expect(await reads.read(input)).toMatchObject({ ok: true, content: 'one', version: { seq: 1 } });
   expect(sources).toEqual(['replay', 'reuse']);
   await new HeadMirrorProjector({ db, registry }).project(page.id);
-  await append('reuse', ' two');
+  await append(storedDocumentPath('reuse.md'), ' two');
   expect(await reads.read(input)).toMatchObject({
     ok: true,
     content: 'one two',
@@ -539,9 +544,9 @@ test('reuses saved text across callers while observing new heads and keeping sta
 });
 
 test('bounds reused text by both bytes and entries without changing results', async () => {
-  const a = await written('a', ['alpha']);
-  const b = await written('b', ['beta']);
-  const c = await written('c', ['x'.repeat(2048)]);
+  const a = await written(storedDocumentPath('a.md'), ['alpha']);
+  const b = await written(storedDocumentPath('b.md'), ['beta']);
+  const c = await written(storedDocumentPath('c.md'), ['x'.repeat(2048)]);
   const sources: string[] = [];
   const reads = createSqliteBrainReadBackend({
     db,
@@ -571,7 +576,7 @@ test('bounds reused text by both bytes and entries without changing results', as
 });
 
 test('cannot return reused text for a deleted document or a recreated path and leaves stored state unchanged', async () => {
-  const page = await written('recreated', ['old']);
+  const page = await written(storedDocumentPath('recreated.md'), ['old']);
   const sources: string[] = [];
   const reads = createSqliteBrainReadBackend({
     db,
@@ -600,7 +605,7 @@ test('cannot return reused text for a deleted document or a recreated path and l
   expect(
     await registry.delete({
       scope: 'doc',
-      name: 'recreated',
+      path: storedDocumentPath('recreated.md'),
       attribution: { actor: 'test', session: 'delete', summary: undefined },
     }),
   ).toMatchObject({ ok: true });
@@ -608,7 +613,7 @@ test('cannot return reused text for a deleted document or a recreated path and l
     ok: false,
     reason: 'not-found',
   });
-  const replacement = await written('recreated', ['new']);
+  const replacement = await written(storedDocumentPath('recreated.md'), ['new']);
   expect(replacement.id).not.toBe(page.id);
   expect(await reads.read({ documentId: replacement.id, source: 'persisted' })).toMatchObject({
     ok: true,
@@ -621,8 +626,8 @@ test('cannot return reused text for a deleted document or a recreated path and l
 });
 
 test('evicts reused text when aggregate string bytes exceed the budget before the entry limit', async () => {
-  const a = await written('byte-a', ['a'.repeat(300)]);
-  const b = await written('byte-b', ['b'.repeat(300)]);
+  const a = await written(storedDocumentPath('byte-a.md'), ['a'.repeat(300)]);
+  const b = await written(storedDocumentPath('byte-b.md'), ['b'.repeat(300)]);
   const sources: string[] = [];
   const reads = createSqliteBrainReadBackend({
     db,
@@ -650,8 +655,8 @@ test('evicts reused text when aggregate string bytes exceed the budget before th
 });
 
 test('keeps reused text bytes exact when two overlapping reads of one version both miss', async () => {
-  const a = await written('overlap-a', ['a'.repeat(300)]);
-  const b = await written('overlap-b', ['b'.repeat(300)]);
+  const a = await written(storedDocumentPath('overlap-a.md'), ['a'.repeat(300)]);
+  const b = await written(storedDocumentPath('overlap-b.md'), ['b'.repeat(300)]);
   const sources: string[] = [];
   let held = 0;
   const { promise: both, resolve: open } = Promise.withResolvers<void>();
@@ -698,7 +703,7 @@ test('keeps reused text bytes exact when two overlapping reads of one version bo
 });
 
 test('services sharing a store keep fresh persisted reads, stale mirror choice and held older snapshots', async () => {
-  const page = await written('shared-byte-page', ['first generation bytes']);
+  const page = await written(storedDocumentPath('shared-byte-page.md'), ['first generation bytes']);
   const persistence = createSqlitePersistence({
     db,
     registry,
@@ -725,7 +730,7 @@ test('services sharing a store keep fresh persisted reads, stale mirror choice a
       kind: 'begin',
       version: { epoch: page.epoch, seq: 1 },
     });
-    await append('shared-byte-page', ' changed');
+    await append(storedDocumentPath('shared-byte-page.md'), ' changed');
     const fresh = (
       await b.service.readDocumentTexts({
         documents: [{ documentId: page.id, source: 'persisted' }],

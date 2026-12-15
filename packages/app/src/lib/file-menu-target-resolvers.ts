@@ -7,25 +7,17 @@ import {
   buildSkillHandoffInput,
 } from '@/components/handoff/useHandoffDispatch';
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
-import { type Brain, docNameToRelativePath, joinBrainPath } from './brain-paths';
+import { type Brain, joinBrainPath } from './brain-paths';
 
 export function resolveActiveTargetAbsPath(
   activeTarget: ResolvedNavigationTarget | null,
   workspace: Brain,
 ): string {
   if (activeTarget?.kind === 'doc') {
-    return joinBrainPath(
-      workspace.contentDir,
-      docNameToRelativePath(activeTarget.docName),
-      workspace.pathSeparator,
-    );
+    return joinBrainPath(workspace.contentDir, activeTarget.docName, workspace.pathSeparator);
   }
   if (activeTarget?.kind === 'folder-index') {
-    return joinBrainPath(
-      workspace.contentDir,
-      docNameToRelativePath(activeTarget.docName),
-      workspace.pathSeparator,
-    );
+    return joinBrainPath(workspace.contentDir, activeTarget.docName, workspace.pathSeparator);
   }
   if (activeTarget?.kind === 'folder') {
     return joinBrainPath(workspace.contentDir, activeTarget.folderPath, workspace.pathSeparator);
@@ -61,7 +53,7 @@ export function resolveActiveTargetRelativePath(
   activeTarget: ResolvedNavigationTarget | null,
 ): string {
   if (activeTarget?.kind === 'doc' || activeTarget?.kind === 'folder-index') {
-    return docNameToRelativePath(activeTarget.docName);
+    return activeTarget.docName;
   }
   if (activeTarget?.kind === 'folder') {
     return activeTarget.folderPath;

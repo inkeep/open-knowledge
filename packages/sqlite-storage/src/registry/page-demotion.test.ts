@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
@@ -30,11 +32,11 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function deletedDocument(name: string, suffix: '.md' | '' = '.md'): Promise<string> {
-  await registry.create(name, suffix, attribution);
-  const id = registry.idForName(name);
+async function deletedDocument(name: DocumentPath): Promise<string> {
+  await registry.create(name, attribution);
+  const id = registry.idForPath(name);
   clock += 10;
-  const deleted = await registry.delete({ scope: 'doc', name, attribution });
+  const deleted = await registry.delete({ scope: 'doc', path: name, attribution });
   if (!deleted.ok || id === undefined) throw new Error(`delete ${name} failed`);
   clock += 10;
   return id;
@@ -106,34 +108,34 @@ async function upload(
 }
 
 test('a file that demotes a page records the page deleted at its own path', async () => {
-  const pageId = await deletedDocument('notes/big');
+  const pageId = await deletedDocument(storedDocumentPath('notes/big.md'));
 
   expect(await upload('notes', 'big.md', true)).toBe(pageId);
 });
 
-test('a file with an uppercase page suffix records the deleted page at its canonical name', async () => {
-  const pageId = await deletedDocument('notes/bigUpper');
+test('a file with an uppercase page suffix records the deleted page stored under that exact name', async () => {
+  const pageId = await deletedDocument(storedDocumentPath('notes/bigUpper.MD'));
 
   expect(await upload('notes', 'bigUpper.MD', true)).toBe(pageId);
 });
 
 test('the most recently deleted page at that path is the one recorded', async () => {
-  await deletedDocument('notes/big');
-  const latest = await deletedDocument('notes/big');
+  await deletedDocument(storedDocumentPath('notes/big.md'));
+  const latest = await deletedDocument(storedDocumentPath('notes/big.md'));
 
   expect(await upload('notes', 'big.md', true)).toBe(latest);
 });
 
 test('a file that does not say it demotes a page records none, even with a deleted page at its path', async () => {
-  await deletedDocument('notes/big');
+  await deletedDocument(storedDocumentPath('notes/big.md'));
 
   expect(await upload('notes', 'big.md', undefined)).toBeNull();
 });
 
 test('a file that demotes a page records none when no page was deleted at its own path', async () => {
-  await deletedDocument('other/big');
-  await deletedDocument('notes/small');
-  await registry.create('notes/big-live', '.md', attribution);
+  await deletedDocument(storedDocumentPath('other/big.md'));
+  await deletedDocument(storedDocumentPath('notes/small.md'));
+  await registry.create(storedDocumentPath('notes/big-live.md'), attribution);
 
   expect(await upload('notes', 'big.md', true)).toBeNull();
   expect(await upload('notes', 'big-live.mdx', true)).toBeNull();
@@ -141,8 +143,8 @@ test('a file that demotes a page records none when no page was deleted at its ow
 });
 
 test('a file that demotes a typed or bare text document records that document lineage', async () => {
-  const typed = await deletedDocument('notes/data.json', '');
-  const bare = await deletedDocument('LICENSE', '');
+  const typed = await deletedDocument(storedDocumentPath('notes/data.json'));
+  const bare = await deletedDocument(storedDocumentPath('LICENSE'));
 
   expect(await upload('notes', 'data.json', true)).toBe(typed);
   expect(await upload('', 'LICENSE', true)).toBe(bare);
@@ -196,7 +198,7 @@ async function folderSyncUpload(path: string): Promise<string | null> {
 }
 
 test('a folder sync file that does not say it demotes a page records none, even with a deleted page at its path', async () => {
-  await deletedDocument('notes/big');
+  await deletedDocument(storedDocumentPath('notes/big.md'));
 
   expect(await folderSyncUpload('notes/big.md')).toBeNull();
 });

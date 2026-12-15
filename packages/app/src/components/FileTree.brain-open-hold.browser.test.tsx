@@ -81,14 +81,14 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-11-07T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source',
+    docName: 'notes/source.md',
     docExt: '.md',
     size: 1,
     modified: '2026-11-07T00:00:00.000Z',
   },
   {
     kind: 'document',
-    docName: 'notes/other',
+    docName: 'notes/other.md',
     docExt: '.md',
     size: 1,
     modified: '2026-11-07T00:00:00.000Z',
@@ -259,7 +259,7 @@ function listedAt(kind: 'document' | 'folder', path: string): boolean {
   return DOCUMENTS.some((entry) =>
     kind === 'folder'
       ? entry.kind === 'folder' && entry.path === path
-      : entry.kind === 'document' && `${entry.docName}${entry.docExt}` === path,
+      : entry.kind === 'document' && entry.docName === path,
   );
 }
 
@@ -323,8 +323,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source',
-      activeTarget: { kind: 'doc', target: 'notes/source', docName: 'notes/source' },
+      activeDocName: 'notes/source.md',
+      activeTarget: { kind: 'doc', target: 'notes/source.md', docName: 'notes/source.md' },
       closeTabs: () => {},
       closeDocument: () => {},
       isNewTabActive: false,
@@ -462,8 +462,8 @@ function askToDeleteSource() {
   act(() =>
     emitFileTreeMenuActionDelete({
       kind: 'doc',
-      target: 'notes/source',
-      docName: 'notes/source',
+      target: 'notes/source.md',
+      docName: 'notes/source.md',
     } satisfies ResolvedNavigationTarget),
   );
 }

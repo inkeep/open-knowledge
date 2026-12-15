@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
+import { switchBrainScope } from '@/lib/brain-scope';
 import {
   type CommentDraftInput,
   type CommentDraftScope,
@@ -13,8 +14,10 @@ import {
   removeUnreadableCommentOutbox,
   restoreCommentOutbox,
   saveCommentDraft,
+  setAsideUnreadableCommentDraft,
   updateCommentOutbox,
 } from './comment-draft-repository';
+import { rewriteStoredDraft, storedDraftsForAccount } from './stored-comment-draft.test-helper';
 
 function scope(): CommentDraftScope {
   return {
@@ -110,6 +113,122 @@ async function replaceQueuedPayload(
 }
 
 describe('comment draft repository', () => {
+  test('a draft saved with separate file extensions keeps its mentions and revision on reopen', async () => {
+    const identity = scope();
+    const session = await openCommentDraftSession(identity);
+    const input = draft('See spec and plan');
+    const saved = await saveCommentDraft(session, input, null);
+    await rewriteStoredDraft(session, input.id, (record) => {
+      record.value.mentions = [
+        {
+          kind: 'file',
+          target: 'notes/spec',
+          extension: '.mdx',
+          alias: 'spec',
+          anchor: 'intro',
+          start: 4,
+          end: 8,
+        },
+        { kind: 'file', target: 'plan', extension: '.md', start: 13, end: 17 },
+      ];
+    });
+
+    const reopened = await openCommentDraftSession(identity);
+    const expected = {
+      ...saved.record,
+      value: {
+        body: 'See spec and plan',
+        mentions: [
+          {
+            kind: 'file',
+            target: 'notes/spec.mdx',
+            alias: 'spec',
+            anchor: 'intro',
+            start: 4,
+            end: 8,
+          },
+          { kind: 'file', target: 'plan.md', start: 13, end: 17 },
+        ],
+      },
+    };
+    expect(await loadCommentDraftState(reopened, input.id)).toEqual({
+      record: expected,
+      revision: saved.record.revision,
+    });
+    expect(await listCommentDrafts(reopened)).toEqual([expected]);
+    expect((await saveCommentDraft(reopened, input, null)).status).toBe('conflict');
+    expect(await loadCommentDraft(reopened, input.id)).toEqual(expected);
+  });
+
+  test('an unreadable draft reports a schema error and cannot be overwritten or discarded', async () => {
+    const session = await openCommentDraftSession(scope());
+    const input = draft('See spec');
+    await saveCommentDraft(session, input, null);
+    await rewriteStoredDraft(session, input.id, (record) => {
+      record.value.mentions = [
+        { kind: 'file', target: 'notes/spec', extension: '.bogus', start: 4, end: 8 },
+      ];
+    });
+
+    const failure = { code: 'schema' };
+    await expect(loadCommentDraft(session, input.id)).rejects.toMatchObject(failure);
+    await expect(loadCommentDraftState(session, input.id)).rejects.toMatchObject(failure);
+    const healthy = await saveCommentDraft(session, draft('Still readable'), null);
+    expect(await listCommentDrafts(session)).toEqual([healthy.record]);
+    await expect(saveCommentDraft(session, input, null)).rejects.toMatchObject(failure);
+    await expect(clearCommentDraft(session, input.id, 1)).rejects.toMatchObject(failure);
+    await expect(
+      enqueueCommentOperation(session, input.id, 1, {
+        kind: 'reply',
+        operationId: crypto.randomUUID(),
+        clientCreatedAt: Date.now(),
+        threadId: 'thread',
+        payload: { body: input.value.body },
+      }),
+    ).rejects.toMatchObject(failure);
+  });
+  test('setting a draft aside keeps the unreadable bytes with the account and protects a later draft', async () => {
+    const session = await openCommentDraftSession(scope());
+    const input = { ...draft('Private text'), id: JSON.stringify(['text', 'private selection']) };
+    await saveCommentDraft(session, input, null);
+    await rewriteStoredDraft(session, input.id, (record) => {
+      record.value.mentions = [{ kind: 'future', secret: 'private path' }];
+    });
+    const [original] = await storedDraftsForAccount(session.scope);
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(loadCommentDraft(session, input.id)).rejects.toMatchObject({ code: 'schema' });
+      expect(await listCommentDrafts(session)).toEqual([]);
+      expect(warning).toHaveBeenCalledExactlyOnceWith(
+        '[comments] saved draft this build cannot read',
+        {
+          draftDigest: expect.stringMatching(/^[0-9a-f]{8}$/),
+          fields: expect.arrayContaining([expect.stringContaining('record.value.mentions')]),
+        },
+      );
+      switchBrainScope({ brainPath: null });
+      expect(await listCommentDrafts(session)).toEqual([]);
+      expect(warning).toHaveBeenCalledTimes(2);
+    } finally {
+      warning.mockRestore();
+    }
+    expect(await setAsideUnreadableCommentDraft(session, input.id)).toBe(2);
+    expect(await listCommentDrafts(session)).toEqual([]);
+    const fresh = await loadCommentDraftState(session, input.id);
+    expect(fresh).toEqual({ record: null, revision: 2 });
+    const saved = await saveCommentDraft(
+      session,
+      { ...input, value: { body: 'New draft', mentions: [] } },
+      fresh.revision,
+    );
+    expect(saved.status).toBe('saved');
+    await expect(setAsideUnreadableCommentDraft(session, input.id)).resolves.toBeNull();
+    expect(await loadCommentDraft(session, input.id)).toEqual(saved.record);
+    expect(await storedDraftsForAccount(session.scope)).toContainEqual(
+      expect.objectContaining({ setAside: original }),
+    );
+  });
+
   test('transaction completion survives a fresh session and retains mention metadata', async () => {
     const identity = scope();
     const first = await openCommentDraftSession(identity);
@@ -137,10 +256,9 @@ describe('comment draft repository', () => {
         mentions: [
           {
             kind: 'file',
-            target: 'notes/plan',
+            target: 'notes/plan.mdx',
             alias: 'Plan',
             anchor: 'next',
-            extension: '.mdx',
             start: 5,
             end: 9,
           },

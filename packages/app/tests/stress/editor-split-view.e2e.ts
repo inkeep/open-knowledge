@@ -229,7 +229,7 @@ function sourceEditorForDoc(page: Page, docName: string): Locator {
 async function openDocFromSidebar(page: Page, docName: string): Promise<void> {
   await page
     .locator('[data-slot="sidebar-container"]')
-    .getByRole('treeitem', { name: `${docName}.md`, exact: true })
+    .getByRole('treeitem', { name: docName, exact: true })
     .click();
   await waitForActiveProviderSynced(page);
   const tab = page.locator(
@@ -311,7 +311,7 @@ async function dragTabToPaneCenter(page: Page, tab: Locator, targetPaneId: strin
 }
 
 async function readDocument(page: Page, pageName: string): Promise<string> {
-  const response = await page.request.get(documentContentUrl(`${pageName}.md`), {
+  const response = await page.request.get(documentContentUrl(pageName), {
     headers: { 'openknowledge-connection-type': 'browser' },
   });
   if (!response.ok()) return '';
@@ -342,14 +342,14 @@ test.describe('vertical editor splits', () => {
   test('deferred hosting keeps a mount label bound to its editor', async ({ page, api }) => {
     await installDeferredHostingGate(page);
     const suffix = testId();
-    const first = `identity-alpha-${suffix}`;
-    const second = `identity-bravo-${suffix}`;
+    const first = `identity-alpha-${suffix}.md`;
+    const second = `identity-bravo-${suffix}.md`;
     await api.seedDocs([
       { name: first, markdown: `# First ${suffix}` },
       { name: second, markdown: `# Second ${suffix}` },
     ]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${first}.md`);
+    await page.goto(`/#/${first}`);
     await waitForActiveProviderSynced(page);
     await paneTabs(page).first().getByTestId('editor-new-tab-button').click();
     await openDocFromSidebar(page, second);
@@ -395,14 +395,14 @@ test.describe('vertical editor splits', () => {
           layout.informationWidth,
         );
         const suffix = testId();
-        const first = `outline-alpha-${suffix}`;
-        const second = `outline-bravo-${suffix}`;
+        const first = `outline-alpha-${suffix}.md`;
+        const second = `outline-bravo-${suffix}.md`;
         await api.seedDocs([
           { name: first, markdown: `# First ${suffix}` },
           { name: second, markdown: `# Second ${suffix}` },
         ]);
         await page.setViewportSize(WIDE_VIEWPORT);
-        await page.goto(`/#/${first}.md`);
+        await page.goto(`/#/${first}`);
         await waitForActiveProviderSynced(page);
         await paneTabs(page).first().getByTestId('editor-new-tab-button').click();
         await openDocFromSidebar(page, second);
@@ -469,14 +469,14 @@ test.describe('vertical editor splits', () => {
 
   test('narrow editor selects one live group and restores the split', async ({ page, api }) => {
     const suffix = testId();
-    const first = `group-first-${suffix}`;
-    const second = `group-second-${suffix}`;
+    const first = `group-first-${suffix}.md`;
+    const second = `group-second-${suffix}.md`;
     await api.seedDocs([
       { name: first, markdown: '# First group' },
       { name: second, markdown: '# Second group' },
     ]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${first}.md`);
+    await page.goto(`/#/${first}`);
     await waitForActiveProviderSynced(page);
     await paneTabs(page).first().getByTestId('editor-new-tab-button').click();
     await openDocFromSidebar(page, second);
@@ -539,12 +539,12 @@ test.describe('vertical editor splits', () => {
   }) => {
     const suffix = testId();
     const docs = ['first', 'second', 'third'].map((label) => ({
-      name: `projected-split-${label}-${suffix}`,
+      name: `projected-split-${label}-${suffix}.md`,
       markdown: `# ${label}`,
     }));
     await api.seedDocs(docs);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docs[0].name}.md`);
+    await page.goto(`/#/${docs[0].name}`);
     await waitForActiveProviderSynced(page);
     for (const doc of docs.slice(1)) {
       await paneTabs(page).first().getByTestId('editor-new-tab-button').click();
@@ -587,12 +587,12 @@ test.describe('vertical editor splits', () => {
     const storageKey = await browserTabSessionStorageKey(workerServer.baseURL);
     const suffix = testId();
     const docs = ['alpha', 'bravo', 'charlie', 'delta'].map((label) => ({
-      name: `split-${label}-${suffix}`,
+      name: `split-${label}-${suffix}.md`,
       markdown: `# ${label}-${suffix}\n\n${label} body\n\n${Array.from({ length: 70 }, (_, index) => `${label} paragraph ${index}`).join('\n\n')}`,
     }));
     await api.seedDocs(docs);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docs[0].name}.md`);
+    await page.goto(`/#/${docs[0].name}`);
     await waitForActiveProviderSynced(page);
     await expect(editorForDoc(page, docs[0].name)).toBeVisible();
 
@@ -1017,10 +1017,10 @@ test.describe('vertical editor splits', () => {
     page,
     api,
   }) => {
-    const docName = `split-vertical-drag-${testId()}`;
+    const docName = `split-vertical-drag-${testId()}.md`;
     await api.seedDocs([{ name: docName, markdown: '# Vertical drag' }]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${docName}`);
     await waitForActiveProviderSynced(page);
 
     const [paneId] = await paneIds(page);
@@ -1069,12 +1069,12 @@ test.describe('vertical editor splits', () => {
   }) => {
     const suffix = testId();
     const docs = Array.from({ length: 8 }, (_, index) => ({
-      name: `shrink-tab-${index}-${suffix}`,
+      name: `shrink-tab-${index}-${suffix}.md`,
       markdown: `# Shrink tab ${index}`,
     }));
     await api.seedDocs(docs);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docs[0].name}.md`);
+    await page.goto(`/#/${docs[0].name}`);
     await waitForActiveProviderSynced(page);
 
     for (const doc of docs.slice(1)) {
@@ -1116,13 +1116,13 @@ test.describe('vertical editor splits', () => {
 
   test('pane resizing stops before the unified header becomes unusable', async ({ page, api }) => {
     const suffix = testId();
-    const [left, right] = [`minimum-left-${suffix}`, `minimum-right-${suffix}`];
+    const [left, right] = [`minimum-left-${suffix}.md`, `minimum-right-${suffix}.md`];
     await api.seedDocs([
       { name: left, markdown: '# Left pane' },
       { name: right, markdown: '# Right pane' },
     ]);
     await page.setViewportSize({ width: 2000, height: 800 });
-    await page.goto(`/#/${left}.md`);
+    await page.goto(`/#/${left}`);
     await waitForActiveProviderSynced(page);
 
     await page
@@ -1165,7 +1165,7 @@ test.describe('vertical editor splits', () => {
   }) => {
     const suffix = testId();
     const [first, second, third] = ['alpha', 'bravo', 'charlie'].map(
-      (label) => `move-${label}-${suffix}`,
+      (label) => `move-${label}-${suffix}.md`,
     );
     await api.seedDocs([
       { name: first, markdown: `# First ${suffix}` },
@@ -1173,7 +1173,7 @@ test.describe('vertical editor splits', () => {
       { name: third, markdown: `# Third ${suffix}` },
     ]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${first}.md`);
+    await page.goto(`/#/${first}`);
     await waitForActiveProviderSynced(page);
     await page
       .locator('[data-editor-pane-focused] [data-editor-pane-tabs]')
@@ -1217,8 +1217,8 @@ test.describe('vertical editor splits', () => {
     api,
   }) => {
     const suffix = testId();
-    const first = `split-keyboard-a-${suffix}`;
-    const second = `split-keyboard-b-${suffix}`;
+    const first = `split-keyboard-a-${suffix}.md`;
+    const second = `split-keyboard-b-${suffix}.md`;
     await api.seedDocs([
       { name: first, markdown: `# First ${suffix}\n\nfirst body` },
       {
@@ -1227,7 +1227,7 @@ test.describe('vertical editor splits', () => {
       },
     ]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${first}.md`);
+    await page.goto(`/#/${first}`);
     await waitForActiveProviderSynced(page);
     await page
       .locator('[data-editor-pane-focused] [data-editor-pane-tabs]')
@@ -1308,12 +1308,12 @@ test.describe('vertical editor splits', () => {
     const storageKey = await browserTabSessionStorageKey(workerServer.baseURL);
     const suffix = testId();
     const docs = ['alpha', 'bravo', 'charlie', 'delta'].map((label) => ({
-      name: `minclamp-${label}-${suffix}`,
+      name: `minclamp-${label}-${suffix}.md`,
       markdown: `# ${label}-${suffix}\n\n${label} body`,
     }));
     await api.seedDocs(docs);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docs[0].name}.md`);
+    await page.goto(`/#/${docs[0].name}`);
     await waitForActiveProviderSynced(page);
     await expect(editorForDoc(page, docs[0].name)).toBeVisible();
 
@@ -1375,14 +1375,14 @@ test.describe('vertical editor splits', () => {
       api,
     }) => {
       const suffix = testId();
-      const first = `touch-group-first-${suffix}`;
-      const second = `touch-group-second-${suffix}`;
+      const first = `touch-group-first-${suffix}.md`;
+      const second = `touch-group-second-${suffix}.md`;
       await api.seedDocs([
         { name: first, markdown: '# First group\n\nFirst body' },
         { name: second, markdown: '# Second group\n\nSecond body' },
       ]);
       await page.setViewportSize(WIDE_VIEWPORT);
-      await page.goto(`/#/${first}.md`);
+      await page.goto(`/#/${first}`);
       await waitForActiveProviderSynced(page);
       await paneTabs(page).first().getByTestId('editor-new-tab-button').click();
       await openDocFromSidebar(page, second);

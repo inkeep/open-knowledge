@@ -1,5 +1,4 @@
 import { CLOUD_REQUEST_HEADER } from '@inkeep/openknowledge-core/cloud-request-headers';
-import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   parseCloudBrainId,
   parseCloudServer,
@@ -22,7 +21,6 @@ import {
   createLocalEndpointStandIn,
   type LocalEndpointStandIn,
 } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
-import { filePathToDocName } from '@/lib/doc-hash';
 import { routePublicApiRequests } from '@/lib/public-api-client';
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import {
@@ -88,11 +86,6 @@ describe('deriveContentFields', () => {
     expect(fields.excerpt).not.toContain('Overview text.');
   });
 });
-
-vi.mock('@/lib/document-paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/document-paths')>()),
-  documentPathOf: async (docName: string) => storedDocumentPath(`${docName}.md`),
-}));
 
 const BRAIN_ID = 'project-1';
 const DOCUMENT_ROUTE = /^\/v1\/brains\/([^/]+)\/documents\/content$/;
@@ -194,12 +187,10 @@ function countingFetch(): {
       urls.push(String(input));
       const request = documentRequest(input);
       if (request) {
-        const docName = filePathToDocName(request.documentPath);
-        docCalls.push(docName);
+        const path = request.documentPath;
+        docCalls.push(path);
         requests.push(request);
-        return Promise.resolve(
-          jsonResponse(documentContent(request.documentPath, `body of ${docName}`)),
-        );
+        return Promise.resolve(jsonResponse(documentContent(path, `body of ${path}`)));
       }
       const url = new URL(String(input), 'http://local');
       if (url.pathname !== `/v1/brains/${BRAIN_ID}/links/backlink-counts`)
@@ -220,7 +211,7 @@ function failingFetch(failure: () => Promise<Response>): { attempts: string[] } 
     'fetch',
     vi.fn((input: RequestInfo | URL) => {
       const request = documentRequest(input);
-      attempts.push(request === null ? String(input) : filePathToDocName(request.documentPath));
+      attempts.push(request === null ? String(input) : request.documentPath);
       return failure();
     }),
   );
@@ -230,7 +221,7 @@ function failingFetch(failure: () => Promise<Response>): { attempts: string[] } 
 let docSeq = 0;
 function uniqueDoc(): string {
   docSeq += 1;
-  return `evict-doc-${docSeq}`;
+  return `evict-doc-${docSeq}.md`;
 }
 
 describe('loadDocContent — bounded LRU content cache', () => {
@@ -270,7 +261,7 @@ describe('loadBacklinkCount — bounded LRU count cache', () => {
       await loadBacklinkCount(uniqueDoc());
     }
     await loadBacklinkCount(victim);
-    expect(backlinkCalls.filter((path) => path === `${victim}.md`)).toHaveLength(2);
+    expect(backlinkCalls.filter((path) => path === victim)).toHaveLength(2);
   });
 
   test('a document the counts leave out has no count, and is asked about again', async () => {
@@ -286,7 +277,7 @@ describe('loadBacklinkCount — bounded LRU count cache', () => {
 
     await expect(loadBacklinkCount(deleted)).resolves.toBeNull();
     await expect(loadBacklinkCount(deleted)).resolves.toBeNull();
-    expect(asked).toEqual([`${deleted}.md`, `${deleted}.md`]);
+    expect(asked).toEqual([deleted, deleted]);
   });
 
   test('a server without a link graph is not asked for a count', async () => {
@@ -306,7 +297,7 @@ describe('loadDocContent: brain API read', () => {
       {
         route: `/v1/brains/${BRAIN_ID}/documents/content`,
         brainId: BRAIN_ID,
-        documentPath: `${docName}.md`,
+        documentPath: docName,
       },
     ]);
     expect(urls.some((url) => url.includes('/api/document'))).toBe(false);
@@ -392,7 +383,7 @@ describe('loadDocContent: brain API read', () => {
   });
 
   test('a link to a symlink alias previews the alias name the page list resolves it to', async () => {
-    const alias = `${uniqueDoc()}-alias`;
+    const alias = `alias-of-${uniqueDoc()}`;
     const canonical = uniqueDoc();
     const intent = resolveLinkTargetIntent(alias, { pages: new Set([canonical, alias]) });
     expect(intent).toMatchObject({ kind: 'navigate', displayState: 'resolved' });

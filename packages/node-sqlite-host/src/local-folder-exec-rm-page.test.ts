@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { connectFetchMcpClient, waitWithinTestBudget } from '@inkeep/openknowledge-server/testing';
 import { afterEach, expect, test } from 'vitest';
@@ -33,8 +35,8 @@ async function execAsAgent(host: LocalFolderHost, command: string) {
   }
 }
 
-function pageId(host: LocalFolderHost, name: string): string | undefined {
-  return host.localBrain.storage.docRegistry.idForName(name);
+function pageId(host: LocalFolderHost, name: DocumentPath): string | undefined {
+  return host.localBrain.storage.docRegistry.idForPath(name);
 }
 
 async function trashEntries(host: LocalFolderHost) {
@@ -53,7 +55,7 @@ test('an agent rm of a page leaves one entry that restores the same page with it
   await host.opening;
   const imported = await newestVersion(host, 'notes/a.md');
   await writeAsAgent(host, 'notes/a', '# A\n\nThe quick brown fox jumps.\n');
-  const idBefore = pageId(host, 'notes/a');
+  const idBefore = pageId(host, storedDocumentPath('notes/a.md'));
   expect(idBefore).toEqual(expect.any(String));
   const historyBefore = await documentHistory(host, 'notes/a.md');
   expect(historyBefore.versions[0]?.version).not.toBe(imported);
@@ -83,7 +85,7 @@ test('an agent rm of a page leaves one entry that restores the same page with it
     { kind: 'document', path: 'notes/a.md' },
   ]);
   expect(await onDisk(join(rig.folder, 'notes/a.md'))).toBeNull();
-  expect(livePages(host)).toEqual(['notes/b']);
+  expect(livePages(host)).toEqual(['notes/b.md']);
 
   const restored = await call(
     host,
@@ -97,7 +99,7 @@ test('an agent rm of a page leaves one entry that restores the same page with it
   expect(await readFile(join(rig.folder, 'notes/a.md'), 'utf8')).toBe(
     '# A\n\nThe quick brown fox jumps.\n',
   );
-  expect(pageId(host, 'notes/a')).toBe(idBefore);
+  expect(pageId(host, storedDocumentPath('notes/a.md'))).toBe(idBefore);
   expect(await documentHistory(host, 'notes/a.md')).toEqual(historyBefore);
   const threads = await comments.list({ brainId: 'local', documentId: idBefore ?? '' });
   expect(threads.items.map((thread) => [thread.id, thread.path])).toEqual([

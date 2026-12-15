@@ -10,7 +10,6 @@ import {
   attachAcpThreadSocket,
   getLogger,
 } from '@inkeep/openknowledge-server';
-import { createDocExtensions } from '@inkeep/openknowledge-server/doc-extensions';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render as rtlRender, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -181,7 +180,6 @@ function makeManager(contentDir: string, localDir: string, binDir: string): AcpT
         })) as unknown as typeof fetch,
     }),
     sessionManager: fakeSessionManager,
-    docExtensions: createDocExtensions(),
     isExcludedPath: () => false,
     isIgnoredPath: () => false,
     log,

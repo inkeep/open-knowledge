@@ -1,6 +1,7 @@
 import { renameSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
 import { changeFolderOnDisk, makeFolderHostSandbox } from './folder-host-rig.test-helper.ts';
 import type { LocalFolderHost } from './local-folder.ts';
@@ -78,7 +79,7 @@ const moves: MoveCase[] = [
 function targetId(host: LocalFolderHost, path: string) {
   const registry = host.localBrain.storage.docRegistry;
   return path.endsWith('.md')
-    ? registry.idForName(path.slice(0, -3))
+    ? registry.idForPath(storedDocumentPath(path))
     : registry.resolveAssetPath(path)?.assetId;
 }
 

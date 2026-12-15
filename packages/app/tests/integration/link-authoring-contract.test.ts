@@ -143,7 +143,7 @@ test.each(['write', 'edit'] as const)(
     for (const document of documents) {
       writeFileSync(join(server.contentDir, document), '# Reference\n');
     }
-    const docName = `wiki-${uid}/index`;
+    const docName = `wiki-${uid}/index.md`;
     const links = [
       `See [source](../${existing}), [missing](../${missing}) and [image file](../${image}).`,
       ...documents.map((path) => `[document](../${path})`),
@@ -161,7 +161,7 @@ test.each(['write', 'edit'] as const)(
       { href: `../${missing}`, resolvedTo: missing, reason: 'no_such_asset' },
       ...documents.map((path) => ({
         href: `../${path}`,
-        resolvedTo: path.replace(/\.mdx?$/, ''),
+        resolvedTo: path,
         reason: 'no_such_document',
       })),
       {
@@ -197,7 +197,7 @@ test.each(['write', 'edit'] as const)(
         writeFileSync(join(contentDir, folder, 'notice.txt'), 'Notice\n');
       }
       ignoredServer = await createTestServer({ contentDir, debounce: 50, maxDebounce: 200 });
-      const docName = `wiki-${randomUUID().slice(0, 8)}/index`;
+      const docName = `wiki-${randomUUID().slice(0, 8)}/index.md`;
       const links = [
         '[git](../ignored-by-git/notice.txt)',
         '[ok](../ignored-by-ok/notice.txt)',
@@ -231,7 +231,7 @@ test.each(['write', 'edit'] as const)(
 );
 
 test('edit (body find/replace) reports a broken link introduced by the edit', async () => {
-  const docName = `edited-${randomUUID().slice(0, 8)}`;
+  const docName = `edited-${randomUUID().slice(0, 8)}.md`;
   await writeDoc(server, docName, '# Edited\n\nPlaceholder.\n');
 
   const { brokenLinks } = await patchDoc(
@@ -241,7 +241,7 @@ test('edit (body find/replace) reports a broken link introduced by the edit', as
     'See [gone](./does-not-exist.md).',
   );
   expect(brokenLinks).toEqual([
-    { href: './does-not-exist.md', resolvedTo: 'does-not-exist', reason: 'no_such_document' },
+    { href: './does-not-exist.md', resolvedTo: 'does-not-exist.md', reason: 'no_such_document' },
   ]);
 });
 
@@ -299,8 +299,8 @@ test('write surfaces missing image + reference-style targets with local-target e
 
 test('a link to a doc that actually exists is not flagged (admitted-set membership)', async () => {
   const suffix = randomUUID().slice(0, 8);
-  const target = `guides-${suffix}/install`;
-  const sourceDoc = `guides-${suffix}/index`;
+  const target = `guides-${suffix}/install.md`;
+  const sourceDoc = `guides-${suffix}/index.md`;
 
   await writeDoc(server, target, '# Install\n\nSteps.\n');
   await awaitFileWatcherIndexed(server, target);
@@ -316,9 +316,9 @@ test('a link to a doc that actually exists is not flagged (admitted-set membersh
 test('bare-name wiki links are validated the way the editor navigates them', async () => {
   const suffix = randomUUID().slice(0, 8);
   const folder = `vault-${suffix}`;
-  const dotted = `${folder}/acp.daemon`;
-  const plain = `${folder}/analysis`;
-  const sourceDoc = `notes-${suffix}/index`;
+  const dotted = `${folder}/acp.daemon.md`;
+  const plain = `${folder}/analysis.md`;
+  const sourceDoc = `notes-${suffix}/index.md`;
 
   for (const target of [dotted, plain]) {
     await writeDoc(server, target, '# Target\n\nBody.\n');
@@ -338,17 +338,17 @@ test('bare-name wiki links are validated the way the editor navigates them', asy
 test('write-time wiki validation accepts explicit Markdown suffixes and keeps true misses', async () => {
   const suffix = randomUUID().slice(0, 8);
   const folder = `suffix-${suffix}`;
-  const sourceDoc = `${folder}/source`;
+  const sourceDoc = `${folder}/source.md`;
   const beta = `beta-${suffix}`;
   mkdirSync(join(server.contentDir, folder), { recursive: true });
   for (const target of [`${folder}/${beta}`, `${folder}/dotted.md`, `${folder}/reports/index`]) {
     if (target.endsWith('.md')) {
       writeFileSync(join(server.contentDir, `${target}.md`), '# Target\n\nBody.\n');
-      await awaitFileWatcherIndexed(server, target);
+      await awaitFileWatcherIndexed(server, `${target}.md`);
       continue;
     }
     await writeDoc(server, `${target}.md`, '# Target\n\nBody.\n');
-    await awaitFileWatcherIndexed(server, target);
+    await awaitFileWatcherIndexed(server, `${target}.md`);
   }
   const missing = `${folder}/missing.md`;
   const { brokenLinks } = await writeDoc(

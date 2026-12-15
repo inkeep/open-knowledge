@@ -23,6 +23,7 @@ type RefusedOutcome = Exclude<LoneFileLinkOutcome, 'opened'>;
 type LoneFileLinkRefusal =
   | 'not-a-lone-file-window'
   | 'no-note-folder'
+  | 'ambiguous'
   | 'unreadable'
   | LoneFileLinkBlockedReason
   | OkAssetOpenRefusalReason
@@ -85,8 +86,9 @@ export function loneFileLinkOpener<W extends AppWindowHandle>(
     switch (target.kind) {
       case 'blocked':
         return refuse(target.reason, 'blocked');
+      case 'ambiguous':
       case 'not-found':
-        return refuse('not-found', 'not-found');
+        return refuse(target.kind, target.kind);
       case 'unreadable':
         return refuse('unreadable', 'failed', { errCode: target.errCode });
       case 'markdown-file': {

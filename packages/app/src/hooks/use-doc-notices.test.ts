@@ -64,6 +64,13 @@ describe('document notices from a local server', () => {
     { ...common, id: 'n-3', kind: 'both_kept', kept },
   ];
 
+  test.each([true, false])('a dismissal returns the server result %s', async (dismissed) => {
+    localServerAnswering({ dismissed });
+
+    await expect(dismissDocNotice('guides/intro.mdx', 'n-1')).resolves.toBe(dismissed);
+    expect(connectLocalApi).toHaveBeenCalledTimes(1);
+  });
+
   test('are shown as the server lists them', async () => {
     localServerAnswering({ items: current, nextCursor: null });
 

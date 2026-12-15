@@ -30,7 +30,7 @@ export interface RecoveryScope {
   storageScope?: ScopedStorageScope;
 }
 
-const RECOVERED_EDITS_BASE = 'recovered-edits-v1';
+const RECOVERED_EDITS_BASE = 'recovered-edits-v2';
 
 export type RecoveredEditReason =
   | 'document-changed'

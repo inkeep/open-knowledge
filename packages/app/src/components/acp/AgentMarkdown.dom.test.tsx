@@ -111,9 +111,9 @@ const workspace: Brain = {
 };
 const documentIndex = documentIndexOf(
   new Map([
-    ['reports/foo/REPORT', storedDocumentPath('reports/foo/REPORT.md')],
-    ['notes/haiku', storedDocumentPath('notes/haiku.md')],
-    ['notes/@team', storedDocumentPath('notes/@team.md')],
+    ['reports/foo/REPORT.md', storedDocumentPath('reports/foo/REPORT.md')],
+    ['notes/haiku.md', storedDocumentPath('notes/haiku.md')],
+    ['notes/@team.md', storedDocumentPath('notes/@team.md')],
   ]),
   true,
 );
@@ -249,7 +249,7 @@ describe('AgentMarkdown doc-path links', () => {
     const resolver = buildDocPathResolver({
       workspace,
       documentIndex: documentIndexOf(
-        new Map([['docs/intro', storedDocumentPath('docs/intro.mdx')]]),
+        new Map([['docs/intro.mdx', storedDocumentPath('docs/intro.mdx')]]),
         true,
       ),
     });

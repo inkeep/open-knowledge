@@ -325,7 +325,7 @@ function paneTabs(page: Page): Locator {
 async function openDocFromSidebar(page: Page, docName: string, body: string) {
   await page
     .locator('[data-slot="sidebar-container"]')
-    .getByRole('treeitem', { name: `${docName}.md`, exact: true })
+    .getByRole('treeitem', { name: docName, exact: true })
     .click();
   await expect(
     page.locator(`[data-editor-activity-mount][data-doc-name="${docName}"]`),
@@ -478,7 +478,7 @@ test.describe('responsive cycles', () => {
     expect(relative(realpathSync(tmpdir()), workerServer.contentDir).startsWith('..')).toBe(false);
     const suffix = randomUUID().slice(0, 8);
     const docs = labels.map((label) => ({
-      name: `qa101-context-${label}-${suffix}`,
+      name: `qa101-context-${label}-${suffix}.md`,
       markdown: `# ${label}-${suffix}\n\n${label} retained body\n`,
       body: `${label} retained body`,
     }));
@@ -486,14 +486,14 @@ test.describe('responsive cycles', () => {
     if (!firstDoc) throw new Error('missing first document');
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
-    for (const doc of docs) await api.createPage(`${doc.name}.md`);
+    for (const doc of docs) await api.createPage(doc.name);
     for (const doc of docs) await api.replaceDoc(doc.name, doc.markdown);
     await expect
-      .poll(() => docs.every((doc) => existsSync(join(workerServer.contentDir, `${doc.name}.md`))))
+      .poll(() => docs.every((doc) => existsSync(join(workerServer.contentDir, doc.name))))
       .toBe(true);
 
     await page.setViewportSize({ width: 2400, height: 900 });
-    await page.goto(`/#/${firstDoc.name}.md`);
+    await page.goto(`/#/${firstDoc.name}`);
     await expect(
       page.locator(`[data-editor-activity-mount][data-doc-name="${firstDoc.name}"]`),
     ).toContainText(firstDoc.body);

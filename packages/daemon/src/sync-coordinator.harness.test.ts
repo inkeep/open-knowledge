@@ -183,16 +183,12 @@ describe('SyncCoordinator against the real server', () => {
   const silent = createDaemonLogger('sync-e2e', { level: 'silent' });
 
   function newDocName(prefix: string): string {
-    return `${prefix}-${crypto.randomUUID()}`;
+    return `${prefix}-${crypto.randomUUID()}.md`;
   }
 
-  async function seedServerDoc(
-    docName: string,
-    body: string,
-    ext: '.md' | '.mdx' = '.md',
-  ): Promise<void> {
-    writeFileSync(join(server.contentDir, `${docName}${ext}`), body, 'utf-8');
-    await awaitFileWatcherIndexed(server, docName);
+  async function seedServerDoc(path: string, body: string): Promise<void> {
+    writeFileSync(join(server.contentDir, path), body, 'utf-8');
+    await awaitFileWatcherIndexed(server, path);
   }
 
   interface CoordinatorOverrides {
@@ -262,10 +258,10 @@ describe('SyncCoordinator against the real server', () => {
     body: string,
   ): MixedBurst {
     const baseline = events.length;
-    if (origin === 'disk') writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+    if (origin === 'disk') writeFileSync(join(folder, doc), body, 'utf-8');
     else editServer(client, body);
     const observe = (): MixedObservation => ({
-      disk: fileText(`${doc}.md`),
+      disk: fileText(doc),
       server: serverText(doc),
       client: client.ytext.toString(),
       events: mixedDocEvents(events.slice(baseline), doc),
@@ -331,20 +327,20 @@ describe('SyncCoordinator against the real server', () => {
     await seedServerDoc(doc, initial);
 
     const coordinator = await startCoordinator('twoway');
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === initial);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === initial);
 
     const fromDisk = '# Two Way\n\nedited on disk\n';
-    writeFileSync(join(folder, `${doc}.md`), fromDisk, 'utf-8');
+    writeFileSync(join(folder, doc), fromDisk, 'utf-8');
     await pollUntil(() => serverText(doc) === fromDisk);
-    expect(fileText(`${doc}.md`)).toBe(serverText(doc));
+    expect(fileText(doc)).toBe(serverText(doc));
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
     clients.push(client);
     const fromServer = '# Two Way\n\nedited on server\n';
     editServer(client, fromServer);
-    await pollUntil(() => fileText(`${doc}.md`) === fromServer);
-    expect(fileText(`${doc}.md`)).toBe(serverText(doc));
+    await pollUntil(() => fileText(doc) === fromServer);
+    expect(fileText(doc)).toBe(serverText(doc));
   });
 
   test('a cloud edit to the first line of an unedited page that starts with a byte order mark lands on disk byte for byte', async () => {
@@ -353,14 +349,14 @@ describe('SyncCoordinator against the real server', () => {
     await seedServerDoc(doc, initial);
 
     const coordinator = await startCoordinator('bom');
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === initial);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === initial);
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
     clients.push(client);
     const edited = '\uFEFF# Title edited\n\nbody\n';
     editServer(client, edited);
-    await pollUntil(() => fileText(`${doc}.md`) === edited);
+    await pollUntil(() => fileText(doc) === edited);
     expect(serverText(doc)).toBe(edited);
     expect(attentionEvents()).toEqual([]);
   });
@@ -378,27 +374,27 @@ describe('SyncCoordinator against the real server', () => {
           !wroteLocal &&
           event.kind === 'materialized' &&
           event.docName === doc &&
-          fileText(`${doc}.md`) === fromServer
+          fileText(doc) === fromServer
         ) {
           wroteLocal = true;
-          setTimeout(() => writeFileSync(join(folder, `${doc}.md`), fromDisk, 'utf-8'), 35);
+          setTimeout(() => writeFileSync(join(folder, doc), fromDisk, 'utf-8'), 35);
         }
       },
     });
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) !== null);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) !== null);
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
     clients.push(client);
     editServer(client, fromServer);
     await pollUntil(() => wroteLocal);
     await pollUntil(() => serverText(doc) === fromDisk, 10_000);
-    expect(fileText(`${doc}.md`)).toBe(fromDisk);
+    expect(fileText(doc)).toBe(fromDisk);
   });
 
   test('a watcher snapshot read before a server edit landed on disk does not revert that edit', async () => {
     const doc = newDocName('stale-snapshot');
-    const relPath = `${doc}.md`;
+    const relPath = doc;
     const seeded = '# Stale\n\nseed\n';
     const fromServer = `${seeded}from server\n`;
     const notifications = watcherNotifications(folder);
@@ -490,8 +486,8 @@ describe('SyncCoordinator against the real server', () => {
       .mockImplementation(() => () => {});
     try {
       const coordinator = await startCoordinator('missed-change', 60_000);
-      await coordinator.bindExisting(doc, `${doc}.md`);
-      await pollUntil(() => fileText(`${doc}.md`) === initial);
+      await coordinator.bindExisting(doc, doc);
+      await pollUntil(() => fileText(doc) === initial);
       await pollUntil(() => coordinator.safetyStatus().phase === 'ready');
       await coordinator.releaseSettled;
       let lastGeneration = -1;
@@ -509,19 +505,19 @@ describe('SyncCoordinator against the real server', () => {
         300,
       );
       await coordinator.settled;
-      expect(fileText(`${doc}.md`)).toBe(initial);
+      expect(fileText(doc)).toBe(initial);
 
       const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
       clients.push(client);
       editServer(client, updated);
       await pollUntil(() => serverText(doc) === updated);
-      expect(fileText(`${doc}.md`)).toBe(initial);
+      expect(fileText(doc)).toBe(initial);
 
       await pollUntil(async () => {
         await coordinator.reconcileServerIndex();
-        return fileText(`${doc}.md`) === updated;
+        return fileText(doc) === updated;
       }, 15_000);
-      expect(fileText(`${doc}.md`)).toBe(updated);
+      expect(fileText(doc)).toBe(updated);
     } finally {
       observer.mockRestore();
     }
@@ -532,8 +528,8 @@ describe('SyncCoordinator against the real server', () => {
     await seedServerDoc(doc, '# Bursts\n\nseed\n');
 
     const coordinator = await startCoordinator('bursts');
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === '# Bursts\n\nseed\n');
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === '# Bursts\n\nseed\n');
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
     clients.push(client);
@@ -554,7 +550,7 @@ describe('SyncCoordinator against the real server', () => {
       } else {
         await write.until('disk', 15_000);
       }
-      expect(fileText(`${doc}.md`)).toBe(body);
+      expect(fileText(doc)).toBe(body);
       expect(serverText(doc)).toBe(body);
     }
   }, 60_000);
@@ -588,8 +584,8 @@ describe('SyncCoordinator against the real server', () => {
         WebSocketPolyfill: DroppingSocket,
       },
     });
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === seed);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === seed);
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
     clients.push(client);
     const acknowledged = writeMixedBurst(doc, client, 'burst 0', 'disk', first);
@@ -624,13 +620,13 @@ describe('SyncCoordinator against the real server', () => {
 
     const local = newDocName('create-local');
     const localBody = '# Local Create\n\nminted from disk\n';
-    writeFileSync(join(folder, `${local}.md`), localBody, 'utf-8');
+    writeFileSync(join(folder, local), localBody, 'utf-8');
     await pollUntil(() => serverText(local) === localBody, 15_000);
 
     const remote = newDocName('create-remote');
     const remoteBody = '# Remote Create\n\nappeared on server\n';
     await seedServerDoc(remote, remoteBody);
-    await pollUntil(() => fileText(`${remote}.md`) === remoteBody, 45_000);
+    await pollUntil(() => fileText(remote) === remoteBody, 45_000);
   }, 60_000);
 
   test('a server rename still pairs correctly when many docs appear alongside it', async () => {
@@ -655,8 +651,8 @@ describe('SyncCoordinator against the real server', () => {
       },
     };
     const coordinator = await startCoordinator('wide', 2_000, { transport });
-    await coordinator.bindExisting(from, `${from}.md`);
-    await pollUntil(() => fileText(`${from}.md`) === body, 15_000);
+    await coordinator.bindExisting(from, from);
+    await pollUntil(() => fileText(from) === body, 15_000);
 
     const batch = Array.from({ length: 12 }, (_, i) => ({
       name: newDocName(`wide-batch-${String(i).padStart(2, '0')}`),
@@ -688,40 +684,38 @@ describe('SyncCoordinator against the real server', () => {
       await blockedReconcile;
     }
 
-    await pollUntil(() => fileText(`${to}.md`) === body, 45_000);
-    expect(fileText(`${from}.md`)).toBeNull();
+    await pollUntil(() => fileText(to) === body, 45_000);
+    expect(fileText(from)).toBeNull();
     expect(eventsOfKind('renamed')).toContainEqual({
       kind: 'renamed',
-      from: `${from}.md`,
-      to: `${to}.md`,
+      from,
+      to,
       direction: 'remote',
     });
 
     expect(existsSync(join(stateDir, 'trash'))).toBe(false);
 
-    await pollUntil(() => batch.every((doc) => fileText(`${doc.name}.md`) === doc.body), 45_000);
-    expect(readdirSync(folder).sort()).toEqual(
-      [`${to}.md`, ...batch.map((doc) => `${doc.name}.md`)].sort(),
-    );
+    await pollUntil(() => batch.every((doc) => fileText(doc.name) === doc.body), 45_000);
+    expect(readdirSync(folder).sort()).toEqual([to, ...batch.map((doc) => doc.name)].sort());
   }, 90_000);
 
   test('a disk rename preserves the server document, composing with a prior remote edit', async () => {
     const from = newDocName('rename-src');
     await seedServerDoc(from, '# Rename\n\noriginal\n');
     const coordinator = await startCoordinator('rename', 300);
-    await coordinator.bindExisting(from, `${from}.md`);
-    await pollUntil(() => fileText(`${from}.md`) === '# Rename\n\noriginal\n');
+    await coordinator.bindExisting(from, from);
+    await pollUntil(() => fileText(from) === '# Rename\n\noriginal\n');
 
     const client = await createTestClient(server.port, from, { skipInvariantWatcher: true });
     clients.push(client);
     const edited = '# Rename\n\nedited before rename\n';
     editServer(client, edited);
-    await pollUntil(() => fileText(`${from}.md`) === edited, 15_000);
+    await pollUntil(() => fileText(from) === edited, 15_000);
     await coordinator.reconcileServerIndex();
 
     const to = newDocName('rename-dst');
-    writeFileSync(join(folder, `${to}.md`), edited, 'utf-8');
-    rmSync(join(folder, `${from}.md`));
+    writeFileSync(join(folder, to), edited, 'utf-8');
+    rmSync(join(folder, from));
     await pollUntil(() => serverText(to) === edited, 15_000);
     expect(serverText(to)).toBe(edited);
     await pollUntil(async () => !(await listServerDocs()).includes(from), 15_000);
@@ -736,14 +730,13 @@ describe('SyncCoordinator against the real server', () => {
     expect(res.ok).toBe(true);
     await pollUntil(
       () =>
-        fileText(`${back}.md`) === edited &&
+        fileText(back) === edited &&
         eventsOfKind('renamed').some(
-          (event) =>
-            event.direction === 'remote' && event.from === `${to}.md` && event.to === `${back}.md`,
+          (event) => event.direction === 'remote' && event.from === to && event.to === back,
         ),
       15_000,
     );
-    expect(fileText(`${to}.md`)).toBeNull();
+    expect(fileText(to)).toBeNull();
     expect(existsSync(join(stateDir, 'trash'))).toBe(false);
   }, 60_000);
 
@@ -751,60 +744,60 @@ describe('SyncCoordinator against the real server', () => {
     const local = newDocName('del-local');
     const localBody = '# Delete Local\n\nbody\n';
     await seedServerDoc(local, localBody);
-    writeFileSync(join(folder, `${local}.md`), localBody, 'utf-8');
+    writeFileSync(join(folder, local), localBody, 'utf-8');
     const coordinator = await startCoordinator('del', 300);
-    await coordinator.bindExisting(local, `${local}.md`);
-    rmSync(join(folder, `${local}.md`));
-    await pollUntil(() => !existsSync(join(server.contentDir, `${local}.md`)), 15_000);
+    await coordinator.bindExisting(local, local);
+    rmSync(join(folder, local));
+    await pollUntil(() => !existsSync(join(server.contentDir, local)), 15_000);
     await pollUntil(async () => !(await listServerDocs()).includes(local), 15_000);
 
     const remote = newDocName('del-remote');
     const remoteBody = '# Delete Remote\n\nkeep me\n';
     await seedServerDoc(remote, remoteBody);
     await pollUntil(async () => (await listServerDocs()).includes(remote), 45_000);
-    await coordinator.bindExisting(remote, `${remote}.md`);
-    await pollUntil(() => fileText(`${remote}.md`) === remoteBody);
+    await coordinator.bindExisting(remote, remote);
+    await pollUntil(() => fileText(remote) === remoteBody);
 
     const del = await fetch(`${server.baseUrl}/api/delete-path`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ kind: 'file', path: `${remote}.md` }),
+      body: JSON.stringify({ kind: 'file', path: remote }),
     });
     expect(del.ok).toBe(true);
-    await pollUntil(() => fileText(`${remote}.md`) === null, 15_000);
+    await pollUntil(() => fileText(remote) === null, 15_000);
 
     const trashed = readdirSync(join(stateDir, 'trash'), { recursive: true }) as string[];
     const recovered = trashed
       .map((entry) => join(stateDir, 'trash', entry))
-      .filter((abs) => existsSync(abs) && abs.endsWith(`${remote}.md`))
+      .filter((abs) => existsSync(abs) && abs.endsWith(remote))
       .map((abs) => readFileSync(abs, 'utf-8'));
     expect(recovered).toContain(remoteBody);
 
-    await pollUntil(() => eventsOfKind('deleted').some((e) => e.relPath === `${remote}.md`));
+    await pollUntil(() => eventsOfKind('deleted').some((e) => e.relPath === remote));
     const deletedEvents = eventsOfKind('deleted');
-    expect(deletedEvents.find((e) => e.relPath === `${local}.md`)).toEqual({
+    expect(deletedEvents.find((e) => e.relPath === local)).toEqual({
       kind: 'deleted',
-      relPath: `${local}.md`,
+      relPath: local,
       direction: 'local',
       trashedPath: null,
     });
-    const remoteTrash = deletedEvents.find((e) => e.relPath === `${remote}.md`)?.trashedPath;
+    const remoteTrash = deletedEvents.find((e) => e.relPath === remote)?.trashedPath;
     expect(remoteTrash?.startsWith(join(realpathSync(stateDir), 'trash'))).toBe(true);
     expect(readFileSync(remoteTrash ?? '', 'utf-8')).toBe(remoteBody);
   }, 60_000);
 
   test('a disk edit reports pushed and then acked once the server acknowledges it', async () => {
     const prefix = `ack-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Ack\n\nseeded body\n';
     await seedServerDoc(doc, body);
 
     const coordinator = await startCoordinator(prefix, 60_000);
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body);
 
     const edited = '# Ack\n\nedited on disk\n';
-    writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+    writeFileSync(join(folder, doc), edited, 'utf-8');
     await pollUntil(() => serverText(doc) === edited, 15_000);
     await pollUntil(() => eventsOfKind('acked').length > 0, 15_000);
 
@@ -813,8 +806,8 @@ describe('SyncCoordinator against the real server', () => {
     );
     try {
       expect(delivery.map((event) => event.kind)).toEqual(['pushed', 'acked']);
-      expect(eventsOfKind('pushed')[0]?.relPath).toBe(`${doc}.md`);
-      expect(eventsOfKind('acked')[0]?.relPath).toBe(`${doc}.md`);
+      expect(eventsOfKind('pushed')[0]?.relPath).toBe(doc);
+      expect(eventsOfKind('acked')[0]?.relPath).toBe(doc);
     } catch (error) {
       process.stderr.write(
         `${JSON.stringify({
@@ -830,8 +823,8 @@ describe('SyncCoordinator against the real server', () => {
 
   test('a queued disk edit after publication recovery reports only its real source write', async () => {
     const prefix = `ack-retry-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
-    const relPath = `${doc}.md`;
+    const doc = `${prefix}-doc.md`;
+    const relPath = doc;
     const body = '# Ack\n\nseeded body\n';
     const edited = '# Ack\n\nedited on disk\n';
     await seedServerDoc(doc, body);
@@ -926,7 +919,7 @@ describe('SyncCoordinator against the real server', () => {
   test('the initial download reports scan progress and flags its materializations initial', async () => {
     const prefix = `scan-${crypto.randomUUID()}`;
     const docs = ['alpha', 'beta', 'gamma'].map((name) => ({
-      docName: `${prefix}-${name}`,
+      docName: `${prefix}-${name}.md`,
       body: `# ${name}\n\nseeded on the server\n`,
     }));
     for (const doc of docs) await seedServerDoc(doc.docName, doc.body);
@@ -937,7 +930,7 @@ describe('SyncCoordinator against the real server', () => {
     );
 
     await startCoordinator(prefix, 300);
-    await pollUntil(() => docs.every((doc) => fileText(`${doc.docName}.md`) === doc.body), 45_000);
+    await pollUntil(() => docs.every((doc) => fileText(doc.docName) === doc.body), 45_000);
 
     await pollUntil(() => eventsOfKind('server-index').length > 0, 15_000);
     const scans = eventsOfKind('scan');
@@ -948,20 +941,20 @@ describe('SyncCoordinator against the real server', () => {
         .filter((event) => event.initial)
         .map((event) => event.relPath)
         .sort(),
-    ).toEqual(docs.map((doc) => `${doc.docName}.md`).sort());
+    ).toEqual(docs.map((doc) => doc.docName).sort());
     await pollUntil(() => eventsOfKind('server-index').length > 0, 15_000);
     expect(eventsOfKind('server-index')[0]?.total).toBe(3);
   }, 90_000);
 
   test('a server edit after the first reconcile materializes as a non-initial event', async () => {
     const prefix = `later-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Later\n\nseeded on the server\n';
     await seedServerDoc(doc, body);
     await pollUntil(async () => (await listServerDocs()).includes(doc), 45_000);
 
     await startCoordinator(prefix, 300);
-    await pollUntil(() => fileText(`${doc}.md`) === body, 45_000);
+    await pollUntil(() => fileText(doc) === body, 45_000);
     await pollUntil(() => eventsOfKind('server-index').length > 0, 15_000);
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
@@ -973,7 +966,7 @@ describe('SyncCoordinator against the real server', () => {
     editServer(client, edited);
     await pollUntil(
       () =>
-        fileText(`${doc}.md`) === edited &&
+        fileText(doc) === edited &&
         eventsOfKind('materialized').filter((event) => event.docName === doc).length >
           materializedBeforeEdit,
       15_000,
@@ -982,56 +975,55 @@ describe('SyncCoordinator against the real server', () => {
     const materialized = eventsOfKind('materialized').filter((event) => event.docName === doc);
     expect(materialized.at(0)?.initial).toBe(true);
     expect(materialized.some((event) => !event.initial)).toBe(true);
-    expect(materialized.every((event) => event.relPath === `${doc}.md`)).toBe(true);
+    expect(materialized.every((event) => event.relPath === doc)).toBe(true);
   }, 90_000);
 
   test('an .mdx document materializes as .mdx rather than being flattened to .md', async () => {
     const prefix = `mdx-${crypto.randomUUID()}`;
-    const doc = `${prefix}-page`;
+    const doc = `${prefix}-page.mdx`;
     const body = '# Mdx\n\n<Callout type="note">Body.</Callout>\n';
-    await seedServerDoc(doc, body, '.mdx');
+    await seedServerDoc(doc, body);
     await pollUntil(async () => (await listServerDocs()).includes(doc), 45_000);
 
     await startCoordinator(prefix, 300);
     await pollUntil(
       () =>
-        fileText(`${doc}.mdx`) === body &&
+        fileText(doc) === body &&
         eventsOfKind('materialized').some((event) => event.docName === doc),
       45_000,
     );
 
-    expect(existsSync(join(folder, `${doc}.md`))).toBe(false);
+    expect(existsSync(join(folder, `${prefix}-page.md`))).toBe(false);
     expect(
       eventsOfKind('materialized')
         .filter((event) => event.docName === doc)
-        .every((event) => event.relPath === `${doc}.mdx`),
+        .every((event) => event.relPath === doc),
     ).toBe(true);
   }, 90_000);
 
   test('a server duplicate mirrors the copies onto disk with their Copy names', async () => {
     const prefix = `dupe-${crypto.randomUUID()}`;
-    const doc = `${prefix}-source`;
+    const doc = `${prefix}-source.md`;
     const body = '# Source\n\nseeded on the server\n';
     await seedServerDoc(doc, body);
     await pollUntil(async () => (await listServerDocs()).includes(doc), 45_000);
 
     await startCoordinator(prefix, 300);
-    await pollUntil(() => fileText(`${doc}.md`) === body, 45_000);
+    await pollUntil(() => fileText(doc) === body, 45_000);
 
-    const copyName = `${doc} copy`;
-    expect(
-      await fileActionsAt(server).duplicate({ kind: 'file', path: `${doc}.md` }),
-    ).toMatchObject({ status: 201, body: { path: `${copyName}.md` } });
+    const copyName = `${prefix}-source copy.md`;
+    expect(await fileActionsAt(server).duplicate({ kind: 'file', path: doc })).toMatchObject({
+      status: 201,
+      body: { path: copyName },
+    });
 
     await pollUntil(
       () =>
-        fileText(`${copyName}.md`) === body &&
+        fileText(copyName) === body &&
         eventsOfKind('materialized').some((event) => event.docName === copyName),
       45_000,
     );
-    expect(eventsOfKind('materialized').some((event) => event.relPath === `${copyName}.md`)).toBe(
-      true,
-    );
+    expect(eventsOfKind('materialized').some((event) => event.relPath === copyName)).toBe(true);
   }, 90_000);
 
   test('a transport auth failure reaches the listener and is unsubscribed on stop', async () => {
@@ -1115,7 +1107,7 @@ describe('SyncCoordinator against the real server', () => {
 
   test('an edit that never reached the cloud survives a restart and is delivered on reconnect', async () => {
     const prefix = `undelivered-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Undelivered\n\nseeded body\n';
     await seedServerDoc(doc, body);
 
@@ -1138,12 +1130,12 @@ describe('SyncCoordinator against the real server', () => {
     };
 
     const first = await startCoordinator(prefix, 60_000, { transport });
-    await first.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body);
+    await first.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body);
 
     dropOutbound = true;
     const edited = '# Undelivered\n\nwritten while the socket was one-way\n';
-    writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+    writeFileSync(join(folder, doc), edited, 'utf-8');
     await pollUntil(() => eventsOfKind('pushed').length > 0, 15_000);
     expect(serverText(doc)).toBe(body);
     expect(eventsOfKind('acked')).toEqual([]);
@@ -1153,7 +1145,7 @@ describe('SyncCoordinator against the real server', () => {
     const afterRestart = events.length;
     await startCoordinator(prefix, 300, { transport });
     await pollUntil(() => serverText(doc) === edited, 30_000);
-    expect(fileText(`${doc}.md`)).toBe(edited);
+    expect(fileText(doc)).toBe(edited);
 
     await pollUntil(
       () => events.slice(afterRestart).some((event) => event.kind === 'acked'),
@@ -1170,13 +1162,13 @@ describe('SyncCoordinator against the real server', () => {
 
   test('a cloud edit after the folder moves away never recreates the folder', async () => {
     const prefix = `remote-gone-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Remote Gone\n\nseeded body\n';
     await seedServerDoc(doc, body);
 
     const coordinator = await startCoordinator(prefix, 60_000);
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body);
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
     clients.push(client);
@@ -1199,7 +1191,7 @@ describe('SyncCoordinator against the real server', () => {
   test('an initial download interrupted part-way isolates the file and finishes on the retry', async () => {
     const prefix = `retry-${crypto.randomUUID()}`;
     const docs = ['one', 'two', 'three'].map((name) => ({
-      docName: `${prefix}-${name}`,
+      docName: `${prefix}-${name}.md`,
       body: `# ${name}\n\nseeded on the server\n`,
     }));
     for (const doc of docs) await seedServerDoc(doc.docName, doc.body);
@@ -1222,39 +1214,39 @@ describe('SyncCoordinator against the real server', () => {
 
     await startCoordinator(prefix, 300, { transport });
     await pollUntil(() => eventsOfKind('doc-stuck').length > 0, 30_000);
-    const interrupted = docs.filter((doc) => fileText(`${doc.docName}.md`) === doc.body);
+    const interrupted = docs.filter((doc) => fileText(doc.docName) === doc.body);
     expect(interrupted.length).toBeLessThan(docs.length);
     expect(eventsOfKind('doc-stuck')[0]).toMatchObject({
       docName: docs[1]?.docName,
-      relPath: `${docs[1]?.docName}.md`,
+      relPath: docs[1]?.docName,
       owner: 'system',
     });
     expect(eventsOfKind('error')).toEqual([]);
     expect(eventsOfKind('scan').at(-1)).toEqual({ kind: 'scan', done: 3, total: 3 });
 
     failTarget = null;
-    await pollUntil(() => docs.every((doc) => fileText(`${doc.docName}.md`) === doc.body), 45_000);
+    await pollUntil(() => docs.every((doc) => fileText(doc.docName) === doc.body), 45_000);
     await pollUntil(() => eventsOfKind('doc-unstuck').length > 0, 30_000);
     expect(eventsOfKind('doc-unstuck')[0]?.docName).toBe(docs[1]?.docName);
   }, 120_000);
 
   test('watcher events after the bound folder moves away are dropped, not turned into cloud deletes', async () => {
     const prefix = `gone-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Gone\n\nseeded body\n';
     await seedServerDoc(doc, body);
 
     await pollUntil(async () => (await listServerDocs()).includes(doc), 45_000);
 
     const coordinator = await startCoordinator(prefix, 60_000);
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body);
 
     const moved = `${folder}-moved`;
     const orphaned = {
       kind: 'unlink' as const,
-      relPath: `${doc}.md`,
-      absPath: join(folder, `${doc}.md`),
+      relPath: doc,
+      absPath: join(folder, doc),
     };
     renameSync(folder, moved);
     try {
@@ -1271,7 +1263,7 @@ describe('SyncCoordinator against the real server', () => {
 
   test('a push made while the socket is down is acked only once the server has it', async () => {
     const prefix = `recon-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Reconnect\n\nseeded body\n';
     await seedServerDoc(doc, body);
 
@@ -1295,14 +1287,14 @@ describe('SyncCoordinator against the real server', () => {
         if (event.kind === 'acked') serverTextAtAck.push(serverText(doc));
       },
     });
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body);
     const openedBefore = sockets.length;
     expect(openedBefore).toBeGreaterThan(0);
 
     for (const socket of sockets) socket.terminate();
     const edited = '# Reconnect\n\nreconnect-edit\n';
-    writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+    writeFileSync(join(folder, doc), edited, 'utf-8');
 
     await pollUntil(() => eventsOfKind('pushed').length > 0, 15_000);
     await pollUntil(() => sockets.length > openedBefore, 30_000);
@@ -1331,7 +1323,7 @@ describe('SyncCoordinator against the real server', () => {
 
   test('a listed upload that has not completed materializes nothing, and a dropped png mints nothing', async () => {
     const prefix = `assetrow-${crypto.randomUUID()}`;
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const body = '# Asset Row\n\nseeded body\n';
     await seedServerDoc(doc, body);
     await pollUntil(async () => (await listServerDocs()).includes(doc), 45_000);
@@ -1357,7 +1349,7 @@ describe('SyncCoordinator against the real server', () => {
 
     const coordinator = await startCoordinator(prefix, 400, { transport });
     await coordinator.reconcileServerIndex();
-    await pollUntil(() => fileText(`${doc}.md`) === body, 30_000);
+    await pollUntil(() => fileText(doc) === body, 30_000);
 
     const dropped = `${prefix}-drop.png`;
     writeFileSync(join(folder, dropped), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00]));
@@ -1368,7 +1360,7 @@ describe('SyncCoordinator against the real server', () => {
     expect(splices()).toBeGreaterThan(0);
     expect(readdirSync(folder).filter(isUnhiddenOrPublicationArtifact).sort()).toEqual([
       dropped,
-      `${doc}.md`,
+      doc,
     ]);
     expect((await listServerDocs()).filter((name) => name.startsWith(prefix))).toEqual([doc]);
     const custody = CustodyStore.open(join(stateDir, 'custody.db'));
@@ -1384,7 +1376,7 @@ describe('SyncCoordinator against the real server', () => {
 
   test('an incomplete listing moves nothing on either lane, and a well-formed one still does', async () => {
     const prefix = `incomplete-${crypto.randomUUID()}`;
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const body = '# Incomplete\n\nseeded body\n';
     await seedServerDoc(doc, body);
     await pollUntil(async () => (await listServerDocs()).includes(doc), 45_000);
@@ -1438,7 +1430,7 @@ describe('SyncCoordinator against the real server', () => {
 
     const coordinator = await startCoordinator(prefix, 60_000, { transport });
     await coordinator.reconcileServerIndex();
-    await pollUntil(() => fileText(`${doc}.md`) === body, 30_000);
+    await pollUntil(() => fileText(doc) === body, 30_000);
 
     for (const incomplete of ['empty', 'malformed'] as const) {
       serve = incomplete;
@@ -1452,7 +1444,7 @@ describe('SyncCoordinator against the real server', () => {
       eventsOfKind('error').filter((event) => event.message.includes('on this computer')),
     ).toEqual([]);
 
-    expect(fileText(`${doc}.md`)).toBe(body);
+    expect(fileText(doc)).toBe(body);
     expect(new Uint8Array(readFileSync(join(folder, asset)))).toEqual(assetBytes);
     expect((await listServerDocs()).filter((name) => name.startsWith(prefix))).toEqual([doc]);
     expect(eventsOfKind('deleted')).toEqual([]);
@@ -1468,14 +1460,14 @@ describe('SyncCoordinator against the real server', () => {
     expect(eventsOfKind('deleted').map(({ relPath, direction }) => [relPath, direction])).toEqual([
       [asset, 'remote'],
     ]);
-    expect(fileText(`${doc}.md`)).toBe(body);
+    expect(fileText(doc)).toBe(body);
   }, 90_000);
 
   test('against a server that holds no text documents, a cloud document with an empty extension stays in the cloud, and one with .md materializes (R25)', async () => {
     const prefix = `docext-${crypto.randomUUID()}`;
-    const notes = `${prefix}-notes.txt`;
-    const plan = `${prefix}-plan.txt`;
-    const junk = `${prefix}-junk.png`;
+    const notes = `${prefix}-notes.txt.md`;
+    const plan = `${prefix}-plan.txt.md`;
+    const junk = `${prefix}-junk.png.md`;
     await seedServerDoc(notes, 'plain text notes\n');
     await seedServerDoc(plan, '# Plan\n\nmarkdown about a txt file\n');
     await seedServerDoc(junk, 'mangled bytes minted before routing\n');
@@ -1487,7 +1479,7 @@ describe('SyncCoordinator against the real server', () => {
     const { transport } = listingSplice((documents) =>
       documents.map((row) => {
         const path = (row as { path?: unknown }).path;
-        return path === `${notes}.md` || path === `${junk}.md`
+        return path === notes || path === junk
           ? { ...(row as object), path: String(path).slice(0, -'.md'.length), documentType: 'text' }
           : row;
       }),
@@ -1495,12 +1487,10 @@ describe('SyncCoordinator against the real server', () => {
 
     const coordinator = await startCoordinator(prefix, 60_000, { transport });
     await coordinator.reconcileServerIndex();
-    await pollUntil(() => fileText(`${plan}.md`) !== null, 30_000);
+    await pollUntil(() => fileText(plan) !== null, 30_000);
 
-    expect(fileText(`${plan}.md`)).toBe('# Plan\n\nmarkdown about a txt file\n');
-    expect(readdirSync(folder).filter(isUnhiddenOrPublicationArtifact).sort()).toEqual([
-      `${plan}.md`,
-    ]);
+    expect(fileText(plan)).toBe('# Plan\n\nmarkdown about a txt file\n');
+    expect(readdirSync(folder).filter(isUnhiddenOrPublicationArtifact).sort()).toEqual([plan]);
     expect(await listServerDocs()).toContain(notes);
     expect(eventsOfKind('scan').at(-1)).toEqual({ kind: 'scan', done: 1, total: 1 });
   }, 90_000);
@@ -1509,10 +1499,10 @@ describe('SyncCoordinator against the real server', () => {
     const prefix = `localcode-${crypto.randomUUID()}`;
     const code = `${prefix}-app.ts`;
     const codeBytes = 'export const ready = true;\n';
-    const page = `${prefix}-notes`;
+    const page = `${prefix}-notes.md`;
     const pageBody = '# Notes\n\nwritten before the folder was bound\n';
     writeFileSync(join(folder, code), codeBytes, 'utf-8');
-    writeFileSync(join(folder, `${page}.md`), pageBody, 'utf-8');
+    writeFileSync(join(folder, page), pageBody, 'utf-8');
 
     const coordinator = await startCoordinator(prefix, 60_000);
     await coordinator.initialScanSettled;
@@ -1524,7 +1514,7 @@ describe('SyncCoordinator against the real server', () => {
     expect((await listServerDocs()).filter((name) => name.startsWith(prefix))).toEqual([page]);
     expect(readdirSync(folder).filter(isUnhiddenOrPublicationArtifact).sort()).toEqual([
       code,
-      `${page}.md`,
+      page,
     ]);
     expect(fileText(code)).toBe(codeBytes);
     const custody = CustodyStore.open(join(stateDir, 'custody.db'));
@@ -1536,40 +1526,9 @@ describe('SyncCoordinator against the real server', () => {
     }
   }, 90_000);
 
-  test('a bound document whose listing row the router skips stays on disk and in the cloud', async () => {
-    const prefix = `skipped-${crypto.randomUUID()}`;
-    const license = `${prefix}-LICENSE`;
-    const body = 'Permission is hereby granted, free of charge.\n';
-    await seedServerDoc(license, body);
-    await pollUntil(async () => (await listServerDocs()).includes(license), 45_000);
-
-    let bareExtension = false;
-    const { transport } = listingSplice((documents) =>
-      documents.map((row) =>
-        bareExtension && (row as { path?: unknown }).path === `${license}.md`
-          ? { ...(row as object), path: license, documentType: 'text' }
-          : row,
-      ),
-    );
-    const coordinator = await startCoordinator(prefix, 60_000, { transport });
-    await coordinator.reconcileServerIndex();
-    await pollUntil(() => fileText(`${license}.md`) === body, 30_000);
-
-    bareExtension = true;
-    for (let tick = 0; tick < 10; tick++) await coordinator.reconcileServerIndex();
-
-    expect(fileText(`${license}.md`)).toBe(body);
-    expect(readdirSync(folder).filter(isUnhiddenOrPublicationArtifact).sort()).toEqual([
-      `${license}.md`,
-    ]);
-    expect(readFileSync(join(server.contentDir, `${license}.md`), 'utf-8')).toBe(body);
-    expect((await listServerDocs()).filter((name) => name.startsWith(prefix))).toEqual([license]);
-    expect(eventsOfKind('notice')).toEqual([]);
-  }, 90_000);
-
   test('a thousand-row listing costs one claimed-folds query per reconcile, not one per row', async () => {
     const prefix = `rowcost-${crypto.randomUUID()}`;
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const body = '# Row Cost\n\nseeded body\n';
     await seedServerDoc(doc, body);
     await pollUntil(async () => (await listServerDocs()).includes(doc), 45_000);
@@ -1617,18 +1576,18 @@ describe('SyncCoordinator against the real server', () => {
     notifications.restore();
     const watched = vi.spyOn(coordinator, 'handleBatch');
     await coordinator.reconcileServerIndex();
-    await pollUntil(() => fileText(`${doc}.md`) === body, 30_000);
-    notifications.notify('change', join(folder, `${doc}.md`));
+    await pollUntil(() => fileText(doc) === body, 30_000);
+    notifications.notify('change', join(folder, doc));
     await pollUntil(
-      () => watched.mock.calls.some(([batch]) => batch.some((e) => e.relPath === `${doc}.md`)),
+      () => watched.mock.calls.some(([batch]) => batch.some((e) => e.relPath === doc)),
       10_000,
     );
     watched.mockRestore();
     await notifications.stop();
     await coordinator.handleBatch([]);
 
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    const boundFold = pathFold(`${doc}.md`);
+    await coordinator.bindExisting(doc, doc);
+    const boundFold = pathFold(doc);
     const byFold = vi.spyOn(AssetCustody.prototype, 'byFold');
     const settlements = vi.spyOn(AssetCustody.prototype, 'settlements');
     try {
@@ -1676,20 +1635,18 @@ describe('SyncCoordinator against the real server', () => {
       byFold.mockRestore();
       settlements.mockRestore();
     }
-    expect(readdirSync(folder).filter(isUnhiddenOrPublicationArtifact).sort()).toEqual([
-      `${doc}.md`,
-    ]);
+    expect(readdirSync(folder).filter(isUnhiddenOrPublicationArtifact).sort()).toEqual([doc]);
     expect(eventsOfKind('server-index').at(-1)).toEqual({ kind: 'server-index', total: 1 });
   }, 90_000);
 
   test('a custody read that throws at the top of an asset tick surfaces an error and keeps ticking', async () => {
     const prefix = `assettick-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Asset tick\n\nseeded body\n';
     await seedServerDoc(doc, body);
     const coordinator = await startCoordinator(prefix, 60_000);
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body, 30_000);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body, 30_000);
 
     const boom = new Error('custody read failed inside the asset tick');
     const holds = vi.spyOn(AssetCustody.prototype, 'holds').mockImplementation(() => {
@@ -1710,7 +1667,7 @@ describe('SyncCoordinator against the real server', () => {
 
   test('an onEvent listener that throws on every event does not stall the sync loop', async () => {
     const prefix = `throws-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Throwing\n\nseeded body\n';
     await seedServerDoc(doc, body);
 
@@ -1719,13 +1676,13 @@ describe('SyncCoordinator against the real server', () => {
         throw new Error('listener exploded');
       },
     });
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body, 15_000);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body, 15_000);
 
     const edited = '# Throwing\n\nedited on disk\n';
-    writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+    writeFileSync(join(folder, doc), edited, 'utf-8');
     await pollUntil(() => serverText(doc) === edited, 15_000);
-    expect(fileText(`${doc}.md`)).toBe(edited);
+    expect(fileText(doc)).toBe(edited);
   }, 45_000);
 
   test('a zero-byte rewrite of a synced doc does not propagate a whole-doc delete', async () => {
@@ -1733,15 +1690,15 @@ describe('SyncCoordinator against the real server', () => {
     const body = '# Substantial\n\nthis document has real content that must not vanish\n';
     await seedServerDoc(doc, body);
     const coordinator = await startCoordinator('empty');
-    await coordinator.bindExisting(doc, `${doc}.md`);
+    await coordinator.bindExisting(doc, doc);
     await pollUntil(
       () =>
-        fileText(`${doc}.md`) === body &&
+        fileText(doc) === body &&
         eventsOfKind('materialized').some((event) => event.docName === doc),
     );
 
-    writeFileSync(join(folder, `${doc}.md`), '', 'utf-8');
-    await pollUntil(() => fileText(`${doc}.md`) === body, 15_000);
+    writeFileSync(join(folder, doc), '', 'utf-8');
+    await pollUntil(() => fileText(doc) === body, 15_000);
     expect(serverText(doc)).toBe(body);
   }, 30_000);
 
@@ -1749,7 +1706,7 @@ describe('SyncCoordinator against the real server', () => {
     signal,
   }) => {
     const prefix = `burst-${crypto.randomUUID()}`;
-    const doc = `${prefix}-doc`;
+    const doc = `${prefix}-doc.md`;
     const body = '# Burst\n\nseeded body\n';
     const delivered: string[] = [];
     let deliverSourceChange = (listener: () => void) => listener();
@@ -1766,8 +1723,8 @@ describe('SyncCoordinator against the real server', () => {
     await seedServerDoc(doc, body);
 
     const coordinator = await startCoordinator(prefix, 60_000);
-    await coordinator.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body);
+    await coordinator.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body);
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
     clients.push(client);
@@ -1820,23 +1777,23 @@ describe('SyncCoordinator against the real server', () => {
     const burstMaterializations = events
       .slice(settled)
       .filter((event) => event.kind === 'materialized' && event.docName === doc);
-    expect(fileText(`${doc}.md`)).toBe(body + sentence);
-    expect(fileText(`${doc}.md`)).toBe(serverText(doc));
+    expect(fileText(doc)).toBe(body + sentence);
+    expect(fileText(doc)).toBe(serverText(doc));
     expect(burstMaterializations).toHaveLength(1);
   }, 60_000);
 
   test('an atomic rewrite and a typed burst leave the doc converged and raise nothing', async () => {
     const prefix = `clean-${crypto.randomUUID()}`;
-    const doc = `${prefix}-seed`;
+    const doc = `${prefix}-seed.md`;
     const body = '# Clean Round Trip\n\nseeded on the server for the local folder\n';
     await seedServerDoc(doc, body);
     await pollUntil(async () => (await listServerDocs()).includes(doc), 45_000);
 
     await startCoordinator(prefix, 300);
-    await pollUntil(() => fileText(`${doc}.md`) === body, 45_000);
+    await pollUntil(() => fileText(doc) === body, 45_000);
 
     const rewritten = `${body}\nadded by the person, written atomically\n`;
-    atomicWriteOverTrackedPath(`${doc}.md`, rewritten);
+    atomicWriteOverTrackedPath(doc, rewritten);
     await pollUntil(() => serverText(doc) === rewritten, 15_000);
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
@@ -1844,23 +1801,23 @@ describe('SyncCoordinator against the real server', () => {
     const sentence = 'typed by an agent';
     await typeIntoServerDoc(client, sentence);
     await pollUntil(() => {
-      const onDisk = fileText(`${doc}.md`);
+      const onDisk = fileText(doc);
       return onDisk === serverText(doc) && (onDisk?.includes(sentence) ?? false);
     }, 20_000);
 
-    const appeared = `${prefix}-appeared`;
+    const appeared = `${prefix}-appeared.md`;
     const appearedBody = '# Appeared\n\ncreated on the server after the burst\n';
     await seedServerDoc(appeared, appearedBody);
-    await pollUntil(() => fileText(`${appeared}.md`) === appearedBody, 45_000);
+    await pollUntil(() => fileText(appeared) === appearedBody, 45_000);
 
     await wait(1_500);
     expect(attentionEvents()).toEqual([]);
-    expect(fileText(`${doc}.md`)).toBe(serverText(doc));
+    expect(fileText(doc)).toBe(serverText(doc));
   }, 120_000);
 
   test('a watcher batch that lands after stop() is dropped instead of reading the closed custody store', async () => {
     const doc = newDocName('late-batch');
-    const relPath = `${doc}.md`;
+    const relPath = doc;
     const body = '# Late\n\nbody\n';
     await seedServerDoc(doc, body);
 
@@ -1883,14 +1840,14 @@ describe('SyncCoordinator against the real server', () => {
     await seedServerDoc(doc, body);
 
     const first = await startCoordinator('recover-empty');
-    await first.bindExisting(doc, `${doc}.md`);
-    await pollUntil(() => fileText(`${doc}.md`) === body);
+    await first.bindExisting(doc, doc);
+    await pollUntil(() => fileText(doc) === body);
     await first.stop();
 
-    writeFileSync(join(folder, `${doc}.md`), '', 'utf-8');
+    writeFileSync(join(folder, doc), '', 'utf-8');
 
     const second = await startCoordinator('recover-empty');
-    await pollUntil(() => fileText(`${doc}.md`) === body, 15_000);
+    await pollUntil(() => fileText(doc) === body, 15_000);
     expect(serverText(doc)).toBe(body);
 
     await second.stop();

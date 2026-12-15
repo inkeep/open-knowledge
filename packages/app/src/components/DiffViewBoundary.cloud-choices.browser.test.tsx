@@ -52,8 +52,8 @@ function issued<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('a fixture value was refused');
   return value;
 }
-const DOC = 'notes/plan';
-const FILE = 'notes/plan.md';
+const DOC = 'notes/plan.md';
+const FILE = DOC;
 
 const resolveCalls: {
   docName: string;

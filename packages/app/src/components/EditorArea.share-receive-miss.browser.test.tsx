@@ -9,9 +9,9 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import type { EditorWorkspaceActivityBindings } from './EditorWorkspace';
 
 const MISSING_DOC_CTX = {
-  activeDocName: 'notes/plan',
+  activeDocName: 'notes/plan.md',
   activeProvider: {} as never,
-  activeTarget: { kind: 'missing', target: 'notes/plan' },
+  activeTarget: { kind: 'missing', target: 'notes/plan.md' },
   recycleDocument: () => {},
 };
 let docCtx: typeof MISSING_DOC_CTX = MISSING_DOC_CTX;
@@ -242,7 +242,7 @@ describe('EditorArea share-receive miss guard', () => {
   });
 
   test('does not divert a missing target whose path differs from the armed nav', () => {
-    pendingReceiveNavStore.arm({ kind: 'doc', path: storedDocumentPath('some/other-doc.md') });
+    pendingReceiveNavStore.arm({ kind: 'doc', path: storedDocumentPath('notes/plan.md.md') });
     renderEditorArea();
 
     expect(screen.queryByTestId('miss-panel')).toBeNull();

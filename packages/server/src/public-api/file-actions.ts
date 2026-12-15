@@ -1,4 +1,5 @@
 import { publicTrashEntry, type RenamePathSuccess } from '@inkeep/openknowledge-core';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   KnownFileEntry,
   KnownFileReference,
@@ -119,16 +120,16 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
   const subtreeRows = async (folderId: string) =>
     (await files().namespace.listFiles({ folder: { id: folderId }, recursive: true })).rows;
 
-  const documentItem = async (docName: string) => {
+  const documentItem = async (path: DocumentPath) => {
     const read = options.documentItem;
     if (read === undefined)
       throw operationProblem(501, 'not-implemented', 'This server does not read documents by ID.');
-    const item = await read(docName);
+    const item = await read(path);
     return item === undefined ? undefined : { ...item, brainId: options.projectId };
   };
   const documentOfId = async (documentId: string) => {
     const registry = application().docRegistry;
-    const docName = registry.nameForId(parseDocId(documentId));
+    const docName = registry.pathForId(parseDocId(documentId));
     const item = docName === undefined ? undefined : await documentItem(docName);
     return docName === undefined || item === undefined
       ? undefined
@@ -138,19 +139,19 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
   const linkReportOf = async (moved: RenamePathSuccess): Promise<KnownLinkReport> => {
     const ids = linkedDocumentIdsOf(moved);
     const registry = application().docRegistry;
-    const currentName = (docName: string) => {
-      const id = ids.get(docName);
-      return id === undefined ? docName : registry.nameForId(parseDocId(id));
+    const currentPath = (reported: string) => {
+      const id = ids.get(reported);
+      return id === undefined ? storedDocumentPath(reported) : registry.pathForId(parseDocId(id));
     };
-    const documentsOf = (docNames: readonly string[]) =>
+    const documentsOf = (reported: readonly string[]) =>
       Promise.all(
-        docNames.map((docName) => {
-          const name = currentName(docName);
-          return name === undefined ? undefined : documentItem(name);
+        reported.map((name) => {
+          const path = currentPath(name);
+          return path === undefined ? undefined : documentItem(path);
         }),
       );
-    const rewritten = await documentsOf(moved.rewrittenDocs.map(({ docName }) => docName));
-    const skipped = await documentsOf(moved.skippedDocs.map(({ docName }) => docName));
+    const rewritten = await documentsOf(moved.rewrittenDocs.map(({ path }) => path));
+    const skipped = await documentsOf(moved.skippedDocs.map(({ path }) => path));
     return {
       rewritten: moved.rewrittenDocs.flatMap(({ rewrites }, at) => {
         const document = rewritten[at];

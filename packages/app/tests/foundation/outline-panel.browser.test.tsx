@@ -23,8 +23,7 @@ import {
 } from './controlled-time.test-helper';
 import { renderWithI18n } from './render-with-i18n.test-helper';
 
-const DOC_NAME = 'offsite/liveblocks/liveblocks';
-const DOC_PATH = `${DOC_NAME}.md`;
+const DOC_PATH = 'offsite/liveblocks/liveblocks.md';
 const DOC_ID = generateResourceId('document');
 const BRAIN_ID = 'project-1';
 const HEADINGS = [
@@ -34,8 +33,8 @@ const HEADINGS = [
 ];
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_NAME }),
-  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_NAME }),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
+  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
 }));
 
 let listedPages: string[] = [];
@@ -44,7 +43,7 @@ function renderOutline(): RenderResult {
   return renderWithI18n(
     <>
       <PageListProvider>
-        <OutlinePanel docName={DOC_NAME} isSourceMode={false} />
+        <OutlinePanel docName={DOC_PATH} isSourceMode={false} />
       </PageListProvider>
       <Textarea aria-label="Editor stand-in" />
       <div data-testid="elsewhere" className="fixed right-0 bottom-0 size-8" />
@@ -93,16 +92,16 @@ describe('OutlinePanel under the production compiler', () => {
     await loadBrainListing();
   });
   beforeEach(() => {
-    listedPages = [DOC_NAME];
+    listedPages = [DOC_PATH];
     __resetPageListCacheForTests();
     __resetDocumentListInflightForTests();
     stubApiRoutes({
       [`/v1/brains/${BRAIN_ID}/files`]: () =>
         Response.json(
           filePage(
-            listedPages.map((docName) =>
-              documentItem(`${docName}.md`, {
-                ...(docName === DOC_NAME ? { id: DOC_ID } : {}),
+            listedPages.map((path) =>
+              documentItem(path, {
+                ...(path === DOC_PATH ? { id: DOC_ID } : {}),
                 title: 'Liveblocks',
                 size: 1,
                 updatedAt: '2026-10-05T00:00:00.000Z',
@@ -135,7 +134,7 @@ describe('OutlinePanel under the production compiler', () => {
         }),
     });
     setBrowserBrainId(BRAIN_ID);
-    publishListedDocuments({ [DOC_NAME]: DOC_PATH });
+    publishListedDocuments([DOC_PATH]);
   });
 
   afterEach(() => {
@@ -162,7 +161,7 @@ describe('OutlinePanel under the production compiler', () => {
     emitDocumentsChanged(['files']);
     await vi.waitFor(
       () => {
-        expect(getPageListCache()?.pages.has(DOC_NAME)).toBe(false);
+        expect(getPageListCache()?.pages.has(DOC_PATH)).toBe(false);
       },
       { timeout: 5_000 },
     );

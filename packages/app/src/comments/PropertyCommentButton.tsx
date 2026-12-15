@@ -4,7 +4,7 @@ import {
 } from '@inkeep/openknowledge-core/comments-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { MessageSquarePlus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { heldControlProps, useWriteHoldNotice } from '@/components/BrainOpenStatus';
 import { useFailureToast } from '@/components/failure-toast';
 import { Button } from '@/components/ui/base-button';
@@ -18,6 +18,7 @@ import { commentAudience, commentDraftVisibility } from './comment-audience';
 import { propertyAddress } from './property-address';
 import { useCommentsAvailable } from './provider';
 import { revealComments } from './reveal-queue';
+import { UnreadableCommentDraft } from './UnreadableCommentDraft';
 import { useCommentComposer } from './use-comment-composer';
 import { useCommentDraft } from './use-comment-draft';
 
@@ -38,6 +39,7 @@ export function PropertyCommentButton({
   const docName = useCommentedDocName();
   const docId = useCommentedDocId();
   const [open, setOpen] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const baseId = JSON.stringify(['property', docId, propertyKey, propertyPath]);
   const persisted = useCommentDraft({
     id: baseId,
@@ -70,7 +72,7 @@ export function PropertyCommentButton({
       setOpen(false);
     } catch {
       composer.dismiss();
-      setCloseFailed(true);
+      setCloseFailed(!persisted.setAside);
     }
   }
 
@@ -80,6 +82,7 @@ export function PropertyCommentButton({
     if (
       docId === null ||
       hold !== null ||
+      persisted.setAside ||
       persisted.acknowledged ||
       persisted.waitingOn === 'account'
     )
@@ -145,6 +148,7 @@ export function PropertyCommentButton({
           </Trans>
         </p>
         <Textarea
+          ref={inputRef}
           autoFocus
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -167,13 +171,18 @@ export function PropertyCommentButton({
             <Trans>Comment posted, but local recovery data could not be cleared.</Trans>
           </p>
         )}
-        {persisted.error !== null && (
-          <p role="alert" className="text-xs text-destructive">
-            <Trans>Unfinished text could not be saved on this device.</Trans>
-          </p>
+        {persisted.setAside ? (
+          <UnreadableCommentDraft onSetAside={persisted.setAside} inputRef={inputRef} />
+        ) : (
+          persisted.error !== null && (
+            <p role="alert" className="text-xs text-destructive">
+              <Trans>Unfinished text could not be saved on this device.</Trans>
+            </p>
+          )
         )}
         <CommentAccountWait wait={accountWait} />
-        {(persisted.error !== null || failure !== null) && (
+        {((persisted.error !== null && (!persisted.setAside || persisted.dirty)) ||
+          failure !== null) && (
           <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
             <Trans>Close without recovery</Trans>
           </Button>
@@ -218,6 +227,7 @@ export function PropertyCommentButton({
                 composer.inFlight ||
                 docId === null ||
                 composer.state.kind === 'queued' ||
+                Boolean(persisted.setAside) ||
                 persisted.acknowledged
               }
             >

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -85,15 +86,18 @@ test("a booted local brain's file sync timed pass finds a write no watcher repor
   await nativeSubscriptionOn(folder).deliver([
     { path: join(folder, 'delivered.md'), type: 'create' },
   ]);
-  await until(() => registry.idForName('delivered') !== undefined, 'the delivered page');
+  await until(
+    () => registry.idForPath(storedDocumentPath('delivered.md')) !== undefined,
+    'the delivered page',
+  );
 
   await writeFile(join(folder, 'never-delivered.md'), '# Never delivered\n');
   await brain.advanceUntil(
-    () => registry.idForName('never-delivered') !== undefined,
+    () => registry.idForPath(storedDocumentPath('never-delivered.md')) !== undefined,
     5_000,
     'the timed pass to find the page no watcher reported',
   );
-  expect(registry.idForName('never-delivered')).toBeDefined();
+  expect(registry.idForPath(storedDocumentPath('never-delivered.md'))).toBeDefined();
 });
 
 test('a booted local brain whose content watcher stops resubscribing names the file sync timed pass as what still finds outside changes', async () => {

@@ -27,7 +27,7 @@ describe('sizes in the too-large refusal and the read-only note follow the reade
     renderWithI18n(
       <>
         <LargeFileEditorState
-          docName="bigpage"
+          docName="bigpage.md"
           size={BIG_PAGE_BYTES}
           limit={ASSET_TEXT_MAX_BYTES}
         />
@@ -40,7 +40,7 @@ describe('sizes in the too-large refusal and the read-only note follow the reade
     );
 
     expect(screen.getByRole('status').textContent).toContain(
-      'bigpage is 2.1 MiB. OpenKnowledge currently opens files up to 1 MiB.',
+      'bigpage.md is 2.1 MiB. OpenKnowledge currently opens files up to 1 MiB.',
     );
     expect(screen.getByTestId('read-only-edit-limit-note').textContent).toContain(
       'mid.ts is 600.6 KiB, over the 512 KiB limit for editing.',
@@ -52,7 +52,7 @@ describe('sizes in the too-large refusal and the read-only note follow the reade
     renderWithI18n(
       <>
         <LargeFileEditorState
-          docName="bigpage"
+          docName="bigpage.md"
           size={BIG_PAGE_BYTES}
           limit={ASSET_TEXT_MAX_BYTES}
         />

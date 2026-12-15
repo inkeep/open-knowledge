@@ -8,7 +8,7 @@ import { folderSyncSocketRefusal } from '@inkeep/openknowledge-core/public-api';
 import { messageYjsSyncStep2, messageYjsUpdate } from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { HocuspocusAuthCancellation } from '../auth-token-schema.ts';
-import { isSystemDoc } from '../cc1-broadcast.ts';
+import { parseRoomName } from '../room-name.ts';
 import { getLogger } from '../runtime-logger.ts';
 import type {
   FolderSyncAdmission,
@@ -96,7 +96,7 @@ export function createFolderSyncSocketAdmission(options: {
     authenticate: {
       extensionName: 'folder-sync-socket-admission',
       async onAuthenticate(payload: onAuthenticatePayload) {
-        if (isSystemDoc(payload.documentName)) return;
+        if (parseRoomName(payload.documentName).kind === 'system') return;
         const evidence =
           options.provided(payload.context) ??
           (await admission.classify(payload.requestHeaders, principalOf(payload.context)));
@@ -111,7 +111,7 @@ export function createFolderSyncSocketAdmission(options: {
       extensionName: 'folder-sync-socket-guard',
       async beforeSync({ documentName, document, connection, type, payload }: beforeSyncPayload) {
         if (type !== messageYjsSyncStep2 && type !== messageYjsUpdate) return;
-        if (isSystemDoc(documentName)) return;
+        if (parseRoomName(documentName).kind === 'system') return;
         if (admission.enforcement === 'off') return;
         const state = (connection.context as StateCarrier)?.[FOLDER_SYNC_SOCKET_STATE];
         const evidence: FolderSyncConnectionEvidence =

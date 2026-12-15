@@ -4,6 +4,7 @@ import {
   isExternalHref,
 } from '@inkeep/openknowledge-core/utils/link-targets';
 import { decodeHrefAnchor } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
+import { resolveName } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/core';
 import { posToDOMRect } from '@tiptap/core';
@@ -44,7 +45,8 @@ import {
   writeCreatedPageHash,
 } from '../../lib/create-page';
 import { hashFromDocPath } from '../../lib/doc-hash';
-import { normalizeDocNameInput } from '../../lib/doc-paths';
+import { normalizeDocPathInput } from '../../lib/doc-paths';
+import { pageLabelOf } from '../../lib/listed-entry';
 import { cn } from '../../lib/utils';
 import { editorOpensFileUrlLinks, opensFileUrlLink } from '../file-url-link-click';
 import {
@@ -65,7 +67,7 @@ import { consumePendingLinkEdit } from './link-edit-autoopen';
 import { isResolvedAssetHref } from './link-resolution';
 import { getCurrentMarkInfo } from './mark-interaction-bridge';
 import { useHeadings } from './use-headings';
-import { isResolvedWikiLinkTarget } from './wiki-link-helpers';
+import { isResolvedWikiLinkTarget, resolveWikiLinkTargetDocName } from './wiki-link-helpers';
 
 export type MarkdownLinkEditMode = 'doc' | 'anchor' | 'external';
 
@@ -132,7 +134,7 @@ function EditMarkdownLinkDialog({
     const classified = classifyCurrentMarkdownHref(href);
     setEditMode(getInitialMarkdownLinkEditMode(classified));
     if (classified?.kind === 'doc') {
-      setEditTarget(classified.docName);
+      setEditTarget(resolveName(pages, classified.docName) ?? classified.docName);
       setEditAnchor(classified.anchor ?? '');
       return;
     }
@@ -143,19 +145,20 @@ function EditMarkdownLinkDialog({
     }
     setEditTarget(classified?.kind === 'external' ? classified.url : href);
     setEditAnchor('');
-  }, [open, href, text]);
+  }, [open, href, text, pages]);
 
-  const docTarget = normalizeDocNameInput(editTarget);
+  const docTarget = normalizeDocPathInput(editTarget);
+  const targetPath = resolveWikiLinkTargetDocName(docTarget, pages) ?? docTarget;
   const docTargetMode = editMode === 'doc';
   const resolvedDocTarget = docTargetMode && isResolvedWikiLinkTarget(docTarget, pages);
-  const headings = useHeadings(docTarget, resolvedDocTarget && open);
+  const headings = useHeadings(targetPath, resolvedDocTarget && open);
   const showHeadings = !!headings?.length;
 
   function handleSave() {
     const trimmedTarget = editTarget.trim();
     if (!trimmedTarget) return;
     const nextHref = docTargetMode
-      ? buildCurrentRelativeMarkdownHref(docTarget, editAnchor.trim() || null)
+      ? buildCurrentRelativeMarkdownHref(targetPath, editAnchor.trim() || null)
       : trimmedTarget;
     const labelChanged = editLabel.trim() !== labelSnapshotRef.current.trim();
     onSave(nextHref, editLabel, labelChanged);
@@ -341,7 +344,7 @@ export function InternalLinkPropPanel({
   const readOnly = !useDocumentAccess().canEdit;
   const hold = useWriteHoldNotice('edit');
   const fileLink = useFileLinkAccess(
-    target?.kind === 'doc' && !namesTrackedFile ? [target.docName] : null,
+    target?.kind === 'doc' && !namesTrackedFile ? { form: 'markdown', text: href } : null,
   );
   const docPreview = useInternalDocPreview({
     docName:
@@ -431,14 +434,14 @@ export function InternalLinkPropPanel({
 
   const displayHref =
     target?.kind === 'doc'
-      ? `${target.docName}${target.anchor ? `#${target.anchor}` : ''}`
+      ? `${pageLabelOf(target.docName)}${target.anchor ? `#${target.anchor}` : ''}`
       : target?.kind === 'anchor'
         ? `#${target.anchor}`
         : target?.kind === 'external'
           ? target.url
           : href;
 
-  function updateMissingLinkHref(docName: string) {
+  function updateMissingLinkHref(path: string) {
     const live = getCurrentMarkInfo(editor.state, nodeId);
     if (!live) return;
     editor
@@ -447,7 +450,7 @@ export function InternalLinkPropPanel({
       .extendMarkRange('link')
       .updateAttributes('link', {
         href: buildCurrentRelativeMarkdownHref(
-          docName,
+          path,
           target?.kind === 'doc' ? (target.anchor ?? null) : null,
         ),
       })
@@ -557,14 +560,12 @@ export function InternalLinkPropPanel({
 
   const linkHref =
     target?.kind === 'doc' && fileLink?.kind === 'open'
-      ? fileLink.path === null
-        ? null
-        : routeHref(
-            hashFromDocPath(
-              fileLink.path,
-              target.anchor === null ? null : decodeHrefAnchor(target.anchor),
-            ),
-          )
+      ? routeHref(
+          hashFromDocPath(
+            fileLink.path,
+            target.anchor === null ? null : decodeHrefAnchor(target.anchor),
+          ),
+        )
       : target?.kind === 'doc'
         ? hrefOfRoute(
             toMarkdownTargetHashHref({
@@ -616,9 +617,9 @@ export function InternalLinkPropPanel({
     try {
       await createPageFromSeedAndUpdate(missingCreateSeed, {
         addPage,
-        onCreated(docName, requestedPath) {
-          updateMissingLinkHref(docName);
-          writeCreatedPageHash(docName, requestedPath, createStartedInScopeGeneration);
+        onCreated(path) {
+          updateMissingLinkHref(path);
+          writeCreatedPageHash(path, createStartedInScopeGeneration);
           onClose();
         },
       });

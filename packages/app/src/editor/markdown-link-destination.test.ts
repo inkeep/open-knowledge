@@ -9,7 +9,7 @@ afterEach(() => {
 
 function addressOf(href: string): string | null {
   const cache = getPageListCache();
-  const destination = resolveMarkdownLink({ href, docName: 'notes/index', cache });
+  const destination = resolveMarkdownLink({ href, docName: 'notes/index.md', cache });
   if (destination === null || destination.kind === 'external' || destination.kind === 'section')
     throw new Error(`${href} is not an in-app link`);
   return markdownLinkAddress(destination, cache);
@@ -20,17 +20,10 @@ describe('the address of a Markdown link to a page that does not exist yet', () 
     ['./plan.mdx', '#/notes/plan.mdx'],
     ['./plan.md#goals', '#/notes/plan.md#goals'],
     ['./plan', '#/notes/plan.md'],
+    ['./plan.mdx', '#/notes/plan.mdx'],
   ])('%s keeps the path it names, at %s', (href, address) => {
-    publishListedDocuments({ 'notes/index': 'notes/index.md' });
+    publishListedDocuments(['notes/index.md']);
 
     expect(addressOf(href)).toBe(address);
-  });
-});
-
-describe('the address of a Markdown link to a page the listing does not name yet', () => {
-  test('is left out rather than guessed', () => {
-    publishListedDocuments({ 'notes/index': 'notes/index.md' }, { pending: ['notes/renamed'] });
-
-    expect(addressOf('./renamed.mdx')).toBe(null);
   });
 });

@@ -55,13 +55,11 @@ describe('extensionless text files on the local host', () => {
   test('README.md, LICENSE.md and Makefile.md stay bridged pages listed under their file names', async () => {
     const rows = await characterizeLocalHost(PAGE_FOLDER);
     for (const path of PAGES.keys()) {
-      const docName = path.slice(0, -'.md'.length);
       expect(rows.find((row) => row.path === path)).toMatchObject({
         route: 'document',
-        docName,
-        suffix: '.md',
+        docName: path,
         markdownBridged: true,
-        opensAs: { kind: 'document', docName, editor: 'markdown' },
+        opensAs: { kind: 'document', docName: path, editor: 'markdown' },
       });
     }
     await withHarnessLocalHost(PAGE_FOLDER, async (probe) => {
@@ -72,7 +70,7 @@ describe('extensionless text files on the local host', () => {
 
   test('a LICENSE page opened before it exists keeps the Markdown bridge', async () => {
     await withHarnessLocalHost(PAGE_FOLDER, async (probe) => {
-      const client = await createTestClient(probe.port, 'drafts/LICENSE', {
+      const client = await createTestClient(probe.port, 'drafts/LICENSE.md', {
         createOnStoreBacked: false,
       });
       try {
@@ -95,10 +93,10 @@ describe('extensionless text files on the local host', () => {
       });
       expect(response.status, await response.text()).toBeLessThan(300);
       const registry = probe.server.localBrain.storage.docRegistry;
-      const id = registry.idForName('docs/README');
+      const id = registry.idForPath('docs/README.md');
       expect(id === undefined ? undefined : registry.pathForId(id)).toBe('docs/README.md');
       const connection =
-        await probe.server.serverInstance.hocuspocus.openDirectConnection('docs/README');
+        await probe.server.serverInstance.hocuspocus.openDirectConnection('docs/README.md');
       try {
         const document = connection.document;
         if (document === null) throw new Error('docs/README did not load');
@@ -111,7 +109,7 @@ describe('extensionless text files on the local host', () => {
       }
       const listing = await readBrainListing(probe.port, { recursive: true });
       const created = toFileEntries(listing.items).find(
-        (entry) => isDocumentEntry(entry) && entry.docName === 'docs/README',
+        (entry) => isDocumentEntry(entry) && entry.docName === 'docs/README.md',
       );
       expect(created === undefined ? undefined : fileEntryToTreePath(created)).toBe(
         'docs/README.md',

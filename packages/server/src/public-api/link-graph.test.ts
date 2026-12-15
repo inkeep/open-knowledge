@@ -1,6 +1,11 @@
-import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import {
+  BrainActionDeniedError,
+  createPublicApiClient,
+} from '@inkeep/openknowledge-core/public-api';
 import { LINK_GRAPH_MAX_NODES } from '@inkeep/openknowledge-core/schemas/api';
 import { describe, expect, test, vi } from 'vitest';
+import type { DocumentRequestAccess } from '../brain-action-authority.ts';
 import { BrainOpenRefusal } from '../brain-open-refusal.ts';
 import { asCli } from '../connection-type.test-helper.ts';
 import {
@@ -15,11 +20,11 @@ import { parseDocId } from '../storage/doc-id.ts';
 import { createBrainLinkGraphPublicApi } from './link-graph.ts';
 
 const ORIGIN = 'https://project.example';
-const PAGES: Record<string, string> = {
-  'guides/setup.md': 'guides/setup',
-  'alpha.md': 'alpha',
-  'beta.md': 'beta',
-};
+const PAGES = [
+  storedDocumentPath('guides/setup.md'),
+  storedDocumentPath('alpha.md'),
+  storedDocumentPath('beta.md'),
+];
 const NO_BACKLINKS = { items: [], unindexedDocuments: [], unindexedDocumentCount: 0 };
 const NO_BACKLINKS_PAGE = { ...NO_BACKLINKS, nextCursor: null };
 
@@ -42,9 +47,28 @@ function reads(overrides: Partial<LinkGraphReads> = {}): LinkGraphReads {
   });
 }
 
-function fixture(links: LinkGraphReads | undefined) {
+const idOf = (path: string) => parseDocId(`/project/${path}`);
+
+function fileGuestOf(...shared: string[]): DocumentRequestAccess {
+  const granted = new Set<string>(shared.map(idOf));
+  return {
+    scope: 'documents',
+    grantedDocumentIds: granted,
+    documentAccess: {
+      assertRequestCurrent() {},
+      requireDocument: async (documentId, permission) => {
+        if (!granted.has(documentId))
+          throw new BrainActionDeniedError('permission', { permission });
+        return { documentId, assertCurrent() {} };
+      },
+    },
+  };
+}
+
+function fixture(links: LinkGraphReads | undefined, resourceAccess?: DocumentRequestAccess) {
   const authorize = vi.fn(async () => ({
     outcome: 'resolved' as const,
+    ...(resourceAccess === undefined ? {} : { resourceAccess, untypedReads: true as const }),
     context: { workspaceId: 'local', actor: { kind: 'principal' as const, id: 'local' } },
   }));
   const handler = createBrainLinkGraphPublicApi({
@@ -52,12 +76,13 @@ function fixture(links: LinkGraphReads | undefined) {
     links,
     registry: {
       resolvePath: (path) => {
-        const name = PAGES[path];
-        return name === undefined
+        const page = PAGES.find((candidate) => candidate === path);
+        return page === undefined
           ? { ok: false, reason: 'not-found' }
-          : { ok: true, id: parseDocId(`/project/${path}`), name };
+          : { ok: true, id: idOf(page), path: page };
       },
-      pathForId: (id) => Object.keys(PAGES).find((path) => parseDocId(`/project/${path}`) === id),
+      pathForId: (id) => PAGES.find((path) => idOf(path) === id),
+      idForPath: (path) => (PAGES.includes(path) ? idOf(path) : undefined),
     },
     authorize,
   });
@@ -123,19 +148,19 @@ describe('brain link and tag public API', () => {
     });
     await api.brains.tags.documents.list({ brainId: projectId, name: 'guides/setup' });
 
-    expect(links.backlinks).toHaveBeenCalledWith('beta');
-    expect(links.backlinkCounts).toHaveBeenCalledWith(['alpha', 'beta']);
-    expect(links.forwardLinks).toHaveBeenCalledWith('alpha', { assets: true });
+    expect(links.backlinks).toHaveBeenCalledWith('beta.md');
+    expect(links.backlinkCounts).toHaveBeenCalledWith(['alpha.md', 'beta.md']);
+    expect(links.forwardLinks).toHaveBeenCalledWith('alpha.md', { assets: true });
     expect(links.graph).toHaveBeenCalledWith(
-      expect.objectContaining({ docName: 'alpha', degrees: 2 }),
+      expect.objectContaining({ docName: 'alpha.md', degrees: 2 }),
     );
-    expect(links.deadLinks).toHaveBeenCalledWith(['alpha']);
+    expect(links.deadLinks).toHaveBeenCalledWith(['alpha.md']);
     expect(links.orphans).toHaveBeenCalledWith('both');
     expect(links.hubs).toHaveBeenCalledWith(51, undefined);
     expect(links.taggedDocuments).toHaveBeenCalledWith('guides/setup');
   });
 
-  test('a page named by its file path is read under its document name', async () => {
+  test('a page named by its file path is read under that full path', async () => {
     const links = reads();
     const { api } = fixture(links);
     const projectId = 'local';
@@ -151,9 +176,9 @@ describe('brain link and tag public API', () => {
       query: {},
       body: { sourcePaths: ['guides/setup.md'] },
     });
-    expect(links.backlinks).toHaveBeenCalledWith('guides/setup');
-    expect(links.forwardLinks).toHaveBeenCalledWith('guides/setup', { assets: true });
-    expect(links.deadLinks).toHaveBeenCalledWith(['guides/setup']);
+    expect(links.backlinks).toHaveBeenCalledWith('guides/setup.md');
+    expect(links.forwardLinks).toHaveBeenCalledWith('guides/setup.md', { assets: true });
+    expect(links.deadLinks).toHaveBeenCalledWith(['guides/setup.md']);
   });
 
   test('backlink counts leave out a path that names no live document', async () => {
@@ -166,7 +191,7 @@ describe('brain link and tag public API', () => {
         paths: ['alpha.md', 'missing.md', 'guides/setup'],
       }),
     ).toEqual({ counts: { 'alpha.md': 1 } });
-    expect(links.backlinkCounts).toHaveBeenCalledWith(['alpha']);
+    expect(links.backlinkCounts).toHaveBeenCalledWith(['alpha.md']);
   });
 
   test('an empty dead-link selection is forwarded as empty, not as the whole brain', async () => {
@@ -310,6 +335,124 @@ describe('brain link and tag public API', () => {
     expect(graph.nodes).toHaveLength(LINK_GRAPH_MAX_NODES);
     expect(graph.links).toEqual([{ from: 'doc-0', to: 'doc-1' }]);
     expect(graph.truncated).toBe(true);
+  });
+
+  describe('for a guest a file was shared with', () => {
+    const linked = {
+      items: [
+        {
+          kind: 'document',
+          target: 'beta.md',
+          id: idOf('beta.md'),
+          path: 'beta.md',
+          title: 'Beta',
+          anchor: null,
+          sourceLinks: [{ form: 'wiki', text: 'beta' }],
+        },
+        { kind: 'folder', target: 'guides', path: 'guides' },
+        {
+          kind: 'document',
+          target: 'guides/setup.md',
+          id: idOf('guides/setup.md'),
+          path: 'guides/setup.md',
+          title: 'Setup',
+          anchor: null,
+          sourceLinks: [{ form: 'wiki', text: 'setup' }],
+        },
+        { kind: 'missing_document', target: 'nowhere', anchor: null },
+        { kind: 'external', url: 'https://example.com/', title: 'Example' },
+      ],
+      assets: [
+        {
+          kind: 'missing',
+          target: 'secret.png',
+          reason: 'no_such_asset',
+          references: [{ role: 'image', line: 0, column: 0 }],
+        },
+      ],
+    } satisfies Awaited<ReturnType<LinkGraphReads['forwardLinks']>>;
+
+    test('the links of the shared page list only pages shared with the guest and external links', async () => {
+      const links = reads({ forwardLinks: vi.fn(async () => linked) });
+      const { api } = fixture(links, fileGuestOf('alpha.md', 'beta.md'));
+
+      expect(
+        await api.brains.links.forward.list({
+          brainId: 'local',
+          path: 'alpha.md',
+          includeSourceLinks: true,
+          includeTotalCount: true,
+        }),
+      ).toEqual({
+        items: [linked.items[0], linked.items[4]],
+        nextCursor: null,
+        totalCount: 2,
+      });
+      expect(links.forwardLinks).toHaveBeenCalledWith('alpha.md', {
+        assets: false,
+        references: true,
+      });
+    });
+
+    test('a member reading the same page still gets every link and its assets', async () => {
+      const links = reads({ forwardLinks: vi.fn(async () => linked) });
+      const { api } = fixture(links);
+
+      expect(await api.brains.links.forward.list({ brainId: 'local', path: 'alpha.md' })).toEqual({
+        ...linked,
+        nextCursor: null,
+      });
+    });
+
+    test('a caller who reads the page through a share of it, without the brain, gets only its external links', async () => {
+      const links = reads({ forwardLinks: vi.fn(async () => linked) });
+      const { documentAccess } = fileGuestOf('alpha.md', 'beta.md');
+      const { api } = fixture(links, { scope: 'project', documentAccess });
+
+      expect(await api.brains.links.forward.list({ brainId: 'local', path: 'alpha.md' })).toEqual({
+        items: [linked.items[4]],
+        nextCursor: null,
+      });
+      expect(links.forwardLinks).toHaveBeenCalledWith('alpha.md', {
+        assets: false,
+      });
+    });
+
+    test('the links of a page not shared with the guest answer as for a path no page holds', async () => {
+      const links = reads({ forwardLinks: vi.fn(async () => linked) });
+      const { handler } = fixture(links, fileGuestOf('alpha.md'));
+      const answer = async (path: string) => {
+        const response = await handler(
+          new Request(
+            `${ORIGIN}/v1/brains/local/links/forward?${new URLSearchParams({ path })}`,
+            asCli(),
+          ),
+        );
+        return { status: response.status, body: await response.json() };
+      };
+
+      const hidden = await answer('beta.md');
+      expect(hidden.status).toBe(404);
+      expect(hidden).toEqual(await answer('nowhere.md'));
+      expect(links.forwardLinks).not.toHaveBeenCalled();
+    });
+
+    test('every other link and tag read stays closed', async () => {
+      const links = reads();
+      const { api } = fixture(links, fileGuestOf('alpha.md'));
+
+      await expect(
+        api.brains.links.backlinks.list({ brainId: 'local', path: 'alpha.md' }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(
+        api.brains.links.graph.get({ brainId: 'local', path: 'alpha.md', degrees: 1 }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(api.brains.tags.list({ brainId: 'local' })).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+      expect(links.backlinks).not.toHaveBeenCalled();
+      expect(links.graph).not.toHaveBeenCalled();
+    });
   });
 
   test('a document in another brain is not found', async () => {

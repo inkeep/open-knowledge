@@ -106,24 +106,25 @@ describe('daemon crash recovery under a real SIGKILL', () => {
     'a SIGKILLed daemon restarts without loss or duplication (delayed peer %s)',
     async (delayed) => {
       const doc = newDocName('crash');
+      const path = `${doc}.md`;
       const initial = '# Crash\n\nseed body\n';
-      writeFileSync(join(server.contentDir, `${doc}.md`), initial, 'utf-8');
+      writeFileSync(join(server.contentDir, path), initial, 'utf-8');
 
-      const client = await createTestClient(server.port, doc, {
+      const client = await createTestClient(server.port, path, {
         skipInvariantWatcher: true,
         syncControl: delayed,
       });
       clients.push(client);
 
       const first = await spawnDaemon(doc);
-      await pollUntil(() => fileText(`${doc}.md`) === initial, 40_000);
+      await pollUntil(() => fileText(path) === initial, 40_000);
 
       const fromDisk = '# Crash\n\nedited on disk before the kill\n';
       if (delayed) client.pauseSync();
-      writeFileSync(join(folder, `${doc}.md`), fromDisk, 'utf-8');
+      writeFileSync(join(folder, path), fromDisk, 'utf-8');
       let releaseScheduled = false;
       await pollUntil(() => {
-        const serverCaughtUp = serverText(doc) === fromDisk;
+        const serverCaughtUp = serverText(path) === fromDisk;
         if (delayed && serverCaughtUp && !releaseScheduled) {
           releaseScheduled = true;
           setTimeout(() => client.resumeSync(), 150);
@@ -131,14 +132,14 @@ describe('daemon crash recovery under a real SIGKILL', () => {
         return serverCaughtUp && client.ytext.toString() === fromDisk;
       }, 40_000).catch((cause: unknown) => {
         throw new Error(
-          `Disk edit did not settle before the peer edit: server=${serverText(doc) === fromDisk}, peer=${client.ytext.toString() === fromDisk}`,
+          `Disk edit did not settle before the peer edit: server=${serverText(path) === fromDisk}, peer=${client.ytext.toString() === fromDisk}`,
           { cause },
         );
       });
 
       const converged = '# Crash\n\nfinal converged content\n';
       editServer(client, converged);
-      await pollUntil(() => fileText(`${doc}.md`) === converged, 40_000);
+      await pollUntil(() => fileText(path) === converged, 40_000);
 
       const lockPath = folderLockPath(folder, stateDir);
       expect(existsSync(lockPath)).toBe(true);
@@ -147,21 +148,15 @@ describe('daemon crash recovery under a real SIGKILL', () => {
       expect(existsSync(lockPath)).toBe(true);
 
       const second = await spawnDaemon(doc);
-      await pollUntil(
-        () => fileText(`${doc}.md`) === converged && serverText(doc) === converged,
-        20_000,
-      );
-      expect(fileText(`${doc}.md`)).toBe(converged);
-      expect(serverText(doc)).toBe(converged);
+      await pollUntil(() => fileText(path) === converged && serverText(path) === converged, 20_000);
+      expect(fileText(path)).toBe(converged);
+      expect(serverText(path)).toBe(converged);
 
       await sigkill(second);
       await spawnDaemon(doc);
-      await pollUntil(
-        () => fileText(`${doc}.md`) === converged && serverText(doc) === converged,
-        20_000,
-      );
-      expect(fileText(`${doc}.md`)).toBe(converged);
-      expect(serverText(doc)).toBe(converged);
+      await pollUntil(() => fileText(path) === converged && serverText(path) === converged, 20_000);
+      expect(fileText(path)).toBe(converged);
+      expect(serverText(path)).toBe(converged);
     },
     120_000,
   );

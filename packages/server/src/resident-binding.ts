@@ -1,5 +1,6 @@
 import type { beforeSyncPayload, Document, Hocuspocus } from '@hocuspocus/server';
 import { COLLABORATION_REJECTION } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { DocumentClosingError } from './agent-sessions.ts';
 import { HocuspocusAuthRejection } from './auth-token-schema.ts';
 import { BrainOperationError } from './brain-operation-error.ts';
@@ -7,11 +8,11 @@ import { documentSettlingProblem } from './brain-responses.ts';
 import { isSystemDoc } from './cc1-broadcast.ts';
 import { refuseForeignFrame, refuseStaleResidentFrame } from './doc-lineage-guard.ts';
 import { DocumentAdmissionRefusedError } from './document-admission.ts';
+import { documentPathOfRoom } from './room-name.ts';
 import { isForeignLineageRefusal } from './storage/first-edit-pages.ts';
 import {
   assertNeverResidentBinding,
   type CollaborationPersistence,
-  type DocName,
   type ResidentLifetimes,
   StaleResidentEditError,
 } from './storage/providers.ts';
@@ -20,7 +21,7 @@ export function residentAttachable(
   hocuspocus: Pick<Hocuspocus, 'documents'>,
   lifetimes: Pick<ResidentLifetimes, 'binding'>,
   document: Document,
-  name: DocName,
+  name: string,
 ): boolean {
   if (document.isDestroyed || hocuspocus.documents.get(name) !== document) return false;
   const binding = lifetimes.binding(document, name);
@@ -41,7 +42,7 @@ export type ResidentReadSelection = 'resident' | 'stored' | 'unavailable';
 export function residentReadSelection(
   lifetimes: Pick<ResidentLifetimes, 'binding'> | undefined,
   document: Document,
-  name: DocName,
+  name: DocumentPath,
   registered: boolean,
 ): ResidentReadSelection {
   if (lifetimes === undefined) return 'resident';
@@ -62,7 +63,7 @@ export function residentReadSelection(
 
 export function endedResident(
   lifetimes: Pick<ResidentLifetimes, 'binding' | 'isRetired'>,
-): (document: Document, name: DocName) => boolean {
+): (document: Document, name: DocumentPath) => boolean {
   return (document, name) => {
     if (lifetimes.isRetired(document)) return true;
     const binding = lifetimes.binding(document, name);
@@ -82,8 +83,8 @@ export function endedResident(
 export function residentAdmission(
   hocuspocus: Pick<Hocuspocus, 'documents'>,
   lifetimes: Pick<ResidentLifetimes, 'binding'>,
-  isHostOwned: (name: DocName) => boolean,
-): (document: Document, name: DocName) => boolean {
+  isHostOwned: (name: string) => boolean,
+): (document: Document, name: string) => boolean {
   return (document, name) =>
     isSystemDoc(name) ||
     isHostOwned(name) ||
@@ -93,12 +94,16 @@ export function residentAdmission(
 export function bindResidentDocuments(
   hocuspocus: Hocuspocus,
   lifetimes: Pick<ResidentLifetimes, 'binding'>,
-  isHostOwned: (name: DocName) => boolean,
-  published?: (name: DocName) => boolean,
-): (document: Document, name: DocName) => boolean {
+  isHostOwned: (name: string) => boolean,
+  published?: (path: DocumentPath) => boolean,
+): (document: Document, name: string) => boolean {
   const admits = residentAdmission(hocuspocus, lifetimes, isHostOwned);
-  const binds = (document: Document, name: DocName) =>
-    (published === undefined || published(name)) && admits(document, name);
+  const binds = (document: Document, name: string) => {
+    const path = documentPathOfRoom(name);
+    return (
+      (published === undefined || path === undefined || published(path)) && admits(document, name)
+    );
+  };
   hocuspocus.configuration.bindDocument = ({ document, documentName, transport }) => {
     if (binds(document, documentName)) return;
     if (transport === 'direct') throw new DocumentClosingError(documentName);

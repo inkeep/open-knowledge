@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type OperationTracing,
   withOperationTracing,
@@ -74,7 +76,7 @@ function seal(doc: SealDoc, options: { archive?: ArchiveStore; encode?: () => ne
   });
 }
 
-async function sealedWithKeyframe(name: string): Promise<SealDoc> {
+async function sealedWithKeyframe(name: DocumentPath): Promise<SealDoc> {
   const doc = await createSealDoc(fixture, name);
   await appendEdit(fixture, doc, (source) => source.getText('source').insert(0, 'old content'), {
     at,
@@ -100,7 +102,7 @@ function prune(doc: SealDoc, mode: 'prune' | 'dry-run', archive: ArchiveStore = 
 }
 
 test('seal exports its outcome and work sizes without document content', async () => {
-  const doc = await createSealDoc(fixture, 'private-document');
+  const doc = await createSealDoc(fixture, storedDocumentPath('private-document.md'));
   try {
     await appendEdit(
       fixture,
@@ -131,7 +133,7 @@ test('seal exports its outcome and work sizes without document content', async (
 test.each(['prune', 'dry-run'] as const)(
   'prune exports its %s outcome, mode and work sizes',
   async (mode) => {
-    const doc = await sealedWithKeyframe('prune-trace');
+    const doc = await sealedWithKeyframe(storedDocumentPath('prune-trace.md'));
     try {
       const { spans, tracing } = recorder();
       const result = await withOperationTracing(tracing, () => prune(doc, mode));
@@ -157,7 +159,7 @@ test.each(['prune', 'dry-run'] as const)(
 );
 
 test('a thrown encode error closes the seal span and preserves the original error', async () => {
-  const doc = await createSealDoc(fixture, 'failure-trace');
+  const doc = await createSealDoc(fixture, storedDocumentPath('failure-trace.md'));
   try {
     await appendEdit(fixture, doc, (source) => source.getText('source').insert(0, 'content'), {
       at,
@@ -184,7 +186,7 @@ test('a thrown encode error closes the seal span and preserves the original erro
 });
 
 test('an archive that cannot answer is a refused prune span', async () => {
-  const doc = await sealedWithKeyframe('unavailable-trace');
+  const doc = await sealedWithKeyframe(storedDocumentPath('unavailable-trace.md'));
   try {
     const { spans, tracing } = recorder();
     const result = await withOperationTracing(tracing, () =>
@@ -228,7 +230,7 @@ test('idle maintenance passes still expose scheduling duration', async () => {
 });
 
 test('a seal pass the archive answers unavailable is a refused pass span', async () => {
-  const doc = await createSealDoc(fixture, 'backed-off-pass');
+  const doc = await createSealDoc(fixture, storedDocumentPath('backed-off-pass.md'));
   try {
     await appendEdit(fixture, doc, (source) => source.getText('source').insert(0, 'content'), {
       at,

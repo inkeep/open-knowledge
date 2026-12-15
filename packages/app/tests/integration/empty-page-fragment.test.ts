@@ -29,12 +29,12 @@ afterAll(async () => {
 });
 
 async function newPage(prefix: string): Promise<string> {
-  const docName = `${prefix}-${crypto.randomUUID()}`;
+  const docName = `${prefix}-${crypto.randomUUID()}.md`;
   return docName;
 }
 
 function onDisk(docName: string): string | null {
-  const path = join(server.contentDir, `${docName}.md`);
+  const path = join(server.contentDir, docName);
   return existsSync(path) ? readFileSync(path, 'utf8') : null;
 }
 
@@ -145,7 +145,7 @@ describe('a view opened on a page before the page is created', () => {
   }
 
   test('opens empty and writes nothing while the page is missing, and a view opened after an empty create shows one paragraph', async () => {
-    const docName = `empty-late-${crypto.randomUUID()}`;
+    const docName = `empty-late-${crypto.randomUUID()}.md`;
     const early = new Y.Doc();
     const missing = openView(docName, early);
     try {
@@ -158,7 +158,7 @@ describe('a view opened on a page before the page is created', () => {
     }
     await unloadDocument(server, docName, { whenLoaded: true });
 
-    await createDocument(server, `${docName}.md`);
+    await createDocument(server, docName);
     const late = new Y.Doc();
     const created = openView(docName, late);
     try {
@@ -211,7 +211,7 @@ describe('a file written outside the app into a page nobody has typed in', () =>
     const editor = await createTestClient(server.port, docName);
     try {
       expect(blocks(editor)).toEqual(['<paragraph></paragraph>']);
-      writeFileSync(join(server.contentDir, `${docName}.md`), 'Written outside.\n');
+      writeFileSync(join(server.contentDir, docName), 'Written outside.\n');
       await pollUntil(
         () => editor.ytext.toString() === 'Written outside.\n',
         30_000,

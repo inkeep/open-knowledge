@@ -1,27 +1,20 @@
 import type { beforeSyncPayload } from '@hocuspocus/server';
 import { isManagedArtifactDocName, isReservedBrainStatePath } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { BrainActionAuthority } from '../brain-action-authority.ts';
-import {
-  type DocumentKindFacts,
-  isEditableTextDoc,
-  isExcalidrawDoc,
-  isManagedArtifactDoc,
-  isMermaidDoc,
-  isSystemDoc,
-} from '../cc1-broadcast.ts';
+import { isManagedArtifactDoc, isSystemDoc } from '../cc1-broadcast.ts';
 import type { ContentFilter } from '../content-filter.ts';
 import { isSupportedDocFile } from '../doc-extensions.ts';
 import { namesDocumentLineage } from '../doc-lineage-guard.ts';
 import type { RuntimeLogger } from '../runtime-logger.ts';
 import {
   type DocCreateRefusal,
-  type DocName,
   type SocketEditWriter,
   UnregisteredDocumentEditError,
 } from './providers.ts';
 
 export interface FirstEdit {
-  readonly documentName: DocName;
+  readonly documentName: DocumentPath;
   readonly writer: SocketEditWriter;
   readonly connection?: object;
   readonly authority?: BrainActionAuthority;
@@ -71,34 +64,26 @@ export function isFirstEditView(context: unknown): boolean {
 }
 
 export function reservedPageNameRefusal(
-  filePath: string,
-  docName: string,
+  path: string,
 ): 'reserved-name' | 'reserved-path' | undefined {
-  if (isSystemDoc(docName)) return 'reserved-name';
-  if (isReservedBrainStatePath(filePath) || isManagedArtifactDocName(docName))
-    return 'reserved-path';
+  if (isSystemDoc(path)) return 'reserved-name';
+  if (isReservedBrainStatePath(path) || isManagedArtifactDocName(path)) return 'reserved-path';
   return undefined;
 }
 
 export function pageInScope(
   filter: Pick<ContentFilter, 'isExcluded' | 'isDirExcluded'>,
-  docName: string,
+  path: DocumentPath,
 ): boolean {
-  if (filter.isExcluded(`${docName}.md`)) return false;
-  const segments = docName.split('/');
+  if (filter.isExcluded(path)) return false;
+  const segments = path.split('/');
   for (let depth = 1; depth < segments.length; depth++)
     if (filter.isDirExcluded(segments.slice(0, depth).join('/'))) return false;
   return true;
 }
 
-export function isPageDocumentName(docExtensions: DocumentKindFacts, name: string): boolean {
-  return !(
-    isManagedArtifactDoc(name) ||
-    isMermaidDoc(name) ||
-    isExcalidrawDoc(name) ||
-    isEditableTextDoc(docExtensions, name) ||
-    isSupportedDocFile(name)
-  );
+export function isPageDocumentName(name: string): boolean {
+  return isSupportedDocFile(name) && !isManagedArtifactDoc(name);
 }
 
 export function createPagesOnFirstEdit(
@@ -106,7 +91,7 @@ export function createPagesOnFirstEdit(
   createOnFirstEdit: (edit: FirstEdit) => Promise<FirstEditCreateResult>,
   log: Pick<RuntimeLogger, 'error' | 'warn'>,
 ): (payload: beforeSyncPayload) => Promise<unknown> {
-  const creating = new Map<DocName, Promise<FirstEditCreateResult>>();
+  const creating = new Map<DocumentPath, Promise<FirstEditCreateResult>>();
   const createOnce = (edit: FirstEdit): Promise<FirstEditCreateResult> => {
     let pending = creating.get(edit.documentName);
     if (!pending) {
@@ -124,7 +109,7 @@ export function createPagesOnFirstEdit(
     return pending;
   };
   const refuse = (
-    documentName: DocName,
+    documentName: DocumentPath,
     reason: FirstEditRefusal,
     error: UnregisteredDocumentEditError,
   ): never => {
@@ -140,7 +125,7 @@ export function createPagesOnFirstEdit(
         error.documentName !== payload.documentName
       )
         throw error;
-      const { documentName } = payload;
+      const { documentName } = error;
       if (payload.connection.readOnly) return refuse(documentName, 'read-only', error);
       if (namesDocumentLineage(payload.payload)) {
         foreignLineageRefusals.add(error);

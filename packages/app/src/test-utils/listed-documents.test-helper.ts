@@ -4,12 +4,10 @@ import { pageListRefreshInFlightAttempt, setPageListCache } from '@/editor/page-
 import { brainDirectoryScope } from '@/lib/brain-directory-scope';
 
 export function publishListedDocuments(
-  paths: Readonly<Record<string, string>>,
+  paths: readonly string[],
   options: { readonly authoritative?: boolean; readonly pending?: readonly string[] } = {},
 ): void {
-  const documentPaths = new Map(
-    Object.entries(paths).map(([docName, path]) => [docName, storedDocumentPath(path)] as const),
-  );
+  const documentPaths = new Map(paths.map((path) => [path, storedDocumentPath(path)] as const));
   const inFlight = pageListRefreshInFlightAttempt();
   setPageListCache(
     {

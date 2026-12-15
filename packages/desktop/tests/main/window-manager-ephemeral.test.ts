@@ -276,7 +276,7 @@ async function loneFileStartFailure(
     .createEphemeralWindow({
       canonicalFilePath: join(staged.contentDir, 'todo.md'),
       contentDir: staged.contentDir,
-      docName: 'todo',
+      documentPath: 'todo.md',
     })
     .then(
       () => {
@@ -297,7 +297,7 @@ describe('createEphemeralWindow', () => {
     const ctx = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     expect(env.createTempCalls).toEqual([PARENT]);
@@ -328,12 +328,12 @@ describe('createEphemeralWindow', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const second = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     expect(second).toBe(first);
@@ -367,12 +367,12 @@ describe('createEphemeralWindow', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: lowerPlan.canonicalFilePath,
       contentDir: lowerPlan.contentDir,
-      docName: lowerPlan.docName,
+      documentPath: lowerPlan.path,
     });
     const second = await wm.createEphemeralWindow({
       canonicalFilePath: upperPlan.canonicalFilePath,
       contentDir: upperPlan.contentDir,
-      docName: upperPlan.docName,
+      documentPath: upperPlan.path,
     });
 
     expect(second).toBe(first);
@@ -384,8 +384,16 @@ describe('createEphemeralWindow', () => {
   test('CONCURRENT `open-knowledge <samefile>` opens (TOCTOU) still dedup to one server + one temp dir', async () => {
     const wm = new WindowManager(env.deps);
     const [first, second] = await Promise.all([
-      wm.createEphemeralWindow({ canonicalFilePath: FILE, contentDir: PARENT, docName: 'todo' }),
-      wm.createEphemeralWindow({ canonicalFilePath: FILE, contentDir: PARENT, docName: 'todo' }),
+      wm.createEphemeralWindow({
+        canonicalFilePath: FILE,
+        contentDir: PARENT,
+        documentPath: 'todo.md',
+      }),
+      wm.createEphemeralWindow({
+        canonicalFilePath: FILE,
+        contentDir: PARENT,
+        documentPath: 'todo.md',
+      }),
     ]);
 
     expect(second).toBe(first);
@@ -396,7 +404,7 @@ describe('createEphemeralWindow', () => {
     const third = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     expect(third).toBe(first);
     expect(env.spawnCalls).toHaveLength(1);
@@ -407,7 +415,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     env.windows[0]?.fireClose();
@@ -429,7 +437,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await recordSingleFileSessionSettled(sessionDir, { warn: () => {} });
 
@@ -464,7 +472,7 @@ describe('createEphemeralWindow', () => {
       await wm.createEphemeralWindow({
         canonicalFilePath: FILE,
         contentDir: PARENT,
-        docName: 'todo',
+        documentPath: 'todo.md',
       });
 
       let elapsed = 0;
@@ -533,7 +541,11 @@ describe('createEphemeralWindow', () => {
     const wm = new WindowManager(env.deps);
 
     await expect(
-      wm.createEphemeralWindow({ canonicalFilePath: FILE, contentDir: PARENT, docName: 'todo' }),
+      wm.createEphemeralWindow({
+        canonicalFilePath: FILE,
+        contentDir: PARENT,
+        documentPath: 'todo.md',
+      }),
     ).rejects.toMatchObject({ kind: 'spawn-lock-timeout' });
 
     expect(existsSync(sessionDir)).toBe(true);
@@ -575,7 +587,7 @@ describe('createEphemeralWindow', () => {
     const opened = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     expect(await recordSingleFileSessionSettled(sessionDir, { warn: () => {} })).toBe(true);
     let elapsed = 0;
@@ -656,7 +668,7 @@ describe('createEphemeralWindow', () => {
       await wm.createEphemeralWindow({
         canonicalFilePath: FILE,
         contentDir: PARENT,
-        docName: 'todo',
+        documentPath: 'todo.md',
       });
       if (settled)
         expect(await recordSingleFileSessionSettled(sessionDir, { warn: () => {} })).toBe(true);
@@ -748,7 +760,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     expect(await recordSingleFileSessionSettled(sessionDir, { warn: () => {} })).toBe(true);
 
@@ -777,7 +789,11 @@ describe('createEphemeralWindow', () => {
     const wm = new WindowManager(env.deps);
 
     await expect(
-      wm.createEphemeralWindow({ canonicalFilePath: FILE, contentDir: PARENT, docName: 'todo' }),
+      wm.createEphemeralWindow({
+        canonicalFilePath: FILE,
+        contentDir: PARENT,
+        documentPath: 'todo.md',
+      }),
     ).rejects.toThrow(/did not bind a port/);
 
     expect(env.killCalls).toContainEqual({ pid: 42001, signal: 'SIGTERM' });
@@ -823,7 +839,7 @@ describe('createEphemeralWindow', () => {
       wm.createEphemeralWindow({
         canonicalFilePath: join(contentDir, 'todo.md'),
         contentDir,
-        docName: 'todo',
+        documentPath: 'todo.md',
       }),
     ).rejects.toMatchObject({
       kind: 'spawn-lock-timeout',
@@ -889,7 +905,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     expect(env.windows).toHaveLength(1);
@@ -911,7 +927,11 @@ describe('createEphemeralWindow', () => {
 
     const wm = new WindowManager(env.deps);
     const err = await wm
-      .createEphemeralWindow({ canonicalFilePath: FILE, contentDir: PARENT, docName: 'todo' })
+      .createEphemeralWindow({
+        canonicalFilePath: FILE,
+        contentDir: PARENT,
+        documentPath: 'todo.md',
+      })
       .then(
         () => null,
         (e: unknown) => e as Error,
@@ -931,7 +951,11 @@ describe('createEphemeralWindow', () => {
     const wm = new WindowManager(env.deps);
 
     await expect(
-      wm.createEphemeralWindow({ canonicalFilePath: FILE, contentDir: PARENT, docName: 'todo' }),
+      wm.createEphemeralWindow({
+        canonicalFilePath: FILE,
+        contentDir: PARENT,
+        documentPath: 'todo.md',
+      }),
     ).rejects.toThrow('spawn boom');
     expect(env.removedDirs).toEqual(['/tmp/ok-ephemeral-1']);
   });
@@ -947,7 +971,11 @@ describe('createEphemeralWindow', () => {
     const wm = new WindowManager(env.deps);
 
     await expect(
-      wm.createEphemeralWindow({ canonicalFilePath: FILE, contentDir: PARENT, docName: 'todo' }),
+      wm.createEphemeralWindow({
+        canonicalFilePath: FILE,
+        contentDir: PARENT,
+        documentPath: 'todo.md',
+      }),
     ).rejects.toThrow('renderer load boom');
 
     expect(env.killCalls).toContainEqual({ pid: 42001, signal: 'SIGTERM' });
@@ -977,7 +1005,7 @@ describe('createEphemeralWindow', () => {
     const pending = wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await vi.waitFor(() => {
       expect(releaseLoad).toBeDefined();
@@ -989,7 +1017,7 @@ describe('createEphemeralWindow', () => {
     expect(wm.getEphemeralIdentityForWindow(loading)).toEqual({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     releaseLoad?.();
@@ -1001,7 +1029,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     env.windows[0]?.fireClose();
@@ -1032,7 +1060,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     exit = { code: 1, signal: null };
 
@@ -1050,7 +1078,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     await wm.stopAllOwnedServers();
@@ -1064,7 +1092,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     wm.signalStopAllOwnedServers();
@@ -1077,7 +1105,11 @@ describe('createEphemeralWindow', () => {
     partial.deps.createEphemeralProjectDir = undefined;
     const wm = new WindowManager(partial.deps);
     await expect(
-      wm.createEphemeralWindow({ canonicalFilePath: FILE, contentDir: PARENT, docName: 'todo' }),
+      wm.createEphemeralWindow({
+        canonicalFilePath: FILE,
+        contentDir: PARENT,
+        documentPath: 'todo.md',
+      }),
     ).rejects.toThrow(/requires createEphemeralProjectDir/);
   });
 
@@ -1086,7 +1118,7 @@ describe('createEphemeralWindow', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     expect(env.spawnCalls).toHaveLength(1);
     const deadApiOrigin = first.apiOrigin;
@@ -1098,7 +1130,7 @@ describe('createEphemeralWindow', () => {
     const second = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
 
@@ -1114,12 +1146,12 @@ describe('createEphemeralWindow', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const second = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     expect(second).toBe(first);
     expect(env.spawnCalls).toHaveLength(1);
@@ -1133,7 +1165,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const window = env.windows[0];
     if (window === undefined) throw new Error('the lone file opened no window');
@@ -1143,7 +1175,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     expect(window.focus).toHaveBeenCalledOnce();
@@ -1156,7 +1188,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const window = env.windows[0];
     if (window === undefined) throw new Error('the lone file opened no window');
@@ -1166,7 +1198,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     expect(window.focus).toHaveBeenCalledOnce();
@@ -1179,7 +1211,7 @@ describe('createEphemeralWindow', () => {
     const ctx = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const pid = ctx.ephemeral?.server.pid as number;
     expect(wm.getWindowFor(FILE)).toBe(ctx);
@@ -1207,7 +1239,7 @@ describe('createEphemeralWindow', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     expect(env.spawnCalls).toHaveLength(1);
 
@@ -1220,7 +1252,7 @@ describe('createEphemeralWindow', () => {
     const second = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
     expect(env.spawnCalls).toHaveLength(2);
@@ -1232,7 +1264,7 @@ describe('createEphemeralWindow', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const lockDir = first.ephemeral?.lockDir as string;
     const realReader = env.deps.readServerLock as NonNullable<WindowManagerDeps['readServerLock']>;
@@ -1244,7 +1276,7 @@ describe('createEphemeralWindow', () => {
     const second = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
     expect(env.spawnCalls).toHaveLength(2);
@@ -1257,13 +1289,13 @@ describe('createEphemeralWindow', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     env.killServer(first.ephemeral?.server.pid as number);
     const second = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
     expect(second).not.toBe(first);
@@ -1283,7 +1315,7 @@ describe('createEphemeralWindow', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     env.windows[0]?.fireClose();
@@ -1303,13 +1335,13 @@ describe('createEphemeralWindow', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     env.killServer(first.ephemeral?.server.pid as number);
     const second = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
     expect(second).not.toBe(first);
@@ -1354,7 +1386,7 @@ describe('ephemeral keepalive lifecycle', () => {
     const ctx = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     expect(ka.calls).toHaveLength(1);
@@ -1382,7 +1414,7 @@ describe('ephemeral keepalive lifecycle', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     expect(keepalivesAtLoad).toEqual([1]);
@@ -1402,7 +1434,11 @@ describe('ephemeral keepalive lifecycle', () => {
     const wm = new WindowManager(env.deps);
 
     await expect(
-      wm.createEphemeralWindow({ canonicalFilePath: FILE, contentDir: PARENT, docName: 'todo' }),
+      wm.createEphemeralWindow({
+        canonicalFilePath: FILE,
+        contentDir: PARENT,
+        documentPath: 'todo.md',
+      }),
     ).rejects.toThrow('renderer load boom');
 
     expect(ka.calls).toHaveLength(1);
@@ -1416,7 +1452,7 @@ describe('ephemeral keepalive lifecycle', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     expect(ka.handles[0]?.closed).toBe(false);
 
@@ -1432,13 +1468,13 @@ describe('ephemeral keepalive lifecycle', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     env.killServer(first.ephemeral?.server.pid as number);
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
 
@@ -1452,7 +1488,7 @@ describe('ephemeral keepalive lifecycle', () => {
     await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     expect(env.windows).toHaveLength(1);
   });
@@ -1466,7 +1502,7 @@ describe('ephemeral keepalive lifecycle', () => {
     const ctx = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     expect(ka.handles[0]?.closed).toBe(false);
 
@@ -1485,7 +1521,7 @@ describe('ephemeral keepalive lifecycle', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     expect(ka.handles[0]?.closed).toBe(false);
 
@@ -1494,7 +1530,11 @@ describe('ephemeral keepalive lifecycle', () => {
       throw Object.assign(new Error('spawn boom'), { kind: 'spawn-error' });
     };
     await expect(
-      wm.createEphemeralWindow({ canonicalFilePath: FILE, contentDir: PARENT, docName: 'todo' }),
+      wm.createEphemeralWindow({
+        canonicalFilePath: FILE,
+        contentDir: PARENT,
+        documentPath: 'todo.md',
+      }),
     ).rejects.toThrow('spawn boom');
 
     expect(ka.handles[0]?.closed).toBe(true);
@@ -1519,7 +1559,7 @@ describe('restartEphemeralServer', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const deadPid = first.ephemeral?.server.pid as number;
     const deadOrigin = first.apiOrigin;
@@ -1547,7 +1587,7 @@ describe('restartEphemeralServer', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const livePid = first.ephemeral?.server.pid as number;
     const liveTempDir = first.ephemeral?.projectDir as string;
@@ -1573,7 +1613,7 @@ describe('restartEphemeralServer', () => {
     const orphan = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const orphanClose = vi.fn();
     (env.windows[0] as FakeWindow).close = orphanClose as unknown as FakeWindow['close'];
@@ -1582,7 +1622,7 @@ describe('restartEphemeralServer', () => {
     const live = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
     const livePid = live.ephemeral?.server.pid as number;
@@ -1607,7 +1647,7 @@ describe('restartEphemeralServer', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const firstClose = vi.fn();
     (env.windows[0] as FakeWindow).close = firstClose as unknown as FakeWindow['close'];
@@ -1616,7 +1656,7 @@ describe('restartEphemeralServer', () => {
     const second = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
     const secondClose = vi.fn();
@@ -1628,7 +1668,7 @@ describe('restartEphemeralServer', () => {
     const third = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
 
@@ -1644,14 +1684,14 @@ describe('restartEphemeralServer', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     env.killServer(first.ephemeral?.server.pid as number);
 
     const reopened = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
 
@@ -1670,13 +1710,13 @@ describe('restartEphemeralServer', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     env.killServer(first.ephemeral?.server.pid as number);
     const reopened = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await wait(20);
     expect(env.windows[0]?.isDestroyed()).toBe(true);
@@ -1704,7 +1744,7 @@ describe('restartEphemeralServer', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const identity = identityOf(wm, first.window);
     env.killServer(first.ephemeral?.server.pid as number);
@@ -1723,13 +1763,13 @@ describe('restartEphemeralServer', () => {
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
 
     expect(wm.getEphemeralIdentityForWindow(first.window)).toEqual({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const strangerWindow = makeWindow();
     expect(wm.getEphemeralIdentityForWindow(strangerWindow)).toBeUndefined();
@@ -1784,7 +1824,7 @@ describe('spawn-wait heartbeat (the contract the smoke stall bound relies on)', 
       await wm.createEphemeralWindow({
         canonicalFilePath: FILE,
         contentDir: PARENT,
-        docName: 'todo',
+        documentPath: 'todo.md',
       });
     } finally {
       Date.now = realNow;
@@ -1879,7 +1919,7 @@ describe('a file reopened or quit while its previous session is closing', () => 
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const oldPid = pidsOf(first);
 
@@ -1887,7 +1927,7 @@ describe('a file reopened or quit while its previous session is closing', () => 
     const reopened = wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await expect.poll(() => env.killCalls).toContainEqual({ pid: oldPid, signal: 'SIGTERM' });
     expect(env.spawnCalls).toHaveLength(1);
@@ -1905,7 +1945,7 @@ describe('a file reopened or quit while its previous session is closing', () => 
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const oldPid = pidsOf(first);
     const lockDir = first.ephemeral?.lockDir as string;
@@ -1918,7 +1958,7 @@ describe('a file reopened or quit while its previous session is closing', () => 
     const reopened = wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     await expect.poll(() => env.killCalls).toContainEqual({ pid: oldPid, signal: 'SIGTERM' });
     expect(env.spawnCalls).toHaveLength(1);
@@ -1935,7 +1975,7 @@ describe('a file reopened or quit while its previous session is closing', () => 
     const first = await wm.createEphemeralWindow({
       canonicalFilePath: FILE,
       contentDir: PARENT,
-      docName: 'todo',
+      documentPath: 'todo.md',
     });
     const oldPid = pidsOf(first);
     const sessionDir = first.ephemeral?.projectDir as string;

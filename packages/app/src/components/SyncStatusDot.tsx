@@ -50,7 +50,6 @@ import {
 } from '@/editor/recovery-failure';
 import { focusEditorWithin } from '@/editor/utils/focus-editor-within';
 import { useBrainSyncStatus } from '@/hooks/use-brain-sync-status';
-import { assetFileName } from '@/lib/asset-file-name';
 import { resolveStorageNamespace } from '@/lib/brain-capabilities';
 import { getBrainScopeSignal, registerBrainScopeReset } from '@/lib/brain-scope';
 import {
@@ -66,6 +65,7 @@ import {
   stayOnEveryLeaveRequest,
   useLeaveRequests,
 } from '@/lib/leave-requests';
+import { pageLabelOf, pageTitleOf } from '@/lib/listed-entry';
 import { messageContent, messageText } from '@/lib/named-message';
 import {
   type CreateAttempt,
@@ -106,7 +106,7 @@ const TONE_CLASS: Record<SyncTone, string> = {
 };
 
 function pageName(docName: string): string {
-  return escapeNameForDisplay(assetFileName(docName));
+  return escapeNameForDisplay(pageTitleOf(docName));
 }
 
 function createFailedTitle(attempt: CreateAttempt) {
@@ -461,12 +461,11 @@ function RecoveryCopies() {
   return (
     <ul className="flex w-full flex-col gap-2" data-testid="sync-status-recovery-copies">
       {shown.map((recovery) => {
-        const basename = assetFileName(recovery.docName);
+        const basename = pageTitleOf(recovery.docName);
         const sharedName = shown.some(
-          (other) =>
-            other.docName !== recovery.docName && assetFileName(other.docName) === basename,
+          (other) => other.docName !== recovery.docName && pageTitleOf(other.docName) === basename,
         );
-        const name = escapeNameForDisplay(sharedName ? recovery.docName : basename);
+        const name = escapeNameForDisplay(sharedName ? pageLabelOf(recovery.docName) : basename);
         return (
           <li key={recovery.id} className="flex flex-col gap-1">
             <span className="wrap-anywhere">
@@ -505,7 +504,7 @@ function PagesBeingCreated({ docNames, after }: { docNames: readonly string[]; a
       <ul className="mt-1 list-disc ps-4 text-popover-foreground">
         {docNames.map((docName) => (
           <li key={docName} className="break-words">
-            <EntityName>{assetFileName(docName)}</EntityName>
+            <EntityName>{pageTitleOf(docName)}</EntityName>
           </li>
         ))}
       </ul>
@@ -957,7 +956,7 @@ function StatusTitle({ status, brain }: { status: ShownSyncStatus; brain: SyncBr
       ? { docName: status.docName, message: createFailedTitle(status.attempt) }
       : namedStatusTitle(status);
   if (named !== undefined) {
-    const name = <EntityName>{assetFileName(named.docName)}</EntityName>;
+    const name = <EntityName>{pageTitleOf(named.docName)}</EntityName>;
     return (
       <LocalizedTrans id={named.message.id} message={named.message.message} values={{ name }} />
     );

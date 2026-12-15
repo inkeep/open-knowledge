@@ -24,7 +24,7 @@ describe.each([
     storeSession: /^api-caller-[\w-]{43}$/,
   },
 ])('a writer identified by $label', ({ writer, storeSession }) => {
-  const doc = `connection-writer-activity/${writer.agentId}`;
+  const doc = `connection-writer-activity/${writer.agentId}.md`;
   let connection: string;
 
   beforeAll(async () => {

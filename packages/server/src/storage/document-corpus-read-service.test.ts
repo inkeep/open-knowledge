@@ -1,18 +1,19 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import { createDocumentCorpusReadService } from './document-corpus-read-service.ts';
 import type { StoredHeadEntry } from './providers.ts';
 
 const PAGES: Record<string, string> = {
-  hero: '![logo](IMG/logo.png)\n',
-  gallery: '![a](img/a.png) ![b](img/b.png)\n',
-  credits: 'Images by the img team.\n',
-  plain: '# Nothing to link\n',
+  'hero.md': '![logo](IMG/logo.png)\n',
+  'gallery.md': '![a](img/a.png) ![b](img/b.png)\n',
+  'credits.md': 'Images by the img team.\n',
+  'plain.md': '# Nothing to link\n',
 };
 
 describe('bounded corpus reads over a provider without its own bounded readers', () => {
   function corpusOver(pages: Record<string, string>, duringRead?: () => void) {
     const heads: StoredHeadEntry[] = Object.entries(pages).map(([name, content]) => ({
-      name,
+      name: storedDocumentPath(name),
       content,
       changeKey: `stored-${name}`,
     }));
@@ -41,8 +42,12 @@ describe('bounded corpus reads over a provider without its own bounded readers',
     const result = await corpus.readStoredHeadsMentioning(['Img'], { limit: 3 });
 
     if (result.truncated) throw new Error('a read at the limit was truncated');
-    expect(result.heads.map((head) => head.name).sort()).toEqual(['credits', 'gallery', 'hero']);
-    expect(result.heads.find((head) => head.name === 'hero')?.content).toBe(PAGES.hero);
+    expect(result.heads.map((head) => head.name).sort()).toEqual([
+      'credits.md',
+      'gallery.md',
+      'hero.md',
+    ]);
+    expect(result.heads.find((head) => head.name === 'hero.md')?.content).toBe(PAGES['hero.md']);
   });
 
   test('more matching pages than the limit read as truncated', async () => {
@@ -59,7 +64,11 @@ describe('bounded corpus reads over a provider without its own bounded readers',
     const result = await corpus.readStoredHeadsMentioning(['img'], { limit: 3 });
 
     if (result.truncated) throw new Error('read at the limit was truncated');
-    expect(result.heads.map((head) => head.name).sort()).toEqual(['credits', 'gallery', 'hero']);
+    expect(result.heads.map((head) => head.name).sort()).toEqual([
+      'credits.md',
+      'gallery.md',
+      'hero.md',
+    ]);
   });
 
   test('pages mentioning any needle count once toward one limit across every needle', async () => {
@@ -76,9 +85,9 @@ describe('bounded corpus reads over a provider without its own bounded readers',
     const overlapping = await corpus.readStoredHeadsMentioning(['img', 'a.png'], { limit: 3 });
     if (overlapping.truncated) throw new Error('overlapping needles were truncated');
     expect(overlapping.heads.map((head) => head.name).sort()).toEqual([
-      'credits',
-      'gallery',
-      'hero',
+      'credits.md',
+      'gallery.md',
+      'hero.md',
     ]);
   });
 
@@ -104,10 +113,10 @@ describe('bounded corpus reads over a provider without its own bounded readers',
 
     if (result.truncated) throw new Error('read at the cap was truncated');
     expect(result.heads.map((head) => head.name).sort()).toEqual([
-      'credits',
-      'gallery',
-      'hero',
-      'plain',
+      'credits.md',
+      'gallery.md',
+      'hero.md',
+      'plain.md',
     ]);
   });
 });

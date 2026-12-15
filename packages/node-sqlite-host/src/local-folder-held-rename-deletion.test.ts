@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test } from 'vitest';
 import {
   deletePage,
@@ -73,7 +74,7 @@ async function pageRenamedWhileItsRenameWaits(outsideFileAtNewName: boolean) {
     holdPublication: (relPath) => heldPublication.has(relPath),
   });
   await host.opening;
-  const page = host.localBrain.storage.docRegistry.idForName('old');
+  const page = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('old.md'));
   if (page === undefined) throw new Error('old.md was not taken in');
   await renamePage(host, 'old.md', 'renamed.md');
   if (outsideFileAtNewName) {
@@ -157,7 +158,9 @@ test('deleting a page whose rename is held removes its file at the old name once
   await host.localBrain.files.reconcile();
   expect(await restoreFromTrash(host, 'renamed.md')).toBe(200);
   await host.localBrain.files.reconcile();
-  expect(host.localBrain.storage.docRegistry.idForName('renamed')).toBe(page);
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'))).toBe(
+    page,
+  );
   expect(await pageText(host, 'renamed')).toBe(EDITED);
   expect(await onDisk(newFile)).toBe(EDITED);
 });
@@ -174,7 +177,7 @@ test('deleting a page whose rename is held keeps its file at the old name when a
   );
   expect(written.status, JSON.stringify(written.body)).toBe(200);
   await host.localBrain.files.reconcile();
-  const newPage = host.localBrain.storage.docRegistry.idForName('old');
+  const newPage = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('old.md'));
   if (newPage === undefined) throw new Error('the new page at old.md was not created');
 
   await deleteThePage();

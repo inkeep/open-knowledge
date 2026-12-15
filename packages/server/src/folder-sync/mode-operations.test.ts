@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   FolderSyncOperationSchema,
   FolderSyncReceiptSchema,
@@ -20,7 +21,7 @@ const REF = {
 };
 
 test.each([
-  ['knows the document', 'run'],
+  ['knows the document', 'run.md'],
   ['has lost the document', undefined],
 ] as const)(
   'a document_mode operation reports applied only with the bit assigned to the document it guards when the replica %s',
@@ -32,10 +33,9 @@ test.each([
       pathRevision: 1,
       deleted: false,
       parentFolderId: null,
-      name: 'run',
       path: 'run.md',
     };
-    const catalogBits = new Map([['run', { id: PAGE, executable: false }]]);
+    const catalogBits = new Map([['run.md', { id: PAGE, executable: false }]]);
     let outcome: FolderSyncTerminalRecord | undefined;
     const operation = FolderSyncOperationSchema.parse({
       operationId: REF.operationId,
@@ -59,7 +59,7 @@ test.each([
         return commit({ ok: false, reason: 'not-found', subject: missing.name });
       return commit({
         ok: true,
-        docIds: new Map([[observed.name, { id: PAGE, epoch: 'epoch' }]]),
+        docIds: new Map([[storedDocumentPath(observed.path), { id: PAGE, epoch: 'epoch' }]]),
         sql: () => {
           for (const { id, name, executable } of modes) catalogBits.set(name, { id, executable });
         },
@@ -115,7 +115,7 @@ test.each([
         },
       },
       registry: {
-        nameForId: () => replicaName,
+        pathForId: () => replicaName,
         runExecCommit,
       },
       persistence: {
@@ -149,6 +149,6 @@ test.each([
 
     expect(result.kind).toBe('outcome');
     expect(outcome?.state).toBe('applied');
-    expect(catalogBits.get('run')).toEqual({ id: PAGE, executable: true });
+    expect(catalogBits.get('run.md')).toEqual({ id: PAGE, executable: true });
   },
 );

@@ -9,8 +9,8 @@ import {
 } from '../brain-listing.test-helper';
 import { createTestServer, type TestServer } from './test-harness';
 
-const VISIBLE_TOKEN = 'zzcontroltoken';
-const OK_TOKEN = 'zzoktemplatetoken';
+const VISIBLE_TOKEN = 'zzcontroltoken.md';
+const OK_TOKEN = 'zzoktemplatetoken.md';
 const SHARED_TOKEN = 'zzsharedranktoken';
 let server: TestServer;
 
@@ -24,14 +24,11 @@ function hasOkSegment(p: string): boolean {
 
 beforeAll(async () => {
   const contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-config-folder-listing-')));
-  writeFileSync(
-    join(contentDir, `${VISIBLE_TOKEN}.md`),
-    `# ${SHARED_TOKEN}\n\n${VISIBLE_TOKEN} body\n`,
-  );
+  writeFileSync(join(contentDir, VISIBLE_TOKEN), `# ${SHARED_TOKEN}\n\n${VISIBLE_TOKEN} body\n`);
   mkdirSync(join(contentDir, '.openknowledge', 'templates'), { recursive: true });
   writeFileSync(join(contentDir, '.openknowledge', 'config.yml'), '');
   writeFileSync(
-    join(contentDir, '.openknowledge', 'templates', `${OK_TOKEN}.md`),
+    join(contentDir, '.openknowledge', 'templates', OK_TOKEN),
     `# ${SHARED_TOKEN}\n\n${OK_TOKEN} body\n`,
   );
   mkdirSync(join(contentDir, '.openknowledge', 'worktrees', 'checkout'), { recursive: true });

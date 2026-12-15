@@ -1,7 +1,7 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type CappedStoredHeads,
   type CollaborationPersistence,
-  type DocName,
   type MirroredHeadResult,
   mentionMatcher,
   RENAME_CANDIDATE_BYTE_BUDGET,
@@ -18,11 +18,13 @@ export interface DocumentCorpusReadService {
     options: StoredHeadsMentionOptions,
   ): Promise<CappedStoredHeads>;
   readStoredHeadsCapped(cap: StoredHeadsCap): Promise<CappedStoredHeads>;
-  readMirroredHead(name: DocName): Promise<MirroredHeadResult>;
+  readMirroredHead(name: DocumentPath): Promise<MirroredHeadResult>;
   mirroredHeadsMentioning(
     needles: readonly string[],
-  ): Promise<ReadonlyMap<DocName, boolean> | undefined>;
-  statStoredHeads(names: readonly DocName[]): Promise<ReadonlyMap<DocName, StoredHeadStat>>;
+  ): Promise<ReadonlyMap<DocumentPath, boolean> | undefined>;
+  statStoredHeads(
+    names: readonly DocumentPath[],
+  ): Promise<ReadonlyMap<DocumentPath, StoredHeadStat>>;
 }
 
 export interface DocumentCorpusReadServiceDeps {

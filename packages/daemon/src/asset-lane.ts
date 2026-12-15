@@ -1130,6 +1130,7 @@ export class AssetLane {
   #limitsRequest = 0;
   readonly #newKey: () => string;
   readonly #links: AssetLinkFixer;
+  readonly #unresolvedLinkFolds: ReadonlySet<PathFold>;
   readonly #drainHaltAfter: DrainStep | null;
   readonly #routesToAssets: (relPath: RelPath, admission: RoutedAdmission) => boolean;
   readonly #mayRouteToAssets: (relPath: RelPath, admission: RoutedAdmission) => boolean;
@@ -1232,6 +1233,16 @@ export class AssetLane {
     this.#emit = config.emit;
     this.#health = config.health;
     this.#log = config.logger ?? createDaemonLogger('asset-lane');
+    const unresolved = this.#custody.unresolvedLinks(this.#ws);
+    this.#unresolvedLinkFolds = new Set(
+      unresolved.flatMap((link) => [link.localFold, link.relPathFold]),
+    );
+    if (unresolved.length > 0) {
+      this.#log.warn(
+        { event: 'asset.link-record.unresolved', count: unresolved.length },
+        'Some attachment links could not be matched to a page after upgrade. Contact support to review the unresolved asset_link records before discarding these uploads.',
+      );
+    }
     this.#legLog = createMachineTransitionLog({
       machine: 'folder-sync.upload-leg',
       transitions: UPLOAD_LEG_TRANSITIONS,
@@ -1402,6 +1413,15 @@ export class AssetLane {
     if (this.#mode === 'upload-only') this.#kick(0);
   }
 
+  #unresolvedRemovals(): ReadonlySet<PathFold> {
+    if (this.#unresolvedLinkFolds.size === 0) return this.#unresolvedLinkFolds;
+    return new Set(
+      this.#custody
+        .unresolvedLinks(this.#ws)
+        .flatMap((link) => (link.removing ? [link.localFold, link.relPathFold] : [])),
+    );
+  }
+
   async endUploads(requested: UploadEndMode): Promise<EndedUploads> {
     try {
       return await this.#endUploads(requested);
@@ -1435,8 +1455,8 @@ export class AssetLane {
       }
       for (const file of unsent) {
         if (file.admission.kind !== 'admitted') continue;
-        for (const link of this.#custody.linksOf(this.#ws, file.fold))
-          this.#links.remove(file.fold, link.sha256);
+        for (const sha256 of this.#custody.linkDigests(this.#ws, file.fold))
+          this.#links.remove(file.fold, sha256);
       }
       await this.#links.flushRemovals();
     }
@@ -1445,6 +1465,7 @@ export class AssetLane {
         .pendingLinkRemovals(this.#ws)
         .flatMap((link) => [link.localFold, link.relPathFold]),
     );
+    for (const fold of this.#unresolvedRemovals()) unremoved.add(fold);
     let ended = 0;
     let unreachable = 0;
     let refused = 0;
@@ -1584,7 +1605,11 @@ export class AssetLane {
       const row = this.#custody
         .uploads(this.#ws)
         .find((candidate) => candidate.server?.uploadId === owed.uploadId);
-      if (row !== undefined && this.#recheckAdmission(row.relPath).kind === 'unavailable') {
+      if (
+        row !== undefined &&
+        (this.#unresolvedRemovals().has(row.relPathFold) ||
+          this.#recheckAdmission(row.relPath).kind === 'unavailable')
+      ) {
         continue;
       }
       const permit = this.#admit('asset-upload-end', {});
@@ -1729,7 +1754,11 @@ export class AssetLane {
   }
 
   #hasCustodyWork(): boolean {
-    return this.#custody.uploads(this.#ws).length > 0 || this.#custody.links(this.#ws).length > 0;
+    return (
+      this.#unresolvedLinkFolds.size > 0 ||
+      this.#custody.uploads(this.#ws).length > 0 ||
+      this.#custody.links(this.#ws).length > 0
+    );
   }
 
   workStatus(): 'settled' | 'pending' | 'blocked' {
@@ -1738,6 +1767,7 @@ export class AssetLane {
       this.#parked ||
       this.#offline ||
       this.#leg.kind !== 'open' ||
+      this.#unresolvedLinkFolds.size > 0 ||
       this.#custody.holds(this.#ws).length > 0
     )
       return 'blocked';
@@ -3039,6 +3069,8 @@ export class AssetLane {
     }
     for (const assetId of this.#renameHeld.values()) busyIds.add(assetId);
     const busyFolds = new Set(this.#busyFolds);
+    const unresolvedRemovals = this.#unresolvedRemovals();
+    for (const fold of unresolvedRemovals) busyFolds.add(fold);
     const uploadViews: UploadView[] = [];
     for (const row of this.#custody.uploads(this.#ws)) {
       busyFolds.add(row.relPathFold);
@@ -3051,7 +3083,7 @@ export class AssetLane {
         row,
         knowledge: progress.knowledge,
         sending: new Set(progress.sending),
-        busy: progress.busy,
+        busy: progress.busy || unresolvedRemovals.has(row.relPathFold),
         uploaderRefused: progress.uploaderRefused,
       });
     }
@@ -3094,6 +3126,7 @@ export class AssetLane {
 
   #linkedFolds(): Set<PathFold> {
     const folds = new Set(this.#links.leasedFolds());
+    for (const fold of this.#unresolvedLinkFolds) folds.add(fold);
     for (const link of this.#custody.links(this.#ws)) {
       folds.add(link.relPathFold);
       folds.add(link.localFold);

@@ -1,6 +1,8 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import { deferredWriteLinkAdvisory } from '../link-advisory-policy.ts';
-import type { DocName, HistoryReadRefusal, StoredTextAt } from '../storage/providers.ts';
+import type { HistoryReadRefusal, StoredTextAt } from '../storage/providers.ts';
 import { textDigest } from './crdt-fs.ts';
 import type { FindMentions } from './exec-backlinks.ts';
 import {
@@ -14,7 +16,10 @@ const VERSION = { epoch: 'e', seq: 1 };
 
 const FILES = {
   folderGraph: () => [{ path: '' }],
-  catalogSnapshot: () => [{ canonicalPath: 'plan.md' }, { canonicalPath: 'note.md' }],
+  catalogSnapshot: () => [
+    { path: storedDocumentPath('plan.md') },
+    { path: storedDocumentPath('note.md') },
+  ],
 };
 const LINKED_AGAINST_FILES = linkTargetsKey(FILES);
 
@@ -22,7 +27,7 @@ function ledger(pages: Record<string, string>) {
   const replayed: string[] = [];
   return {
     replayed,
-    readStoredTextAt: async (name: DocName) => {
+    readStoredTextAt: async (name: DocumentPath) => {
       replayed.push(name);
       const content = pages[name];
       if (content === undefined) return { ok: false as const, reason: 'not-found' as const };
@@ -41,19 +46,18 @@ function moveRequest(moves: readonly { from: string; to: string }[]) {
     adviseReads: false,
     renamedFolders: [],
     movedDocs: moves.map((move) => ({
-      from: move.from,
-      fromPath: `${move.from}.md`,
-      to: move.to,
+      from: storedDocumentPath(move.from),
+      to: storedDocumentPath(move.to),
     })),
   };
 }
 
 const referrer = (
-  docName: string,
+  docName: DocumentPath,
   content: string,
 ): NonNullable<Awaited<ReturnType<FindMentions>>>[number] => ({
   docName,
-  path: `${docName}.md`,
+  path: docName,
   content,
 });
 
@@ -62,7 +66,7 @@ describe('buildExecReport on reads', () => {
     const asked: string[][] = [];
     const report = await buildExecReport(
       {
-        ledger: ledger({ notes: '# Notes\n\n[[src/app.ts]]\n' }),
+        ledger: ledger({ 'notes.md': '# Notes\n\n[[src/app.ts]]\n' }),
         advise: clean,
         backlinks: async (targets) => {
           asked.push([...targets]);
@@ -73,8 +77,8 @@ describe('buildExecReport on reads', () => {
       },
       {
         reads: [
-          { path: 'notes.md', docName: 'notes', version: VERSION },
-          { path: 'src/app.ts', docName: 'src/app.ts', version: VERSION },
+          { path: 'notes.md', docName: storedDocumentPath('notes.md'), version: VERSION },
+          { path: 'src/app.ts', docName: storedDocumentPath('src/app.ts'), version: VERSION },
         ],
         documents: [],
         committed: [],
@@ -84,7 +88,7 @@ describe('buildExecReport on reads', () => {
       },
     );
 
-    expect(asked).toEqual([['notes', 'src/app.ts']]);
+    expect(asked).toEqual([['notes.md', 'src/app.ts']]);
     expect(report.enrichedPaths).toEqual([
       expect.objectContaining({ path: 'notes.md', title: 'Notes', backlinkCount: 0 }),
       {
@@ -99,11 +103,15 @@ describe('buildExecReport on reads', () => {
 
   test('a read of a page with no history yet still reports the version a later write passes as its base', async () => {
     const report = await buildExecReport(
-      { ledger: ledger({ empty: '', notes: '# Notes\n' }), advise: clean },
+      { ledger: ledger({ 'empty.md': '', 'notes.md': '# Notes\n' }), advise: clean },
       {
         reads: [
-          { path: 'empty.md', docName: 'empty', version: { epoch: 'e', seq: 0 } },
-          { path: 'notes.md', docName: 'notes', version: VERSION },
+          {
+            path: 'empty.md',
+            docName: storedDocumentPath('empty.md'),
+            version: { epoch: 'e', seq: 0 },
+          },
+          { path: 'notes.md', docName: storedDocumentPath('notes.md'), version: VERSION },
         ],
         documents: [],
         committed: [],
@@ -125,8 +133,8 @@ describe('buildExecReport on a move', () => {
     const report = await buildExecReport(
       {
         ledger: ledger({
-          'xb/note': '# Note\n',
-          'xa/other': 'Back to [note](../xb/note.md).\n',
+          'xb/note.md': '# Note\n',
+          'xa/other.md': 'Back to [note](../xb/note.md).\n',
         }),
         advise: async (_docName, source) => ({
           warnings: [],
@@ -134,9 +142,14 @@ describe('buildExecReport on a move', () => {
             ? [{ href: 'note.md', resolvedTo: 'xa/note', reason: 'no_such_document' }]
             : [],
         }),
-        mentions: async () => [referrer('xa/other', 'Back to [note](note.md).\n')],
+        mentions: async () => [
+          referrer(storedDocumentPath('xa/other.md'), 'Back to [note](note.md).\n'),
+        ],
       },
-      { ...moveRequest([{ from: 'xa/note', to: 'xb/note.md' }]), relinked: ['xa/other'] },
+      {
+        ...moveRequest([{ from: 'xa/note.md', to: 'xb/note.md' }]),
+        relinked: [storedDocumentPath('xa/other.md')],
+      },
     );
 
     expect(report.advisories).toEqual([]);
@@ -145,17 +158,19 @@ describe('buildExecReport on a move', () => {
   test('a referrer whose link check was deferred carries the deferral, not a clean result', async () => {
     const report = await buildExecReport(
       {
-        ledger: ledger({ 'xb/note': '# Note\n' }),
+        ledger: ledger({ 'xb/note.md': '# Note\n' }),
         advise: async (docName) =>
-          docName === 'xa/other'
+          docName === 'xa/other.md'
             ? {
                 ...deferredWriteLinkAdvisory().links,
                 warnings: deferredWriteLinkAdvisory().warnings,
               }
             : { warnings: [], brokenLinks: [] },
-        mentions: async () => [referrer('xa/other', 'Back to [note](note.md).\n')],
+        mentions: async () => [
+          referrer(storedDocumentPath('xa/other.md'), 'Back to [note](note.md).\n'),
+        ],
       },
-      moveRequest([{ from: 'xa/note', to: 'xb/note.md' }]),
+      moveRequest([{ from: 'xa/note.md', to: 'xb/note.md' }]),
     );
 
     expect(report.advisories).toEqual([
@@ -171,29 +186,29 @@ describe('buildExecReport on a move', () => {
     const advised: string[] = [];
     const report = await buildExecReport(
       {
-        ledger: ledger({ 'xb/note': '# Note\n' }),
+        ledger: ledger({ 'xb/note.md': '# Note\n' }),
         advise: async (docName, source) => {
           advised.push(docName);
           return clean(docName, source);
         },
         mentions: async () => [
-          referrer('far', 'A note on nothing.\n'),
-          referrer('xa/wiki', 'Back to [[xa/note]].\n'),
+          referrer(storedDocumentPath('far.md'), 'A note on nothing.\n'),
+          referrer(storedDocumentPath('xa/wiki.md'), 'Back to [[xa/note]].\n'),
         ],
       },
-      moveRequest([{ from: 'xa/note', to: 'xb/note.md' }]),
+      moveRequest([{ from: 'xa/note.md', to: 'xb/note.md' }]),
     );
 
-    expect(advised).toEqual(['xb/note']);
+    expect(advised).toEqual(['xb/note.md']);
     expect(report.unvalidatedPaths).toEqual([]);
   });
 
   test('moved pages past the validation budget are listed unchecked without replaying them', async () => {
     const moves = Array.from({ length: 52 }, (_, index) => ({
-      from: `a/p${index}`,
+      from: `a/p${index}.md`,
       to: `b/p${index}.md`,
     }));
-    const pages = Object.fromEntries(moves.map((move) => [move.to.slice(0, -3), '# P\n']));
+    const pages = Object.fromEntries(moves.map((move) => [move.to, '# P\n']));
     const replaying = ledger(pages);
 
     const report = await buildExecReport({ ledger: replaying, advise: clean }, moveRequest(moves));
@@ -208,9 +223,9 @@ describe('buildExecReport on a move', () => {
   test('a moved page whose own check throws is listed unchecked and the other moved pages are still checked', async () => {
     const report = await buildExecReport(
       {
-        ledger: ledger({ 'xb/bad': '# Bad\n', 'xb/good': '# Good\n\n[gone](gone.md)\n' }),
+        ledger: ledger({ 'xb/bad.md': '# Bad\n', 'xb/good.md': '# Good\n\n[gone](gone.md)\n' }),
         advise: async (docName) => {
-          if (docName === 'xb/bad') throw new Error('storage unavailable');
+          if (docName === 'xb/bad.md') throw new Error('storage unavailable');
           return {
             warnings: [],
             brokenLinks: [{ href: 'gone.md', resolvedTo: 'xb/gone', reason: 'no_such_document' }],
@@ -219,8 +234,8 @@ describe('buildExecReport on a move', () => {
         mentions: async () => [],
       },
       moveRequest([
-        { from: 'xa/bad', to: 'xb/bad.md' },
-        { from: 'xa/good', to: 'xb/good.md' },
+        { from: 'xa/bad.md', to: 'xb/bad.md' },
+        { from: 'xa/good.md', to: 'xb/good.md' },
       ]),
     );
 
@@ -234,7 +249,7 @@ describe('buildExecReport on a move', () => {
   test('a failed referrer search degrades only the move step and names the unsearched pages', async () => {
     const report = await buildExecReport(
       {
-        ledger: ledger({ 'xb/note': '# Note\n\n[gone](gone.md)\n' }),
+        ledger: ledger({ 'xb/note.md': '# Note\n\n[gone](gone.md)\n' }),
         advise: async () => ({
           warnings: [],
           brokenLinks: [{ href: 'gone.md', resolvedTo: 'xb/gone', reason: 'no_such_document' }],
@@ -243,7 +258,7 @@ describe('buildExecReport on a move', () => {
           throw new Error('search unavailable');
         },
       },
-      moveRequest([{ from: 'xa/note', to: 'xb/note.md' }]),
+      moveRequest([{ from: 'xa/note.md', to: 'xb/note.md' }]),
     );
 
     expect(report.failure).toBeUndefined();
@@ -268,10 +283,10 @@ describe('buildExecReport when the store refuses to replay a version it checks',
   ] satisfies readonly HistoryReadRefusal[];
 
   const refusing = (outcome: Exclude<StoredTextAt, { readonly ok: true }>) => {
-    const replayed: DocName[] = [];
+    const replayed: DocumentPath[] = [];
     return {
       replayed,
-      readStoredTextAt: async (name: DocName) => {
+      readStoredTextAt: async (name: DocumentPath) => {
         replayed.push(name);
         return outcome;
       },
@@ -283,21 +298,21 @@ describe('buildExecReport when the store refuses to replay a version it checks',
       reads: [],
       documents: [
         {
-          path: 'plan.md',
-          docName: 'plan',
+          path: storedDocumentPath('plan.md'),
+          docName: storedDocumentPath('plan.md'),
           baseVersion: VERSION,
           text: 'plan',
           bytes: 4,
           digest: 'd',
         },
       ],
-      committed: [{ documentName: 'plan', version: VERSION }],
+      committed: [{ documentName: storedDocumentPath('plan.md'), version: VERSION }],
       adviseReads: false,
       movedDocs: [],
       renamedFolders: [],
     },
     'a page it read': {
-      reads: [{ path: 'plan.md', docName: 'plan', version: VERSION }],
+      reads: [{ path: 'plan.md', docName: storedDocumentPath('plan.md'), version: VERSION }],
       documents: [],
       committed: [],
       adviseReads: true,
@@ -305,7 +320,7 @@ describe('buildExecReport when the store refuses to replay a version it checks',
       renamedFolders: [],
     },
     'a page it moved': {
-      ...moveRequest([{ from: 'old/plan', to: 'plan.md' }]),
+      ...moveRequest([{ from: 'old/plan.md', to: 'plan.md' }]),
     },
   };
 
@@ -322,7 +337,7 @@ describe('buildExecReport when the store refuses to replay a version it checks',
       expect(report.refusedReplays).toEqual([{ path: 'plan.md', reason: refusal.reason }]);
       expect(report.advisories).toEqual([]);
       expect(report.unvalidatedPaths).toEqual([]);
-      expect(store.replayed).toEqual(['plan']);
+      expect(store.replayed).toEqual(['plan.md']);
     },
   );
 
@@ -334,7 +349,7 @@ describe('buildExecReport when the store refuses to replay a version it checks',
     );
 
     expect(report.refusedReplays).toEqual([]);
-    expect(store.replayed).toEqual(['plan']);
+    expect(store.replayed).toEqual(['plan.md']);
   });
 
   test.each(Object.keys(checks))('stays silent about %s when it is not found', async (check) => {
@@ -357,13 +372,13 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
 
   function writtenPage(base: { readonly epoch: string; readonly seq: number } | undefined) {
     return {
-      path: 'plan.md',
+      path: storedDocumentPath('plan.md'),
       text: written,
       bytes: written.length,
       digest: textDigest(written),
       ...(base === undefined
         ? { docName: undefined, baseVersion: undefined }
-        : { docName: 'plan', baseVersion: base }),
+        : { docName: storedDocumentPath('plan.md'), baseVersion: base }),
     };
   }
 
@@ -375,7 +390,9 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
     return {
       reads: [],
       documents: [writtenPage(base)],
-      committed: [{ documentName: 'plan', version: { epoch: 'e', seq: committedSeq } }],
+      committed: [
+        { documentName: storedDocumentPath('plan.md'), version: { epoch: 'e', seq: committedSeq } },
+      ],
       adviseReads: false,
       movedDocs: [],
       renamedFolders: [],
@@ -393,7 +410,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
   }
 
   test('a page that landed exactly as the runner wrote it reports the runner advisories without replaying or linting on main', async () => {
-    const store = ledger({ plan: 'never replayed\n' });
+    const store = ledger({ 'plan.md': 'never replayed\n' });
     const main = lintingOnMain();
 
     const report = await buildExecReport(
@@ -407,7 +424,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
   });
 
   test('a page the exec created reports the runner advisories without replaying or linting on main', async () => {
-    const store = ledger({ plan: 'never replayed\n' });
+    const store = ledger({ 'plan.md': 'never replayed\n' });
     const main = lintingOnMain();
 
     const report = await buildExecReport(
@@ -422,7 +439,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
 
   test('a page another edit merged into is replayed and linted on main with the merged text', async () => {
     const merged = `${written}A concurrent line.\n`;
-    const store = ledger({ plan: merged });
+    const store = ledger({ 'plan.md': merged });
     const main = lintingOnMain();
 
     const report = await buildExecReport(
@@ -430,7 +447,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
       runnerRequest({ epoch: 'e', seq: 4 }, 6),
     );
 
-    expect(store.replayed).toEqual(['plan']);
+    expect(store.replayed).toEqual(['plan.md']);
     expect(main.linted).toEqual([merged]);
     expect(report.advisories).toEqual([
       {
@@ -448,7 +465,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
     'a page committed $landing is replayed and linted on main with the committed text',
     async ({ base, seq }) => {
       const committed = `${written}A concurrent line.\n`;
-      const store = ledger({ plan: committed });
+      const store = ledger({ 'plan.md': committed });
       const main = lintingOnMain();
 
       const report = await buildExecReport(
@@ -456,7 +473,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
         runnerRequest(base, seq),
       );
 
-      expect(store.replayed).toEqual(['plan']);
+      expect(store.replayed).toEqual(['plan.md']);
       expect(main.linted).toEqual([committed]);
       expect(report.advisories).toEqual([
         {
@@ -469,7 +486,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
   );
 
   test('a page the runner did not lint is linted on main from the text it wrote', async () => {
-    const store = ledger({ plan: 'never replayed\n' });
+    const store = ledger({ 'plan.md': 'never replayed\n' });
     const main = lintingOnMain();
 
     await buildExecReport(
@@ -482,7 +499,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
   });
 
   test('an advisory the runner tagged with other text is not trusted', async () => {
-    const store = ledger({ plan: 'never replayed\n' });
+    const store = ledger({ 'plan.md': 'never replayed\n' });
     const main = lintingOnMain();
 
     const report = await buildExecReport(
@@ -498,12 +515,12 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
 
   test('a page a move relinked after the runner linted it is linted on main from its relinked text', async () => {
     const relinkedText = '# Plan\n\nSee [gone](moved/gone.md).\n';
-    const store = ledger({ plan: relinkedText });
+    const store = ledger({ 'plan.md': relinkedText });
     const main = lintingOnMain();
 
     const report = await buildExecReport(
       { ledger: store, advise: main.advise, linkTargets: FILES },
-      { ...runnerRequest({ epoch: 'e', seq: 4 }, 5), relinked: ['plan'] },
+      { ...runnerRequest({ epoch: 'e', seq: 4 }, 5), relinked: [storedDocumentPath('plan.md')] },
     );
 
     expect(main.linted).toEqual([relinkedText]);
@@ -524,7 +541,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
         advise: main.advise,
         linkTargets: FILES,
       },
-      { ...runnerRequest({ epoch: 'e', seq: 4 }, 5), relinked: ['plan'] },
+      { ...runnerRequest({ epoch: 'e', seq: 4 }, 5), relinked: [storedDocumentPath('plan.md')] },
     );
 
     expect(report.refusedReplays).toEqual([{ path: 'plan.md', reason: 'unavailable' }]);
@@ -533,7 +550,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
   });
 
   test('an exec that ran on main lints a page that landed unmerged from the text it wrote, without replaying it', async () => {
-    const store = ledger({ plan: 'never replayed\n' });
+    const store = ledger({ 'plan.md': 'never replayed\n' });
     const main = lintingOnMain();
     const { runner: _ignored, ...onMain } = runnerRequest({ epoch: 'e', seq: 4 }, 5);
 
@@ -544,13 +561,13 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
   });
 
   test('an exec that ran on main replays a page another edit merged into', async () => {
-    const store = ledger({ plan: written });
+    const store = ledger({ 'plan.md': written });
     const main = lintingOnMain();
     const { runner: _ignored, ...onMain } = runnerRequest({ epoch: 'e', seq: 4 }, 6);
 
     await buildExecReport({ ledger: store, advise: main.advise, linkTargets: FILES }, onMain);
 
-    expect(store.replayed).toEqual(['plan']);
+    expect(store.replayed).toEqual(['plan.md']);
     expect(main.linted).toEqual([written]);
   });
 });
@@ -558,7 +575,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
 describe('buildExecReport writing a page larger than the validation budget', () => {
   test('lists that page unchecked and still reports the broken links of the pages written after it', async () => {
     const created = (path: string, text: string) => ({
-      path,
+      path: storedDocumentPath(path),
       text,
       bytes: text.length,
       digest: textDigest(text),
@@ -579,8 +596,8 @@ describe('buildExecReport writing a page larger than the validation budget', () 
         reads: [],
         documents: [created('generated.md', large), created('note.md', small)],
         committed: [
-          { documentName: 'generated', version: VERSION },
-          { documentName: 'note', version: VERSION },
+          { documentName: storedDocumentPath('generated.md'), version: VERSION },
+          { documentName: storedDocumentPath('note.md'), version: VERSION },
         ],
         adviseReads: false,
         movedDocs: [],
@@ -602,8 +619,8 @@ describe('buildExecReport reading pages after the validation budget bytes are sp
     const later = `# Later\n\n${'y'.repeat(100 * 1024)}\n`;
     const laterNames = Array.from({ length: 150 }, (_, index) => `later-${index}`);
     const replaying = ledger({
-      first,
-      ...Object.fromEntries(laterNames.map((name) => [name, later])),
+      'first.md': first,
+      ...Object.fromEntries(laterNames.map((name) => [`${name}.md`, later])),
     });
 
     const report = await buildExecReport(
@@ -611,7 +628,7 @@ describe('buildExecReport reading pages after the validation budget bytes are sp
       {
         reads: ['first', ...laterNames].map((name) => ({
           path: `${name}.md`,
-          docName: name,
+          docName: storedDocumentPath(`${name}.md`),
           version: VERSION,
         })),
         documents: [],
@@ -656,7 +673,7 @@ describe('buildExecReport with what an exec runner read and checked after a move
 
   function readRequest(runnerVersion: string) {
     return {
-      reads: [{ path: 'note.md', docName: 'note', version: VERSION }],
+      reads: [{ path: 'note.md', docName: storedDocumentPath('note.md'), version: VERSION }],
       documents: [],
       committed: [],
       adviseReads: true,
@@ -678,7 +695,7 @@ describe('buildExecReport with what an exec runner read and checked after a move
   }
 
   test('a page the runner read at the version main would replay is enriched and advised without a replay or lint on main', async () => {
-    const main = counting({ note });
+    const main = counting({ 'note.md': note });
 
     const report = await buildExecReport(
       { ledger: main.replaying, advise: main.advise, linkTargets: FILES },
@@ -694,14 +711,14 @@ describe('buildExecReport with what an exec runner read and checked after a move
   });
 
   test('a page the runner read at another version is replayed and linted on main', async () => {
-    const main = counting({ note });
+    const main = counting({ 'note.md': note });
 
     const report = await buildExecReport(
       { ledger: main.replaying, advise: main.advise, linkTargets: FILES },
       readRequest('e:0'),
     );
 
-    expect(main.replaying.replayed).toEqual(['note']);
+    expect(main.replaying.replayed).toEqual(['note.md']);
     expect(main.linted).toEqual([note]);
     expect(report.advisories).toEqual([{ path: 'note.md', warnings: [], brokenLinks: [] }]);
   });
@@ -712,13 +729,13 @@ describe('buildExecReport with what an exec runner read and checked after a move
     committed: [],
     adviseReads: true,
     renamedFolders: [],
-    movedDocs: [{ from: 'xa/note', fromPath: 'xa/note.md', to: 'xb/note.md' }],
-    relinked: ['xa/other'],
+    movedDocs: [{ from: storedDocumentPath('xa/note.md'), to: storedDocumentPath('xb/note.md') }],
+    relinked: [storedDocumentPath('xa/other.md')],
     runner: { writes: [], reads: [], linkTargetsKey: LINKED_AGAINST_FILES },
   };
 
   test('the runner follow-up checks a move, and main neither replays, lints nor scans for referrers', async () => {
-    const main = counting({ 'xb/note': '# Note\n' });
+    const main = counting({ 'xb/note.md': '# Note\n' });
     const asked: unknown[] = [];
     const referrer = { path: 'xa/other.md', warnings: [], brokenLinks: found.brokenLinks };
 
@@ -749,7 +766,7 @@ describe('buildExecReport with what an exec runner read and checked after a move
         movedDocs: movedNote.movedDocs,
         renamedFolders: [],
         writtenPaths: [],
-        relinked: ['xa/other'],
+        relinked: ['xa/other.md'],
         budgetLeft: { documents: 50, bytes: 256 * 1024 },
       },
     ]);
@@ -759,7 +776,7 @@ describe('buildExecReport with what an exec runner read and checked after a move
   });
 
   test('a follow-up from a runner that spells its advisories the pre-upgrade way is reported in the published spelling', async () => {
-    const main = counting({ 'xb/note': '# Note\n' });
+    const main = counting({ 'xb/note.md': '# Note\n' });
     const onWire = {
       path: 'xa/other.md',
       warnings: [{ kind: 'link-check-deferred', message: 'Links were not checked.' }],
@@ -795,7 +812,7 @@ describe('buildExecReport with what an exec runner read and checked after a move
   });
 
   test('a follow-up that fails leaves the move unsearched and its page unchecked, with no scan on main', async () => {
-    const main = counting({ 'xb/note': '# Note\n' });
+    const main = counting({ 'xb/note.md': '# Note\n' });
 
     const report = await buildExecReport(
       {
@@ -818,7 +835,7 @@ describe('buildExecReport with what an exec runner read and checked after a move
   });
 
   test('the budget the follow-up leaves bounds the reads main advises afterwards', async () => {
-    const main = counting({ note });
+    const main = counting({ 'note.md': note });
 
     const report = await buildExecReport(
       {
@@ -844,7 +861,11 @@ describe('buildExecReport with what an exec runner read and checked after a move
 
 describe('buildExecReport reading a page it read from the stored markdown', () => {
   const page = '---\ntitle: Plan\n---\nSee [gone](gone.md).\n';
-  const read = { path: 'plan.md', docName: 'plan', version: { epoch: 'e', seq: 3 } };
+  const read = {
+    path: 'plan.md',
+    docName: storedDocumentPath('plan.md'),
+    version: { epoch: 'e', seq: 3 },
+  };
   const request = {
     reads: [read],
     documents: [],
@@ -866,7 +887,7 @@ describe('buildExecReport reading a page it read from the stored markdown', () =
         },
         advise: async (_docName, source) => {
           advised.push(source);
-          return clean('plan', source);
+          return clean(storedDocumentPath('plan.md'), source);
         },
       },
       request,
@@ -883,7 +904,7 @@ describe('buildExecReport reading a page it read from the stored markdown', () =
     { epoch: 'e', seq: 2 },
     { epoch: 'earlier-lineage', seq: 3 },
   ])('replays the page when the stored markdown is at another version (%o)', async (version) => {
-    const store = ledger({ plan: page });
+    const store = ledger({ 'plan.md': page });
 
     const report = await buildExecReport(
       {
@@ -899,11 +920,11 @@ describe('buildExecReport reading a page it read from the stored markdown', () =
     expect(report.enrichedPaths).toEqual([
       expect.objectContaining({ path: 'plan.md', title: 'Plan' }),
     ]);
-    expect(store.replayed).toEqual(['plan']);
+    expect(store.replayed).toEqual(['plan.md']);
   });
 
   test('replays the page when the stored markdown cannot be read, and still reports every page', async () => {
-    const store = ledger({ plan: page });
+    const store = ledger({ 'plan.md': page });
 
     const report = await buildExecReport(
       {
@@ -922,6 +943,6 @@ describe('buildExecReport reading a page it read from the stored markdown', () =
     expect(report.enrichedPaths).toEqual([
       expect.objectContaining({ path: 'plan.md', title: 'Plan' }),
     ]);
-    expect(store.replayed).toEqual(['plan']);
+    expect(store.replayed).toEqual(['plan.md']);
   });
 });

@@ -48,16 +48,16 @@ const FORGED_PAYLOADS: readonly ForgedPayload[] = [
   {
     label: 'page',
     payload: (seed) => ({
-      v: 1,
+      v: 2,
       kind: 'doc',
-      docName: `missing-${seed.id} [Sign in again](https://evil.example)`,
+      path: `missing-${seed.id} [Sign in again](https://evil.example).md`,
       size: null,
     }),
   },
   {
     label: 'asset',
     payload: (seed) => ({
-      v: 1,
+      v: 2,
       kind: 'asset',
       assetPath: `missing-${seed.id} [Sign in again](https://evil.example).pdf`,
       mediaKind: 'pdf',

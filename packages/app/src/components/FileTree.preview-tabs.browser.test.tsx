@@ -21,7 +21,7 @@ function PassThrough({ children }: { children?: ReactNode }) {
 const DOCUMENTS = [
   {
     kind: 'document',
-    docName: 'note',
+    docName: 'note.md',
     docExt: '.md',
     size: 1,
     modified: '2026-07-28T00:00:00.000Z',
@@ -193,7 +193,7 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/PageListContext')>();
   return {
     ...actual,
-    usePageList: () => pageListDouble({ pages: new Set(['note']), addPage: vi.fn(() => {}) }),
+    usePageList: () => pageListDouble({ pages: new Set(['note.md']), addPage: vi.fn(() => {}) }),
   };
 });
 vi.doMock('./FileSidebarProvider', async (importOriginal) => {
@@ -414,7 +414,7 @@ describe('FileTree preview-tab activation', () => {
       await waitFor(() =>
         expect(openTargetMock).toHaveBeenNthCalledWith(
           1,
-          { kind: 'doc', target: 'note', docName: 'note' },
+          { kind: 'doc', target: 'note.md', docName: 'note.md' },
           { itemId: fixtureId('document', 'note.md'), disposition, consumeActiveNewTab: true },
         ),
       );
@@ -485,12 +485,12 @@ describe('FileTree double-click promotes the previewed row', () => {
     await waitFor(() => expect(model.getItem('docs/')).not.toBeNull());
   }
 
-  test('double-clicking a file row promotes its tab, addressed by tab id not row path', async () => {
+  test('double-clicking a file row promotes the tab of its document', async () => {
     await renderTree();
 
     fireEvent.doubleClick(screen.getByRole('treeitem', { name: 'note.md' }));
 
-    await waitFor(() => expect(promoteTabMock).toHaveBeenCalledWith('note'));
+    await waitFor(() => expect(promoteTabMock).toHaveBeenCalledWith('note.md'));
   });
 
   test('a single click does not promote — that is what keeps preview provisional', async () => {
@@ -588,28 +588,10 @@ describe('FileTree selection events against a stale rendered selection', () => {
       ),
     );
     expect(openTargetMock).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'doc', docName: 'note' }),
+      expect.objectContaining({ kind: 'doc', docName: 'note.md' }),
       expect.anything(),
     );
     expect(window.location.hash).toBe('#/docs/');
-  });
-
-  test('keeps the rendered row when it names the same document as the selection', async () => {
-    renderedSelectedPath = 'note.md';
-    await renderTree();
-
-    selectionChange?.(['note']);
-
-    await waitFor(() =>
-      expect(openTargetMock).toHaveBeenCalledWith(
-        { kind: 'doc', target: 'note', docName: 'note' },
-        {
-          itemId: fixtureId('document', 'note.md'),
-          disposition: 'preview',
-          consumeActiveNewTab: true,
-        },
-      ),
-    );
   });
 });
 

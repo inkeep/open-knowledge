@@ -80,17 +80,17 @@ test('a read never answers from a retired resident once its name holds a replace
   if (registry === undefined || files === undefined || persistence === undefined)
     throw new Error('the store-backed host exposes no local project');
   if (lifetimes === undefined) throw new Error('the host has no resident lifetimes');
-  const originalId = registry.idForName('page');
+  const originalId = registry.idForPath('page.md');
   if (originalId === undefined) throw new Error('page has no document id');
 
-  const tab = await createTestClient(server.port, 'page', {
+  const tab = await createTestClient(server.port, 'page.md', {
     createOnStoreBacked: false,
     resetOnCleanup: false,
   });
   registerCleanup(() => tab.cleanup());
-  const resident = server.hocuspocus.documents.get('page');
+  const resident = server.hocuspocus.documents.get('page.md');
   if (resident === undefined) throw new Error('the open tab left no resident');
-  expect(lifetimeOf(server, 'page')).toMatchObject({ docId: originalId });
+  expect(lifetimeOf(server, 'page.md')).toMatchObject({ docId: originalId });
 
   expect(await readContent(server, 'page.md')).toEqual({
     status: 200,
@@ -98,28 +98,28 @@ test('a read never answers from a retired resident once its name holds a replace
     documentId: originalId,
   });
 
-  const refusals = vetoUnloads(server, 'page');
+  const refusals = vetoUnloads(server, 'page.md');
   rmSync(join(server.contentDir, 'page.md'));
   const deleted = await files.reconcile();
   expect(refusals()).toBeGreaterThanOrEqual(1);
   expect(deleted.pendingRetirements?.blocked).toEqual([
-    expect.objectContaining({ name: 'page', docId: originalId, reason: 'veto' }),
+    expect.objectContaining({ name: 'page.md', docId: originalId, reason: 'veto' }),
   ]);
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
-  expect(lifetimes.binding(resident, 'page').kind).toBe('ended');
-  expect(registry.idForName('page')).toBeUndefined();
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
+  expect(lifetimes.binding(resident, 'page.md').kind).toBe('ended');
+  expect(registry.idForPath('page.md')).toBeUndefined();
 
   expect(await readContent(server, 'page.md')).toEqual({ status: 404 });
 
   writeFileSync(join(server.contentDir, 'page.md'), REPLACEMENT);
   await files.reconcile().catch(() => undefined);
-  const replacementId = registry.idForName('page');
+  const replacementId = registry.idForPath('page.md');
   if (replacementId === undefined) throw new Error('the replacement has no document id');
   expect(replacementId).not.toBe(originalId);
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
   expect(resident.isDestroyed).toBe(false);
   expect(resident.getText('source').toString()).toBe(ORIGINAL);
-  const stored = await persistence.readStoredHead('page');
+  const stored = await persistence.readStoredHead('page.md');
   expect(stored.ok ? stored.content : undefined).toBe(REPLACEMENT);
 
   const answer = await readContent(server, 'page.md');
@@ -151,31 +151,31 @@ test('a warmed link graph reads the replacement stored head for a replaced name 
   const persistence = server.localBrain?.storage.collaborationPersistence;
   if (registry === undefined || files === undefined || persistence === undefined)
     throw new Error('the store-backed host exposes no local project');
-  const originalId = registry.idForName('page');
+  const originalId = registry.idForPath('page.md');
   if (originalId === undefined) throw new Error('page has no document id');
 
-  const tab = await createTestClient(server.port, 'page', {
+  const tab = await createTestClient(server.port, 'page.md', {
     createOnStoreBacked: false,
     resetOnCleanup: false,
   });
   registerCleanup(() => tab.cleanup());
-  const resident = server.hocuspocus.documents.get('page');
+  const resident = server.hocuspocus.documents.get('page.md');
   if (resident === undefined) throw new Error('the open tab left no resident');
 
   expect(await forwardLinksOf(server, 'page.md')).toEqual(['old-target.md']);
 
-  vetoUnloads(server, 'page');
+  vetoUnloads(server, 'page.md');
   rmSync(join(server.contentDir, 'page.md'));
   await files.reconcile();
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
 
   writeFileSync(join(server.contentDir, 'page.md'), LINKED_REPLACEMENT);
   await files.reconcile().catch(() => undefined);
-  const replacementId = registry.idForName('page');
+  const replacementId = registry.idForPath('page.md');
   if (replacementId === undefined) throw new Error('the replacement has no document id');
   expect(replacementId).not.toBe(originalId);
-  expect(server.hocuspocus.documents.get('page')).toBe(resident);
-  const stored = await persistence.readStoredHead('page');
+  expect(server.hocuspocus.documents.get('page.md')).toBe(resident);
+  const stored = await persistence.readStoredHead('page.md');
   expect(stored.ok ? stored.content : undefined).toBe(LINKED_REPLACEMENT);
   await server.settleLocalFiles();
   const rescanned = await fetch(`http://127.0.0.1:${server.port}/api/test-rescan-backlinks`, {

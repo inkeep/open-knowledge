@@ -808,7 +808,7 @@ test('a page move rewrites a whole angle destination with an escaped bracket', a
 
   const moved = await page.request.post('/api/rename-path', {
     headers: { 'openknowledge-connection-type': 'browser' },
-    data: { kind: 'file', fromPath: `${folder}/Board`, toPath: `${folder}/Shelf` },
+    data: { kind: 'file', fromPath: `${folder}/Board.md`, toPath: `${folder}/Shelf.md` },
   });
   expect(moved.status()).toBe(200);
 
@@ -834,7 +834,7 @@ test('a page move leaves a link whose destination starts with a nonbreaking spac
 
   const moved = await page.request.post('/api/rename-path', {
     headers: { 'openknowledge-connection-type': 'browser' },
-    data: { kind: 'file', fromPath: `${root}/Board`, toPath: `${root}/Shelf` },
+    data: { kind: 'file', fromPath: `${root}/Board.md`, toPath: `${root}/Shelf.md` },
   });
   expect(moved.status()).toBe(200);
 

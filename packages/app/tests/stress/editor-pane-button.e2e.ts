@@ -374,9 +374,9 @@ test.describe('deliberate opens show an editor hidden behind Agents', () => {
           },
         ] as Parameters<typeof harness.pushUpdates>[1]);
       },
-      { id: threadId, docName: second },
+      { id: threadId, docName: `${second}.md` },
     );
-    await expectEditorShownOn(page, second);
+    await expectEditorShownOn(page, `${second}.md`);
   });
 
   test('a comment marker on the document leaves with the editor and returns with it', async ({
@@ -425,10 +425,10 @@ test.describe('deliberate opens show an editor hidden behind Agents', () => {
       });
     });
 
-    const renamed = `${second}-renamed`;
+    const renamed = `${second}-renamed.md`;
     const response = await page.request.post('/api/rename-path', {
       headers: { 'openknowledge-connection-type': 'browser' },
-      data: { kind: 'file', fromPath: second, toPath: renamed },
+      data: { kind: 'file', fromPath: `${second}.md`, toPath: renamed },
     });
     expect(response.ok()).toBe(true);
     await expect

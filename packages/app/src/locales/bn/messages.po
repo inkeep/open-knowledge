@@ -4759,6 +4759,9 @@ msgstr "{fileName} খোলা যায়নি।"
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "{fileName} খোলা যায়নি। OpenKnowledge এর সাথে আপনার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "{fileName} খোলা যায়নি। এই নামে একাধিক ফাইল আছে। লিঙ্কে ফাইলের এক্সটেনশন যোগ করুন।"
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "{fileName} খোলা যায়নি। একটু পরে আবার চেষ্টা করুন।"
 
@@ -4851,9 +4854,6 @@ msgstr "{fileName} পড়া যায়নি।"
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "{fileName} পড়া যায়নি। হয়তো সেটি সরানো হয়েছে, মুছে ফেলা হয়েছে, বা ডাউনলোড শেষ হয়নি। আবার যোগ করে দেখুন।"
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "স্কিল ফাইলগুলো পড়া যায়নি। কিছুক্ষণ পরে আবার চেষ্টা করুন।"
 
 msgid "Couldn't read the spelling languages."
 msgstr "বানান পরীক্ষার ভাষা পড়া যায়নি।"
@@ -4998,6 +4998,9 @@ msgstr "রিপোর্ট পাঠানো যায়নি"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "আপনার প্রম্পট পাঠানো যায়নি — অনুগ্রহ করে আবার চেষ্টা করুন।"
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "খসড়াটি আলাদা করে রাখা যায়নি। আবার চেষ্টা করুন।"
 
 msgid "Couldn't set up"
 msgstr "সেট আপ করা যায়নি"
@@ -12802,6 +12805,9 @@ msgstr "পরিষেবা"
 msgid "Sessions"
 msgstr "সেশন"
 
+msgid "Set draft aside"
+msgstr "খসড়া আলাদা করে রাখুন"
+
 msgid "Set up a workspace"
 msgstr "একটি ওয়ার্কস্পেস সেট আপ করুন"
 
@@ -14746,6 +14752,9 @@ msgstr "পৃষ্ঠাটি সেই সংস্করণের সাথ
 msgid "The page link is still being prepared."
 msgstr "পেজের লিঙ্ক এখনও তৈরি হচ্ছে।"
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "যে পাতায় এই ফাইলটি যোগ করা হয়েছিল সেটি আর নেই। পাতাটি আবার খুলে ফাইলটি যোগ করুন।"
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "এর মধ্যে পৃষ্ঠাটি আবার প্রকাশিত হয়েছে, তাই এটি লাইভ থাকছে।"
 
@@ -16072,6 +16081,9 @@ msgstr "এই সংস্করণটি আর পড়া যাবে ন�
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "এই সংস্করণটি এখন দেখানো যাচ্ছে না: {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "এই সংস্করণে একটি সংরক্ষিত খসড়া পড়া যাচ্ছে না। লেখা চালিয়ে যেতে খসড়াটি আলাদা করে রাখুন। এটি এই ডিভাইসেই থাকবে।"
 
 msgid "This version can't save to the cloud anymore"
 msgstr "এই সংস্করণ আর ক্লাউডে সংরক্ষণ করতে পারে না"

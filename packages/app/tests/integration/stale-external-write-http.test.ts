@@ -29,8 +29,8 @@ async function prepareRace(extension: '.md' | '.mdx') {
   brainDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-stale-http-')));
   const contentDir = join(brainDir, 'notes');
   mkdirSync(contentDir);
-  const docName = `race-${randomUUID()}`;
-  const file = `${docName}${extension}`;
+  const docName = `race-${randomUUID()}${extension}`;
+  const file = docName;
   const path = join(contentDir, file);
   writeFileSync(path, '# Original\n\noriginal-body\n');
   const target = await createTestServer({
@@ -76,7 +76,7 @@ describe('stale external write discovered by the final HTTP disk flush', () => {
         origin: race.target.baseUrl,
       });
       const { items: notices } = await api.docNotices.list({});
-      expect(notices.filter((notice) => notice.path === race.file)).toEqual([]);
+      expect(notices.filter((notice) => notice.path === race.docName)).toEqual([]);
     },
   );
 });

@@ -1,12 +1,12 @@
-import type { DocNoticeListed } from '@inkeep/openknowledge-core/schemas/api';
+import type { DocNoticeWire } from '@inkeep/openknowledge-core/schemas/api';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DocNoticesProvider, useDocNotices } from './use-doc-notices';
 
-function notice(id: string, docName: string): DocNoticeListed {
+function notice(id: string, docName: string): DocNoticeWire {
   return {
     id,
-    path: `${docName}.md`,
+    path: docName,
     file: `${docName}.md`,
     kind: 'both_kept',
     kept: { duplicated: 1, restoredDeletedHere: 0, restoredDeletedOutside: 0 },
@@ -16,7 +16,7 @@ function notice(id: string, docName: string): DocNoticeListed {
   };
 }
 
-let serverNotices: DocNoticeListed[] = [];
+let serverNotices: DocNoticeWire[] = [];
 let dismissStatus = 200;
 let dismissCalls = 0;
 let originalFetch: typeof globalThis.fetch;
@@ -41,10 +41,10 @@ afterEach(() => {
   cleanup();
 });
 
-function held(id: string, docName: string): DocNoticeListed {
+function held(id: string, docName: string): DocNoticeWire {
   return {
     id,
-    path: `${docName}.md`,
+    path: docName,
     file: `${docName}.md`,
     kind: 'save_held',
     cause: 'keeps_changing',

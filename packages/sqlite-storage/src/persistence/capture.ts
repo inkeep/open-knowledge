@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { LIFECYCLE_ROOT, LINEAGE_DOC_ID_KEY, LINEAGE_EPOCH_KEY } from '@inkeep/openknowledge-core';
 import { documentSourceBytes } from '@inkeep/openknowledge-core/cloud-constants';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type AgentDirectWrite,
   type AgentLiveRoute,
@@ -12,7 +13,6 @@ import {
   CommittedWriteReplayError,
   type DocId,
   type DocLifetime,
-  type DocName,
   decodedUpdateIsRepresented,
   getLogger,
   incrementLedgerAppendRedundantSkip,
@@ -92,7 +92,7 @@ export class MalformedUpdateError extends Error {
 }
 
 export interface DocLineageResolver {
-  lookupForLoad(name: DocName): { readonly id: DocId; readonly epoch: string } | undefined;
+  lookupForLoad(name: DocumentPath): { readonly id: DocId; readonly epoch: string } | undefined;
 }
 
 export interface SocketSyncFrame {
@@ -121,7 +121,7 @@ export interface SocketCaptureOptions {
   readonly admitCapture?: (frame: SocketSyncFrame) => Promise<void> | undefined;
   readonly socketEditTracer?: SocketEditTracer;
   readonly lifetimes?: {
-    writable(document: Y.Doc, name: DocName): DocLifetime | undefined;
+    writable(document: Y.Doc, name: DocumentPath): DocLifetime | undefined;
   };
 }
 
@@ -222,8 +222,8 @@ export function createSocketCaptureHook(
   };
   return async (frame) => {
     const acceptedAt = Date.now();
-    const name = frame.documentName;
-    if (isSystemDoc(name)) return;
+    if (isSystemDoc(frame.documentName)) return;
+    const name = storedDocumentPath(frame.documentName);
     if (!isContentSyncFrame(frame.type)) return;
     const bound = lifetimes?.writable(frame.document, name);
     const update = decodeFrame(frame.payload);

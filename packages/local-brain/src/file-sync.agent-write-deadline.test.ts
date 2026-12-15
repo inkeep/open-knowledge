@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getLogger, stageFileContentInto } from '@inkeep/openknowledge-server';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import { createBrainStorageProviders as createProjectStorageProviders } from '@inkeep/openknowledge-sqlite-storage/brain-storage';
@@ -149,7 +150,7 @@ async function syncWithSettleDocument(
     try {
       await storage.collaborationPersistence.extension.onLoadDocument?.({
         document,
-        documentName: 'note',
+        documentName: storedDocumentPath('note.md'),
       } as unknown as LoadPayload);
       return document.getText('source').toString();
     } finally {
@@ -157,7 +158,7 @@ async function syncWithSettleDocument(
     }
   };
   const editInApp = async (content: string): Promise<void> => {
-    const docId = storage.docRegistry.idForName('note');
+    const docId = storage.docRegistry.idForPath(storedDocumentPath('note.md'));
     if (docId === undefined) throw new Error('The fixture has no note document');
     await storage.transactCanonical((tx) => {
       const epoch = tx.query<{ current_epoch: string }>(
@@ -215,7 +216,9 @@ test('the intake before an agent write consults the content filter for the page 
   await writeFile(join(fixture.folder, 'note.md'), `${NOTE}\nSaved outside.\n`);
   consulted.length = 0;
 
-  expect(await fixture.sync.takeInBeforeAgentWrite('note', BUDGET_MS)).toMatchObject({
+  expect(
+    await fixture.sync.takeInBeforeAgentWrite(storedDocumentPath('note.md'), BUDGET_MS),
+  ).toMatchObject({
     kind: 'taken-in',
   });
   expect(consulted).toContain('note.md');
@@ -231,7 +234,12 @@ test('each nested wait of an agent-write settle gets only the time left on the s
   });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 
-  expect(await sync.settleAfterAgentWrite('note', { intake: true, budgetMs: BUDGET_MS })).toEqual({
+  expect(
+    await sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: true,
+      budgetMs: BUDGET_MS,
+    }),
+  ).toEqual({
     saved: true,
   });
   expect(waits).toEqual([BUDGET_MS, BUDGET_MS - 600]);
@@ -246,11 +254,16 @@ test('a nested wait with no time left is not started, and the settle answers lat
   });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 
-  expect(await sync.settleAfterAgentWrite('note', { intake: true, budgetMs: BUDGET_MS })).toEqual({
+  expect(
+    await sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: true,
+      budgetMs: BUDGET_MS,
+    }),
+  ).toEqual({
     saved: false,
     reason: 'late',
   });
-  await sync.takeInBeforeAgentWrite('missing', BUDGET_MS);
+  await sync.takeInBeforeAgentWrite(storedDocumentPath('missing.md'), BUDGET_MS);
   expect(waits).toEqual([BUDGET_MS]);
 });
 
@@ -291,7 +304,10 @@ test('an agent-write settle already running when its budget runs out answers lat
   const { sync } = await syncWithSettleDocument(held.settleDocument);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 
-  const answer = sync.settleAfterAgentWrite('note', { intake: false, budgetMs: BUDGET_MS });
+  const answer = sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+    intake: false,
+    budgetMs: BUDGET_MS,
+  });
   await held.reached;
   vi.advanceTimersByTime(BUDGET_MS);
 
@@ -317,16 +333,19 @@ test('a settle that fails after answering late logs the failure with its documen
   );
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 
-  const answer = sync.settleAfterAgentWrite('note', { intake: false, budgetMs: BUDGET_MS });
+  const answer = sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+    intake: false,
+    budgetMs: BUDGET_MS,
+  });
   await reached;
   vi.advanceTimersByTime(BUDGET_MS);
   expect(await answer).toEqual({ saved: false, reason: 'late' });
   fail();
-  await sync.takeInBeforeAgentWrite('missing', BUDGET_MS);
+  await sync.takeInBeforeAgentWrite(storedDocumentPath('missing.md'), BUDGET_MS);
 
   expect(warn).toHaveBeenCalledTimes(1);
   expect(warn).toHaveBeenCalledWith(
-    { err: failure, stage: 'after-commit', 'doc.name': 'note' },
+    { err: failure, stage: 'after-commit', 'doc.name': 'note.md' },
     'Agent write file work failed after its answer',
   );
 });
@@ -338,7 +357,7 @@ test('an agent-write intake already running when its budget runs out is answered
   await writeFile(join(fixture.folder, 'note.md'), outside);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 
-  const answer = fixture.sync.takeInBeforeAgentWrite('note', BUDGET_MS);
+  const answer = fixture.sync.takeInBeforeAgentWrite(storedDocumentPath('note.md'), BUDGET_MS);
   await held.reached;
   vi.advanceTimersByTime(BUDGET_MS);
 
@@ -392,7 +411,9 @@ test('a Git checkout that finishes while an agent-write intake waits defers the 
   const fixture = await syncCheckingOutDuringFirstWait();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 
-  expect(await fixture.sync.takeInBeforeAgentWrite('note', BUDGET_MS)).toEqual({
+  expect(
+    await fixture.sync.takeInBeforeAgentWrite(storedDocumentPath('note.md'), BUDGET_MS),
+  ).toEqual({
     kind: 'deferred',
   });
   expect(fixture.checkouts()).toBe(1);
@@ -405,7 +426,10 @@ test('a Git checkout of another branch that finishes while an at-save intake wai
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 
   expect(
-    await fixture.sync.settleAfterAgentWrite('note', { intake: true, budgetMs: BUDGET_MS }),
+    await fixture.sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: true,
+      budgetMs: BUDGET_MS,
+    }),
   ).toEqual({
     saved: false,
     reason: 'branch-paused',
@@ -423,7 +447,10 @@ test('a save whose second take-in is deferred answers held, and the next pass ta
   await writeFile(join(fixture.folder, 'note.md'), `${NOTE}\nEdited outside.\n`);
 
   expect(
-    await fixture.sync.settleAfterAgentWrite('note', { intake: false, budgetMs: BUDGET_MS }),
+    await fixture.sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: false,
+      budgetMs: BUDGET_MS,
+    }),
   ).toEqual({ saved: false, reason: 'held' });
   expect({ waits, conflicts: await fixture.openConflicts() }).toEqual({
     waits: 2,
@@ -449,7 +476,10 @@ test('a save whose file is removed before its second take-in answers held, and t
   await writeFile(join(fixture.folder, 'note.md'), `${NOTE}\nEdited outside.\n`);
 
   expect(
-    await fixture.sync.settleAfterAgentWrite('note', { intake: false, budgetMs: BUDGET_MS }),
+    await fixture.sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: false,
+      budgetMs: BUDGET_MS,
+    }),
   ).toEqual({ saved: false, reason: 'held' });
   expect({ waits, conflicts: await fixture.openConflicts() }).toEqual({
     waits: 2,
@@ -478,7 +508,10 @@ test('a save whose second take-in lands before a new outside edit answers held, 
   await writeFile(join(fixture.folder, 'note.md'), `${NOTE}\nEdited outside.\n`);
 
   expect(
-    await fixture.sync.settleAfterAgentWrite('note', { intake: false, budgetMs: BUDGET_MS }),
+    await fixture.sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+      intake: false,
+      budgetMs: BUDGET_MS,
+    }),
   ).toEqual({ saved: false, reason: 'held' });
   expect({ publishes, conflicts: await fixture.openConflicts() }).toEqual({
     publishes: 1,

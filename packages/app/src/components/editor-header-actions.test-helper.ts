@@ -41,12 +41,14 @@ export async function openShareableCloudPage({
   additionalPages?: readonly string[];
   brain?: ReturnType<typeof handbook>;
 } = {}) {
-  const docName = 'launch-plan';
-  const path = `/acme/handbook/~/${docName}`;
+  const docPath = 'launch-plan.md';
+  const path = `/acme/handbook/~/${docPath}`;
   vi.stubGlobal('__OK_EDITOR_MODE__', 'wysiwyg');
   vi.stubGlobal(
     'WebSocket',
-    brainDocumentSocket((name) => (name === 'neighbor' ? 'A different page.' : 'A page to share.')),
+    brainDocumentSocket((name) =>
+      name === 'neighbor.md' ? 'A different page.' : 'A page to share.',
+    ),
   );
   onTestFinished(cleanupCloudWeb);
   await page.viewport(1600, 900);
@@ -77,16 +79,16 @@ export async function openShareableCloudPage({
   const documents = [
     {
       kind: 'document',
-      docName,
+      docName: docPath,
       docExt: '.md',
-      path: `${docName}.md`,
-      title: docName,
+      path: docPath,
+      title: 'launch-plan',
       size: 16,
       modified: '2026-12-01T00:00:00Z',
     },
     ...additionalPages.map((name) => ({
       kind: 'document' as const,
-      docName: name,
+      docName: `${name}.md`,
       docExt: '.md',
       path: `${name}.md`,
       title: name,
@@ -97,7 +99,7 @@ export async function openShareableCloudPage({
       ? ([
           {
             kind: 'document',
-            docName: 'neighbor',
+            docName: 'neighbor.md',
             docExt: '.md',
             path: 'neighbor.md',
             title: 'Neighbor',
@@ -106,7 +108,7 @@ export async function openShareableCloudPage({
           },
           {
             kind: 'document',
-            docName: '.claude/skills/review/SKILL',
+            docName: '.claude/skills/review/SKILL.md',
             docExt: '.md',
             path: '.claude/skills/review/SKILL.md',
             title: 'SKILL',
@@ -159,7 +161,7 @@ export async function openShareableCloudPage({
         'brains.files.list',
         filePage(
           documents.map((doc) =>
-            documentItem(`${doc.docName}.md`, {
+            documentItem(doc.path, {
               title: doc.title,
               size: doc.size,
               ...(doc.modified === null ? {} : { updatedAt: doc.modified }),

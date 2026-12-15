@@ -817,15 +817,15 @@ test('a message typed in the input whose answer is lost says it may already have
   expect(framesOf('prompt')).toHaveLength(1);
 });
 
-function openPage(docName: string): void {
+function openPage(path: string): void {
   setPageListCache({
-    pages: new Set([docName]),
+    pages: new Set([path]),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
-    pageExtensions: new Map([[docName, '.md']]),
+    pageExtensions: new Map([[path, '.md']]),
   });
   onTestFinished(() => __resetPageListCacheForTests());
-  editor.activeTarget = { kind: 'doc', target: docName, docName };
+  editor.activeTarget = { kind: 'doc', target: path, docName: path };
 }
 
 test.for([
@@ -834,7 +834,7 @@ test.for([
 ])(
   'a message typed in the input that names the open page, whose answer is lost, keeps that warning when the same message is tried again with $via and does not leave',
   async ({ control, op, turnRunning }) => {
-    openPage('notes/plan');
+    openPage('notes/plan.md');
     connectToCurrentHost();
     const info = await launchChat({});
     renderThread(info.threadId);

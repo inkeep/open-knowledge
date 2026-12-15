@@ -19,7 +19,7 @@ function suggestionText(item: EditorMentionSuggestion) {
       return {
         key: item.page.docName,
         title: item.page.title,
-        detail: item.page.path ?? item.page.docName,
+        detail: item.page.docName,
       };
     case 'date':
       return { key: `date:${item.text}`, title: item.label, detail: item.text };

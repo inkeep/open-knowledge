@@ -34,7 +34,7 @@ export interface BrainWindowOptions {
   readonly viewport: { readonly width: number; readonly height: number };
   readonly brainId?: string;
   readonly documents: readonly string[];
-  readonly documentText?: (docName: string) => string;
+  readonly documentText?: (path: string) => string;
   readonly reloadSearch?: URLSearchParams;
   readonly threads?: readonly ThreadInfo[];
   readonly threadServer?: BrainThreadServer;
@@ -208,9 +208,7 @@ export async function openBrainWindow(options: BrainWindowOptions) {
     themeProvider: options.themeProvider,
   });
   await opened.shownAt(brainPath);
-  await expect
-    .element(page.getByRole('treeitem', { name: `${first}.md`, exact: true }))
-    .toBeVisible();
+  await expect.element(page.getByRole('treeitem', { name: first, exact: true })).toBeVisible();
   openingCompleted = true;
   return opened;
 }

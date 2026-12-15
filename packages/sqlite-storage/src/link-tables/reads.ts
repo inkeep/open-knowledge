@@ -27,6 +27,7 @@ import {
   type PageFact,
   type PathKeyed,
   parseSkillBundleDocAnyScope,
+  resolveRawLinks,
   type StoredDeadLink,
   type StoredExternalEdge,
   type StoredGraphEdge,
@@ -41,9 +42,10 @@ import {
 import type { BrainDb, BrainTransaction, Synchronous } from '../db/contract.ts';
 import { jsonArrayBatches } from '../db/json-batches.ts';
 import { ROOT_PARENT_SENTINEL } from '../db/schema.ts';
-import { docSuffixSql } from '../registry/catalog/names.ts';
 import { LINK_TABLES_BACKFILL_MAX_ATTEMPTS } from './backfill.ts';
 import { liveDocPath, SqlLinkTargetCatalog, textPageSql } from './catalog.ts';
+import { parseStoredOccurrences } from './link-state.ts';
+import { linksOfOccurrences } from './occurrences.ts';
 import { LINK_RESOLVE_MAX_ATTEMPTS } from './queue.ts';
 import { readWhenLinkTablesReady } from './readiness.ts';
 
@@ -52,18 +54,20 @@ const LINK_TABLES_CHUNK_PAGES = 500;
 const SLASH = '/'.charCodeAt(0);
 
 const NO_SKILL_REFS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+function skillBundlePrefix(skillPath: string): string {
+  return skillPath.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL)
+    ? MANAGED_ARTIFACT_PREFIX_SKILL
+    : skillPath.slice(0, skillPath.lastIndexOf('/') + 1);
+}
+
 const NO_PARTNERS: ReadonlySet<string> = new Set();
 
 function pathSql(page: string): string {
-  return `${page}.name || (SELECT ${docSuffixSql('x')} FROM docs x WHERE x.doc_id = ${page}.doc_id)`;
+  return `${page}.name`;
 }
 
 function pageFactSql(page: string): string {
   return `${page}.name, ${page}.title, ${page}.meta, ${page}.doc_id, ${pathSql(page)} AS path`;
-}
-
-function sortedPageFactSql(page: string): string {
-  return `${page}.name, ${page}.title, ${page}.meta, ${page}.doc_id, ${page}.sort_path AS path`;
 }
 
 const LIVE_TARGET_SQL =
@@ -219,9 +223,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       return NO_PARTNERS;
     const parsed = parseSkillBundleDocAnyScope(docName);
     if (parsed === null) return NO_PARTNERS;
-    const prefix = parsed.skillDocName.endsWith('/SKILL')
-      ? parsed.skillDocName.slice(0, -'SKILL'.length)
-      : MANAGED_ARTIFACT_PREFIX_SKILL;
+    const prefix = skillBundlePrefix(parsed.skillDocName);
     const candidates = new Map(
       tx
         .query<{ name: string }>('SELECT name FROM lg_doc WHERE name >= ? AND name < ?', [
@@ -268,22 +270,12 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     };
   };
 
-  const pathsNamed = (names: readonly string[]): ReadonlyMap<string, string> =>
-    new Map(
-      batched<{ name: string; sort_path: string }>(
-        `SELECT d.name, d.sort_path FROM lg_doc d
-          WHERE d.name IN (SELECT value FROM json_each(?))`,
-        names,
-      ).map((row) => [row.name, row.sort_path]),
-    );
-
   const backlinksPage = (
     requested: string,
     page: NamePage,
   ): FactedAnswer<PathKeyed<BacklinkEntry>[]> => {
     const target = canonical(requested);
     const partners = [...bundlePartners(target)];
-    const partnerPaths = partners.length === 0 ? new Map<string, string>() : pathsNamed(partners);
     type Row = {
       readonly name: string;
       readonly path: string;
@@ -291,12 +283,12 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       readonly fact: PageFactRow | null;
     };
     const read: NameRows<Row> = (from, inclusive, count) => {
-      const range = nameRange('d.sort_path', from, inclusive);
+      const range = nameRange('d.name', from, inclusive);
       const linked: Row[] = tx
         .query<PageFactRow & { anchor: string | null }>(
-          `SELECT ${sortedPageFactSql('d')}, e.anchor
+          `SELECT ${pageFactSql('d')}, e.anchor
              FROM lg_edge e JOIN lg_doc d ON d.id = e.source_id
-            WHERE e.target = ?${range.where} ORDER BY d.sort_path LIMIT ?`,
+            WHERE e.target = ?${range.where} ORDER BY d.name LIMIT ?`,
           [target, ...range.params, count],
         )
         .rows.map((row) => ({
@@ -308,7 +300,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       if (partners.length === 0) return linked;
       const named = new Set(linked.map((row) => row.name));
       const structural: Row[] = partners
-        .map((name) => ({ name, path: partnerPaths.get(name) ?? name, anchor: null, fact: null }))
+        .map((name) => ({ name, path: name, anchor: null, fact: null }))
         .filter(({ name, path }) => {
           if (named.has(name)) return false;
           if (from === undefined) return true;
@@ -365,10 +357,34 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     return Object.fromEntries(docNames.map((docName) => [docName, count(canonical(docName))]));
   };
 
-  const forwardLinks = (docName: string): LinkedAnswer<ForwardLinkEntry[]> => {
-    const page = tx.query<{ id: number }>('SELECT id FROM lg_doc WHERE name = ?', [docName])
-      .rows[0];
+  const forwardReferences = (source: string, id: number, links: string) => {
+    const byTarget = new Map<string, { form: 'wiki' | 'markdown'; text: string }[]>();
+    const seen = new Set<string>();
+    for (const link of linksOfOccurrences(parseStoredOccurrences(id, links))) {
+      if (link.form === 'jsx') continue;
+      const form = link.form === 'markdown' ? 'markdown' : 'wiki';
+      const text = link.form === 'markdown' ? link.href : link.target;
+      if (!text) continue;
+      const key = `${form}:${text}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const [edge] = resolveRawLinks([link], source, catalog).edges;
+      if (!edge?.resolved) continue;
+      const references = byTarget.get(edge.target) ?? [];
+      references.push({ form, text });
+      byTarget.set(edge.target, references);
+    }
+    return byTarget;
+  };
+
+  const forwardLinks: LinkTablesReader['forwardLinks'] = (docName, options) => {
+    const page = tx.query<{ id: number; links: string | null }>(
+      'SELECT id, CASE WHEN ? THEN links END AS links FROM lg_doc WHERE name = ?',
+      [options?.references ? 1 : 0, docName],
+    ).rows[0];
     if (page === undefined) return { pages: [], folders: [], answer: [] };
+    const references =
+      page.links === null ? undefined : forwardReferences(docName, page.id, page.links);
     const rows = linkedEdges(
       tx.query<EdgeRow>(
         `SELECT '' AS source, ${EDGE_TARGET_SQL} FROM lg_edge e WHERE e.source_id = ?`,
@@ -385,6 +401,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         target,
         resolved: edge === undefined || edge.live === 1,
         anchor: edge?.anchor ?? null,
+        ...(references === undefined ? {} : { references: references.get(target) ?? [] }),
         snippet: null,
       };
     });
@@ -592,9 +609,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     if (name[0] !== '.' && !name.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL)) return own;
     const parsed = parseSkillBundleDocAnyScope(name);
     if (parsed === null) return own;
-    const prefix = parsed.skillDocName.endsWith('/SKILL')
-      ? parsed.skillDocName.slice(0, -'SKILL'.length)
-      : MANAGED_ARTIFACT_PREFIX_SKILL;
+    const prefix = skillBundlePrefix(parsed.skillDocName);
     for (const member of bundlesUnder(prefix).get(parsed.skillDocName) ?? []) own.set(member, true);
     return own;
   };
@@ -602,13 +617,13 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
   const orphansPage = (mode: OrphanMode, page: NamePage): FactedAnswer<PathKeyed<string>[]> => {
     const embeds = assetEmbedTargets();
     const read: NameRows<OrphanCandidate> = (from, inclusive, count) => {
-      const range = nameRange('d.sort_path', from, inclusive);
+      const range = nameRange('d.name', from, inclusive);
       return tx.query<OrphanCandidate>(
-        `SELECT ${sortedPageFactSql('d')},
+        `SELECT ${pageFactSql('d')},
             EXISTS (SELECT 1 FROM lg_edge e WHERE e.target = d.name) AS inbound,
             EXISTS (SELECT 1 FROM lg_edge e WHERE e.source_id = d.id AND (e.target_id IS NOT NULL
               OR e.form <> 'jsx' OR e.target NOT IN (SELECT value FROM json_each(?)))) AS outbound
-           FROM lg_doc d WHERE NOT ${textPageSql('d')}${range.where} ORDER BY d.sort_path LIMIT ?`,
+           FROM lg_doc d WHERE NOT ${textPageSql('d')}${range.where} ORDER BY d.name LIMIT ?`,
         [embeds, ...range.params, count],
       ).rows;
     };
@@ -660,11 +675,11 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
   ): FactedAnswer<PathKeyed<TagDocMatch>[]> => {
     const rows = keysetRows(
       (from, inclusive, count) => {
-        const range = nameRange('d.sort_path', from, inclusive);
+        const range = nameRange('d.name', from, inclusive);
         return tx.query<PageFactRow & { tags_lit: string }>(
-          `SELECT ${sortedPageFactSql('d')}, d.tags_lit FROM lg_tag t
+          `SELECT ${pageFactSql('d')}, d.tags_lit FROM lg_tag t
              JOIN lg_doc d ON d.id = t.source_id
-            WHERE t.tag = ?${range.where} ORDER BY d.sort_path LIMIT ?`,
+            WHERE t.tag = ?${range.where} ORDER BY d.name LIMIT ?`,
           [tag, ...range.params, count],
         ).rows;
       },

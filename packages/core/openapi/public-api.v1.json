@@ -438,10 +438,10 @@
         "items": {
           "type": "object",
           "properties": {
-            "docName": {
+            "path": {
               "type": "string",
               "minLength": 1,
-              "description": "Name of the document that changed."
+              "description": "Full path of the document that changed, including the file extension."
             },
             "rewrites": {
               "type": "integer",
@@ -450,7 +450,7 @@
               "description": "How many links, embeds and cover images changed in this document."
             }
           },
-          "required": ["docName", "rewrites"],
+          "required": ["path", "rewrites"],
           "additionalProperties": {}
         },
         "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
@@ -9785,7 +9785,7 @@
             "target": {
               "type": "string",
               "minLength": 1,
-              "description": "Original document reference from `body`, such as `notes/spec` or `notes/spec.mdx`."
+              "description": "Document reference as written in `body`. A Markdown link gives the path it names, such as `notes/spec.mdx`. A wiki link gives its link text, such as `notes/spec`."
             },
             "path": {
               "description": "Path relative to the brain, including the extension. Returns `null` if no document matches.",
@@ -16917,7 +16917,7 @@
             "type": "string"
           },
           "parentDocumentPath": {
-            "description": "Full path of the page the file belongs to, from the brain root, such as `notes/plan.md`. Defaults to the brain root.",
+            "description": "Full path of the page the file belongs to, from the brain root, such as `notes/plan.md`. A path naming no page answers `404`, unless `folder` or `placement: parent_dir` places the file. Defaults to the brain root.",
             "type": "string",
             "pattern": "\\.[Mm][Dd][Xx]?$"
           },
@@ -18338,6 +18338,28 @@
           "anchor": {
             "description": "Heading anchor without the `#`, or `null` if the link has no anchor.",
             "type": ["string", "null"]
+          },
+          "sourceLinks": {
+            "description": "Distinct links in the source that resolve to this document. Included when `includeSourceLinks` is true.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "form": {
+                  "type": "string",
+                  "description": "Link syntax in the source document. Ignore references with an unknown form.",
+                  "x-extensible-enum": ["wiki", "markdown"],
+                  "examples": ["wiki", "markdown"]
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Wiki target without its alias or heading, or the Markdown destination as written."
+                }
+              },
+              "required": ["form", "text"],
+              "additionalProperties": {}
+            }
           }
         },
         "required": ["kind", "target", "id", "path", "title", "anchor"],
@@ -29303,6 +29325,33 @@
                     "SERVICE_UNAVAILABLE",
                     "BRAIN_ACTION_STALE",
                     "MEMBERSHIP_PENDING",
+                    "DERIVED_INDEX_BUILDING",
+                    "BRAIN_IMPORTING"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+      },
+      "UnlistedError_9290b8": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UndefinedError"
+          },
+          {
+            "not": {
+              "required": ["defined", "code"],
+              "properties": {
+                "defined": {
+                  "const": true
+                },
+                "code": {
+                  "enum": [
+                    "SERVICE_UNAVAILABLE",
+                    "MEMBERSHIP_PENDING",
+                    "BRAIN_ACTION_STALE",
                     "DERIVED_INDEX_BUILDING",
                     "BRAIN_IMPORTING"
                   ]
@@ -60992,7 +61041,7 @@
       "get": {
         "operationId": "brains_links_forward_list",
         "summary": "List links in a document",
-        "description": "Lists distinct documents, folders and URLs (`missing_document` for missing targets). Only page one may include `assets`. Excalidraw embeds are not links.\n\nOn `412`, restart. Results lag edits; unindexable documents keep stale links and tags (see `unindexedDocuments` on backlinks). A `503` without `Retry-After` means the index is unavailable. Available locally and in the cloud.\n\nDefault order: documents and folders by indexed name ascending, then URLs by `url` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
+        "description": "Lists each linked document, folder and URL once (`missing_document` if missing); once indexed, page one adds files in `assets`. Excalidraw embeds are not links.\n\nOn `412`, restart. Results lag edits; unindexable documents keep stale links and tags (see `unindexedDocuments` on backlinks). A `503` without `Retry-After` means the index is unavailable. Available locally and in the cloud.\n\nDefault order: documents and folders by `target` ascending, then URLs by `url` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require `can_view` on the linking document through the brain or a document share. A Guest Viewer of the linking document sees its external links and its links to documents shared with them, and no `assets`. Local requests need no credentials.",
         "tags": ["links"],
         "parameters": [
           {
@@ -61016,6 +61065,16 @@
           },
           {
             "$ref": "#/components/parameters/Limit_2ffc35"
+          },
+          {
+            "in": "query",
+            "name": "includeSourceLinks",
+            "schema": {
+              "description": "Include the source links that resolve to each linked document.",
+              "type": "boolean"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
           },
           {
             "$ref": "#/components/parameters/IncludeTotalCount"
@@ -61060,7 +61119,7 @@
                         ],
                         "x-openknowledge-open-union": true
                       },
-                      "description": "One row per target or URL. Documents and folders by indexed name, then URLs. The `kind` field is `document`, `missing_document`, `folder` or `external`. Future replies may include new kinds."
+                      "description": "Documents and folders sorted by target, followed by external links sorted by URL. Each target or URL appears once. The `kind` field is `document`, `missing_document`, `folder` or `external`. Future replies may include new kinds."
                     },
                     "nextCursor": {
                       "description": "Pass this value as `cursor` for the next page. The last page returns `null`.",
@@ -61131,7 +61190,38 @@
             "$ref": "#/components/responses/InternalServerErrorFailureReferenceOrUnlistedError_4e8b0c"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPendingOrDerivedIndexBuildingOrBrainImportingOrUnlistedError_3c4684"
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ServiceUnavailable"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MembershipPending"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainActionStale"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DerivedIndexBuilding"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnlistedError_9290b8"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter_544806"
+              }
+            }
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrUnlistedError_933a7b"
@@ -61157,21 +61247,17 @@
           "defaultOrder": {
             "kind": "natural",
             "name": "link_target",
-            "reason": "documents and folders by indexed name ascending, then URLs by `url` ascending"
+            "reason": "documents and folders by `target` ascending, then URLs by `url` ascending"
           },
           "permission": {
             "requires": {
-              "kind": "brain-relation",
-              "workspace": {
-                "object": "workspace",
-                "relation": "can_discover"
-              },
-              "brain": {
-                "object": "brain",
+              "kind": "document-relation",
+              "document": {
+                "object": "document",
                 "relation": "can_view"
               }
             },
-            "text": "Cloud requests require `can_view` on the brain. Local requests need no credentials."
+            "text": "Cloud requests require `can_view` on the linking document through the brain or a document share. A Guest Viewer of the linking document sees its external links and its links to documents shared with them, and no `assets`. Local requests need no credentials."
           },
           "pagination": {
             "cursor": "cursor",
@@ -61741,7 +61827,7 @@
       "get": {
         "operationId": "brains_links_hubs_list",
         "summary": "List the most-linked targets",
-        "description": "Counts documents linking to each target, folders and missing documents included. Excalidraw embeds are not links. Shifting counts can repeat or skip items.\n\nOn `412`, restart. Results lag edits; unindexable documents keep stale links and tags (see `unindexedDocuments` on backlinks). A `503` without `Retry-After` means the index is unavailable. Available locally and in the cloud.\n\nDefault order: highest `count` first, then by indexed name ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
+        "description": "Counts documents linking to each target, folders and missing documents included. Excalidraw embeds are not links. Shifting counts can repeat or skip items.\n\nOn `412`, restart. Results lag edits; unindexable documents keep stale links and tags (see `unindexedDocuments` on backlinks). A `503` without `Retry-After` means the index is unavailable. Available locally and in the cloud.\n\nDefault order: `count` descending, then `target` ascending by Unicode code point.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
         "tags": ["links"],
         "parameters": [
           {
@@ -61867,9 +61953,18 @@
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
-            "kind": "natural",
-            "name": "most_linked",
-            "reason": "highest `count` first, then by indexed name ascending"
+            "kind": "fields",
+            "keys": [
+              {
+                "field": "count",
+                "direction": "desc"
+              },
+              {
+                "field": "target",
+                "direction": "asc",
+                "comparison": "code_point"
+              }
+            ]
           },
           "permission": {
             "requires": {

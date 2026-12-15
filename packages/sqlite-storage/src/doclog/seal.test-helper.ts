@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type DocId,
   type DocMutationAttribution,
@@ -108,10 +109,10 @@ export async function openSealFixture(options: SealFixtureOptions = {}): Promise
 
 export async function createSealDoc(
   fixture: SealFixture,
-  name: string,
+  name: DocumentPath,
   createdBy?: DocMutationAttribution,
 ): Promise<SealDoc> {
-  const created = await fixture.registry.create(name, undefined, createdBy);
+  const created = await fixture.registry.create(name, createdBy);
   if (!created.ok) throw new Error(`create ${name} failed: ${created.reason}`);
   const epoch = fixture.registry.lookupForLoad(name)?.epoch;
   if (epoch === undefined) throw new Error(`no epoch for ${name}`);

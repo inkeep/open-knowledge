@@ -37,7 +37,7 @@ const LATEST = `o.operation_id = (SELECT MAX(latest.operation_id) FROM local_pro
 
 function claimsOf(docId: string, relPath: string): readonly Claim[] {
   const claims = [{ path: relPath, owner: docId }];
-  const parts = relPath.replace(/\.mdx?$/, '').split('/');
+  const parts = relPath.split('/');
   parts.pop();
   for (; parts.length > 0; parts.pop()) {
     const directory = parts.join('/');

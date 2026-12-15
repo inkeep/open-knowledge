@@ -35,7 +35,11 @@ import { readLiveDocumentLogHeads, storedLogHeadSql } from '../doclog/log-state.
 import { recomputeLogPending } from '../doclog/pending.ts';
 import { pauseBrainFeedStamping, resumeBrainFeedAfterReset } from '../feed/brain-feed.ts';
 import { keyframeDue } from '../persistence/keyframe.ts';
-import { isReservedDocName, splitDocFileName } from '../registry/catalog/names.ts';
+import {
+  isReservedDocName,
+  splitDocFileName,
+  withoutDocSuffix,
+} from '../registry/catalog/names.ts';
 import { portableNameKey } from '../registry/catalog/portable-name.ts';
 import { symlinkRecordRefusal } from '../registry/symlink-records.ts';
 import { HeadMirrorProjection } from '../search-projection.ts';
@@ -292,11 +296,10 @@ function reservedNameRefusal(path: string, shown: string): string {
 
 function importedEntryPath(
   tx: BrainTransaction,
-  table: 'folders' | 'docs',
   row: DecodedRow,
 ): { readonly path: string; readonly fileName: string } {
   const fileName = importedRowPath(tx, row);
-  return { path: table === 'folders' ? fileName : splitDocFileName(fileName).leaf, fileName };
+  return { path: fileName, fileName };
 }
 
 function refuseImportedPath(
@@ -306,7 +309,7 @@ function refuseImportedPath(
   fileName: string,
 ): void {
   const name = text(row, 'name');
-  refuseMultiSegmentName(table === 'folders' ? name : splitDocFileName(name).leaf, fileName);
+  refuseMultiSegmentName(table === 'docs' ? withoutDocSuffix(name) : name, fileName);
   const shown = escapeNameForDisplay(fileName);
   if (isReservedDocName(path))
     throw new BrainImportRefusedError('reserved-path', reservedNameRefusal(path, shown), {
@@ -431,7 +434,7 @@ function applyRow(
             { column: 'doc_id' },
           );
       }
-      const { path, fileName } = importedEntryPath(tx, table, row);
+      const { path, fileName } = importedEntryPath(tx, row);
       refuseImportedPath(table, row, path, fileName);
       row.brain_id = context.brainId;
       insertRow(tx, table, row);

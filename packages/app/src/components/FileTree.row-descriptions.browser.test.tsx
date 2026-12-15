@@ -107,12 +107,12 @@ async function refreshAvailability() {
 }
 
 function savePageInClosedFolder() {
-  served.savedDocs.add('archive/saved');
+  served.savedDocs.add('archive/saved.md');
   served.listing = [
     ...defaultListing,
     DocumentListEntrySchema.parse({
       kind: 'document',
-      docName: 'archive/saved',
+      docName: 'archive/saved.md',
       docExt: '.md',
       path: 'archive/saved.md',
     }),
@@ -338,7 +338,7 @@ test('Chromium exposes the actual file name and the reason its sync failed', asy
 
 test('the resting Files labels distinguish a README page from its namesake stored file', async () => {
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: 'README', docExt: '.md', path: 'README.md' },
+    { kind: 'document', docName: 'README.md', docExt: '.md', path: 'README.md' },
     {
       kind: 'asset',
       path: 'README',
@@ -370,7 +370,7 @@ test('the resting Files labels distinguish a README page from its namesake store
 test('the resting Files labels keep an unrelated extensionless file unqualified', async () => {
   served.listing = DocumentListEntrySchema.array().parse([
     ...defaultListing,
-    { kind: 'document', docName: 'README', docExt: '.md', path: 'README.md' },
+    { kind: 'document', docName: 'README.md', docExt: '.md', path: 'README.md' },
     { kind: 'asset', path: 'README', assetExt: '', mediaKind: 'text', referencedBy: [] },
     { kind: 'asset', path: 'LICENSE', assetExt: '', mediaKind: 'text', referencedBy: [] },
   ]);
@@ -503,7 +503,7 @@ test.each([
     ...defaultListing,
     { kind: 'asset', path: 'recording.mov', assetExt: 'mov', referencedBy: [] },
     { kind: 'asset', path: 'image.png', assetExt: 'png', referencedBy: [] },
-    { kind: 'document', docName: 'README', docExt: '.md', path: 'README.md' },
+    { kind: 'document', docName: 'README.md', docExt: '.md', path: 'README.md' },
     {
       kind: 'asset',
       path: 'README',
@@ -576,13 +576,13 @@ test.each([
   ['web', 'dark'],
 ] as const)('%s Files end icons align and keep contrast in %s', async (renderer, theme) => {
   applyTheme({ id: 'default', kind: theme });
-  served.savedDocs.add('welcome');
-  served.savedDocs.add('AGENTS');
-  served.savedDocs.add('Link');
+  served.savedDocs.add('welcome.md');
+  served.savedDocs.add('AGENTS.md');
+  served.savedDocs.add('Link.md');
   served.listing = DocumentListEntrySchema.array().parse([
     ...defaultListing,
-    { kind: 'document', docName: 'AGENTS', docExt: '.md', path: 'AGENTS.md' },
-    { kind: 'document', docName: 'CLAUDE', docExt: '.md', path: 'CLAUDE.md' },
+    { kind: 'document', docName: 'AGENTS.md', docExt: '.md', path: 'AGENTS.md' },
+    { kind: 'document', docName: 'CLAUDE.md', docExt: '.md', path: 'CLAUDE.md' },
     {
       kind: 'asset',
       path: 'unfinished.pdf',
@@ -643,7 +643,7 @@ test.each([
     const pending = queue.enqueue(
       new File([assetBytes('png')], 'wait.png', { type: 'image/png' }),
       {
-        parentDocName: 'welcome',
+        parentDocName: 'welcome.md',
         placement: 'parent_dir',
         folder: '',
       },
@@ -793,7 +793,7 @@ test('only the Files row showing the menu button gives up space for it', async (
   const longName = 'Welcome and planning notes for the next release of this project';
   const longPath = `${longName}.md`;
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: longName, docExt: '.md', path: longPath },
+    { kind: 'document', docName: longPath, docExt: '.md', path: longPath },
     { kind: 'asset', path: 'Draft.pdf', assetExt: 'pdf', state: 'uploading', referencedBy: [] },
   ]);
   const queries = createQueryClient();
@@ -857,7 +857,7 @@ test('scrolling gives the Files menu cell back to the name while the button is h
   const longName = 'Welcome and planning notes for the next release of this project';
   const longPath = `${longName}.md`;
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: longName, docExt: '.md', path: longPath },
+    { kind: 'document', docName: longPath, docExt: '.md', path: longPath },
   ]);
   const queries = createQueryClient();
   onTestFinished(() => queries.clear());
@@ -951,7 +951,7 @@ test('in Arabic the Files menu button sits at the inline end, beside the row sta
 
 test('the visible top folder keeps its loading spinner beside its menu button', async () => {
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: 'Projects/Brief', docExt: '.md', path: 'Projects/Brief.md' },
+    { kind: 'document', docName: 'Projects/Brief.md', docExt: '.md', path: 'Projects/Brief.md' },
   ]);
   const children = Promise.withResolvers<void>();
   const queries = createQueryClient();
@@ -999,7 +999,6 @@ const inlineRenames = [
   {
     kind: 'Markdown page',
     sourceRow: 'welcome.md',
-    fromPath: 'welcome',
     toPath: 'Introduction.md',
     moveRoute: `/brains/${BRAIN}/v1/brains/${BRAIN}/documents/${fixtureId('document', 'welcome.md')}/move`,
     success: () =>
@@ -1011,7 +1010,6 @@ const inlineRenames = [
   {
     kind: 'stored file',
     sourceRow: 'remote.pdf',
-    fromPath: 'remote.pdf',
     toPath: 'Introduction.pdf',
     moveRoute: `/brains/${BRAIN}/v1/brains/${BRAIN}/assets/${fixtureId('asset', 'remote.pdf')}/move`,
     success: () =>
@@ -1025,7 +1023,7 @@ test.for(
     { ...rename, outcome: 'refusal', tone: 'dark' },
   ]),
 )('an inline rename of a $kind shows its busy mark until $outcome', async (scenario) => {
-  const { sourceRow, fromPath, toPath, moveRoute, success, outcome, tone } = scenario;
+  const { sourceRow, toPath, moveRoute, success, outcome, tone } = scenario;
   const reply = Promise.withResolvers<Response>();
   const requests: unknown[] = [];
   const uploads: string[] = [];
@@ -1111,9 +1109,9 @@ test.for(
   } finally {
     if (outcome === 'success') {
       served.listing = served.listing.map((entry) => {
-        if (entry.kind === 'document' && entry.docName === fromPath)
-          return { ...entry, docName: 'Introduction', path: toPath };
-        if (entry.kind === 'asset' && entry.path === fromPath) return { ...entry, path: toPath };
+        if (entry.kind === 'document' && entry.docName === sourceRow)
+          return { ...entry, docName: toPath, path: toPath };
+        if (entry.kind === 'asset' && entry.path === sourceRow) return { ...entry, path: toPath };
         return entry;
       });
       reply.resolve(success());
@@ -1189,7 +1187,7 @@ test.each([
 
 test('a document keeps its offline cue while a same-stem sibling is being trashed', async () => {
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: 'first', docExt: '.md', path: 'first.md' },
+    { kind: 'document', docName: 'first.md', docExt: '.md', path: 'first.md' },
     { kind: 'document', docName: 'note.md', path: 'note.md' },
     { kind: 'document', docName: 'note.mdx', path: 'note.mdx' },
   ]);
@@ -1200,7 +1198,7 @@ test('a document keeps its offline cue while a same-stem sibling is being trashe
   const survivor = page.getByRole('treeitem', { name: /^note\.md(?!x)/ });
   await expect.element(survivor).toBeVisible();
   await goOffline();
-  served.savedDocs.add('first');
+  served.savedDocs.add('first.md');
   await refreshAvailability();
   await expect.element(availability).toHaveAttribute('data-saved-pages', '1');
   await expect.element(survivor).toHaveAttribute('aria-description', OFFLINE_DESCRIPTION);
@@ -1214,8 +1212,8 @@ test('a document keeps its offline cue while a same-stem sibling is being trashe
 
 test('only partially available cloud content gets offline cues, and setup or reconnection clears them', async () => {
   served.listing = DocumentListEntrySchema.array().parse([
-    { kind: 'document', docName: 'first', docExt: '.md', path: 'first.md' },
-    { kind: 'document', docName: 'second', docExt: '.md', path: 'second.md' },
+    { kind: 'document', docName: 'first.md', docExt: '.md', path: 'first.md' },
+    { kind: 'document', docName: 'second.md', docExt: '.md', path: 'second.md' },
     {
       kind: 'asset',
       path: 'unfinished.pdf',
@@ -1248,7 +1246,7 @@ test('only partially available cloud content gets offline cues, and setup or rec
   await expect.element(second).not.toHaveAttribute('data-ok-offline-unavailable');
   expect(cues()).toEqual(ordinary);
 
-  served.savedDocs.add('first');
+  served.savedDocs.add('first.md');
   await refreshAvailability();
   await expect.element(second).toHaveAttribute('aria-description', OFFLINE_DESCRIPTION);
   const partial = cues();
@@ -1291,12 +1289,12 @@ test('only partially available cloud content gets offline cues, and setup or rec
   act(() => presentPendingBrain(null));
   await expect.element(second).toHaveAttribute('aria-description', OFFLINE_DESCRIPTION);
 
-  served.savedDocs.add('second');
+  served.savedDocs.add('second.md');
   await refreshAvailability();
   await expect.element(availability).toHaveAttribute('data-saved-pages', '2');
   await expect.element(second).not.toHaveAttribute('data-ok-offline-unavailable');
   expect(cues()).toEqual(ordinary);
-  served.savedDocs.delete('second');
+  served.savedDocs.delete('second.md');
   await refreshAvailability();
   await expect.element(second).toHaveAttribute('aria-description', OFFLINE_DESCRIPTION);
   act(() => source.set('connected'));

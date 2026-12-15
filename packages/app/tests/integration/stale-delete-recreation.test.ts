@@ -121,9 +121,9 @@ test('an external case-only rename moves the page to its new name', async ({ ski
   if (!caseInsensitive) skip();
 
   const id = randomUUID();
-  const oldName = `Case-${id}`;
-  const newName = `case-${id}`;
-  writeFileSync(join(contentDir, `${oldName}.md`), ORIGINAL);
+  const oldName = `Case-${id}.md`;
+  const newName = `case-${id}.md`;
+  writeFileSync(join(contentDir, oldName), ORIGINAL);
   const server = await createTestServer({ contentDir });
   registerCleanup(() => server.cleanup());
   const listed = async () => {
@@ -132,7 +132,7 @@ test('an external case-only rename moves the page to its new name', async ({ ski
   };
   await expect.poll(listed).toEqual({ old: true, renamed: false });
 
-  renameSync(join(contentDir, `${oldName}.md`), join(contentDir, `${newName}.md`));
+  renameSync(join(contentDir, oldName), join(contentDir, newName));
 
   await expect.poll(listed).toEqual({ old: false, renamed: true });
 });

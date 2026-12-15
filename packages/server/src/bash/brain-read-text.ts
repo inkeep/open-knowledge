@@ -7,10 +7,11 @@ import {
   MAX_DOCUMENTS_PER_TEXT_READ,
   streamDocumentTexts,
 } from '@inkeep/openknowledge-core/brain-reads';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { ORPCError } from '@orpc/server';
 import { stringBytes } from '../brain-reads/cached-text-copy.ts';
 import type { DocId } from '../storage/doc-id.ts';
-import type { DocName, StoredHeadVersion, StoredTextAt } from '../storage/providers.ts';
+import type { StoredHeadVersion, StoredTextAt } from '../storage/providers.ts';
 import type { BrainCommandInput } from './brain-shell.ts';
 
 const MAX_QUEUED_TEXT_READS = 5_000;
@@ -19,12 +20,12 @@ const RECALLED_TEXT_BYTES = 16 * 1024 * 1024;
 type TextAtVersion = { readonly content: string; readonly version: StoredHeadVersion };
 
 export type RecalledTexts = {
-  remember(name: DocName, text: TextAtVersion): void;
-  recall(name: DocName, version: StoredHeadVersion): TextAtVersion | undefined;
+  remember(name: DocumentPath, text: TextAtVersion): void;
+  recall(name: DocumentPath, version: StoredHeadVersion): TextAtVersion | undefined;
 };
 
 export function recalledTexts(maxBytes = RECALLED_TEXT_BYTES): RecalledTexts {
-  const texts = new Map<DocName, TextAtVersion>();
+  const texts = new Map<DocumentPath, TextAtVersion>();
   let bytes = 0;
   return {
     remember(name, text) {
@@ -74,11 +75,11 @@ export function withBrainReadTexts(
       `The document batch size must be between 1 and ${MAX_DOCUMENTS_PER_TEXT_READ}.`,
     );
   const reads = createCompleteBrainReadClient(client);
-  let documentIds: Map<DocName, DocId> | undefined;
+  let documentIds: Map<DocumentPath, DocId> | undefined;
   function catalogByName() {
     if (documentIds) return documentIds;
-    const index = new Map<DocName, DocId>();
-    for (const { name, id } of store.registry.catalogSnapshot()) index.set(name, id);
+    const index = new Map<DocumentPath, DocId>();
+    for (const { path, id } of store.registry.catalogSnapshot()) index.set(path, id);
     documentIds = index;
     return index;
   }
@@ -126,14 +127,18 @@ export function withBrainReadTexts(
       active = false;
     }
   }
-  async function text(name: DocName, source: 'mirror' | 'persisted', version?: StoredHeadVersion) {
+  async function text(
+    name: DocumentPath,
+    source: 'mirror' | 'persisted',
+    version?: StoredHeadVersion,
+  ) {
     const row = await unrecalledText(name, source, version);
     if (row?.status === 'ok')
       options.recalled?.remember(name, { content: row.text, version: row.version });
     return row;
   }
   async function unrecalledText(
-    name: DocName,
+    name: DocumentPath,
     source: 'mirror' | 'persisted',
     version?: StoredHeadVersion,
   ) {
@@ -175,7 +180,7 @@ export function withBrainReadTexts(
           for (const id of page.documentIds) ids.add(id);
           cursor = page.nextCursor ?? undefined;
         } while (cursor);
-        const matches = new Map<DocName, boolean>();
+        const matches = new Map<DocumentPath, boolean>();
         for (const [name, id] of catalogByName()) matches.set(name, ids.has(id));
         return matches;
       },

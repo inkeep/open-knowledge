@@ -357,7 +357,7 @@ test('another tab holding a fresh pending-edit lease does not starve an unrelate
 test('renaming a pending document transfers its background sync work to the destination', async () => {
   const pool = await createPool();
   const from = await createPage();
-  const to = `${from}-renamed`;
+  const to = `renamed-${randomUUID()}.md`;
   const source = await open(pool, from);
   pool.setActive(from);
   cutNetwork();
@@ -371,8 +371,8 @@ test('renaming a pending document transfers its background sync work to the dest
   pool.setOnRenameRedirect(() => void redirected());
   const response = await movePathRequest(server, {
     kind: 'file',
-    fromPath: `${from}.md`,
-    toPath: `${to}.md`,
+    fromPath: from,
+    toPath: to,
   });
   expect(response.ok).toBe(true);
   offline = false;

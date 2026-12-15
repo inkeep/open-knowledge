@@ -6,7 +6,13 @@ import { openSpec, specTab } from './editor-tab-folder-hints.test-helper';
 test('same-name pages show the shortest distinguishing folder in their tabs', async () => {
   await openBrainWindow({
     viewport: { width: 1440, height: 900 },
-    documents: ['start', 'east/shared/SPEC', 'east/index', 'west/shared/SPEC', 'west/index'],
+    documents: [
+      'start.md',
+      'east/shared/SPEC.md',
+      'east/index.md',
+      'west/shared/SPEC.md',
+      'west/index.md',
+    ],
   });
 
   await openSpec('east');

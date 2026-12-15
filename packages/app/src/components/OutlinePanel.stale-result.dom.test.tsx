@@ -19,7 +19,7 @@ import {
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 
-const DOC_NAME = 'offsite/liveblocks/liveblocks';
+const DOC_PATH = 'offsite/liveblocks/liveblocks.md';
 const HEADINGS = [
   { level: 1, text: 'Liveblocks', slug: 'liveblocks' },
   { level: 2, text: 'What is it', slug: 'what-is-it' },
@@ -27,7 +27,7 @@ const HEADINGS = [
 ];
 const REPLACEMENT_HEADINGS = [{ level: 1, text: 'Restored', slug: 'restored' }];
 
-let pageSet = new Set<string>([DOC_NAME]);
+let pageSet = new Set<string>([DOC_PATH]);
 let headingsResponse = HEADINGS;
 let respondNotFound = false;
 let pageListError: string | null = null;
@@ -46,8 +46,8 @@ vi.doMock('@/components/PageListContext', () => ({
   usePageList: () => pageListDouble({ pages: pageSet, error: pageListError }),
 }));
 vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_NAME }),
-  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_NAME }),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
+  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
 }));
 vi.doMock('@/hooks/useActiveHeading', () => ({
   useActiveHeading: () => null,
@@ -67,12 +67,12 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
   let originalFetch: typeof fetch;
 
   beforeEach(() => {
-    pageSet = new Set<string>([DOC_NAME]);
+    pageSet = new Set<string>([DOC_PATH]);
     headingsResponse = HEADINGS;
     respondNotFound = false;
     pageListError = null;
     setBrowserBrainId('project-1');
-    publishListedDocuments({ [DOC_NAME]: 'offsite/liveblocks/liveblocks.md' });
+    publishListedDocuments([DOC_PATH]);
     originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const lookedUp = documentMetadataAnswer(input);
@@ -95,7 +95,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
   });
 
   async function renderPanel() {
-    const view = render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+    const view = render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
     await screen.findByRole('button', { name: 'Liveblocks' });
     return view;
   }
@@ -106,7 +106,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
 
     respondNotFound = true;
     await act(async () => {
-      await invalidateResource(pageHeadings, DOC_NAME).catch(() => {});
+      await invalidateResource(pageHeadings, DOC_PATH).catch(() => {});
     });
 
     await screen.findByText('Failed to load headings');
@@ -120,7 +120,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
 
     pageSet = new Set<string>();
     pageListError = 'Failed to load pages';
-    const view = render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+    const view = render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
     await waitFor(() => {
       expect(screen.queryByText('This page is no longer at this path.')).toBeNull();
     });
@@ -129,7 +129,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
 
   test('a document the page list has not caught up with yet is not called moved', async () => {
     pageSet = new Set<string>();
-    render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+    render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
 
     await screen.findByText('No headings yet.');
     expect(screen.queryByText('This page is no longer at this path.')).toBeNull();
@@ -141,7 +141,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
 
     pageSet = new Set<string>();
     await act(async () => {
-      view.rerender(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+      view.rerender(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
     });
     await waitFor(() => {
       expect(screen.getByRole('status')).toBeTruthy();
@@ -149,9 +149,9 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
     expect(screen.queryByRole('button', { name: 'Liveblocks' })).toBeNull();
 
     view.unmount();
-    pageSet = new Set<string>([DOC_NAME]);
+    pageSet = new Set<string>([DOC_PATH]);
     headingsResponse = REPLACEMENT_HEADINGS;
-    const reopened = render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+    const reopened = render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
     await screen.findByRole('button', { name: 'Restored' });
     expect(screen.queryByRole('button', { name: 'Liveblocks' })).toBeNull();
     expect(countBadge()?.textContent).toBe('1');
@@ -163,14 +163,14 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
 
     respondNotFound = true;
     await act(async () => {
-      await invalidateResource(pageHeadings, DOC_NAME).catch(() => {});
+      await invalidateResource(pageHeadings, DOC_PATH).catch(() => {});
     });
     await screen.findByText('Failed to load headings');
     expect(errorText()).toBe('Failed to load headings');
 
     pageSet = new Set<string>();
     await act(async () => {
-      view.rerender(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+      view.rerender(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
     });
 
     await waitFor(() => {
@@ -182,11 +182,11 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
     expect(screen.getByRole('status').textContent).toBe('This page is no longer at this path.');
 
     view.unmount();
-    pageSet = new Set<string>([DOC_NAME]);
+    pageSet = new Set<string>([DOC_PATH]);
     respondNotFound = false;
     headingsResponse = REPLACEMENT_HEADINGS;
 
-    const reopened = render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+    const reopened = render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
     await screen.findByRole('button', { name: 'Restored' });
     expect(errorText()).toBeNull();
     expect(countBadge()?.textContent).toBe('1');

@@ -1,5 +1,7 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { documentSettlingRefusal } from './brain-work-budget.ts';
-import type { DocCreateResult, DocFileSuffix, DocName } from './storage/providers.ts';
+import { isSupportedDocFile } from './doc-extensions.ts';
+import type { DocCreateResult } from './storage/providers.ts';
 
 type NameOutcome = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
@@ -37,17 +39,17 @@ export async function overTextSibling<Outcome extends NameOutcome, Taken extends
 }
 
 export function createPageOverTextSibling<Rest extends readonly unknown[]>(
-  create: (name: DocName, suffix: DocFileSuffix, ...rest: Rest) => Promise<DocCreateResult>,
+  create: (path: DocumentPath, ...rest: Rest) => Promise<DocCreateResult>,
   releaseTextSibling: TextSiblingRelease,
-): (name: DocName, suffix: DocFileSuffix, ...rest: Rest) => Promise<DocCreateResult> {
-  return (name, suffix, ...rest) =>
-    suffix === ''
-      ? create(name, suffix, ...rest)
-      : overTextSibling(
-          () => create(name, suffix, ...rest),
+): (path: DocumentPath, ...rest: Rest) => Promise<DocCreateResult> {
+  return (path, ...rest) =>
+    isSupportedDocFile(path)
+      ? overTextSibling(
+          () => create(path, ...rest),
           async () =>
-            takenFromTextSibling(await releaseTextSibling(`${name}${suffix}`)) === undefined
+            takenFromTextSibling(await releaseTextSibling(path)) === undefined
               ? undefined
-              : create(name, suffix, ...rest),
-        );
+              : create(path, ...rest),
+        )
+      : create(path, ...rest);
 }

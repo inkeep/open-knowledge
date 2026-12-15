@@ -4,18 +4,15 @@ import {
   LINK_CANDIDATE_PAGE_CAP,
   type RewriteAssetLinksSkipReason,
 } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { assetReferenceNeedles, mentionAssetReferences } from './asset-reference-candidates.ts';
 import type { BrainActionAuthority } from './brain-action-authority.ts';
 import type { BrainApplication } from './brain-application.ts';
-import { admissibleName } from './brain-document-name.ts';
+import { admissiblePath } from './brain-document-name.ts';
 import { reserveBrainEditDocument } from './brain-editing.ts';
 import { COLD_DOCUMENT_WORK_COST, WARM_DOCUMENT_WORK_COST } from './brain-work-budget.ts';
 import { composeAndWriteRawBody } from './bridge-intake.ts';
-import {
-  type DocumentKindFacts,
-  directoryScopeOf,
-  isLinkSourceExcludedDoc,
-} from './cc1-broadcast.ts';
+import { directoryScopeOf, isLinkSourceExcludedDoc } from './cc1-broadcast.ts';
 import {
   assetPathsBeforeMoves,
   createAssetMoveRewriteContext,
@@ -24,6 +21,7 @@ import {
   rewriteAssetLinksForMoves,
 } from './managed-rename-rewrite.ts';
 import type { ManagedRenameRewrittenDoc, RenamedAssetMapping } from './rename-mappings.ts';
+import { documentPathOfRoom } from './room-name.ts';
 import { foldCatalogName } from './storage/asset-naming-policy.ts';
 import {
   type DocumentCorpusReadService,
@@ -32,7 +30,6 @@ import {
 import type {
   AgentWriteAttribution,
   CommittedPageRewrite,
-  DocName,
   DocRegistry,
 } from './storage/providers.ts';
 import { catalogTextDocumentNames, storeFolderGraphTargets } from './write-advisory-links.ts';
@@ -58,7 +55,7 @@ interface LinkEditResult {
 type UnlinkedReason = Extract<RewriteAssetLinksSkipReason, 'already_linked' | 'not_linked'>;
 
 type AssetLinkSkippedDoc<R extends UnlinkedReason = UnlinkedReason> = {
-  readonly docName: string;
+  readonly path: string;
   readonly reason: R | 'not_found';
 };
 
@@ -68,7 +65,7 @@ interface LinkEdit<R extends UnlinkedReason = UnlinkedReason> {
 }
 
 interface PendingRewrite<R extends UnlinkedReason = UnlinkedReason> extends LinkEditResult {
-  readonly docName: string;
+  readonly docName: DocumentPath;
   readonly edit: LinkEdit<R>;
 }
 
@@ -105,7 +102,7 @@ function removalEdit(assetPaths: readonly string[]): LinkEdit<'not_linked'> {
 
 function pendingEdit<R extends UnlinkedReason>(
   markdown: string,
-  docName: string,
+  docName: DocumentPath,
   edit: LinkEdit<R>,
 ): PendingRewrite<R> {
   return { ...edit.apply(markdown, docName), docName, edit };
@@ -121,7 +118,6 @@ export function fileTargetsOf(registry: FileCatalog): readonly string[] {
 }
 
 interface AssetReferenceCandidateSources {
-  readonly docExtensions: DocumentKindFacts;
   readonly documentCorpusReadService: Pick<DocumentCorpusReadService, 'readStoredHeadsMentioning'>;
   readonly hocuspocus: Pick<Hocuspocus, 'documents'>;
   readonly docRegistry: FileCatalog;
@@ -152,11 +148,12 @@ export async function collectAssetReferenceRewrites(
     );
   const candidates = new Map(
     mention.heads
-      .filter((head) => !isLinkSourceExcludedDoc(application.docExtensions, head.name))
+      .filter((head) => !isLinkSourceExcludedDoc(head.name))
       .map((head) => [head.name, head.content]),
   );
-  for (const [name, document] of application.hocuspocus.documents) {
-    if (isLinkSourceExcludedDoc(application.docExtensions, name)) continue;
+  for (const [roomName, document] of application.hocuspocus.documents) {
+    const name = documentPathOfRoom(roomName);
+    if (name === undefined || isLinkSourceExcludedDoc(name)) continue;
     const live = document.getText('source').toString();
     if (needles.some((needle) => live.includes(needle))) candidates.set(name, live);
     else candidates.delete(name);
@@ -173,8 +170,8 @@ export async function collectAssetReferenceRewrites(
 }
 
 interface AssetRenameReferencePreview {
-  readonly candidates: readonly DocName[];
-  rewrite(content: string, name: DocName): LinkEditResult;
+  readonly candidates: readonly DocumentPath[];
+  rewrite(content: string, name: DocumentPath): LinkEditResult;
 }
 
 export async function previewAssetReferenceRewrites(
@@ -199,19 +196,19 @@ interface NamedAssetReferenceRewrites<R extends UnlinkedReason = UnlinkedReason>
 async function collectNamedLinkEdits<R extends UnlinkedReason>(
   application: Pick<BrainApplication, 'documentReadService'>,
   edit: LinkEdit<R>,
-  docNames: readonly string[],
+  docNames: readonly DocumentPath[],
 ): Promise<NamedAssetReferenceRewrites<R>> {
   const pending: PendingRewrite<R>[] = [];
   const skipped: AssetLinkSkippedDoc<R>[] = [];
   for (const docName of [...new Set(docNames)].sort((a, b) => a.localeCompare(b))) {
     const read = await application.documentReadService.readDoc(docName);
     if (!read.ok) {
-      skipped.push({ docName, reason: 'not_found' });
+      skipped.push({ path: docName, reason: 'not_found' });
       continue;
     }
     const rewritten = pendingEdit(read.content, docName, edit);
     if (rewritten.rewrites === 0)
-      skipped.push({ docName, reason: edit.unlinked(read.content, docName) });
+      skipped.push({ path: docName, reason: edit.unlinked(read.content, docName) });
     else pending.push(rewritten);
   }
   return { pending, skipped };
@@ -222,7 +219,7 @@ export function collectNamedAssetReferenceRewrites(
     readonly docRegistry: FileCatalog;
   },
   renamedAsset: RenamedAssetMapping,
-  docNames: readonly string[],
+  docNames: readonly DocumentPath[],
 ): Promise<NamedAssetReferenceRewrites> {
   const current = storeFolderGraphTargets(application.docRegistry.folderGraph()).files;
   const from = foldCatalogName(renamedAsset.fromPath);
@@ -237,7 +234,7 @@ export function collectNamedAssetReferenceRewrites(
 export function collectNamedAssetLinkRemovals(
   application: Pick<BrainApplication, 'documentReadService'>,
   assetPaths: readonly string[],
-  docNames: readonly string[],
+  docNames: readonly DocumentPath[],
 ): Promise<NamedAssetReferenceRewrites<'not_linked'>> {
   return collectNamedLinkEdits(application, removalEdit(assetPaths), docNames);
 }
@@ -266,7 +263,7 @@ async function openEach<R extends UnlinkedReason>(
     const markdown = session.dc.document.getText('source').toString();
     const live = pendingEdit(markdown, docName, edit);
     return live.rewrites === 0
-      ? { kind: 'skipped', skip: { docName, reason: edit.unlinked(markdown, docName) } }
+      ? { kind: 'skipped', skip: { path: docName, reason: edit.unlinked(markdown, docName) } }
       : { kind: 'opened', entry: live, session };
   });
 }
@@ -383,26 +380,21 @@ export async function applyNamedAssetLinkEdits<R extends UnlinkedReason>(
     | 'hocuspocus'
     | 'workBudget'
     | 'residentCapacity'
-    | 'docExtensions'
   >,
   writer: { readonly attribution: AgentWriteAttribution; readonly sessionKey: string },
   rawDocNames: readonly string[],
-  collect: (docNames: readonly string[]) => Promise<NamedAssetReferenceRewrites<R>>,
+  collect: (docNames: readonly DocumentPath[]) => Promise<NamedAssetReferenceRewrites<R>>,
 ): Promise<NamedAssetLinkEdits<R>> {
   const unadmitted: AssetLinkSkippedDoc<R>[] = [];
-  const requested = new Map<string, string[]>();
+  const admitted = new Set<DocumentPath>();
   for (const raw of new Set(rawDocNames)) {
-    const docName = admissibleName(application.docExtensions, raw);
-    if (docName === null) unadmitted.push({ docName: raw, reason: 'not_found' });
-    else requested.set(docName, [...(requested.get(docName) ?? []), raw]);
+    const path = admissiblePath(raw);
+    if (path === null) unadmitted.push({ path: raw, reason: 'not_found' });
+    else admitted.add(path);
   }
-  const asRequested = <T extends { readonly docName: string }>(entries: readonly T[]): T[] =>
-    entries.flatMap((entry) =>
-      (requested.get(entry.docName) ?? [entry.docName]).map((docName) => ({ ...entry, docName })),
-    );
   let collected: NamedAssetReferenceRewrites<R>;
   try {
-    collected = await collect([...requested.keys()]);
+    collected = await collect([...admitted]);
   } catch (cause) {
     return { written: { ok: false, rewritten: [], cause }, skippedDocs: [] };
   }
@@ -449,15 +441,9 @@ export async function applyNamedAssetLinkEdits<R extends UnlinkedReason>(
   if (written.rewritten.length > 0)
     application.signal('files', directoryScopeOf(written.rewritten.map(({ docName }) => docName)));
   return {
-    written: {
-      ...written,
-      rewritten: asRequested(written.rewritten),
-      ...(!written.ok && written.failedDocName !== undefined
-        ? { failedDocName: requested.get(written.failedDocName)?.[0] ?? written.failedDocName }
-        : {}),
-    },
-    skippedDocs: [...unadmitted, ...asRequested([...collected.skipped, ...skipped])].sort((a, b) =>
-      a.docName.localeCompare(b.docName),
+    written,
+    skippedDocs: [...unadmitted, ...collected.skipped, ...skipped].sort((a, b) =>
+      a.path.localeCompare(b.path),
     ),
   };
 }

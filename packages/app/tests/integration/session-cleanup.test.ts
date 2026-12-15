@@ -73,14 +73,18 @@ async function undoStatus(docName: string, session: string): Promise<number> {
 }
 
 async function awaitGraceElapsed(barrierId: string): Promise<void> {
-  const { avatar } = await writeSession(`barrier-${crypto.randomUUID()}`, barrierId, '# Barrier\n');
+  const { avatar } = await writeSession(
+    `barrier-${crypto.randomUUID()}.md`,
+    barrierId,
+    '# Barrier\n',
+  );
   await openThenClose(openKeepalive(server.port, barrierId));
   await awaitPresenceCleared(avatar, 'the barrier keepalive grace cleanup');
 }
 
 describe('Keepalive-WS close cleanup (US-011)', () => {
   test('session removed after grace period on keepalive close', async () => {
-    const docName = `test-cleanup-${crypto.randomUUID()}`;
+    const docName = `test-cleanup-${crypto.randomUUID()}.md`;
     const rawAgentId = 'mcp-s1';
     const { session, avatar } = await writeSession(docName, rawAgentId, '# Cleanup Test\n');
 
@@ -91,7 +95,7 @@ describe('Keepalive-WS close cleanup (US-011)', () => {
   });
 
   test('reconnect during grace period cancels cleanup', async () => {
-    const docName = `test-reconnect-${crypto.randomUUID()}`;
+    const docName = `test-reconnect-${crypto.randomUUID()}.md`;
     const rawAgentId = 'mcp-s2';
     const { session, avatar } = await writeSession(docName, rawAgentId, '# Reconnect Test\n');
 
@@ -111,9 +115,9 @@ describe('Keepalive-WS close cleanup (US-011)', () => {
 
   test('an AgentSessionManager closing 100 spawned sessions on one document holds no live session', async () => {
     const N = 100;
-    const soakDoc = `nfr5-${crypto.randomUUID()}`;
+    const soakDoc = `nfr5-${crypto.randomUUID()}.md`;
     const manager = new AgentSessionManager(server.hocuspocus);
-    await createDocument(server, `${soakDoc}.md`);
+    await createDocument(server, soakDoc);
 
     for (let i = 0; i < N; i++) {
       await manager.getSession(soakDoc, `agent-soak-${i}`);
@@ -135,9 +139,9 @@ describe('Keepalive-WS close cleanup (US-011)', () => {
 
   test("the server's agent session manager closing 100 spawned sessions on one document keeps none of them", async () => {
     const N = 100;
-    const soakDoc = `nfr5-${crypto.randomUUID()}`;
+    const soakDoc = `nfr5-${crypto.randomUUID()}.md`;
     const manager = server.sessionManager;
-    await createDocument(server, `${soakDoc}.md`);
+    await createDocument(server, soakDoc);
 
     for (let i = 0; i < N; i++) {
       await manager.getSession(soakDoc, `agent-soak-${i}`);
@@ -159,7 +163,7 @@ describe('Keepalive-WS close cleanup (US-011)', () => {
   }, 30_000);
 
   test('keepalive close without connectionId is a no-op for session cleanup', async () => {
-    const docName = `test-noop-${crypto.randomUUID()}`;
+    const docName = `test-noop-${crypto.randomUUID()}.md`;
     const rawAgentId = 'mcp-s3';
     const { session, avatar } = await writeSession(docName, rawAgentId, '# Noop Test\n');
 

@@ -5,6 +5,7 @@ import type {
   OkDesktopWindowKind,
   OkSettingsSection,
 } from '@inkeep/openknowledge-core/desktop-bridge';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type BrainIdentity,
   type CloudServer,
@@ -97,7 +98,10 @@ export interface LandingInstallDeps<Id> {
   readonly startBrainByFolder: (window: Id, brain: DeviceBrainId, folder: string) => void;
   readonly locateBrainFolder: (brain: BrainIdentity) => Promise<string | null>;
   readonly lookupFolderOwner: (folder: string) => Promise<FolderOwnerLookup>;
-  readonly locateSyncedDocument: (brainUrl: string, doc: string) => Promise<SyncedItemResolution>;
+  readonly locateSyncedDocument: (
+    brainUrl: string,
+    path: DocumentPath,
+  ) => Promise<SyncedItemResolution>;
   readonly state: LandingState;
   readonly account: {
     readonly cloudOrigin: () => string | null;

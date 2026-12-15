@@ -9,7 +9,7 @@ vi.mock('@inkeep/openknowledge-core/rename-links', async (importOriginal) => {
   return {
     ...actual,
     stripFrontmatter: vi.fn(actual.stripFrontmatter),
-    resolveInternalHref: vi.fn(actual.resolveInternalHref),
+    resolveInternalHrefPath: vi.fn(actual.resolveInternalHrefPath),
   };
 });
 
@@ -20,7 +20,7 @@ vi.mock('../storage/asset-naming-policy.ts', async (importOriginal) => {
 
 afterEach(() => {
   vi.mocked(renameLinks.stripFrontmatter).mockClear();
-  vi.mocked(renameLinks.resolveInternalHref).mockClear();
+  vi.mocked(renameLinks.resolveInternalHrefPath).mockClear();
   vi.mocked(assetNaming.foldCatalogName).mockClear();
 });
 
@@ -64,13 +64,13 @@ function perPageWork(
   rewrite(page.content, 'notes/b', 'notes/b');
   rewrite(page.content, 'docs/area-8/page-8', 'archive/area-8/page-8');
   vi.mocked(renameLinks.stripFrontmatter).mockClear();
-  vi.mocked(renameLinks.resolveInternalHref).mockClear();
+  vi.mocked(renameLinks.resolveInternalHrefPath).mockClear();
   vi.mocked(assetNaming.foldCatalogName).mockClear();
   const result = rewrite(page.content, page.from, page.to);
   return {
     result,
     passes: vi.mocked(renameLinks.stripFrontmatter).mock.calls.length,
-    linkResolutions: vi.mocked(renameLinks.resolveInternalHref).mock.calls.length,
+    linkResolutions: vi.mocked(renameLinks.resolveInternalHrefPath).mock.calls.length,
     assetLookups: vi.mocked(assetNaming.foldCatalogName).mock.calls.length,
   };
 }

@@ -11,6 +11,7 @@ export function storedDocumentPath(path: string): DocumentPath {
 
 export function newPagePath(
   docName: string,
+  // oxlint-disable-next-line ok/no-document-name-guess -- the default extension for a page a person names while creating it
   extension: DocExtension = DEFAULT_DOC_EXTENSION,
 ): DocumentPath {
   return `${docName}${extension}` as DocumentPath;

@@ -226,7 +226,7 @@ test('the desktop sidebar reads each folder once per directory revision, not aga
     [...DerivedViewChannelSchema.options],
   );
   const { brainId, origin } = await openBrainOfFolder(editor, contentDir);
-  const sessionKey = storageName('editor-tabs-v2', {
+  const sessionKey = storageName('editor-tabs-v3', {
     per: 'brain',
     brain: { host: 'device', brainId },
   });

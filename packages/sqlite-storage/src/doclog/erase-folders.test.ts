@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test } from 'vitest';
 import type { BrainTransaction } from '../db/contract.ts';
 import { dueFolderExists, eraseDueFolders } from './erase-folders.ts';
@@ -73,7 +74,7 @@ test('a full pass erases children in order and leaves their parent for the next 
 test('live pages and links block erasure while historical page events keep their attribution', async () => {
   const fixture = await openSealFixture();
   onTestFinished(() => fixture.close());
-  const { docId } = await createSealDoc(fixture, 'kept/page');
+  const { docId } = await createSealDoc(fixture, storedDocumentPath('kept/page.md'));
   await fixture.db.transaction((tx) => {
     tx.query("UPDATE folders SET deleted_at = 1 WHERE name = 'kept'");
     tx.query(

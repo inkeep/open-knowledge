@@ -402,7 +402,6 @@ describe('toFileEntries', () => {
         size: 7,
         modified,
         isSymlink: true,
-        canonicalDocName: 'brain/canonical',
         targetPath: 'brain/canonical.mdx',
       },
       {
@@ -424,7 +423,6 @@ describe('toFileEntries', () => {
         size: 7,
         modified,
         isSymlink: true,
-        canonicalDocName: 'brain/canonical',
         targetPath: 'brain/canonical.mdx',
       },
       {
@@ -457,7 +455,6 @@ describe('toFileEntries', () => {
         modified,
         hasChildren: true,
         isSymlink: true,
-        canonicalDocName: 'canonical-folder',
         targetPath: 'canonical-folder',
       }),
     ];
@@ -606,7 +603,6 @@ describe('toFileEntries', () => {
         size: 1,
         modified,
         isSymlink: false,
-        canonicalDocName: null,
         targetPath: null,
       },
       {
@@ -616,7 +612,6 @@ describe('toFileEntries', () => {
         size: 1,
         modified,
         isSymlink: false,
-        canonicalDocName: null,
         targetPath: null,
       },
       {
@@ -625,7 +620,6 @@ describe('toFileEntries', () => {
         size: 0,
         modified,
         isSymlink: false,
-        canonicalDocName: null,
         targetPath: null,
       },
     ];

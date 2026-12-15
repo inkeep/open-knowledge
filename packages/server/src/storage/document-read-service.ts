@@ -1,12 +1,11 @@
 import type { Document, Hocuspocus } from '@hocuspocus/server';
 import type { LifecycleStatus } from '@inkeep/openknowledge-core';
 import { LIFECYCLE_ROOT } from '@inkeep/openknowledge-core/constants/doc-lifecycle';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { documentClosingRefusal } from '../brain-work-budget.ts';
-import type { DocExtensions } from '../doc-extensions.ts';
 import { residentReadSelection } from '../resident-binding.ts';
 import type {
   CollaborationPersistence,
-  DocName,
   DocRegistry,
   SeedStrategy,
   StoredHeadVersion,
@@ -18,7 +17,6 @@ export type ReadDocResult =
   | {
       readonly ok: true;
       readonly content: string;
-      readonly docExt: string;
       readonly lifecycle: LifecycleStatus | null;
       readonly version?: StoredHeadVersion;
     }
@@ -32,19 +30,21 @@ export interface DocReadOutcomeCounts {
 }
 
 export interface DocumentReadService {
-  exists(docName: DocName): boolean;
-  admit(docName: DocName): Promise<void>;
-  readDoc(docName: DocName): Promise<ReadDocResult>;
+  exists(docName: DocumentPath): boolean;
+  admit(docName: DocumentPath): Promise<void>;
+  readDoc(docName: DocumentPath): Promise<ReadDocResult>;
   counts(): DocReadOutcomeCounts;
 }
 
 export interface DocumentReadServiceDeps {
-  readonly docExtensions: Pick<DocExtensions, 'getDocExtension'>;
   readonly hocuspocus: Hocuspocus;
   readonly docRegistry: DocRegistry;
   readonly collaborationPersistence: CollaborationPersistence;
-  readonly lifecycleOf: (document: Document | null, docName: DocName) => LifecycleStatus | null;
-  readonly admitFromDisk?: (docName: DocName) => Promise<void>;
+  readonly lifecycleOf: (
+    document: Document | null,
+    docName: DocumentPath,
+  ) => LifecycleStatus | null;
+  readonly admitFromDisk?: (docName: DocumentPath) => Promise<void>;
 }
 
 function profileForStrategy(strategy: SeedStrategy): ReadProfile {
@@ -60,22 +60,22 @@ export function lifecycleFromDocumentMap(document: Document): LifecycleStatus | 
 }
 
 export function createDocumentReadService(deps: DocumentReadServiceDeps): DocumentReadService {
-  const { docExtensions, hocuspocus, docRegistry, collaborationPersistence, lifecycleOf } = deps;
+  const { hocuspocus, docRegistry, collaborationPersistence, lifecycleOf } = deps;
   const { admitFromDisk } = deps;
   const profile = profileForStrategy(collaborationPersistence.seedStrategy);
   const counts = { hitLoaded: 0, hitStored: 0, notFound: 0 };
 
-  function exists(docName: DocName): boolean {
-    return hocuspocus.documents.has(docName) || docRegistry.idForName(docName) !== undefined;
+  function exists(docName: DocumentPath): boolean {
+    return hocuspocus.documents.has(docName) || docRegistry.idForPath(docName) !== undefined;
   }
 
-  async function admit(docName: DocName): Promise<void> {
+  async function admit(docName: DocumentPath): Promise<void> {
     if (docRegistry.published?.(docName) === false) throw documentClosingRefusal();
-    if (admitFromDisk !== undefined && docRegistry.idForName(docName) === undefined)
+    if (admitFromDisk !== undefined && docRegistry.idForPath(docName) === undefined)
       await admitFromDisk(docName);
   }
 
-  async function readDoc(docName: DocName): Promise<ReadDocResult> {
+  async function readDoc(docName: DocumentPath): Promise<ReadDocResult> {
     if (docRegistry.published?.(docName) === false) throw documentClosingRefusal();
     const loaded = hocuspocus.documents.get(docName);
     if (loaded) {
@@ -83,7 +83,7 @@ export function createDocumentReadService(deps: DocumentReadServiceDeps): Docume
         collaborationPersistence.residentLifetimes,
         loaded,
         docName,
-        docRegistry.idForName(docName) !== undefined,
+        docRegistry.idForPath(docName) !== undefined,
       );
       if (selection === 'unavailable') throw documentClosingRefusal();
       if (selection === 'resident') {
@@ -91,7 +91,6 @@ export function createDocumentReadService(deps: DocumentReadServiceDeps): Docume
         return {
           ok: true,
           content: loaded.getText('source').toString(),
-          docExt: docExtensions.getDocExtension(docName),
           lifecycle: lifecycleOf(loaded, docName),
         };
       }
@@ -106,7 +105,6 @@ export function createDocumentReadService(deps: DocumentReadServiceDeps): Docume
     return {
       ok: true,
       content: stored.content,
-      docExt: docExtensions.getDocExtension(docName),
       lifecycle: lifecycleOf(null, docName),
       version: stored.version,
     };

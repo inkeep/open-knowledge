@@ -91,12 +91,12 @@ function renderPropertiesOf(docName: string, name = 'release-notes') {
 
 test.each([
   [
-    '.claude/skills/release-notes/SKILL',
+    '.claude/skills/release-notes/SKILL.md',
     '.claude/skills/release-notes',
     '.agents/skills/release-notes',
   ],
   [
-    '.agents/skills/release-notes/SKILL',
+    '.agents/skills/release-notes/SKILL.md',
     '.agents/skills/release-notes',
     '.claude/skills/release-notes',
   ],
@@ -113,7 +113,7 @@ test.each([
 
 async function renameFromNameField(docName: string, name: string) {
   renderPropertiesOf(docName, name);
-  await screen.findByText(docName.replace(/\/SKILL$/, ''), { selector: 'code' });
+  await screen.findByText(docName.replace(/\/SKILL\.md$/, ''), { selector: 'code' });
   const input = screen.getByTestId('skill-name-input');
   await userEvent.clear(input);
   await userEvent.type(input, 'renamed{Enter}');
@@ -122,13 +122,13 @@ async function renameFromNameField(docName: string, name: string) {
 }
 
 test('renaming the .claude one of two same-named skills from its name field sends its folder', async () => {
-  const body = await renameFromNameField('.claude/skills/release-notes/SKILL', 'release-notes');
+  const body = await renameFromNameField('.claude/skills/release-notes/SKILL.md', 'release-notes');
 
   expect(body).toMatchObject({ fromName: 'release-notes', toName: 'renamed', host: 'claude' });
 });
 
 test('renaming a skill no other skill shares a name with from its name field sends no folder', async () => {
-  const body = await renameFromNameField('.claude/skills/solo-notes/SKILL', 'solo-notes');
+  const body = await renameFromNameField('.claude/skills/solo-notes/SKILL.md', 'solo-notes');
 
   expect(body).toMatchObject({ fromName: 'solo-notes', toName: 'renamed' });
   expect(body).not.toHaveProperty('host');

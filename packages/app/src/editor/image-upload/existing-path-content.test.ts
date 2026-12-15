@@ -7,7 +7,7 @@ import { getSharedMarkdownManager } from '../utils/md-singleton';
 import { effectiveWikiEmbedSrc, type TrackedFileListing } from '../wiki-embed-target';
 import { type ExistingPathReference, existingPathInsertContent } from './existing-path-content';
 
-const FROM_DOC = 'notes/today';
+const FROM_DOC = 'notes/today.md';
 
 interface Drop {
   label: string;
@@ -57,25 +57,25 @@ describe('a root-level file dropped onto a page inside a folder', () => {
     {
       label: 'a PDF dropped onto notes/plan',
       path: 'report.pdf',
-      fromDoc: 'notes/plan',
+      fromDoc: 'notes/plan.md',
       source: '[report.pdf](../report.pdf)',
     },
     {
       label: 'a PDF dropped onto notes/deep/page',
       path: 'report.pdf',
-      fromDoc: 'notes/deep/page',
+      fromDoc: 'notes/deep/page.md',
       source: '[report.pdf](../../report.pdf)',
     },
     {
       label: 'a JSON file dropped onto notes/plan',
       path: 'config.json',
-      fromDoc: 'notes/plan',
+      fromDoc: 'notes/plan.md',
       source: '[config.json](../config.json)',
     },
     {
       label: 'a ZIP archive dropped onto notes/plan',
       path: 'archive.zip',
-      fromDoc: 'notes/plan',
+      fromDoc: 'notes/plan.md',
       source: '[archive.zip](../archive.zip)',
     },
   ])(
@@ -88,7 +88,9 @@ describe('a root-level file dropped onto a page inside a folder', () => {
   );
 
   test('the rich editor inserts a plain link to the root file instead of a file card', () => {
-    expect(existingPathInsertContent({ kind: 'file', path: 'report.pdf' }, 'notes/plan')).toEqual({
+    expect(
+      existingPathInsertContent({ kind: 'file', path: 'report.pdf' }, 'notes/plan.md'),
+    ).toEqual({
       type: 'text',
       text: 'report.pdf',
       marks: [{ type: 'link', attrs: { href: '../report.pdf' } }],
@@ -101,19 +103,19 @@ describe('a file drop that already saves an exact file card', () => {
     {
       label: 'a root-level PDF dropped onto the root-level page plan',
       path: 'report.pdf',
-      fromDoc: 'plan',
+      fromDoc: 'plan.md',
       source: '![[report.pdf]]',
     },
     {
       label: 'a PDF in the page folder dropped onto notes/plan',
       path: 'notes/report.pdf',
-      fromDoc: 'notes/plan',
+      fromDoc: 'notes/plan.md',
       source: '![[notes/report.pdf]]',
     },
     {
       label: 'a PDF in another folder dropped onto notes/today',
       path: 'docs/spec.pdf',
-      fromDoc: 'notes/today',
+      fromDoc: 'notes/today.md',
       source: '![[docs/spec.pdf]]',
     },
   ])('$label still saves a card that reopens as that file', ({ path, fromDoc, source }) => {
@@ -123,7 +125,7 @@ describe('a file drop that already saves an exact file card', () => {
   });
 
   test('the rich editor still inserts a file card for a root-level file on a root-level page', () => {
-    expect(existingPathInsertContent({ kind: 'file', path: 'report.pdf' }, 'plan')).toEqual(
+    expect(existingPathInsertContent({ kind: 'file', path: 'report.pdf' }, 'plan.md')).toEqual(
       expect.objectContaining({
         type: 'jsxComponent',
         attrs: expect.objectContaining({
@@ -141,7 +143,7 @@ describe('a root-level media file dropped onto a page inside a folder', () => {
     { path: 'clip.mp4', componentName: 'video', src: '/clip.mp4' },
     { path: 'song.mp3', componentName: 'audio', src: '/song.mp3' },
   ])('$path still embeds as a root-anchored $componentName', ({ path, componentName, src }) => {
-    expect(existingPathInsertContent({ kind: 'file', path }, 'notes/plan')).toEqual(
+    expect(existingPathInsertContent({ kind: 'file', path }, 'notes/plan.md')).toEqual(
       expect.objectContaining({
         type: 'jsxComponent',
         attrs: expect.objectContaining({
@@ -158,8 +160,8 @@ const WIKI_SYNTAX_NAMES = ['a]]b', 'a|b', 'a#b', 'a[b', 'a]b', '[a', 'a[', 'a [b
 const DROPS: Drop[] = WIKI_SYNTAX_NAMES.flatMap((name): Drop[] => [
   {
     label: `a page named ${name}`,
-    reference: { kind: 'page', docName: `notes/${name}` },
-    saved: { target: `notes/${name}`, text: name },
+    reference: { kind: 'page', docName: `notes/${name}.md` },
+    saved: { target: `notes/${name}.md`, text: name },
   },
   {
     label: `an attachment named ${name}.pdf`,
@@ -182,8 +184,8 @@ describe('a sidebar drop from a folder whose name holds wiki-link syntax', () =>
   test.each([
     {
       label: 'a page in a folder named C#',
-      reference: { kind: 'page', docName: 'C#/notes' },
-      saved: { target: 'C#/notes', text: 'notes' },
+      reference: { kind: 'page', docName: 'C#/notes.md' },
+      saved: { target: 'C#/notes.md', text: 'notes' },
     },
     {
       label: 'an attachment in folder Q3 [draft]',
@@ -222,19 +224,19 @@ describe('a sidebar drop of a page whose name reads as a link scheme', () => {
     {
       label: 'a top-level page named Re: Meeting',
       fromDoc: FROM_DOC,
-      reference: { kind: 'page', docName: 'Re: Meeting' },
-      saved: { target: 'Re: Meeting', text: 'Re: Meeting' },
+      reference: { kind: 'page', docName: 'Re: Meeting.md' },
+      saved: { target: 'Re: Meeting.md', text: 'Re: Meeting' },
     },
     {
       label: 'a top-level page named Re: Meeting dropped into a top-level page',
-      fromDoc: 'today',
-      reference: { kind: 'page', docName: 'Re: Meeting' },
-      saved: { target: 'Re: Meeting', text: 'Re: Meeting' },
+      fromDoc: 'today.md',
+      reference: { kind: 'page', docName: 'Re: Meeting.md' },
+      saved: { target: 'Re: Meeting.md', text: 'Re: Meeting' },
     },
     {
       label: 'a page named Re: Meeting inside a folder',
       fromDoc: FROM_DOC,
-      reference: { kind: 'page', docName: 'notes/Re: Meeting' },
+      reference: { kind: 'page', docName: 'notes/Re: Meeting.md' },
       saved: { target: 'notes/Re: Meeting', text: null },
     },
   ] satisfies (Drop & { fromDoc: string })[])(
@@ -249,7 +251,7 @@ describe('a sidebar drop of an ordinary name', () => {
   test.each([
     {
       label: 'a page',
-      reference: { kind: 'page', docName: 'notes/Plain' },
+      reference: { kind: 'page', docName: 'notes/Plain.md' },
       saved: { target: 'notes/Plain', text: null },
     },
     {
@@ -276,13 +278,13 @@ describe('a sidebar drop of a name the wiki-link form would trim', () => {
   test.each([
     {
       label: 'a page ending in a space',
-      reference: { kind: 'page', docName: 'notes/a ' },
-      saved: { target: 'notes/a ', text: 'a ' },
+      reference: { kind: 'page', docName: 'notes/a .md' },
+      saved: { target: 'notes/a .md', text: 'a ' },
     },
     {
       label: 'a page starting with a space',
-      reference: { kind: 'page', docName: ' a' },
-      saved: { target: ' a', text: ' a' },
+      reference: { kind: 'page', docName: ' a.md' },
+      saved: { target: ' a.md', text: ' a' },
     },
     {
       label: 'an attachment starting with a space',
@@ -316,15 +318,15 @@ describe('a sidebar drop of a name that holds wiki-link syntax', () => {
 });
 
 describe('existingPathInsertContent', () => {
-  test('a page links to its doc name as a plain wiki link', () => {
+  test('a page links to its path as plain wiki link text without the extension', () => {
     expect(
-      existingPathInsertContent({ kind: 'page', docName: 'notes/Intro' }, 'notes/Home'),
+      existingPathInsertContent({ kind: 'page', docName: 'notes/Intro.md' }, 'notes/Home.md'),
     ).toEqual({ type: 'wikiLink', attrs: { target: 'notes/Intro', alias: null, anchor: null } });
   });
 
   test('an image embeds the existing path as a root-anchored img', () => {
     expect(
-      existingPathInsertContent({ kind: 'file', path: 'assets/photo.png' }, 'notes/Home'),
+      existingPathInsertContent({ kind: 'file', path: 'assets/photo.png' }, 'notes/Home.md'),
     ).toEqual({
       type: 'jsxComponent',
       attrs: {
@@ -339,7 +341,7 @@ describe('existingPathInsertContent', () => {
   });
 
   test('a root-level image keeps a single leading slash', () => {
-    expect(existingPathInsertContent({ kind: 'file', path: 'photo.png' }, 'notes/Home')).toEqual(
+    expect(existingPathInsertContent({ kind: 'file', path: 'photo.png' }, 'notes/Home.md')).toEqual(
       expect.objectContaining({
         attrs: expect.objectContaining({ props: { src: '/photo.png' } }),
       }),
@@ -347,7 +349,7 @@ describe('existingPathInsertContent', () => {
   });
 
   test('a video embeds the existing path with controls', () => {
-    expect(existingPathInsertContent({ kind: 'file', path: 'media/clip.mp4' }, 'Home')).toEqual({
+    expect(existingPathInsertContent({ kind: 'file', path: 'media/clip.mp4' }, 'Home.md')).toEqual({
       type: 'jsxComponent',
       attrs: {
         componentName: 'video',
@@ -361,7 +363,7 @@ describe('existingPathInsertContent', () => {
   });
 
   test('an audio file embeds the existing path with controls', () => {
-    expect(existingPathInsertContent({ kind: 'file', path: 'media/song.mp3' }, 'Home')).toEqual({
+    expect(existingPathInsertContent({ kind: 'file', path: 'media/song.mp3' }, 'Home.md')).toEqual({
       type: 'jsxComponent',
       attrs: {
         componentName: 'audio',
@@ -375,27 +377,31 @@ describe('existingPathInsertContent', () => {
   });
 
   test('a file attachment embeds the existing path with no size', () => {
-    expect(existingPathInsertContent({ kind: 'file', path: 'docs/report.pdf' }, 'Home')).toEqual({
-      type: 'jsxComponent',
-      attrs: {
-        componentName: 'WikiEmbedFile',
-        kind: 'element',
-        attributes: [],
-        sourceRaw: '',
-        sourceDirty: true,
-        props: {
-          src: '/docs/report.pdf',
-          target: 'docs/report.pdf',
-          alias: null,
-          anchor: null,
-          size: null,
+    expect(existingPathInsertContent({ kind: 'file', path: 'docs/report.pdf' }, 'Home.md')).toEqual(
+      {
+        type: 'jsxComponent',
+        attrs: {
+          componentName: 'WikiEmbedFile',
+          kind: 'element',
+          attributes: [],
+          sourceRaw: '',
+          sourceDirty: true,
+          props: {
+            src: '/docs/report.pdf',
+            target: 'docs/report.pdf',
+            alias: null,
+            anchor: null,
+            size: null,
+          },
         },
       },
-    });
+    );
   });
 
   test('a structured-text document embeds as a file attachment', () => {
-    expect(existingPathInsertContent({ kind: 'file', path: 'data/config.json' }, 'Home')).toEqual(
+    expect(
+      existingPathInsertContent({ kind: 'file', path: 'data/config.json' }, 'Home.md'),
+    ).toEqual(
       expect.objectContaining({
         attrs: expect.objectContaining({
           componentName: 'WikiEmbedFile',
@@ -407,7 +413,7 @@ describe('existingPathInsertContent', () => {
 
   test('any other file links by its name to the shortest path from the page', () => {
     expect(
-      existingPathInsertContent({ kind: 'file', path: 'diagrams/flow.mmd' }, 'diagrams/readme'),
+      existingPathInsertContent({ kind: 'file', path: 'diagrams/flow.mmd' }, 'diagrams/readme.md'),
     ).toEqual({
       type: 'text',
       text: 'flow.mmd',
@@ -417,7 +423,7 @@ describe('existingPathInsertContent', () => {
 
   test('a link from a deeper page climbs to the file', () => {
     expect(
-      existingPathInsertContent({ kind: 'file', path: 'assets/flow.mmd' }, 'notes/deep/page'),
+      existingPathInsertContent({ kind: 'file', path: 'assets/flow.mmd' }, 'notes/deep/page.md'),
     ).toEqual({
       type: 'text',
       text: 'flow.mmd',
@@ -427,7 +433,7 @@ describe('existingPathInsertContent', () => {
 
   test('a link from a parent page descends into the sub folder', () => {
     expect(
-      existingPathInsertContent({ kind: 'file', path: 'notes/sub/flow.mmd' }, 'notes/page'),
+      existingPathInsertContent({ kind: 'file', path: 'notes/sub/flow.mmd' }, 'notes/page.md'),
     ).toEqual({
       type: 'text',
       text: 'flow.mmd',

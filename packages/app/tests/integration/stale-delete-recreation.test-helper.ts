@@ -36,9 +36,9 @@ export async function startDeletionScenario(
   registerCleanup: (cleanup: () => Promise<void>) => void,
 ) {
   resetMetrics();
-  const docName = `deletion-${randomUUID()}`;
+  const docName = `deletion-${randomUUID()}.md`;
   const contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-stale-delete-')));
-  const filePath = join(contentDir, `${docName}.md`);
+  const filePath = join(contentDir, docName);
   const followers = Promise.withResolvers<void>();
   const clients = new Set<TestClient>();
   const admittedDocuments = new WeakMap<TestClient, Document | undefined>();
@@ -110,7 +110,7 @@ export async function startDeletionScenario(
   };
 
   const create = async () => {
-    expect((await post('/api/create-page', { path: `${docName}.md` })).status).toBe(201);
+    expect((await post('/api/create-page', { path: docName })).status).toBe(201);
     const client = await open();
     const response = await post('/api/agent-write-md', {
       docName,
@@ -128,7 +128,7 @@ export async function startDeletionScenario(
   const snapshot = async (client?: TestClient) => {
     const resident = running.hocuspocus.documents.get(docName);
     const listedNames = await readListedDocumentNames(running.baseUrl);
-    const linksResponse = await fetchForwardLinks(running.baseUrl, `${docName}.md`);
+    const linksResponse = await fetchForwardLinks(running.baseUrl, docName);
     expect([200, 404]).toContain(linksResponse.status);
     const forwardLinks =
       linksResponse.status === 404
@@ -221,7 +221,7 @@ export async function startDeletionScenario(
     },
     deleteExternally: () => unlinkSync(filePath),
     async readDocument() {
-      const response = await fetchDocumentContent(running.baseUrl, `${docName}.md`);
+      const response = await fetchDocumentContent(running.baseUrl, docName);
       expect(response.status).toBe(200);
       return DocumentContentSchema.parse(await response.json());
     },

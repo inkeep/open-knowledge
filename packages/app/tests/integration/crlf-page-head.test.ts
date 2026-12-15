@@ -31,8 +31,8 @@ afterAll(async () => {
 });
 
 function filePage(source: string) {
-  const name = `page-head-${crypto.randomUUID()}`;
-  const path = join(server.contentDir, `${name}.md`);
+  const name = `page-head-${crypto.randomUUID()}.md`;
+  const path = join(server.contentDir, name);
   writeFileSync(path, source);
   return {
     name,
@@ -361,7 +361,7 @@ test.for([
       await awaitConvergedServerText(server, peer);
       await awaitConvergedServerText(server, editor);
       await server.settleLocalFiles();
-      const disk = readFileSync(join(server.contentDir, `${page.name}.md`), 'utf8');
+      const disk = readFileSync(join(server.contentDir, page.name), 'utf8');
       for (const saved of [disk, editor.ytext.toString(), peer.ytext.toString()]) {
         const [before, after, ...duplicates] = saved.split(rawBlock);
         expect(before).toBe(prefix);

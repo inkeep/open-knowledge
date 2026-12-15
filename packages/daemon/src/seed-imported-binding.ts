@@ -43,7 +43,6 @@ import { FolderLock } from './folder-lock.ts';
 import { fileBirthAt } from './fs-identity.ts';
 import { recordDiskLink, sameLinkTarget } from './link-projection.ts';
 import { describeLocalOnlyFiles, writeLocalOnlyFiles } from './local-only-files.ts';
-import { serverDocName } from './rename-sync.ts';
 import { RETRY_ESCALATION_MS } from './stuck-registry.ts';
 
 export const IMPORT_STAMP_FILE = 'import-stamp.json';
@@ -319,7 +318,7 @@ async function seedDocuments(
       tally.skipped.push({ relPath, reason: 'not-a-document' });
       continue;
     }
-    const docId = serverDocName(relPath);
+    const docId = relPath;
     if (doc.docName !== docId) {
       tally.skipped.push({ relPath, reason: 'name-mismatch' });
       continue;
@@ -384,7 +383,7 @@ async function seedStranded(
   const protectedPaths: string[] = [];
   for (const file of stranded) {
     if (!isDocumentName(file.relPath) || pageFolds.has(pathFold(file.relPath))) continue;
-    const key: DocKey = { workspaceId, docId: serverDocName(file.relPath) };
+    const key: DocKey = { workspaceId, docId: file.relPath };
     if (custody.readMapping(key) !== null) continue;
     const local = await resolveDocTarget(folder, file.relPath);
     if (local.kind === 'absent') continue;

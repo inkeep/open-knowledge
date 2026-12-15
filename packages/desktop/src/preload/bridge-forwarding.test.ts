@@ -839,35 +839,35 @@ describe('preload cloud local-folder marshalling', () => {
     const bridge = await loadBridge();
 
     invokeMock.mockResolvedValueOnce({ kind: 'folder-retry-doc', result: { ok: true } } as never);
-    await expect(bridge.cloud.retryFolderDoc({ projectUrl: BRAIN, docName: 'a' })).resolves.toEqual(
-      { ok: true },
-    );
+    await expect(
+      bridge.cloud.retryFolderDoc({ projectUrl: BRAIN, docName: 'a.md' }),
+    ).resolves.toEqual({ ok: true });
     expect(dispatchedPayload('ok:cloud:dispatch')).toEqual({
       kind: 'folder-retry-doc',
       brainUrl: BRAIN,
-      docName: 'a',
+      path: 'a.md',
     });
 
     invokeMock.mockClear();
     invokeMock.mockResolvedValueOnce({ kind: 'folder-repair-doc', result: { ok: true } } as never);
-    await bridge.cloud.repairFolderDoc({ projectUrl: BRAIN, docName: 'a' });
+    await bridge.cloud.repairFolderDoc({ projectUrl: BRAIN, docName: 'a.md' });
     expect(dispatchedPayload('ok:cloud:dispatch')).toEqual({
       kind: 'folder-repair-doc',
       brainUrl: BRAIN,
-      docName: 'a',
+      path: 'a.md',
     });
 
     invokeMock.mockClear();
     invokeMock.mockResolvedValueOnce({ kind: 'folder-resolve-doc', result: { ok: true } } as never);
     await bridge.cloud.resolveFolderDoc({
       projectUrl: BRAIN,
-      docName: 'plan',
+      docName: 'plan.md',
       resolution: { strategy: 'content', content: '# merged' },
     });
     expect(dispatchedPayload('ok:cloud:dispatch')).toEqual({
       kind: 'folder-resolve-doc',
       brainUrl: BRAIN,
-      docName: 'plan',
+      path: 'plan.md',
       resolution: { strategy: 'content', content: '# merged' },
     });
 
@@ -875,14 +875,14 @@ describe('preload cloud local-folder marshalling', () => {
     invokeMock.mockResolvedValueOnce({ kind: 'folder-resolve-doc', result: { ok: true } } as never);
     await bridge.cloud.resolveFolderDoc({
       projectUrl: BRAIN,
-      docName: 'plan',
+      docName: 'plan.md',
       resolution: { strategy: 'content', content: '# merged' },
       revision: 'r7',
     });
     expect(dispatchedPayload('ok:cloud:dispatch')).toEqual({
       kind: 'folder-resolve-doc',
       brainUrl: BRAIN,
-      docName: 'plan',
+      path: 'plan.md',
       resolution: { strategy: 'content', content: '# merged' },
       revision: 'r7',
     });
@@ -890,12 +890,12 @@ describe('preload cloud local-folder marshalling', () => {
     invokeMock.mockClear();
     invokeMock.mockResolvedValueOnce({ kind: 'folder-conflict-content', result: null } as never);
     await expect(
-      bridge.cloud.folderConflictContent({ projectUrl: BRAIN, docName: 'plan' }),
+      bridge.cloud.folderConflictContent({ projectUrl: BRAIN, docName: 'plan.md' }),
     ).resolves.toBeNull();
     expect(dispatchedPayload('ok:cloud:dispatch')).toEqual({
       kind: 'folder-conflict-content',
       brainUrl: BRAIN,
-      docName: 'plan',
+      path: 'plan.md',
     });
 
     invokeMock.mockClear();

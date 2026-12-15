@@ -34,7 +34,6 @@ function assetRow(path: string, state: ListedState) {
     size: 64,
     modified: '2026-11-01T00:00:00.000Z',
     isSymlink: false,
-    canonicalDocName: null,
     targetPath: null,
     assetId: `asset-${path}`,
     etag: '"sha256-listed"',

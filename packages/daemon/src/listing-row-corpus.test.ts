@@ -230,7 +230,7 @@ describe('the listing-row corpus across the shared schema and the daemon parser'
     ]);
     expect(onWindows.inboundFloor).toEqual(['.env']);
     expect(onWindows.documents.map((row) => row.relPath)).toEqual(['notes/plan.md']);
-    expect(onWindows.skippedDocNames).toEqual(['trail./notes', 'q?']);
+    expect(onWindows.skippedPaths).toEqual(['trail./notes.md', 'q?.md']);
     expect(onWindows.assets.map((record) => record.path)).toEqual([
       'a:b.txt',
       'docs/CON.png',
@@ -289,7 +289,7 @@ describe('the listing-row corpus across the shared schema and the daemon parser'
       '.claude/skills/x/scripts/run.sh',
     ]);
     expect(listing.documents.map((row) => row.relPath)).toEqual(['notes/plan.md']);
-    expect(listing.skippedDocNames).toEqual(['.git/notes', '.env', '.claude/CLAUDE']);
+    expect(listing.skippedPaths).toEqual(['.git/notes.md', '.env.md', '.claude/CLAUDE.md']);
   });
 
   test('link rows at a credentials or git path are named for listing and never projected, while tool skills links still land', () => {

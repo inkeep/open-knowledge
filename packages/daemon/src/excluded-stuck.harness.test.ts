@@ -47,9 +47,9 @@ function fixture() {
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'excluded-stuck-state-')));
   const prefix = `excluded-stuck-${randomUUID()}`;
   const workspaceId = `ws-${prefix}`;
-  const docName = `${prefix}-private`;
-  const controlName = `${prefix}-control`;
-  const relPath = `${docName}.md`;
+  const docName = `${prefix}-private.md`;
+  const controlName = `${prefix}-control.md`;
+  const relPath = docName;
   const key = { workspaceId, docId: docName };
   const coordinators: SyncCoordinator[] = [];
   const events: DaemonEvent[] = [];
@@ -155,7 +155,7 @@ test('restart retires a status-only incident excluded by .gitignore without publ
   await seedCloudDocument(server, rig.controlName, baseline);
 
   const coordinator = await rig.start();
-  expect(readFileSync(join(rig.folder, `${rig.controlName}.md`), 'utf8')).toBe(baseline);
+  expect(readFileSync(join(rig.folder, rig.controlName), 'utf8')).toBe(baseline);
   expect.soft(coordinator.stuckDocs()).toEqual([]);
   expect.soft(rig.withCustody((store) => store.readDocStatus(rig.key))).toBeNull();
   expect
@@ -392,7 +392,7 @@ test.each(['retry', 'repair', 'resolve'] as const)(
       );
     expect(rig.custodySnapshot()).toEqual(retained);
 
-    const controlPath = join(rig.folder, `${rig.controlName}.md`);
+    const controlPath = join(rig.folder, rig.controlName);
     expect(readFileSync(controlPath, 'utf8')).toBe(controlText);
     unlinkSync(controlPath);
     expect(existsSync(controlPath)).toBe(false);
@@ -410,10 +410,10 @@ test.each(['downloaded', 'occupied'] as const)(
   '%s excluded destination retires only its recovered download incident',
   async (outcome) => {
     const rig = fixture();
-    const downloadPath = join(rig.folder, `${rig.controlName}.md`);
+    const downloadPath = join(rig.folder, rig.controlName);
     const downloadKey = { ...rig.key, docId: rig.controlName };
-    const admittedName = `${rig.controlName}-admitted`;
-    const admittedPath = join(rig.folder, `${admittedName}.md`);
+    const admittedName = rig.controlName.replace(/\.md$/, '-admitted.md');
+    const admittedPath = join(rig.folder, admittedName);
     await seedCloudDocument(server, rig.docName, baseline);
     await seedCloudDocument(server, rig.controlName, baseline);
     await seedCloudDocument(server, admittedName, controlText);
@@ -421,11 +421,11 @@ test.each(['downloaded', 'occupied'] as const)(
     expect(readFileSync(downloadPath, 'utf8')).toBe(baseline);
     await first.stop();
     expect(rig.withCustody((store) => store.readMapping(downloadKey))).toMatchObject({
-      relPath: `${rig.controlName}.md`,
+      relPath: rig.controlName,
     });
     writeFileSync(
       join(rig.folder, '.gitignore'),
-      `/.gitignore\n${rig.relPath}\n${rig.controlName}.md\n`,
+      `/.gitignore\n${rig.relPath}\n${rig.controlName}\n`,
     );
     writeFileSync(join(rig.folder, rig.relPath), privateText);
     unlinkSync(downloadPath);
@@ -452,7 +452,7 @@ test.each(['downloaded', 'occupied'] as const)(
           if (
             abortDownload &&
             url.pathname === '/v1/brains/local/documents/content' &&
-            url.searchParams.get('path') === `${rig.controlName}.md`
+            url.searchParams.get('path') === rig.controlName
           ) {
             abortedReads += 1;
             return fetch(input, { ...init, signal: AbortSignal.abort() });

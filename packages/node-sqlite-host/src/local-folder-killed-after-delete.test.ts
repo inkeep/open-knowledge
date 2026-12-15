@@ -23,7 +23,7 @@ async function sandbox(pages: readonly string[]): Promise<FolderHostSandbox> {
   const made = await makeFolderHostSandbox(
     Object.fromEntries([
       ['welcome.md', '# Welcome\n'],
-      ...pages.map((page) => [`${page}.md`, `# ${page}\n`]),
+      ...pages.map((page) => [page, `# ${page}\n`]),
     ]),
     'ok-killed-host-',
   );
@@ -108,27 +108,27 @@ const DELETED = { kind: 'doc-deleted' };
 const REMOVALS = [
   {
     removal: 'a page through the API',
-    pages: ['gone'],
-    remove: (url: string) => deleteThroughApi(url, { kind: 'file', path: 'gone' }),
-    refusals: { gone: DELETED },
+    pages: ['gone.md'],
+    remove: (url: string) => deleteThroughApi(url, { kind: 'file', path: 'gone.md' }),
+    refusals: { 'gone.md': DELETED },
   },
   {
     removal: 'a folder of pages through the API',
-    pages: ['old/first', 'old/second'],
+    pages: ['old/first.md', 'old/second.md'],
     remove: (url: string) => deleteThroughApi(url, { kind: 'folder', path: 'old' }),
-    refusals: { 'old/first': DELETED, 'old/second': DELETED },
+    refusals: { 'old/first.md': DELETED, 'old/second.md': DELETED },
   },
   {
     removal: 'a page through an agent command',
-    pages: ['gone'],
+    pages: ['gone.md'],
     remove: (url: string) => execThroughMcp(url, 'rm gone.md'),
-    refusals: { gone: DELETED },
+    refusals: { 'gone.md': DELETED },
   },
   {
     removal: 'a page moved by an agent command',
-    pages: ['draft'],
+    pages: ['draft.md'],
     remove: (url: string) => execThroughMcp(url, 'mv draft.md final.md'),
-    refusals: { draft: { kind: 'rename-redirect', payload: 'final' } },
+    refusals: { 'draft.md': { kind: 'rename-redirect', payload: 'final.md' } },
   },
 ] as const;
 

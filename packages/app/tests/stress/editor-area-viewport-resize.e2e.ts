@@ -79,7 +79,7 @@ async function waitForDocPanel(page: Page, expected: 'open' | 'collapsed') {
 
 async function portalTargetGeneration(page: Page, docName: string): Promise<string> {
   return page.evaluate((dn) => {
-    const el = document.querySelector(`[data-ok-editor-portal="${dn}"]`);
+    const el = document.querySelector(`[data-ok-editor-portal="${dn}.md"]`);
     if (!el) return 'absent';
     const probeKey = '__okEditorPortalGenProbe';
     const w = window as unknown as Record<string, unknown>;

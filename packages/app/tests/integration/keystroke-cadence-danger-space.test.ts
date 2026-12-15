@@ -1,4 +1,3 @@
-
 import { setTimeout as wait } from 'node:timers/promises';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -173,7 +172,7 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
   test(
     'Callout interior, no dirty flip: freshness re-derives every keystroke, guard silent',
     async () => {
-      const docName = `keystroke-callout-noflip-${crypto.randomUUID()}`;
+      const docName = `keystroke-callout-noflip-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, CALLOUT_SEED, { docName, position: 'replace' });
       await wait(300);
       const client = await createTestClient(server.port, docName);
@@ -221,7 +220,7 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
   test(
     'Callout interior, dirty flip: guard stays silent across the burst',
     async () => {
-      const docName = `keystroke-callout-flip-${crypto.randomUUID()}`;
+      const docName = `keystroke-callout-flip-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, CALLOUT_SEED, { docName, position: 'replace' });
       await wait(300);
       const client = await createTestClient(server.port, docName);
@@ -264,7 +263,7 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
   test(
     'Table cell: escaping-hot characters typed char-by-char survive, guard silent',
     async () => {
-      const docName = `keystroke-tablecell-${crypto.randomUUID()}`;
+      const docName = `keystroke-tablecell-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, TABLE_SEED, { docName, position: 'replace' });
       await wait(300);
       const client = await createTestClient(server.port, docName);
@@ -300,7 +299,7 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
   test(
     'Callout interior: grow, backspace-correct, regrow — no guard fire on any transient',
     async () => {
-      const docName = `keystroke-correct-${crypto.randomUUID()}`;
+      const docName = `keystroke-correct-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, CALLOUT_SEED, { docName, position: 'replace' });
       await wait(300);
       const client = await createTestClient(server.port, docName);
@@ -350,7 +349,7 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
   test(
     'sibling pristine Callout stays byte-stable while the other is typed into; peers converge',
     async () => {
-      const docName = `keystroke-sibling-${crypto.randomUUID()}`;
+      const docName = `keystroke-sibling-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, TWO_CALLOUTS, { docName, position: 'replace' });
       await wait(300);
       const [a, b] = await createTestClients(server.port, { count: 2, docName });

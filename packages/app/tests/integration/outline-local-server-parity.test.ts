@@ -64,10 +64,7 @@ const EXPECTED = [
 ];
 
 async function serverHeadings(docName: string) {
-  const res = await fetchDocumentHeadings(
-    server.port,
-    await documentIdOf(server.port, `${docName}.md`),
-  );
+  const res = await fetchDocumentHeadings(server.port, await documentIdOf(server.port, docName));
   expect(res.status).toBe(200);
   return ((await res.json()) as { items: Array<{ level: number; text: string; slug: string }> })
     .items;
@@ -75,7 +72,7 @@ async function serverHeadings(docName: string) {
 
 describe('the outline derived from a synced client Y.Text matches listDocumentHeadings', () => {
   test('frontmatter, duplicate slugs, code fences and rejected hash lines agree byte for byte', async () => {
-    const docName = `outline-parity-${crypto.randomUUID()}`;
+    const docName = `outline-parity-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
       await agentWriteMd(server.port, TRICKY_DOC, { docName, position: 'replace' });

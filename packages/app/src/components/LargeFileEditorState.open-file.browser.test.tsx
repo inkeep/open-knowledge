@@ -32,8 +32,8 @@ function defined<T>(value: T | undefined): T {
 
 function listPages(pages: Record<string, string>) {
   const pageMeta = new Map<string, PageMeta>(
-    Object.entries(pages).map(([docName, docExt]) => [
-      docName,
+    Object.entries(pages).map(([path, docExt]) => [
+      path,
       { size: OVERSIZE_BYTES, modified: '2026-12-01T00:00:00.000Z', docExt },
     ]),
   );
@@ -60,13 +60,13 @@ function enterLocalBrain() {
   });
 }
 
-function renderRefusal(docName: string, backNav?: { onNavigateBack: (doc: string) => void }) {
+function renderRefusal(path: string, backNav?: { onNavigateBack: (doc: string) => void }) {
   renderWithI18n(
     <LargeFileEditorState
-      docName={docName}
+      docName={path}
       size={OVERSIZE_BYTES}
       limit={ASSET_TEXT_MAX_BYTES}
-      backNav={backNav && { previousDocName: 'small-note', ...backNav }}
+      backNav={backNav && { previousDocName: 'small-note.md', ...backNav }}
     />,
   );
 }
@@ -83,11 +83,11 @@ afterEach(() => {
 });
 
 describe('the File too large screen offers Open in default app where the host opens files in other apps', () => {
-  test('a local brain opens the listed file, extension included, with its default app', async () => {
+  test('a local brain opens the file at the page path, extension included, with its default app', async () => {
     const openAsset = installDesktopBridge('main');
     enterLocalBrain();
-    listPages({ 'reports/design-review': '.mdx' });
-    renderRefusal('reports/design-review');
+    listPages({ 'reports/design-review.mdx': '.mdx' });
+    renderRefusal('reports/design-review.mdx');
 
     await userEvent.click(screen.getByRole('button', { name: 'Open in default app' }));
 
@@ -97,36 +97,37 @@ describe('the File too large screen offers Open in default app where the host op
   test('a local page named with a doubled suffix opens its own file, not its sibling', async () => {
     const openAsset = installDesktopBridge('main');
     enterLocalBrain();
-    listPages({ 'notes/beta': '.md', 'notes/beta.md': '.md' });
-    renderRefusal('notes/beta.md');
+    listPages({ 'notes/beta.md': '.md', 'notes/beta.md.md': '.md' });
+    renderRefusal('notes/beta.md.md');
 
     await userEvent.click(screen.getByRole('button', { name: 'Open in default app' }));
 
     await waitFor(() => expect(openAsset).toHaveBeenCalledWith('notes/beta.md.md'));
   });
 
-  test('a local page missing from the listing offers no Open in default app rather than a guessed path', () => {
-    installDesktopBridge('main');
+  test('a local page the listing has not reached yet still opens its own path', async () => {
+    const openAsset = installDesktopBridge('main');
     enterLocalBrain();
     listPages({});
-    renderRefusal('reports/design-review');
+    renderRefusal('reports/design-review.mdx');
 
-    expect(screen.getByRole('heading', { name: 'File too large to open' })).toBeTruthy();
-    expect(openFileButton()).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open in default app' }));
+
+    await waitFor(() => expect(openAsset).toHaveBeenCalledWith('reports/design-review.mdx'));
   });
 
   test('Go back keeps focus and both actions work when a previous page exists', async () => {
     const openAsset = installDesktopBridge('main');
     enterLocalBrain();
-    listPages({ 'reports/design-review': '.md' });
+    listPages({ 'reports/design-review.md': '.md' });
     const onNavigateBack = vi.fn();
-    renderRefusal('reports/design-review', { onNavigateBack });
+    renderRefusal('reports/design-review.md', { onNavigateBack });
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Go back' }));
     await userEvent.click(screen.getByRole('button', { name: 'Open in default app' }));
     await waitFor(() => expect(openAsset).toHaveBeenCalledWith('reports/design-review.md'));
     await userEvent.click(screen.getByRole('button', { name: 'Go back' }));
-    expect(onNavigateBack).toHaveBeenCalledWith('small-note');
+    expect(onNavigateBack).toHaveBeenCalledWith('small-note.md');
   });
 
   test('a lone-file window opens the session file by its exact name', async () => {
@@ -141,7 +142,7 @@ describe('the File too large screen offers Open in default app where the host op
       },
       await loneFileDigest(path),
     );
-    renderRefusal('design-review');
+    renderRefusal('design-review.MD');
 
     await userEvent.click(screen.getByRole('button', { name: 'Open in default app' }));
 
@@ -159,8 +160,8 @@ describe('the File too large screen offers Open in default app where the host op
       },
       name: 'Knowledge',
     });
-    listPages({ 'design-review': '.md' });
-    renderRefusal('design-review');
+    listPages({ 'design-review.md': '.md' });
+    renderRefusal('design-review.md');
 
     expect(screen.getByRole('heading', { name: 'File too large to open' })).toBeTruthy();
     expect(openFileButton()).toBeNull();
@@ -168,10 +169,10 @@ describe('the File too large screen offers Open in default app where the host op
   });
 
   test('a browser tab shows no Open in default app', () => {
-    listPages({ 'design-review': '.md' });
+    listPages({ 'design-review.md': '.md' });
     renderWithI18n(
       <LargeFileEditorState
-        docName="design-review"
+        docName="design-review.md"
         size={768 * 1024}
         limit={DOCUMENT_OPEN_BYTE_LIMIT}
       />,
@@ -220,8 +221,8 @@ describe('Open in default app reveals the file when the desktop refuses to launc
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     enterLocalBrain();
-    listPages({ 'notes/plan': '.md' });
-    renderRefusal('notes/plan');
+    listPages({ 'notes/plan.md': '.md' });
+    renderRefusal('notes/plan.md');
 
     await userEvent.click(screen.getByRole('button', { name: 'Open in default app' }));
 

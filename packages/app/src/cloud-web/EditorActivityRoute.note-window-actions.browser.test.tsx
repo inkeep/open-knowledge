@@ -198,7 +198,7 @@ test('a selection a note window sends to a new agent CLI tab while the main wind
 
   bridge.sendFromNoteWindow({
     kind: 'active-input',
-    text: `${composeTerminalSelectionPaste('note', passage)}\n\n`,
+    text: `${composeTerminalSelectionPaste('note.md', passage)}\n\n`,
     newTab: true,
     submit: false,
   });
@@ -252,7 +252,7 @@ test('a chat started from a note window while the main window shows Brain settin
   const bridge = mainWindowNoteWindowBridge();
   await openBrainWindow({
     viewport: { width: 1600, height: 900 },
-    documents: ['note'],
+    documents: ['note.md'],
     threadServer: server,
     members: { ...SCREEN_READER, noteWindow: bridge.noteWindow },
   });
@@ -264,7 +264,7 @@ test('a chat started from a note window while the main window shows Brain settin
     agentSource: 'registry',
     agentId: CLAUDE_AGENT.id,
     prompt: 'Which pages mention the launch date?',
-    docName: 'note',
+    docName: 'note.md',
     titleHint: null,
   });
   await backToBrain();
@@ -295,7 +295,7 @@ test("a note window's request to show a page's comments while the main window sh
   const { bridge } = await openLocalBrain();
   await openBrainSettings('Files and links');
 
-  bridge.sendFromNoteWindow({ kind: 'reveal-comments', docName: 'note', scope: 'doc' });
+  bridge.sendFromNoteWindow({ kind: 'reveal-comments', docName: 'note.md', scope: 'doc' });
 
   await expect.element(brainSettings()).not.toBeInTheDocument();
 

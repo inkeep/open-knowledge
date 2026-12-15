@@ -14,7 +14,6 @@ import {
   publicApiBrainId,
   resolveStorageNamespace,
 } from '../lib/brain-capabilities';
-import { filePathToDocName } from '../lib/doc-hash';
 import { currentBrainPublicApiDestination } from '../lib/public-api-client';
 import { publicApiCall, publicApiWriteDidNotApply } from '../lib/public-api-failure';
 import {
@@ -139,8 +138,6 @@ export function ownsRecoveryBrain(scope: RecoveryScope): boolean {
 
 function recoveredDocumentPath(edit: RecoveredEdit, recovered: string, suffix: number): string {
   const numbered = `${recovered}${suffix === 1 ? '' : ` ${suffix}`}`;
-  if (edit.editorKind === undefined || edit.editorKind === 'markdown')
-    return `${edit.docName} (${recovered})${suffix === 1 ? '' : ` ${suffix}`}.md`;
   const slash = edit.docName.lastIndexOf('/');
   const folder = slash < 0 ? '' : edit.docName.slice(0, slash + 1);
   const leaf = edit.docName.slice(slash + 1);
@@ -150,12 +147,11 @@ function recoveredDocumentPath(edit: RecoveredEdit, recovered: string, suffix: n
 }
 
 export interface SavedRecoveredDocument {
-  readonly docName: string;
   readonly path: DocumentPath;
 }
 
 function savedDocument(path: string): SavedRecoveredDocument {
-  return { docName: filePathToDocName(path), path: DocumentPathSchema.parse(path) };
+  return { path: DocumentPathSchema.parse(path) };
 }
 
 export async function saveRecoveredEditAsDocument(

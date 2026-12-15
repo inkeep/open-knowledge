@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { RUNNER_REPORT_ADVISORIES, withAdvisorySpelling } from '../../advisory-spelling.ts';
 import { brainDocumentAdvisor } from '../../mcp/brain/shared/advise.ts';
@@ -20,7 +21,6 @@ import {
   runRemoteShellRequest,
 } from './index.ts';
 import { readsOver } from './reads-over.test-helper.ts';
-import { documentKinds } from './write-advice.ts';
 
 const logo = { 'img/logo.png': { byteLength: 4, contentType: 'image/png' } };
 
@@ -98,11 +98,15 @@ describe('an exec runner asked to advise the pages it wrote', () => {
     expect(run.refusal).toBeUndefined();
     expect(run.runnerReport?.linkTargetsKey).toBe(linkTargetsKey(committed.registry));
     expect(run.runnerReport && asMainReceives(run.runnerReport).writes).toEqual([
-      { path: 'new.md', digest: textDigest(written), advisories: await main('new', written) },
+      {
+        path: 'new.md',
+        digest: textDigest(written),
+        advisories: await main(storedDocumentPath('new.md'), written),
+      },
       {
         path: 'peer.md',
         digest: textDigest('# Peer\n'),
-        advisories: await main('peer', '# Peer\n'),
+        advisories: await main(storedDocumentPath('peer.md'), '# Peer\n'),
       },
     ]);
     const newPage = run.runnerReport?.writes[0]?.advisories;
@@ -132,7 +136,11 @@ describe('an exec runner asked to advise the pages it wrote', () => {
     const main = mainAdvisorOf(committed);
     expect(run.refusal).toBeUndefined();
     expect(run.runnerReport && asMainReceives(run.runnerReport).writes).toEqual([
-      { path: 'README.md', digest: textDigest(page), advisories: await main('README', page) },
+      {
+        path: 'README.md',
+        digest: textDigest(page),
+        advisories: await main(storedDocumentPath('README.md'), page),
+      },
     ]);
     expect(run.runnerReport?.writes[0]?.advisories.brokenLinks.map((link) => link.href)).toEqual([
       'missing.md',
@@ -176,8 +184,7 @@ function onMainOnly(): never {
 
 function mainAdvisorOf(store: ReturnType<typeof memoryStore>): AdviseDocument {
   return brainDocumentAdvisor(
-    documentKinds(store.registry.catalogSnapshot().map((entry) => entry.canonicalPath)),
-    { admittedNames: async () => store.registry.catalogSnapshot().map((entry) => entry.name) },
+    { admittedNames: async () => store.registry.catalogSnapshot().map((entry) => entry.path) },
     () => registryWriteAdvisoryTargets(store.registry),
   );
 }
@@ -235,7 +242,9 @@ describe('main reusing what a runner linted, only for the files the runner linte
   }
 
   const writeNew = `cat > new.md <<'EOF'\n${page}EOF`;
-  const committedNew = [{ documentName: 'new', version: { epoch: 'e', seq: 1 } }];
+  const committedNew = [
+    { documentName: storedDocumentPath('new.md'), version: { epoch: 'e', seq: 1 } },
+  ];
 
   test('a written page committed into the files the runner linted against keeps the runner advisories', async () => {
     const ran = await ranOnRunner(writeNew, false);
@@ -280,7 +289,7 @@ describe('main reusing what a runner linted, only for the files the runner linte
     expect(ran.report.writes.flatMap((write) => write.advisories.brokenLinks)).toEqual([
       expect.objectContaining({ href: 'peer.md' }),
     ]);
-    expect(main.linted).toEqual(['new']);
+    expect(main.linted).toEqual(['new.md']);
     expect(brokenHrefs(report)).toEqual(['kept.md']);
   });
 
@@ -305,7 +314,7 @@ describe('main reusing what a runner linted, only for the files the runner linte
     expect(ran.report.reads).toEqual([
       expect.objectContaining({ path: 'notes.md', lint: expect.anything() }),
     ]);
-    expect(main.linted).toEqual(['notes']);
+    expect(main.linted).toEqual(['notes.md']);
     expect(brokenHrefs(report)).toEqual(['kept.md']);
   });
 });
@@ -378,8 +387,8 @@ describe('the follow-up an exec runner runs after main commits a move', () => {
     committed: [],
     adviseReads: false,
     renamedFolders: [],
-    movedDocs: [{ from: 'xa/note', fromPath: 'xa/note.md', to: 'xb/note.md' }],
-    relinked: ['fixed'],
+    movedDocs: [{ from: storedDocumentPath('xa/note.md'), to: storedDocumentPath('xb/note.md') }],
+    relinked: [storedDocumentPath('fixed.md')],
   };
 
   function checkMovesWithDeadline(
@@ -420,7 +429,7 @@ describe('the follow-up an exec runner runs after main commits a move', () => {
 
   test('reports the moved page and its referrers as main would, while main neither replays, lints nor scans', async () => {
     const store = committed();
-    store.editAfterMirror('fixed', (text) => {
+    store.editAfterMirror('fixed.md', (text) => {
       text.delete(0, text.length);
       text.insert(0, 'Rewritten link to [note](xb/note.md).\n');
     });

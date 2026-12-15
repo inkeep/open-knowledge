@@ -1,65 +1,123 @@
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import { useQuery } from '@tanstack/react-query';
-import { usePageList } from '@/components/PageListContext';
 import { accountQueryPrefix, queryClient } from '@/lib/data/query-client';
-import { documentPathsOfNames, isDocumentRefusal, readFirstDocument } from '@/lib/document-by-name';
-import { useFileAccess } from './file-access';
+import { nextPageQuery, readListPages } from '@/lib/list-pages';
+import { type FileAccess, useFileAccess } from './file-access';
 
 export type FileLinkAccess =
   | { readonly kind: 'checking' }
   | { readonly kind: 'no-access' }
   | { readonly kind: 'could-not-check'; readonly retry: () => void }
-  | { readonly kind: 'open'; readonly path: DocumentPath | null };
+  | { readonly kind: 'open'; readonly path: DocumentPath };
 
-async function lookUpLinkedDocument(
-  {
-    principalId,
-    brainId,
-    names,
-  }: { principalId: string; brainId: string; names: readonly string[] },
-  signal: AbortSignal,
-) {
+export interface FileLink {
+  readonly form: 'wiki' | 'markdown';
+  readonly text: string;
+}
+
+function isDocumentRefusal(error: unknown): boolean {
+  const { source, status } = classifyPublicApiError(error);
+  return source === 'api' && (status === 401 || status === 403 || status === 404);
+}
+
+type SharedPage = Pick<FileAccess, 'principalId' | 'brainId' | 'path'>;
+
+async function pagesLinkedFrom({ principalId, brainId, path }: SharedPage, signal: AbortSignal) {
   const { accountApiOf } = await import('./shell-data');
-  const documents = accountApiOf(principalId).brains.documents;
+  const forward = accountApiOf(principalId).brains.links.forward;
   try {
-    const document = await readFirstDocument(documentPathsOfNames(names), (path) =>
-      documents.lookup({ brainId, path }, { signal }),
+    const { items } = await readListPages((cursor) =>
+      forward.list(
+        { brainId, path, includeSourceLinks: true, ...nextPageQuery(cursor) },
+        { signal },
+      ),
     );
-    return { shared: true, path: storedDocumentPath(document.path) } as const;
+    return items.flatMap((item) =>
+      item.kind === 'document'
+        ? [{ path: storedDocumentPath(item.path), references: item.sourceLinks ?? [] }]
+        : [],
+    );
   } catch (error) {
-    if (isDocumentRefusal(error)) return { shared: false } as const;
+    if (isDocumentRefusal(error)) return [];
     throw error;
   }
 }
 
-export function useFileLinkAccess(names: readonly string[] | null): FileLinkAccess | null {
+async function openablePage(
+  { principalId, brainId, path }: SharedPage,
+  signal: AbortSignal,
+): Promise<DocumentPath | null> {
+  const { accountApiOf } = await import('./shell-data');
+  try {
+    const document = await accountApiOf(principalId).brains.documents.lookup(
+      { brainId, path },
+      { signal },
+    );
+    return storedDocumentPath(document.path);
+  } catch (error) {
+    if (isDocumentRefusal(error)) return null;
+    throw error;
+  }
+}
+
+export function useFileLinkAccess(link: FileLink | null): FileLinkAccess | null {
   const access = useFileAccess();
-  const { documentIndex } = usePageList();
-  const linksItself = access !== null && names !== null && names[0] === access.docName;
-  const lookup =
-    access === null || names === null || linksItself
-      ? null
-      : { principalId: access.principalId, brainId: access.brainId, names };
-  const linked = useQuery(
+  const text = link?.text.trim() ?? '';
+  const asks =
+    access !== null &&
+    link !== null &&
+    text !== '' &&
+    (link.form !== 'wiki' || text !== access.path);
+  const links = useQuery(
     {
       queryKey:
-        lookup === null
-          ? ['file-link']
-          : [accountQueryPrefix(lookup.principalId), 'file-link', lookup.brainId, ...lookup.names],
-      enabled: lookup !== null,
+        access === null
+          ? ['file-links']
+          : [accountQueryPrefix(access.principalId), 'file-links', access.brainId, access.path],
+      enabled: asks,
       retry: false,
       staleTime: 30_000,
       queryFn: async ({ signal }) => {
-        if (lookup === null) throw new Error('File link target is required');
-        return lookUpLinkedDocument(lookup, signal);
+        if (access === null) throw new Error('A shared page is required');
+        return pagesLinkedFrom(access, signal);
       },
     },
     queryClient,
   );
-  if (access === null || names === null) return null;
-  if (linksItself) return { kind: 'open', path: documentIndex.pathOf(access.docName) ?? null };
-  if (linked.data !== undefined)
-    return linked.data.shared ? { kind: 'open', path: linked.data.path } : { kind: 'no-access' };
-  if (linked.isError) return { kind: 'could-not-check', retry: () => void linked.refetch() };
+  const target = asks
+    ? links.data?.find(({ references }) =>
+        references.some((reference) => reference.form === link.form && reference.text === text),
+      )?.path
+    : undefined;
+  const opens = access !== null && target !== undefined && target !== access.path;
+  const opened = useQuery(
+    {
+      queryKey: opens
+        ? [accountQueryPrefix(access.principalId), 'file-link', access.brainId, target]
+        : ['file-link'],
+      enabled: opens,
+      retry: false,
+      staleTime: 30_000,
+      queryFn: async ({ signal }) => {
+        if (!opens) throw new Error('A linked page is required');
+        return { path: await openablePage({ ...access, path: target }, signal) };
+      },
+    },
+    queryClient,
+  );
+  if (access === null || link === null || text === '') return null;
+  if (!asks) return { kind: 'open', path: access.path };
+  if (links.data === undefined)
+    return links.isError
+      ? { kind: 'could-not-check', retry: () => void links.refetch() }
+      : { kind: 'checking' };
+  if (target === undefined) return { kind: 'no-access' };
+  if (target === access.path) return { kind: 'open', path: access.path };
+  if (opened.data !== undefined)
+    return opened.data.path === null
+      ? { kind: 'no-access' }
+      : { kind: 'open', path: opened.data.path };
+  if (opened.isError) return { kind: 'could-not-check', retry: () => void opened.refetch() };
   return { kind: 'checking' };
 }

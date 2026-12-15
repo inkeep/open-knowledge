@@ -21,7 +21,7 @@ test('touch Find explains why it is unavailable and opens on the same page once 
   onTestFinished(() => cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false }));
   vi.stubGlobal('__OK_EDITOR_MODE__', 'wysiwyg');
   onTestFinished(() => vi.unstubAllGlobals());
-  await openBrainWindow({ viewport: { width: 1024, height: 844 }, documents: ['notes'] });
+  await openBrainWindow({ viewport: { width: 1024, height: 844 }, documents: ['notes.md'] });
   await page.getByRole('treeitem', { name: 'notes.md', exact: true }).dblClick();
   await page.viewport(820, 844);
   const group = page.getByRole('group', { name: 'pane 1 notes', exact: true });
@@ -86,7 +86,7 @@ test.each([
     onTestFinished(() => vi.unstubAllGlobals());
     await openBrainWindow({
       viewport: { width: 1440, height: 900 },
-      documents: ['notes'],
+      documents: ['notes.md'],
       documentText: () => 'Quarterly plan',
     });
     await page.getByRole('treeitem', { name: 'notes.md', exact: true }).dblClick();

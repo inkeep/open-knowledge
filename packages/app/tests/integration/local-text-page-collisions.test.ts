@@ -43,17 +43,18 @@ async function servedText(probe: LocalHostProbe, path: string): Promise<string> 
   return body;
 }
 
-function pathOfName(probe: LocalHostProbe, name: string): string | undefined {
+function registeredPath(probe: LocalHostProbe, path: string): string | undefined {
   const registry = probe.server.localBrain.storage.docRegistry;
-  const id = registry.idForName(name);
+  const id = registry.idForPath(path);
   return id === undefined ? undefined : registry.pathForId(id);
 }
 
 async function expectPageWins(probe: LocalHostProbe, pair: (typeof PAIRS)[number]): Promise<void> {
-  expect(pathOfName(probe, pair.text)).toBe(pair.page);
+  expect(registeredPath(probe, pair.page)).toBe(pair.page);
+  expect(registeredPath(probe, pair.text)).toBeUndefined();
   expect(await fileTreeOpening(probe.port, pair.page)).toEqual({
     kind: 'document',
-    docName: pair.text,
+    docName: pair.page,
     editor: 'markdown',
   });
   await expect
@@ -67,12 +68,12 @@ async function expectPageWins(probe: LocalHostProbe, pair: (typeof PAIRS)[number
 describe.each(PAIRS)('the text file $text beside the page $page on the local host', (pair) => {
   test('a page appearing on disk after the text document takes the name and leaves the file as it was', async () => {
     await withHarnessLocalHost(new Map([[pair.text, utf8(TEXT_BYTES)]]), async (probe) => {
-      expect(pathOfName(probe, pair.text)).toBe(pair.text);
+      expect(registeredPath(probe, pair.text)).toBe(pair.text);
       await writeFile(join(probe.server.localBrain.project.folder, pair.page), PAGE_SOURCE);
       await expect
-        .poll(() => pathOfName(probe, pair.text), { timeout: 15_000, interval: 100 })
+        .poll(() => registeredPath(probe, pair.page), { timeout: 15_000, interval: 100 })
         .toBe(pair.page);
-      expect(await readLoadedDocument(probe, pair.text)).toMatchObject({ source: PAGE_SOURCE });
+      expect(await readLoadedDocument(probe, pair.page)).toMatchObject({ source: PAGE_SOURCE });
       await expectPageWins(probe, pair);
     });
   });
@@ -84,7 +85,7 @@ describe.each(PAIRS)('the text file $text beside the page $page on the local hos
         .poll(() => fileTreeOpening(probe.port, pair.text), { timeout: 15_000, interval: 100 })
         .toEqual({ kind: 'asset' });
       await probe.server.localBrain.files.reconcile();
-      expect(await readLoadedDocument(probe, pair.text)).toMatchObject({ source: PAGE_SOURCE });
+      expect(await readLoadedDocument(probe, pair.page)).toMatchObject({ source: PAGE_SOURCE });
       await expectPageWins(probe, pair);
     });
   });
@@ -102,10 +103,10 @@ describe.each(PAIRS)('the text file $text beside the page $page on the local hos
 describe.each(DIAGRAM_KINDS)('the diagram-shaped logical name $name', ({ name, page, text }) => {
   test('bridges its Markdown page suffix across two clients', async () => {
     await withHarnessLocalHost(new Map([[page, utf8(PAGE_SOURCE)]]), async (probe) => {
-      expect(pathOfName(probe, name)).toBe(page);
+      expect(registeredPath(probe, page)).toBe(page);
       const clients = await createTestClients(probe.port, {
         count: 2,
-        docName: name,
+        docName: page,
         perClientOptions: { resetOnCleanup: false },
       });
       try {
@@ -123,7 +124,7 @@ describe.each(DIAGRAM_KINDS)('the diagram-shaped logical name $name', ({ name, p
 
   test('keeps its genuine text document bytes unbridged across two clients', async () => {
     await withHarnessLocalHost(new Map([[name, utf8(text)]]), async (probe) => {
-      expect(pathOfName(probe, name)).toBe(name);
+      expect(registeredPath(probe, name)).toBe(name);
       const clients = await createTestClients(probe.port, {
         count: 2,
         docName: name,

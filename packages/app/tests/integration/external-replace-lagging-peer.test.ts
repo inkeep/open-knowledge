@@ -18,15 +18,15 @@ const SEED = 'M3-echo foxtrot\n';
 const APPENDED = '\n\nM4-echo delta golf\n\nM5-bravo step body.\n';
 const REPLACED = 'M6-hotel golf\n';
 const TYPED_LINE = 'M8-golf alpha alpha';
-const FIRST = 'lagging-replace-first';
-const LAST = 'lagging-replace-last';
+const FIRST = 'lagging-replace-first.md';
+const LAST = 'lagging-replace-last.md';
 
 let contentDir: string;
 let server: TestServer | undefined;
 
 beforeAll(async () => {
   contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-lagging-replace-')));
-  for (const docName of [FIRST, LAST]) writeFileSync(join(contentDir, `${docName}.md`), SEED);
+  for (const docName of [FIRST, LAST]) writeFileSync(join(contentDir, docName), SEED);
   server = await createTestServer({ contentDir });
 }, HARNESS_BOOT_TIMEOUT_MS);
 
@@ -46,7 +46,7 @@ function running(): TestServer {
 
 function readDisk(docName: string): string | null {
   try {
-    return readFileSync(join(contentDir, `${docName}.md`), 'utf-8');
+    return readFileSync(join(contentDir, docName), 'utf-8');
   } catch {
     return null;
   }
@@ -78,7 +78,7 @@ async function replaceWhileAPeerLags(docName: string, clientId: number): Promise
       'the appended text to reach the live peer and disk',
     );
 
-    writeFileSync(join(contentDir, `${docName}.md`), REPLACED, 'utf-8');
+    writeFileSync(join(contentDir, docName), REPLACED, 'utf-8');
     await pollUntil(
       () => live.ytext.toString() === REPLACED,
       20_000,

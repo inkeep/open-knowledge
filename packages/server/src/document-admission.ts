@@ -1,12 +1,13 @@
 import { LIFECYCLE_ROOT, LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core';
 import { COLLABORATION_REJECTION } from '@inkeep/openknowledge-core/cloud-request-headers';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type * as Y from 'yjs';
+import { documentPathOfRoom } from './room-name.ts';
 import { getLogger } from './runtime-logger.ts';
 import { foldAssetName } from './storage/asset-naming-policy.ts';
 import type { DocId } from './storage/doc-id.ts';
 import type {
   CollaborationPersistence,
-  DocName,
   DocRegistry,
   DocumentLineage,
   DocumentSettlementFailure,
@@ -115,7 +116,7 @@ export interface AdmissionTimers {
 }
 
 export interface DocumentAdmissionOptions {
-  readonly registry: Pick<DocRegistry, 'idForName' | 'nameForId' | 'list' | 'currentEpochForName'>;
+  readonly registry: Pick<DocRegistry, 'idForPath' | 'pathForId' | 'list' | 'currentEpochForPath'>;
   readonly persistence?: Pick<
     CollaborationPersistence,
     'settleDocument' | 'segmentRefusing' | 'reconcileResident'
@@ -143,7 +144,7 @@ interface KeyState {
 interface ResidentRecord {
   readonly document: Y.Doc;
   readonly instanceId: number;
-  readonly name: DocName | undefined;
+  readonly name: string | undefined;
   readonly lineage: DocumentLineage;
   durableSeq: number;
   readonly unrepresented: Set<number>;
@@ -278,29 +279,36 @@ export class DocumentAdmission implements DocumentSettlementSink {
     this.recoveryDelaysMs = options.recoveryDelaysMs ?? DEFAULT_RECOVERY_DELAYS_MS;
   }
 
-  keysForDocument(docId: DocId | undefined, name: DocName | undefined): AdmissionKey[] {
+  keysForDocument(docId: DocId | undefined, name: string | undefined): AdmissionKey[] {
     const keys: AdmissionKey[] = [];
     if (docId !== undefined) keys.push(documentAdmissionKey(docId));
     if (name !== undefined) keys.push(namespaceAdmissionKey(name));
     return keys;
   }
 
-  keysForName(name: DocName): AdmissionKey[] {
-    return this.keysForDocument(this.options.registry.idForName(name), name);
+  keysForName(name: DocumentPath): AdmissionKey[] {
+    return this.keysForDocument(this.options.registry.idForPath(name), name);
   }
 
-  keysForResident(document: Y.Doc, name: DocName): AdmissionKey[] {
+  keysForRoom(name: string): AdmissionKey[] {
+    return this.keysForDocument(this.idForRoom(name), name);
+  }
+
+  keysForResident(document: Y.Doc, name: string): AdmissionKey[] {
     const record = this.residents.get(document);
     if (record) return this.keysForDocument(record.lineage.id, record.name ?? name);
     const stamped = document.getMap(LIFECYCLE_ROOT).get(LINEAGE_DOC_ID_KEY);
     const docId =
-      typeof stamped === 'string' && stamped.length > 0
-        ? (stamped as DocId)
-        : this.options.registry.idForName(name);
+      typeof stamped === 'string' && stamped.length > 0 ? (stamped as DocId) : this.idForRoom(name);
     return this.keysForDocument(docId, name);
   }
 
-  keysForSubtree(folder: DocName): AdmissionKey[] {
+  private idForRoom(name: string): DocId | undefined {
+    const path = documentPathOfRoom(name);
+    return path === undefined ? undefined : this.options.registry.idForPath(path);
+  }
+
+  keysForSubtree(folder: string): AdmissionKey[] {
     const prefix = `${folder}/`;
     return [
       namespaceAdmissionKey(folder),
@@ -628,21 +636,23 @@ export class DocumentAdmission implements DocumentSettlementSink {
     );
   }
 
-  residentMatchesName(document: Y.Doc, name: DocName): boolean {
+  residentMatchesName(document: Y.Doc, name: string): boolean {
     const record = this.residents.get(document);
     const current = this.lineageForName(name);
     if (!record) return current === undefined;
     return current?.id === record.lineage.id && current.epoch === record.lineage.epoch;
   }
 
-  private lineageForName(name: DocName): DocumentLineage | undefined {
-    const id = this.options.registry.idForName(name);
+  private lineageForName(name: string): DocumentLineage | undefined {
+    const path = documentPathOfRoom(name);
+    if (path === undefined) return undefined;
+    const id = this.options.registry.idForPath(path);
     if (id === undefined) return undefined;
-    const epoch = this.options.registry.currentEpochForName?.(name);
+    const epoch = this.options.registry.currentEpochForPath?.(path);
     return epoch === undefined ? undefined : { id, epoch };
   }
 
-  residentsNamed(name: DocName): Y.Doc[] {
+  residentsNamed(name: string): Y.Doc[] {
     return [...this.residents.values()]
       .filter((record) => record.name === name)
       .map((record) => record.document);
@@ -715,7 +725,7 @@ export class DocumentAdmission implements DocumentSettlementSink {
     const pending = this.recovery.get(docId);
     if (!pending) return true;
     const record = this.current.get(docId);
-    const name = record?.name ?? this.options.registry.nameForId(docId);
+    const name = record?.name ?? this.options.registry.pathForId(docId);
     const persistence = this.options.persistence;
     try {
       return await this.exclusive(this.keysForDocument(docId, name), async () => {
@@ -880,9 +890,9 @@ export class DocumentAdmission implements DocumentSettlementSink {
   }
 
   private registeredLineage(docId: DocId): DocumentLineage | undefined {
-    const name = this.options.registry.nameForId(docId);
+    const name = this.options.registry.pathForId(docId);
     const epoch =
-      name === undefined ? undefined : this.options.registry.currentEpochForName?.(name);
+      name === undefined ? undefined : this.options.registry.currentEpochForPath?.(name);
     return epoch === undefined ? undefined : { id: docId, epoch };
   }
 

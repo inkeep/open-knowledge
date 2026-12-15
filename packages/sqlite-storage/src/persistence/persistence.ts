@@ -1,4 +1,5 @@
 import { LIFECYCLE_ROOT, LINEAGE_DOC_ID_KEY, LINEAGE_EPOCH_KEY } from '@inkeep/openknowledge-core';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type AgentDirectWrite,
   type AgentWriteAuthorization,
@@ -13,7 +14,6 @@ import {
   currentResidentLifetime,
   type DocId,
   type DocLifetime,
-  type DocName,
   DocumentClosingError,
   type DocumentLineage,
   type DocumentSettlementSink,
@@ -240,7 +240,7 @@ interface SqlitePersistenceWriteOptions {
 
 export type StagedWritePublisher = (
   document: Y.Doc,
-  documentName: DocName,
+  documentName: DocumentPath,
   writer?: StagedWriterPublication,
 ) => ((update: Uint8Array, flash?: StagedWriteFlash) => Uint8Array | null) | undefined;
 
@@ -276,7 +276,7 @@ export interface CommittedRevisionPublication {
 export interface SqlitePersistence extends CollaborationPersistence {
   publishCommittedRevision(
     document: Y.Doc,
-    documentName: DocName,
+    documentName: DocumentPath,
     version: { readonly epoch: string; readonly seq: number },
     publication?: CommittedRevisionPublication,
   ): Promise<void>;
@@ -370,7 +370,7 @@ export function createSqlitePersistence(
   const guardOpen =
     rebuildGuard === undefined
       ? undefined
-      : async (name: DocName): Promise<GuardedOpen> => {
+      : async (name: DocumentPath): Promise<GuardedOpen> => {
           const lineage = registry.lookupForLoad(name);
           if (lineage === undefined) return { kind: 'admitted', run: (body) => body() };
           const admission = await rebuildGuard.admit({
@@ -396,7 +396,7 @@ export function createSqlitePersistence(
 
   const admitLoadedBeforeRegistration = (
     document: Y.Doc,
-    documentName: DocName,
+    documentName: DocumentPath,
   ): Promise<void> | undefined => {
     const pending = admissions.get(document);
     if (pending) return pending;
@@ -415,7 +415,7 @@ export function createSqlitePersistence(
     return admission;
   };
 
-  const directWriteRefusal = (name: DocName, refused: string): Error =>
+  const directWriteRefusal = (name: DocumentPath, refused: string): Error =>
     registry.lookupForLoad(name) === undefined
       ? new AgentWriteRefusedError(
           'document-not-registered',
@@ -426,7 +426,7 @@ export function createSqlitePersistence(
   const writableLineage = async (
     ledger: ResidentLifetimeLedger,
     document: Y.Doc,
-    name: DocName,
+    name: DocumentPath,
     refused: string,
   ): Promise<{ readonly id: DocId; readonly epoch: string }> => {
     const before = ledger.binding(document, name);
@@ -448,7 +448,7 @@ export function createSqlitePersistence(
 
   const writeGuard = (
     document: Y.Doc,
-    name: DocName,
+    name: DocumentPath,
     lineage: { readonly id: DocId; readonly epoch: string },
     refused: string,
   ) =>
@@ -462,14 +462,15 @@ export function createSqlitePersistence(
           },
         };
 
-  const cleanRefusal = (error: unknown, mutated: boolean, name: DocName, refused: string) =>
+  const cleanRefusal = (error: unknown, mutated: boolean, name: DocumentPath, refused: string) =>
     lifetimes !== undefined && !mutated && error instanceof StaleLineageAppendError
       ? directWriteRefusal(name, refused)
       : error;
 
   const extension: CollaborationPersistence['extension'] = {
-    async onLoadDocument({ context, document, documentName }) {
-      if (isSystemDoc(documentName)) return;
+    async onLoadDocument({ context, document, documentName: roomName }) {
+      if (isSystemDoc(roomName)) return;
+      const documentName = storedDocumentPath(roomName);
 
       const lineage = registry.lookupForLoad(documentName);
       if (!lineage) {
@@ -488,7 +489,7 @@ export function createSqlitePersistence(
 
   async function loadRegistered(
     document: Y.Doc,
-    documentName: DocName,
+    documentName: DocumentPath,
     lineage: { readonly id: DocId; readonly epoch: string },
   ): Promise<void> {
     let loadedSeq = 0;
@@ -590,7 +591,7 @@ export function createSqlitePersistence(
   });
   const { socketWriteAdmission } = write;
   extension.beforeSync = async (data) => {
-    await admitLoadedBeforeRegistration(data.document, data.documentName);
+    await admitLoadedBeforeRegistration(data.document, storedDocumentPath(data.documentName));
     if (!socketWriteAdmission || !isContentSyncFrame(data.type))
       return socketHook({ ...data, readOnly: data.connection?.readOnly === true });
     let persisted = false;
@@ -785,7 +786,7 @@ export function createSqlitePersistence(
     stagedCommitGate.run(async () => {
       const releases: (() => void)[] = [];
       const locked = new Set<Y.Doc>();
-      const residents = new Map<DocName, Y.Doc>();
+      const residents = new Map<DocumentPath, Y.Doc>();
       const lockDocument = async (document: Y.Doc) => {
         if (locked.has(document)) return;
         releases.push(await acquireDocumentMutation(document));
@@ -827,7 +828,7 @@ export function createSqlitePersistence(
   const linkRewriteOf = (commit: StagedWritesCommit): RewrittenPageLinks | undefined => {
     if (commit.linkRewrite === undefined) return undefined;
     const { rewritten, moved = [] } = commit.linkRewrite;
-    const lineageOf = (documentName: DocName) =>
+    const lineageOf = (documentName: DocumentPath) =>
       commit.catalog?.lineage.get(documentName) ?? registry.lookupForLoad(documentName);
     return {
       rewritten: rewritten.flatMap(({ documentName, markdown, baseVersion }) => {
@@ -843,7 +844,7 @@ export function createSqlitePersistence(
   const commitLockedStagedWrites = async (
     commit: StagedWritesCommit,
     lockDocument: (document: Y.Doc) => Promise<void>,
-    residents: ReadonlyMap<DocName, Y.Doc>,
+    residents: ReadonlyMap<DocumentPath, Y.Doc>,
     reserved: ReadonlySet<StagedResidentWriter>,
   ): Promise<StagedWritesOutcome> => {
     if (commit.writes.length > 0 || commit.catalog !== undefined)
@@ -970,8 +971,8 @@ export function createSqlitePersistence(
     });
 
     const unsettled: UnsettledResident[] = [];
-    const notReplayed: DocName[] = [];
-    const skipReplay = (documentName: DocName, lineage: DocumentLineage): void => {
+    const notReplayed: DocumentPath[] = [];
+    const skipReplay = (documentName: DocumentPath, lineage: DocumentLineage): void => {
       notReplayed.push(documentName);
       settlement?.failed(undefined, lineage, 'committed-replay-skipped');
     };

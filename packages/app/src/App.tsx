@@ -1,11 +1,7 @@
 import { storedFilePathOfSession } from '@inkeep/openknowledge-core/constants/cc1';
 import type { OkEditorActiveTargetSnapshot } from '@inkeep/openknowledge-core/desktop-bridge';
 import { parseDocRoute } from '@inkeep/openknowledge-core/doc-route';
-import {
-  type DocumentPath,
-  newPagePath,
-  storedDocumentPath,
-} from '@inkeep/openknowledge-core/document-path';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   isUploadRequestPageHash,
   parseUploadRequestPageHash,
@@ -101,6 +97,7 @@ import { pendingAddressRefusal } from '@/editor/pending-page-address';
 import { previewOpenDisposition } from '@/editor/preview-open-disposition';
 import type { ProviderPool } from '@/editor/provider-pool';
 import type { ReadOnlyDocument } from '@/editor/read-only-document';
+import { getRenameFocusTarget } from '@/editor/rename-focus-intent';
 import { StaleTabReloadPrompt } from '@/editor/StaleTabReloadPrompt';
 import { ConflictsProvider } from '@/hooks/use-conflicts';
 import { DocNoticesProvider } from '@/hooks/use-doc-notices';
@@ -138,7 +135,7 @@ import { announceSearchOpen } from '@/lib/cloud-search-open';
 import { subscribeToCreateUntitledFile } from '@/lib/create-file-events';
 import {
   createPageErrorMessage,
-  nextUntitledDocName,
+  nextUntitledPagePath,
   openCreatedPage,
   registerCreatedPage,
   showCreatePageError,
@@ -151,8 +148,8 @@ import {
   clearHashWithoutNavigation,
   hashAddressesPage,
   hashFromAssetPath,
+  hashFromDocOrArtifactName,
   hashFromDocPath,
-  hashFromListedDoc,
   isContentRootHash,
   isManagedHashHistoryState,
   markCurrentHashHistoryEntry,
@@ -177,6 +174,7 @@ import {
 import { ASK_HASH, homeAskAgent, peekHomeAsk, queueHomeArrival } from '@/lib/home-ask';
 import { matchesKeyboardShortcut } from '@/lib/keyboard-shortcuts';
 import { lazyWithPreload } from '@/lib/lazy-with-preload';
+import { pageExtensionOf, pageLabelOf } from '@/lib/listed-entry';
 import { subscribeLocalMenuAction } from '@/lib/local-menu-action-bus';
 import { installMenuActionShortcuts } from '@/lib/menu-action-shortcuts';
 import { isExplicitInitialDocumentNavigation } from '@/lib/narrow-workspace-session';
@@ -249,19 +247,11 @@ function knownTargetsSignature(
     .join('\u0001');
 }
 
-function rootLandingDocName(
-  pages: ReadonlySet<string>,
-  pageMeta: ReadonlyMap<string, { docExt?: string }>,
-): string | null {
+function rootLandingPath(pages: ReadonlySet<string>): string | null {
   const candidates = [...pages]
-    .filter((docName) => {
-      if (docName.includes('/')) return false;
-      const docExt = pageMeta.get(docName)?.docExt;
-      if (docExt && docExt.toLowerCase() !== '.md') return false;
-      return /^(readme|index)(\.md)?$/i.test(docName);
-    })
+    .filter((path) => /^(readme|index)\.md$/i.test(path))
     .sort((a, b) => a.localeCompare(b));
-  return candidates.find((docName) => /^readme(\.md)?$/i.test(docName)) ?? candidates[0] ?? null;
+  return candidates.find((path) => /^readme\.md$/i.test(path)) ?? candidates[0] ?? null;
 }
 
 type ShownPageListing =
@@ -290,7 +280,7 @@ function NavigationHandler({
   const { openTargetTransition } = useDocumentTransition();
   const tabIsCommitted = useEffectEvent((tabId: string) => hasCommittedTab(tabId));
   const pageAwaitingCreateAt = useEffectEvent((path: DocumentPath) =>
-    providerPool?.docNamesAwaitingCreate().find((docName) => newPagePath(docName) === path),
+    providerPool?.docNamesAwaitingCreate().find((awaited) => awaited === path),
   );
   const shownPageListing = useEffectEvent(
     (docName: string, pageMeta: ReadonlyMap<string, PageMeta>): ShownPageListing => {
@@ -344,7 +334,7 @@ function NavigationHandler({
   const landingCheckedRef = useRef(false);
   const settleInitialSelection = useEffectEvent(onInitialSelectionSettled);
   const pageExtensions = new Map(
-    [...pageMeta].map(([docName, meta]) => [docName, meta.docExt ?? '.md']),
+    [...pageMeta].map(([path, meta]) => [path, meta.docExt ?? pageExtensionOf(path)]),
   );
   const targetsSignature = knownTargetsSignature(
     pages,
@@ -545,13 +535,15 @@ function NavigationHandler({
           : undefined;
         const listingPredatesTakeover =
           listedDocName !== undefined &&
-          openedDocumentKind(listedDocName, pageMeta.get(listedDocName)?.docExt ?? '.md') ===
-            'text' &&
+          openedDocumentKind(
+            listedDocName,
+            pageMeta.get(listedDocName)?.docExt ?? pageExtensionOf(listedDocName),
+          ) === 'text' &&
           tabIsCommitted(assetTabId(assetPath));
         const listedDocHash =
           listedDocName === undefined || listingPredatesTakeover
             ? null
-            : hashFromListedDoc(documentIndex, listedDocName);
+            : hashFromDocOrArtifactName(listedDocName);
         if (listedDocHash !== null) {
           rewriteRoute(listedDocHash);
           return;
@@ -583,9 +575,7 @@ function NavigationHandler({
         }
         const studio = docNavigationTarget(studioDocName, 'studio');
         if (studio.view !== 'studio') {
-          const plainHash = hashFromListedDoc(documentIndex, studioDocName);
-          if (plainHash === null) showAddressNotFound(studioDocName);
-          else rewriteRoute(plainHash);
+          rewriteRoute(hashFromDocOrArtifactName(studioDocName));
           return;
         }
         const target = withLargeFileOpenGuard(studio, pageMeta);
@@ -670,16 +660,14 @@ function NavigationHandler({
           if (!deliberate && opened?.path === path && documentIndex.docNameAt(path) === undefined) {
             const shown = shownPageListing(opened.docName, pageMeta);
             if (!savedListing && shown.kind === 'listed' && shown.docName !== opened.docName) {
-              clearUnresolvedPageAddress();
-              mark('ok/nav/hash-change', { docName: opened.docName, kind: 'retained-open-page' });
-              return;
+              const destination = documentIndex.pathOf(shown.docName);
+              if (destination === undefined || pageLabelOf(destination) !== pageLabelOf(path)) {
+                clearUnresolvedPageAddress();
+                mark('ok/nav/hash-change', { docName: opened.docName, kind: 'retained-open-page' });
+                return;
+              }
+              movedOpenPage = { docName: shown.docName, path: destination };
             }
-            const listedIsShownPage =
-              shown.kind === 'listed'
-                ? shown.docName === opened.docName
-                : shown.kind === 'unconfirmed' && pageMeta.get(opened.docName)?.docId === undefined;
-            const movedTo = listedIsShownPage ? documentIndex.pathOf(opened.docName) : undefined;
-            if (movedTo !== undefined) movedOpenPage = { docName: opened.docName, path: movedTo };
           }
           const sessionFilePath =
             brainCapabilities().textDocuments === 'catalog'
@@ -711,7 +699,12 @@ function NavigationHandler({
             }
           }
         }
-        if (holdsAddressOfFollowedRename(route)) {
+        if (
+          holdsAddressOfFollowedRename(route) ||
+          (address.kind === 'doc' &&
+            address.path === getRenameFocusTarget() &&
+            documentIndex.docNameAt(address.path) === undefined)
+        ) {
           mark('ok/nav/hash-change', { docName: addressName, kind: 'deferred-following-rename' });
           return;
         }
@@ -757,7 +750,7 @@ function NavigationHandler({
             : null;
         resolved =
           pageAddress.kind === 'create'
-            ? { kind: 'missing', target: pageAddress.docName }
+            ? { kind: 'missing', target: pageAddress.path }
             : pageAddress.target;
       }
       const docName = docNameForNavigationTarget(resolved) ?? addressName;
@@ -814,9 +807,9 @@ function NavigationHandler({
     ) {
       return;
     }
-    const docName = rootLandingDocName(pages, pageMeta);
-    const landingHash = docName === null ? null : hashFromListedDoc(documentIndex, docName);
-    if (docName === null || landingHash === null) return;
+    const docName = rootLandingPath(pages);
+    if (docName === null) return;
+    const landingHash = hashFromDocOrArtifactName(docName);
     const target = withLargeFileOpenGuard({ kind: 'doc', target: docName, docName }, pageMeta);
     recordAutomaticDocumentSelection(() => replaceHashWithoutNavigation(landingHash, 'permanent'));
     openTargetTransition(target, {
@@ -828,7 +821,6 @@ function NavigationHandler({
     activeNewTabId,
     activeTabId,
     activeTarget,
-    documentIndex,
     loading,
     openTargetTransition,
     pageMeta,
@@ -967,8 +959,7 @@ function NewItemShortcutHandler() {
   const createAfterAnswer = (dir: string, pane: EditorPaneState | undefined) => {
     if (createInFlightRef.current) return;
     createInFlightRef.current = true;
-    const docName = nextUntitledDocName(dir, pages);
-    const treePath = `${docName}.md`;
+    const treePath = nextUntitledPagePath(dir, pages);
     const row = holdPendingTreeCreate('file', treePath);
     const createStartedInScopeGeneration = getBrainScopeGeneration();
     void createPageRequest({ path: treePath })
@@ -989,13 +980,8 @@ function NewItemShortcutHandler() {
         }
         if (pane !== undefined && getBrainScopeGeneration() === createStartedInScopeGeneration)
           focusPane(pane.id);
-        nameArrivalPage(getBrainScope().brainPath, result.docName);
-        openCreatedPage(
-          result.docName,
-          storedDocumentPath(treePath),
-          addPage,
-          createStartedInScopeGeneration,
-        );
+        nameArrivalPage(getBrainScope().brainPath, result.path);
+        openCreatedPage(result.path, addPage, createStartedInScopeGeneration);
       })
       .catch((err: unknown) => {
         row.release();
@@ -1015,13 +1001,16 @@ function NewItemShortcutHandler() {
       ...tried,
     ]);
 
-  const driveHeldCreate = (docName: string, pool: ProviderPool, createKey: NewPageCreateKey) => {
+  const driveHeldCreate = (
+    docName: DocumentPath,
+    pool: ProviderPool,
+    createKey: NewPageCreateKey,
+  ) => {
     const brainPath = getBrainScope().brainPath;
     const dir = docNameDir(docName);
-    const holdRow = (name: string) =>
-      holdPendingTreeCreate('file', `${name}.md`, { awaitingCreate: true });
+    const holdRow = (name: string) => holdPendingTreeCreate('file', name, { awaitingCreate: true });
     let row = holdRow(docName);
-    const moveHeldPage = (fromDocName: string, toDocName: string): boolean => {
+    const moveHeldPage = (fromDocName: DocumentPath, toDocName: DocumentPath): boolean => {
       const moved = pool.moveAwaitingCreate(fromDocName, toDocName, (fromShown) => {
         moveArrivalEditorFocus(brainPath, fromDocName, toDocName, fromShown);
         notePageCreatedHere(toDocName);
@@ -1031,7 +1020,7 @@ function NewItemShortcutHandler() {
       });
       if (!moved) return false;
       notePageCreateSettled(fromDocName);
-      row.moveTo(`${toDocName}.md`);
+      row.moveTo(toDocName);
       return true;
     };
     const poolDisposed = new AbortController();
@@ -1074,21 +1063,21 @@ function NewItemShortcutHandler() {
       send: async (name, key, recovering) => {
         await pool.noteCreateKey(name, key);
         if (signal.aborted) return { ok: false, error: { kind: 'network', notSent: true } };
-        return createPageRequest({ path: `${name}.md` }, requestScope, {
+        return createPageRequest({ path: name }, requestScope, {
           callerManagedKey: key,
           recovering,
           signal: AbortSignal.timeout(NEW_PAGE_CREATE_ATTEMPT_MS),
         });
       },
-      freeName: (tried) => nextUntitledDocName(dir, takenNames(pool, tried)),
+      freeName: (tried) => nextUntitledPagePath(dir, takenNames(pool, tried)),
       rename: moveHeldPage,
       created: (sentDocName, createdDocName, documentId) => {
         if (createdDocName !== sentDocName && !moveHeldPage(sentDocName, createdDocName))
           return false;
         notePageCreateSettled(createdDocName);
         pool.releaseCreated(createdDocName, documentId);
-        registerCreatedPage(createdDocName, newPagePath(createdDocName), addPage);
-        void releaseAfterFolderReread(row, `${createdDocName}.md`);
+        registerCreatedPage(createdDocName, addPage);
+        void releaseAfterFolderReread(row, createdDocName);
         return true;
       },
       refused: refuseHeld,
@@ -1101,12 +1090,12 @@ function NewItemShortcutHandler() {
 
   const openBeforeCreate = (dir: string, pool: ProviderPool) => {
     const brainPath = getBrainScope().brainPath;
-    const docName = nextUntitledDocName(dir, takenNames(pool));
+    const docName = nextUntitledPagePath(dir, takenNames(pool));
     if (!pool.holdUntilCreated(docName)) return;
     const generation = getBrainScopeGeneration();
     notePageCreatedHere(docName);
     requestArrivalEditorFocus(brainPath, docName);
-    if (!writeCreatedPageHash(docName, newPagePath(docName), generation)) {
+    if (!writeCreatedPageHash(docName, generation)) {
       pool.releaseCreated(docName);
       return;
     }
@@ -1114,14 +1103,14 @@ function NewItemShortcutHandler() {
   };
 
   const resumeHeldCreate = useEffectEvent(
-    (docName: string, pool: ProviderPool, createKey: NewPageCreateKey) => {
+    (docName: DocumentPath, pool: ProviderPool, createKey: NewPageCreateKey) => {
       notePageCreatedHere(docName);
       driveHeldCreate(docName, pool, createKey);
     },
   );
 
   const freeNameBeside = useEffectEvent((docName: string, pool: ProviderPool) =>
-    nextUntitledDocName(docNameDir(docName), takenNames(pool, new Set([docName]))),
+    nextUntitledPagePath(docNameDir(docName), takenNames(pool, new Set([docName]))),
   );
 
   useEffect(() => {

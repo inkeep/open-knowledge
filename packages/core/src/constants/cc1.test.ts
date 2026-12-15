@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import {
+  externalSkillFileLiveDocName,
   isManagedArtifactDocName,
   isReservedCatalogPath,
   isStoredFileSessionName,
   managedArtifactScopeOf,
   parseBrainSkillBundleDoc,
+  parseExternalSkillDocName,
   parseGlobalSkillBundleDoc,
   parseManagedArtifactName,
   reservedAppFolderOf,
@@ -52,19 +54,32 @@ describe('parseManagedArtifactName — skill name/rel split (per-file editabilit
 
   test('skillFileLiveDocName round-trips through parseManagedArtifactName (global)', () => {
     const doc = skillFileLiveDocName('global', 'demo', 'references/patterns.md');
-    expect(doc).toBe('__skill__/global/demo/references/patterns');
+    expect(doc).toBe('__skill__/global/demo/references/patterns.md');
     expect(parseManagedArtifactName(doc)).toEqual({
       kind: 'skill',
       scope: 'global',
       name: 'demo',
-      rel: 'references/patterns',
+      rel: 'references/patterns.md',
       host: null,
+    });
+  });
+
+  test('a global or external skill file room names the file with its own extension', () => {
+    expect(skillFileLiveDocName('global', 'demo', 'references/deck.mdx', 'codex')).toBe(
+      '__skill__/global/demo@codex/references/deck.mdx',
+    );
+    expect(externalSkillFileLiveDocName('demo', 'references/deck.mdx')).toBe(
+      '__extskill__/demo/references/deck.mdx',
+    );
+    expect(parseExternalSkillDocName('__extskill__/demo/references/deck.mdx')).toEqual({
+      name: 'demo',
+      rel: 'references/deck.mdx',
     });
   });
 
   test('skillFileLiveDocName(project) is a content doc, not a managed-artifact name', () => {
     expect(skillFileLiveDocName('project', 'demo', 'references/patterns.md')).toBe(
-      '.openknowledge/skills/demo/references/patterns',
+      '.openknowledge/skills/demo/references/patterns.md',
     );
     expect(skillLiveDocName('global', 'demo')).toBe('__skill__/global/demo');
   });
@@ -89,7 +104,7 @@ describe('parseManagedArtifactName — __template__ tombstone', () => {
 });
 
 describe('resolveSkillBundleWikiTarget', () => {
-  const skill = '.openknowledge/skills/demo/SKILL';
+  const skill = '.openknowledge/skills/demo/SKILL.md';
 
   test('resolves a references/ wiki-target to the sibling bundle ref', () => {
     expect(resolveSkillBundleWikiTarget('references/notes', skill)).toBe(
@@ -100,13 +115,22 @@ describe('resolveSkillBundleWikiTarget', () => {
     );
   });
 
-  test('strips a markdown extension so [[references/x.md]] == [[references/x]]', () => {
+  test('keeps the link text of a project skill target, extension and all', () => {
     expect(resolveSkillBundleWikiTarget('references/notes.md', skill)).toBe(
-      '.openknowledge/skills/demo/references/notes',
+      '.openknowledge/skills/demo/references/notes.md',
     );
     expect(resolveSkillBundleWikiTarget('references/notes.MDX', skill)).toBe(
-      '.openknowledge/skills/demo/references/notes',
+      '.openknowledge/skills/demo/references/notes.MDX',
     );
+  });
+
+  test('keeps the link text of a global or external skill target, extension and all', () => {
+    expect(resolveSkillBundleWikiTarget('references/notes.mdx', '__skill__/global/demo')).toBe(
+      '__skill__/global/demo/references/notes.mdx',
+    );
+    expect(
+      resolveSkillBundleWikiTarget('references/notes.md', '__extskill__/demo/references/a.md'),
+    ).toBe('__extskill__/demo/references/notes.md');
   });
 
   test('resolves a scripts/ wiki-target too', () => {
@@ -119,11 +143,11 @@ describe('resolveSkillBundleWikiTarget', () => {
     expect(
       resolveSkillBundleWikiTarget(
         'references/sibling',
-        '.openknowledge/skills/demo/references/notes',
+        '.openknowledge/skills/demo/references/notes.md',
       ),
     ).toBe('.openknowledge/skills/demo/references/sibling');
     expect(
-      resolveSkillBundleWikiTarget('references/notes', '.agents/skills/demo/references/deep/x'),
+      resolveSkillBundleWikiTarget('references/notes', '.agents/skills/demo/references/deep/x.md'),
     ).toBe('.agents/skills/demo/references/notes');
     expect(resolveSkillBundleWikiTarget('scripts/run', '__skill__/global/demo')).toBe(
       '__skill__/global/demo/scripts/run',
@@ -157,13 +181,13 @@ describe('resolveSkillBundleWikiTarget', () => {
   });
 
   test('resolves for an IN-PLACE editor-dir skill too (.claude/.codex/.github/skills)', () => {
-    expect(resolveSkillBundleWikiTarget('references/notes', '.claude/skills/demo/SKILL')).toBe(
+    expect(resolveSkillBundleWikiTarget('references/notes', '.claude/skills/demo/SKILL.md')).toBe(
       '.claude/skills/demo/references/notes',
     );
-    expect(resolveSkillBundleWikiTarget('references/x', '.codex/skills/demo/SKILL')).toBe(
+    expect(resolveSkillBundleWikiTarget('references/x', '.codex/skills/demo/SKILL.md')).toBe(
       '.codex/skills/demo/references/x',
     );
-    expect(resolveSkillBundleWikiTarget('references/y', '.github/skills/demo/SKILL')).toBe(
+    expect(resolveSkillBundleWikiTarget('references/y', '.github/skills/demo/SKILL.md')).toBe(
       '.github/skills/demo/references/y',
     );
   });
@@ -171,7 +195,7 @@ describe('resolveSkillBundleWikiTarget', () => {
 
 describe('parseBrainSkillBundleDoc', () => {
   test('parses a project SKILL doc', () => {
-    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/SKILL')).toEqual({
+    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/SKILL.md')).toEqual({
       name: 'demo',
       kind: 'skill',
       rel: null,
@@ -179,28 +203,28 @@ describe('parseBrainSkillBundleDoc', () => {
   });
 
   test('parses a project reference doc (flat and nested)', () => {
-    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/references/notes')).toEqual({
+    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/references/notes.md')).toEqual({
       name: 'demo',
       kind: 'reference',
-      rel: 'notes',
+      rel: 'notes.md',
     });
-    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/references/sub/deep')).toEqual({
+    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/references/sub/deep.md')).toEqual({
       name: 'demo',
       kind: 'reference',
-      rel: 'sub/deep',
+      rel: 'sub/deep.md',
     });
   });
 
   test('parses an IN-PLACE editor-dir skill (SKILL + references), same shape as .openknowledge/skills', () => {
-    expect(parseBrainSkillBundleDoc('.claude/skills/demo/SKILL')).toEqual({
+    expect(parseBrainSkillBundleDoc('.claude/skills/demo/SKILL.md')).toEqual({
       name: 'demo',
       kind: 'skill',
       rel: null,
     });
-    expect(parseBrainSkillBundleDoc('.codex/skills/demo/references/notes')).toEqual({
+    expect(parseBrainSkillBundleDoc('.codex/skills/demo/references/notes.md')).toEqual({
       name: 'demo',
       kind: 'reference',
-      rel: 'notes',
+      rel: 'notes.md',
     });
     expect(parseBrainSkillBundleDoc('.claude/skills/demo/scripts/run')).toBeNull();
   });
@@ -242,7 +266,7 @@ describe('parseGlobalSkillBundleDoc', () => {
   });
 
   test('rejects project bundle docs, scripts, the bare dir, and other scopes', () => {
-    expect(parseGlobalSkillBundleDoc('.openknowledge/skills/demo/SKILL')).toBeNull();
+    expect(parseGlobalSkillBundleDoc('.openknowledge/skills/demo/SKILL.md')).toBeNull();
     expect(parseGlobalSkillBundleDoc('.openknowledge/skills/demo/references/notes')).toBeNull();
     expect(parseGlobalSkillBundleDoc('__skill__/global/demo/scripts/run')).toBeNull();
     expect(parseGlobalSkillBundleDoc('__skill__/global/demo/references')).toBeNull();

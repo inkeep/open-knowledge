@@ -2,14 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { isTextDocumentName } from '@inkeep/openknowledge-core';
 import { localDiskNameHazard } from '@inkeep/openknowledge-core/asset-naming';
 import { SKILL_FILE_ASSET_EXT } from '@inkeep/openknowledge-core/asset-type';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { fileRouteOfName } from '@inkeep/openknowledge-core/route-admit';
 import { skillCompanionDocumentPaths } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
 import type { DocDeleteEntry } from '@inkeep/openknowledge-server/storage-runtime';
 import {
-  type DocFileSuffix,
   type DocId,
-  type DocName,
   type ExecCatalogMovedDoc,
   type ExecCatalogPlan,
   type ExecCatalogRefusal,
@@ -39,7 +38,7 @@ import {
   appendAssetVersion,
   writtenAssetVersionSource,
 } from './asset-versions.ts';
-import { filenameOf, isReservedDocName, splitPath } from './names.ts';
+import { commentLinkRenames, isReservedDocName, splitDocFileName, splitPath } from './names.ts';
 import { portableNameKey } from './portable-name.ts';
 import {
   type CarriedDocMove,
@@ -85,7 +84,7 @@ export interface CatalogPlannerDeps {
   readonly ctx: CatalogContext;
   readonly replica: NamespaceReplica;
   readonly bump: () => void;
-  readonly storedSuffix: (suffix: DocFileSuffix, name: DocName) => DocFileSuffix;
+  readonly storedPath: (path: DocumentPath) => DocumentPath;
   readonly discardUploadsUnder: (conn: BrainTransaction, folderId: string) => UploadMove[];
   readonly discardUploadEntry: (conn: BrainTransaction, uploadId: string) => UploadMove;
   readonly notifyDiscards: (discards: readonly UploadMove[]) => void;
@@ -130,24 +129,14 @@ export function planExecCatalog(
       }),
     );
   };
-  const docIds = new Map<DocName, { readonly id: DocId; readonly epoch: string }>();
+  const docIds = new Map<DocumentPath, { readonly id: DocId; readonly epoch: string }>();
+  const createdPaths = new Map<DocumentPath, DocumentPath>();
   const steps: ((conn: BrainTransaction) => void)[] = [];
-  const commentMoves = new Map<
-    DocId,
-    { readonly from: string; readonly fromFile: string; to: string; toFile: string }
-  >();
-  const recordCommentMove = (
-    id: DocId,
-    from: string,
-    fromFile: string,
-    to: string,
-    toFile: string,
-  ) => {
+  const commentMoves = new Map<DocId, { readonly from: string; to: string }>();
+  const recordCommentMove = (id: DocId, from: string, to: string) => {
     const earlier = commentMoves.get(id);
-    if (earlier) {
-      earlier.to = to;
-      earlier.toFile = toFile;
-    } else commentMoves.set(id, { from, fromFile, to, toFile });
+    if (earlier) earlier.to = to;
+    else commentMoves.set(id, { from, to });
   };
   const settlers: (() => void)[] = [];
   const removedDocs: DocDeleteEntry[] = [];
@@ -276,7 +265,6 @@ export function planExecCatalog(
     string,
     {
       readonly id: DocId;
-      readonly suffix: DocFileSuffix;
       readonly epoch: string;
       readonly executable: boolean;
     }
@@ -290,21 +278,17 @@ export function planExecCatalog(
     return existing
       ? {
           id: existing.id,
-          suffix: existing.suffix,
           epoch: existing.currentEpoch,
           executable: existing.executable,
         }
       : undefined;
   };
   const departed = new Set<DocId>();
-  const plannedDocs = new Map<
-    string,
-    { readonly id: DocId; readonly suffix: DocFileSuffix; readonly leaf: string }
-  >();
+  const plannedDocs = new Map<string, { readonly id: DocId; readonly leaf: string }>();
   const plannedSlotOf = new Map<DocId, string>();
   const plannedPageFolds = new Map<
     DocId,
-    { readonly parentFolderId: string | null; readonly name: DocName; readonly file: string }
+    { readonly parentFolderId: string | null; readonly name: DocumentPath; readonly file: string }
   >();
   const releaseSlot = (id: DocId) => {
     const held = plannedSlotOf.get(id);
@@ -312,27 +296,25 @@ export function planExecCatalog(
     plannedSlotOf.delete(id);
     plannedPageFolds.delete(id);
   };
-  const claimSlot = (
-    parentFolderId: string | null,
-    name: DocName,
-    id: DocId,
-    suffix: DocFileSuffix,
-  ) => {
+  const stemSlot = (parentFolderId: string | null, leaf: string) =>
+    foldSlot(parentFolderId, splitDocFileName(leaf).leaf);
+  const claimSlot = (parentFolderId: string | null, name: DocumentPath, id: DocId) => {
     const { leaf } = splitPath(name);
-    const slot = foldSlot(parentFolderId, leaf);
+    const slot = stemSlot(parentFolderId, leaf);
     releaseSlot(id);
-    plannedDocs.set(slot, { id, suffix, leaf });
+    plannedDocs.set(slot, { id, leaf });
     plannedSlotOf.set(id, slot);
-    plannedPageFolds.set(id, { parentFolderId, name, file: `${leaf}${suffix}` });
+    plannedPageFolds.set(id, { parentFolderId, name, file: leaf });
   };
-  const foldOccupant = (parentFolderId: string | null, leaf: string, self?: DocId) => {
-    const planned = plannedDocs.get(foldSlot(parentFolderId, leaf));
+  const stemOccupant = (parentFolderId: string | null, leaf: string, self?: DocId) => {
+    const planned = plannedDocs.get(stemSlot(parentFolderId, leaf));
     if (planned && planned.id !== self) return planned;
     const settled = replica
-      .docOccupants(parentFolderId, leaf)
+      .stemOccupants(parentFolderId, leaf)
       .find((node) => node.id !== self && !departed.has(node.id));
-    return settled ? { id: settled.id, suffix: settled.suffix, leaf: settled.name } : undefined;
+    return settled ? { id: settled.id, leaf: settled.name } : undefined;
   };
+  const sameStem = (a: string, b: string) => splitDocFileName(a).leaf === splitDocFileName(b).leaf;
 
   for (const written of request.writtenDocs ?? []) {
     const source = liveDoc(written.name);
@@ -409,7 +391,7 @@ export function planExecCatalog(
     const lifetime = convertedDocs.has(name) ? null : trashLifetimeMs;
     steps.push((conn) => sqlDeleteDoc(ctx, conn, source.id, name, attribution, lifetime));
     settlers.push(() => replica.removeNode(source.id));
-    deletedDocs.push({ id: source.id, name, epoch: source.epoch });
+    deletedDocs.push({ id: source.id, path: name, epoch: source.epoch });
     vacated.add(name);
     moved.delete(name);
     departed.add(source.id);
@@ -463,7 +445,7 @@ export function planExecCatalog(
     for (const [id, claimed] of plannedPageFolds)
       if (id !== except && claimed.parentFolderId === parentFolderId) yield claimed.file;
     for (const node of replica.docsIn(parentFolderId))
-      if (node.id !== except && !departed.has(node.id)) yield `${node.name}${node.suffix}`;
+      if (node.id !== except && !departed.has(node.id)) yield node.name;
     for (const node of foldersIn(parentFolderId)) if (node.folderId !== except) yield node.name;
   }
   const siblingAt = (
@@ -584,52 +566,44 @@ export function planExecCatalog(
   }
 
   for (const rename of request.renamedDocs) {
-    for (const path of [rename.from, rename.to])
+    const to = deps.storedPath(rename.to);
+    for (const path of [rename.from, to])
       if (isReservedDocName(path)) return { ok: false, reason: 'reserved-name', subject: path };
     const source = liveDoc(rename.from);
     if (!source || (rename.expectedId !== undefined && source.id !== rename.expectedId))
       return { ok: false, reason: 'not-found', subject: rename.from };
-    const occupant =
-      moved.get(rename.to) ?? (vacated.has(rename.to) ? undefined : settledDocAt(rename.to));
+    const occupant = moved.get(to) ?? (vacated.has(to) ? undefined : settledDocAt(to));
     if (occupant && occupant.id !== source.id)
-      return { ok: false, reason: 'duplicate', subject: rename.to };
-    const { parentPath, leaf } = splitPath(rename.to);
+      return { ok: false, reason: 'duplicate', subject: to };
+    const { parentPath, leaf } = splitPath(to);
     const parentFolderId = planFolders(parentPath);
-    if (isTwin(parentFolderId)) return clashed(rename.to, parentFolderId.twinOf);
-    const suffix = deps.storedSuffix(rename.suffix ?? source.suffix, rename.to);
-    const twin = foldOccupant(parentFolderId, leaf, source.id);
+    if (isTwin(parentFolderId)) return clashed(to, parentFolderId.twinOf);
+    const twin = stemOccupant(parentFolderId, leaf, source.id);
     if (twin)
-      return twin.leaf === leaf
-        ? { ok: false, reason: 'duplicate', subject: rename.to }
-        : clashed(rename.to, pathIn(parentFolderId, `${twin.leaf}${twin.suffix}`));
-    const clash = clashIn(parentFolderId, `${leaf}${suffix}`, source.id);
-    if (clash !== undefined) return clashed(rename.to, clash);
-    recordCommentMove(
-      source.id,
-      rename.from,
-      filenameOf(source, rename.from),
-      rename.to,
-      filenameOf({ suffix }, rename.to),
-    );
+      return sameStem(twin.leaf, leaf)
+        ? { ok: false, reason: 'duplicate', subject: to }
+        : clashed(to, pathIn(parentFolderId, twin.leaf));
+    const clash = clashIn(parentFolderId, leaf, source.id);
+    if (clash !== undefined) return clashed(to, clash);
+    recordCommentMove(source.id, rename.from, to);
     const { id, epoch } = source;
     departed.add(id);
-    claimSlot(parentFolderId, rename.to, id, suffix);
+    claimSlot(parentFolderId, to, id);
     steps.push((conn) =>
       sqlRenameDoc(ctx, conn, id, {
         parentFolderId,
         leaf,
-        suffix,
         from: rename.from,
-        to: rename.to,
+        to,
         attribution,
       }),
     );
-    settlers.push(() => replica.moveNode(id, { parentFolderId, name: leaf, suffix }));
+    settlers.push(() => replica.moveNode(id, { parentFolderId, name: leaf }));
     moved.delete(rename.from);
     vacated.add(rename.from);
-    moved.set(rename.to, { id, suffix, epoch, executable: source.executable });
-    vacated.delete(rename.to);
-    docIds.set(rename.to, { id, epoch });
+    moved.set(to, { id, epoch, executable: source.executable });
+    vacated.delete(to);
+    docIds.set(to, { id, epoch });
   }
 
   const existingFolder = (path: string): string | null | undefined => {
@@ -653,16 +627,11 @@ export function planExecCatalog(
         if (relocated.has(current)) break;
         current = replica.folderById(current)?.parentFolderId ?? null;
       }
-      const slot = foldSlot(folderId, 'SKILL');
-      const planned = plannedDocs.get(slot);
-      if (
-        planned?.suffix === '.md' &&
-        plannedPageFolds.get(planned.id)?.name === `${skillPath}/SKILL`
-      )
-        return true;
+      const planned = plannedDocs.get(stemSlot(folderId, 'SKILL.md'));
+      if (planned !== undefined && plannedPageFolds.get(planned.id)?.name === document) return true;
       return replica
         .docsIn(folderId)
-        .some((doc) => doc.name === 'SKILL' && doc.suffix === '.md' && !departed.has(doc.id));
+        .some((doc) => doc.name === 'SKILL.md' && !departed.has(doc.id));
     });
   };
   const pageExtensionRefusal = (to: string, ext?: string) =>
@@ -860,7 +829,7 @@ export function planExecCatalog(
         sqlJoinFolderTombstone(ctx, conn, folderId, {
           docIds: [
             ...deletedDocs
-              .filter((doc) => under(doc.name) && !convertedDocs.has(doc.name))
+              .filter((doc) => under(doc.path) && !convertedDocs.has(doc.path))
               .map((doc) => doc.id),
             ...(request.joinedRemovals?.docIds ?? []),
           ],
@@ -894,33 +863,28 @@ export function planExecCatalog(
   }
 
   for (const created of request.createdDocs) {
-    const { name } = created;
-    const suffix = deps.storedSuffix(created.suffix, name);
+    const name = deps.storedPath(created);
+    if (name !== created) createdPaths.set(created, name);
     if (isReservedDocName(name)) return { ok: false, reason: 'reserved-name', subject: name };
     const existing = moved.get(name) ?? (vacated.has(name) ? undefined : settledDocAt(name));
-    if (existing)
-      return {
-        ok: false,
-        reason: existing.suffix === suffix ? 'duplicate' : 'name-collision',
-        subject: name,
-      };
+    if (existing) return { ok: false, reason: 'duplicate', subject: name };
     const { parentPath, leaf } = splitPath(name);
     const parentFolderId = planFolders(parentPath);
     if (isTwin(parentFolderId)) return clashed(name, parentFolderId.twinOf);
-    const occupant = foldOccupant(parentFolderId, leaf);
+    const occupant = stemOccupant(parentFolderId, leaf);
     if (occupant)
-      return occupant.leaf === leaf
+      return sameStem(occupant.leaf, leaf)
         ? {
             ok: false,
-            reason: occupant.suffix === suffix ? 'duplicate' : 'name-collision',
+            reason: occupant.leaf === leaf ? 'duplicate' : 'name-collision',
             subject: name,
           }
-        : clashed(name, pathIn(parentFolderId, `${occupant.leaf}${occupant.suffix}`));
-    const clash = clashIn(parentFolderId, `${leaf}${suffix}`);
+        : clashed(name, pathIn(parentFolderId, occupant.leaf));
+    const clash = clashIn(parentFolderId, leaf);
     if (clash !== undefined) return clashed(name, clash);
     const id = parseDocId(generateResourceId('document'));
     const currentEpoch = randomUUID();
-    claimSlot(parentFolderId, name, id, suffix);
+    claimSlot(parentFolderId, name, id);
     docIds.set(name, { id, epoch: currentEpoch });
     const createdAt = ctx.now();
     steps.push((conn) =>
@@ -929,8 +893,7 @@ export function planExecCatalog(
         currentEpoch,
         parentFolderId,
         leaf,
-        suffix,
-        name,
+        path: name,
         createdAt,
         attribution,
       }),
@@ -940,7 +903,6 @@ export function planExecCatalog(
         id,
         parentFolderId,
         name: leaf,
-        suffix,
         currentEpoch,
         createdAt,
       }),
@@ -1187,7 +1149,7 @@ export function planExecCatalog(
         : clashed(folder.path, pathIn(folder.parentFolderId, holder.spelling));
   }
 
-  const executableChanges: { readonly name: DocName; readonly executable: boolean }[] = [];
+  const executableChanges: { readonly name: DocumentPath; readonly executable: boolean }[] = [];
   for (const mode of request.executableDocs ?? []) {
     const target = liveDoc(mode.name);
     if (target === undefined || target.id !== mode.id)
@@ -1214,25 +1176,26 @@ export function planExecCatalog(
     const skip = (id: string) => relocated.has(id) || deletedFolderIds.has(id);
     for (const { doc, relPath } of replica.docsUnder(folderId, skip)) {
       if (departed.has(doc.id)) continue;
-      const to = `${placement.to}/${relPath}`;
+      const to = storedDocumentPath(`${placement.to}/${relPath}`);
       docIds.set(to, { id: doc.id, epoch: doc.currentEpoch });
-      const from = `${placement.from}/${relPath}`;
+      const from = storedDocumentPath(`${placement.from}/${relPath}`);
       movedDocs.push({ from, to });
-      recordCommentMove(doc.id, from, filenameOf(doc, from), to, filenameOf(doc, to));
+      recordCommentMove(doc.id, from, to);
       carried.push({ docId: doc.id, from, to });
     }
     carriedMoves.set(folderId, carried);
   }
 
-  const commentRenames = new Map<string, string>();
-  for (const move of commentMoves.values()) {
-    if (move.from !== move.to) commentRenames.set(move.from, move.to);
-    if (move.fromFile !== move.toFile) commentRenames.set(move.fromFile, move.toFile);
-  }
+  const commentRenames = commentLinkRenames(
+    [...commentMoves.values()]
+      .filter((move) => move.from !== move.to)
+      .map((move) => [move.from, move.to]),
+  );
 
   return {
     ok: true,
     docIds,
+    createdPaths,
     executableChanges,
     sql: (conn) => {
       recordedVersions.length = 0;

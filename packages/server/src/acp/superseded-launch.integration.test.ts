@@ -14,7 +14,6 @@ import { ACP_LAUNCH_FAILURE_LOG } from '@inkeep/openknowledge-core';
 import type { ThreadEvent, ThreadInfo } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import { waitWithinTestBudget } from '../wait-within-test-budget.test-helper.ts';
 import { processEnded } from './npx-cache-entry.test-helper.ts';
@@ -243,7 +242,6 @@ function scriptedHarness(
   let sandboxRequests = 0;
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir,
     localDir,
     testAgentsFile: join(localDir, 'acp-agents.json'),
@@ -390,7 +388,6 @@ function piHarness(env: Record<string, string> = {}) {
   let holding = false;
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir: tmp(),
     localDir,
     globalDir: null,

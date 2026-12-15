@@ -66,7 +66,7 @@ for (const entry of ['folder-row', 'project-root', 'toolbar-root', 'toolbar-fold
       );
       if (kind === 'file') {
         const editor = page.locator(
-          `[data-ok-activity-host="${parent}${name}"] .ProseMirror[contenteditable="true"]`,
+          `[data-ok-activity-host="${parent}${name}.md"] .ProseMirror[contenteditable="true"]`,
         );
         await expect(editor).toBeVisible();
         await expect(editor).toBeFocused();

@@ -41,9 +41,9 @@ for (const action of ['delete', 'rename'] as const) {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-custody-folder-')));
     const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-custody-state-')));
     const workspaceId = `absence-corrupt-${crypto.randomUUID()}`;
-    const brokenDoc = `${workspaceId}-broken`;
-    const healthyDoc = `${workspaceId}-healthy`;
-    const movedName = `${healthyDoc}-moved`;
+    const brokenDoc = `${workspaceId}-broken.md`;
+    const healthyDoc = `${workspaceId}-healthy.md`;
+    const movedName = `${workspaceId}-healthy-moved.md`;
     const peers: TestClient[] = [];
     const published = new Map<string, string>();
     const dbPath = join(stateDir, 'custody.db');
@@ -62,7 +62,7 @@ for (const action of ['delete', 'rename'] as const) {
     for (const docName of [brokenDoc, healthyDoc]) {
       const base = `# ${docName}\n\nEarlier text.\n`;
       const incoming = `Peer ${docName}.\n${base}`;
-      const target = join(folder, `${docName}.md`);
+      const target = join(folder, docName);
       const key = { workspaceId, docId: docName };
       await seedCloudDocument(server, docName, base);
       const peer = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
@@ -72,7 +72,7 @@ for (const action of ['delete', 'rename'] as const) {
         seq: 1,
         replicaUpdate: Y.encodeStateAsUpdate(peer.doc),
         baseBytes: new TextEncoder().encode(base),
-        mapping: { relPath: `${docName}.md` },
+        mapping: { relPath: docName },
       });
       writeFileSync(target, base, { flag: 'wx' });
       const state = getServerState(server, docName);
@@ -99,14 +99,16 @@ for (const action of ['delete', 'rename'] as const) {
             if (from.includes('.publication-draft.tmp.')) return;
             expect(readFileSync(to, 'utf8')).toBe(incoming);
             if (docName === healthyDoc || action === 'rename')
-              writeFileSync(join(folder, `${docName}-moved.md`), readFileSync(to), { flag: 'wx' });
+              writeFileSync(join(folder, docName.replace(/\.md$/, '-moved.md')), readFileSync(to), {
+                flag: 'wx',
+              });
             unlinkSync(to);
           },
         },
       });
       const result = await materializer.materialize({
         key,
-        relPath: `${docName}.md`,
+        relPath: docName,
         absPath: target,
         content: incoming,
         replicaUpdate: Y.encodeStateAsUpdate(peer.doc),
@@ -169,34 +171,30 @@ for (const action of ['delete', 'rename'] as const) {
     await coordinator.rescan();
     const store = CustodyStore.open(dbPath);
     try {
-      expect
-        .soft(readFileSync(join(folder, `${movedName}.md`), 'utf8'))
-        .toBe(published.get(healthyDoc));
-      expect
-        .soft(await readServerText(server.baseUrl, `${movedName}.md`))
-        .toBe(published.get(healthyDoc));
-      expect.soft(await readServerText(server.baseUrl, `${healthyDoc}.md`)).toBeNull();
+      expect.soft(readFileSync(join(folder, movedName), 'utf8')).toBe(published.get(healthyDoc));
+      expect.soft(await readServerText(server.baseUrl, movedName)).toBe(published.get(healthyDoc));
+      expect.soft(await readServerText(server.baseUrl, healthyDoc)).toBeNull();
       expect
         .soft(store.readMapping({ workspaceId, docId: healthyDoc }))
-        .toMatchObject({ relPath: `${movedName}.md` });
+        .toMatchObject({ relPath: movedName });
       expect.soft(store.hasPublicationAbsence({ workspaceId, docId: healthyDoc })).toBe(false);
-      expect.soft(existsSync(join(folder, `${brokenDoc}.md`))).toBe(false);
+      expect.soft(existsSync(join(folder, brokenDoc))).toBe(false);
+      expect.soft(await readServerText(server.baseUrl, brokenDoc)).toBe(published.get(brokenDoc));
       expect
-        .soft(await readServerText(server.baseUrl, `${brokenDoc}.md`))
-        .toBe(published.get(brokenDoc));
-      expect.soft(await readServerText(server.baseUrl, `${brokenDoc}-moved.md`)).toBeNull();
+        .soft(await readServerText(server.baseUrl, `${workspaceId}-broken-moved.md`))
+        .toBeNull();
       if (action === 'rename')
         expect
-          .soft(readFileSync(join(folder, `${brokenDoc}-moved.md`), 'utf8'))
+          .soft(readFileSync(join(folder, `${workspaceId}-broken-moved.md`), 'utf8'))
           .toBe(published.get(brokenDoc));
       expect
         .soft(store.readMapping({ workspaceId, docId: brokenDoc }))
-        .toMatchObject({ relPath: `${brokenDoc}.md` });
+        .toMatchObject({ relPath: brokenDoc });
       expect.soft(store.hasPublicationAbsence({ workspaceId, docId: brokenDoc })).toBe(true);
       expect.soft(coordinator.stuckDocs()).toContainEqual(
         expect.objectContaining({
           docName: brokenDoc,
-          relPath: `${brokenDoc}.md`,
+          relPath: brokenDoc,
           reason: 'internal',
           detail: expect.stringContaining(brokenDoc),
         }),

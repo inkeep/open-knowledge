@@ -2,6 +2,8 @@ import { renameSync, rmSync } from 'node:fs';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { forgetNativeSubscriptions } from '../../server/src/parcel-watcher-double.test-helper.ts';
 import { LocalFileSync } from './file-sync.ts';
@@ -56,7 +58,7 @@ async function syncWithFolderChecks(files: readonly string[], onFolderCheck: OnF
     },
     createWalkSnapshot: { value: () => filter },
   });
-  const invalidations: Array<[name: string, status: unknown]> = [];
+  const invalidations: Array<[path: DocumentPath, status: unknown]> = [];
   const sync = new LocalFileSync({
     db: runtime.project.db,
     storage: runtime.storage,
@@ -86,14 +88,16 @@ test('a file moved out of a folder after the walk read the root and before it re
     if (folder === 'F copy' && check === 1)
       renameSync(join(content, 'F copy', 'entry.md'), join(content, 'moved.md'));
   });
-  const docId = f.registry.idForName('F copy/entry');
+  const docId = f.registry.idForPath(storedDocumentPath('F copy/entry.md'));
   expect(docId).toBeDefined();
 
   await f.files.reconcile();
 
-  expect(f.invalidations).toEqual([['F copy/entry', { status: 'renamed', newPath: 'moved' }]]);
-  expect(f.registry.idForName('moved')).toBe(docId);
-  expect(f.registry.idForName('F copy/entry')).toBeUndefined();
+  expect(f.invalidations).toEqual([
+    ['F copy/entry.md', { status: 'renamed', newPath: 'moved.md' }],
+  ]);
+  expect(f.registry.idForPath(storedDocumentPath('moved.md'))).toBe(docId);
+  expect(f.registry.idForPath(storedDocumentPath('F copy/entry.md'))).toBeUndefined();
 });
 
 test('a file removed during the walk is still deleted once a later walk confirms it is gone', async () => {
@@ -103,8 +107,8 @@ test('a file removed during the walk is still deleted once a later walk confirms
 
   await f.files.reconcile();
 
-  expect(f.invalidations).toEqual([['F copy/entry', { status: 'deleted-upstream' }]]);
-  expect(f.registry.idForName('F copy/entry')).toBeUndefined();
+  expect(f.invalidations).toEqual([['F copy/entry.md', { status: 'deleted-upstream' }]]);
+  expect(f.registry.idForPath(storedDocumentPath('F copy/entry.md'))).toBeUndefined();
 });
 
 test('a file moved during the confirming walk is renamed while the confirmed removal is deleted', async () => {
@@ -113,15 +117,15 @@ test('a file moved during the confirming walk is renamed while the confirmed rem
     if (folder === 'B' && check === 2)
       renameSync(join(content, 'B', 'y.md'), join(content, 'moved.md'));
   });
-  const moved = f.registry.idForName('B/y');
+  const moved = f.registry.idForPath(storedDocumentPath('B/y.md'));
 
   await f.files.reconcile();
 
   expect(sorted(f.invalidations)).toEqual([
-    ['A/x', { status: 'deleted-upstream' }],
-    ['B/y', { status: 'renamed', newPath: 'moved' }],
+    ['A/x.md', { status: 'deleted-upstream' }],
+    ['B/y.md', { status: 'renamed', newPath: 'moved.md' }],
   ]);
-  expect(f.registry.idForName('moved')).toBe(moved);
+  expect(f.registry.idForPath(storedDocumentPath('moved.md'))).toBe(moved);
 });
 
 test('a move first missed on the last confirming walk is left for the next pass, then renamed', async () => {
@@ -136,24 +140,24 @@ test('a move first missed on the last confirming walk is left for the next pass,
       if (folder === 'E4' && check === 4) park('E4/f4.md', 'parked4.md');
     },
   );
-  const moved = f.registry.idForName('E4/f4');
+  const moved = f.registry.idForPath(storedDocumentPath('E4/f4.md'));
 
   await f.files.reconcile();
 
   expect(sorted(f.invalidations)).toEqual([
-    ['E1/f1', { status: 'deleted-upstream' }],
-    ['E2/f2', { status: 'deleted-upstream' }],
-    ['E3/f3', { status: 'deleted-upstream' }],
+    ['E1/f1.md', { status: 'deleted-upstream' }],
+    ['E2/f2.md', { status: 'deleted-upstream' }],
+    ['E3/f3.md', { status: 'deleted-upstream' }],
   ]);
-  expect(f.registry.idForName('E4/f4')).toBe(moved);
+  expect(f.registry.idForPath(storedDocumentPath('E4/f4.md'))).toBe(moved);
 
   renameSync(join(f.root, 'parked4.md'), join(f.content, 'moved.md'));
   await f.files.reconcile();
 
   expect(sorted(f.invalidations).slice(3)).toEqual([
-    ['E4/f4', { status: 'renamed', newPath: 'moved' }],
+    ['E4/f4.md', { status: 'renamed', newPath: 'moved.md' }],
   ]);
-  expect(f.registry.idForName('moved')).toBe(moved);
+  expect(f.registry.idForPath(storedDocumentPath('moved.md'))).toBe(moved);
 });
 
 test('a folder that vanishes during the confirming walk gets the same retries as one that vanishes during the first walk', async () => {
@@ -165,7 +169,7 @@ test('a folder that vanishes during the confirming walk gets the same retries as
   await f.files.reconcile();
 
   expect(sorted(f.invalidations)).toEqual([
-    ['C/c', { status: 'deleted-upstream' }],
-    ['D/d', { status: 'deleted-upstream' }],
+    ['C/c.md', { status: 'deleted-upstream' }],
+    ['D/d.md', { status: 'deleted-upstream' }],
   ]);
 });

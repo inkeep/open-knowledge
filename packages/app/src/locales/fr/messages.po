@@ -4759,6 +4759,9 @@ msgstr "Impossible d'ouvrir {fileName}."
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "Impossible d'ouvrir {fileName}. Vérifiez votre connexion à OpenKnowledge et réessayez."
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "Impossible d’ouvrir {fileName}. Plusieurs fichiers portent ce nom. Ajoutez l’extension au lien."
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "Impossible d'ouvrir {fileName}. Réessayez dans un instant."
 
@@ -4851,9 +4854,6 @@ msgstr "Impossible de lire {fileName}."
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "Impossible de lire {fileName}. Il a peut-être été déplacé, supprimé, ou son téléchargement n'est pas terminé. Essayez de l'ajouter à nouveau."
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "Impossible de lire les fichiers de la compétence. Réessayez dans un instant."
 
 msgid "Couldn't read the spelling languages."
 msgstr "Impossible de lire les langues de la correction orthographique."
@@ -4998,6 +4998,9 @@ msgstr "Impossible d'envoyer le rapport"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "Impossible d'envoyer votre invite — veuillez réessayer."
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "Impossible de mettre le brouillon de côté. Réessayez."
 
 msgid "Couldn't set up"
 msgstr "Échec de la configuration"
@@ -12802,6 +12805,9 @@ msgstr "Services"
 msgid "Sessions"
 msgstr "Sessions"
 
+msgid "Set draft aside"
+msgstr "Mettre le brouillon de côté"
+
 msgid "Set up a workspace"
 msgstr "Configurer un espace de travail"
 
@@ -14746,6 +14752,9 @@ msgstr "La page ne correspond pas à cette version. Restaurez-la à nouveau si v
 msgid "The page link is still being prepared."
 msgstr "Le lien de la page est toujours en cours de préparation."
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "La page à laquelle ce fichier a été ajouté n'existe plus. Ouvrez à nouveau la page et ajoutez le fichier."
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "La page a été publiée à nouveau entre-temps, elle reste donc en ligne."
 
@@ -16072,6 +16081,9 @@ msgstr "Cette version ne peut plus être lue."
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "Cette version ne peut pas être affichée pour le moment : {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "Cette version ne peut pas lire un brouillon enregistré. Mettez-le de côté pour continuer à écrire. Le brouillon restera sur cet appareil."
 
 msgid "This version can't save to the cloud anymore"
 msgstr "Cette version ne peut plus enregistrer dans le cloud"

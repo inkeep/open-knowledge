@@ -1,3 +1,4 @@
+import { wikiLinkStem } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import { compareSpellings } from '@inkeep/openknowledge-core/utils/target-identity';
 import { type CorpusMutation, expandMoves, type LinkCorpus } from './link-corpus.test-helper.ts';
 import type { LinkGraphReads } from './link-graph-reads.ts';
@@ -113,9 +114,11 @@ function readCalls(
           ...probes,
           ...probes,
           ...probes.map((name) => name.toUpperCase()),
-          ...probes.map((name) => `${name}.md`),
-          'area-3/cafe\u0301',
-          'area-3/caf\u00e9',
+          ...probes.map((name) =>
+            wikiLinkStem(name) === name ? `${name}.md` : wikiLinkStem(name),
+          ),
+          'area-3/cafe\u0301.md',
+          'area-3/caf\u00e9.md',
         ]),
     },
     { method: 'graph', args: '{}', read: (reads) => reads.graph({}).then(withSortedLinks) },

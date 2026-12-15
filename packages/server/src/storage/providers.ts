@@ -6,6 +6,7 @@ import type {
   TrashEntry,
 } from '@inkeep/openknowledge-core';
 import { LIFECYCLE_ROOT } from '@inkeep/openknowledge-core/constants/doc-lifecycle';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { SAVES_REFUSED_STORAGE_FULL_REASON } from '@inkeep/openknowledge-core/document-save-notices';
 import type { Doc as YDoc } from 'yjs';
 import { z } from 'zod';
@@ -21,8 +22,6 @@ import type { DocId } from './doc-id.ts';
 import type { FolderSyncStore } from './folder-sync-store.ts';
 
 export type { WriterActor } from '../identity/resolve-actor.ts';
-
-export type DocName = string;
 
 export interface WorkspaceUpdateActorMetadata {
   /** Writer identity per the precedent #classified-writer-ids taxonomy. */
@@ -45,7 +44,7 @@ export interface DocRegistryCapabilities {
 export type DocResolveRefusal = 'system-doc' | 'symlink-escape' | 'ignored' | 'not-found';
 
 export type ResolvePathResult =
-  | { readonly ok: true; readonly id: DocId; readonly name: DocName }
+  | { readonly ok: true; readonly id: DocId; readonly path: DocumentPath }
   | { readonly ok: false; readonly reason: DocResolveRefusal };
 
 export type DocFileSuffix = '.md' | '.mdx' | '';
@@ -65,7 +64,7 @@ export interface NameClashRefusal {
 }
 
 export type DocCreateResult =
-  | { readonly ok: true; readonly id: DocId; readonly name: DocName }
+  | { readonly ok: true; readonly id: DocId; readonly path: DocumentPath }
   | { readonly ok: false; readonly reason: DocCreateRefusal }
   | NameClashRefusal;
 
@@ -104,21 +103,21 @@ export type FolderAssetNode = FolderStoredAssetNode | FolderHeldUploadNode;
 export interface FolderNode {
   readonly path: string;
   readonly childFolders: readonly string[];
-  readonly docs: readonly DocName[];
+  readonly docs: readonly DocumentPath[];
   readonly assets?: readonly FolderAssetNode[];
 }
 
 export type DocMutationScope = 'doc' | 'subtree';
 
 export interface DocumentFacts {
-  readonly path: string;
+  readonly path: DocumentPath;
   readonly executable: boolean;
   readonly createdAt?: number;
 }
 
 export interface RecordedTimes {
   readonly folders: ReadonlyMap<string, number>;
-  readonly documents: ReadonlyMap<DocName, number>;
+  readonly documents: ReadonlyMap<DocumentPath, number>;
   readonly files: ReadonlyMap<string, number>;
   readonly links: ReadonlyMap<string, number>;
 }
@@ -138,15 +137,17 @@ export interface DocMutationAttribution {
   readonly writer?: WriterActor;
 }
 
-export interface DocRenameRequest {
+interface DocRenameRequestBase {
   readonly authority?: BrainActionAuthority;
-  readonly scope: DocMutationScope;
-  readonly from: DocName;
-  readonly to: DocName;
-  readonly suffix?: DocFileSuffix;
   readonly attribution: DocMutationAttribution;
   readonly expectedId?: string;
 }
+
+export type DocRenameRequest = DocRenameRequestBase &
+  (
+    | { readonly scope: 'doc'; readonly from: DocumentPath; readonly to: DocumentPath }
+    | { readonly scope: 'subtree'; readonly from: string; readonly to: string }
+  );
 
 export type DocRenameRefusal =
   | 'reserved-name'
@@ -158,8 +159,8 @@ export type DocRenameRefusal =
 
 export interface DocRenameMapping {
   readonly id: DocId;
-  readonly from: DocName;
-  readonly to: DocName;
+  readonly from: DocumentPath;
+  readonly to: DocumentPath;
   readonly epoch?: string;
 }
 
@@ -168,20 +169,24 @@ export type DocRenameResult =
   | { readonly ok: false; readonly reason: DocRenameRefusal }
   | NameClashRefusal;
 
-export interface DocDeleteRequest {
+interface DocDeleteRequestBase {
   readonly authority?: BrainActionAuthority;
-  readonly scope: DocMutationScope;
-  readonly name: DocName;
   readonly attribution: DocMutationAttribution;
   readonly permanent?: true;
   readonly expectedId?: string;
 }
 
+export type DocDeleteRequest = DocDeleteRequestBase &
+  (
+    | { readonly scope: 'doc'; readonly path: DocumentPath }
+    | { readonly scope: 'subtree'; readonly path: string }
+  );
+
 export type DocDeleteRefusal = 'not-found';
 
 export interface DocDeleteEntry {
   readonly id: DocId;
-  readonly name: DocName;
+  readonly path: DocumentPath;
   readonly epoch?: string;
 }
 
@@ -213,13 +218,9 @@ export interface DocRestoreRequest {
 
 export type DocRestoreRefusal = 'stale' | 'duplicate' | 'parent-deleted' | 'archived';
 
-export interface DocRestorePlanEntry extends DocDeleteEntry {
-  readonly suffix: DocFileSuffix;
-}
-
 export interface DocRestorePlan {
-  readonly docs: readonly DocRestorePlanEntry[];
-  readonly folder?: DocName;
+  readonly docs: readonly DocDeleteEntry[];
+  readonly folder?: string;
 }
 
 export type DocRestoreState = 'restored' | 'already-live';
@@ -240,7 +241,7 @@ export type DocFolderCreateRefusal =
 
 export interface DocFolderCreateRequest {
   readonly authority?: BrainActionAuthority;
-  readonly name: DocName;
+  readonly path: string;
   readonly attribution: DocMutationAttribution;
 }
 
@@ -251,9 +252,7 @@ export type DocFolderCreateResult =
 
 export interface CatalogSnapshotEntry {
   readonly id: DocId;
-  readonly name: DocName;
-  readonly suffix: DocFileSuffix;
-  readonly canonicalPath: string;
+  readonly path: DocumentPath;
   readonly executable?: true;
 }
 
@@ -263,7 +262,7 @@ export interface FolderSyncExecutableBit {
 }
 
 export interface ExecDocExecutable extends FolderSyncExecutableBit {
-  readonly name: DocName;
+  readonly name: DocumentPath;
 }
 
 export interface DocExecutableRequest extends ExecDocExecutable {
@@ -271,7 +270,7 @@ export interface DocExecutableRequest extends ExecDocExecutable {
 }
 
 export type DocExecutableResult =
-  | { readonly ok: true; readonly name: DocName; readonly changed: boolean }
+  | { readonly ok: true; readonly name: DocumentPath; readonly changed: boolean }
   | { readonly ok: false; readonly reason: 'not-found' };
 
 export interface AssetDocumentSwapRequest {
@@ -302,8 +301,7 @@ export type AssetDocumentSwapResult =
   | {
       readonly ok: true;
       readonly id: DocId;
-      readonly name: DocName;
-      readonly path: string;
+      readonly path: DocumentPath;
       readonly state: 'restored' | 'created';
     }
   | { readonly ok: false; readonly reason: AssetDocumentSwapRefusal };
@@ -331,15 +329,14 @@ export interface DocRegistry {
 
   resolvePath(path: string): ResolvePathResult;
 
-  pathForId(id: DocId): string | undefined;
+  pathForId(id: DocId): DocumentPath | undefined;
 
   documentFacts?(id: DocId): DocumentFacts | undefined;
 
-  nameForId(id: DocId): DocName | undefined;
+  idForPath(path: DocumentPath): DocId | undefined;
+  stemHolder?(path: string): DocId | undefined;
 
-  idForName(name: DocName): DocId | undefined;
-
-  resolveDocSpelling?(name: DocName): DocName | undefined;
+  resolveDocSpelling?(path: DocumentPath): DocumentPath | undefined;
 
   resolveLinkedPath?(path: string): string | undefined;
 
@@ -398,27 +395,25 @@ export interface DocRegistry {
 
   clashingSibling?(path: string): string | undefined;
 
-  published?(name: DocName): boolean;
+  published?(path: DocumentPath): boolean;
 
-  list(): readonly DocName[];
+  list(): readonly DocumentPath[];
 
-  enumerate(): Promise<readonly DocName[]>;
+  enumerate(): Promise<readonly DocumentPath[]>;
 
-  admittedNames(): Promise<readonly DocName[]>;
+  admittedNames(): Promise<readonly DocumentPath[]>;
 
   folderGraph(): readonly FolderNode[];
 
   create?(
-    name: DocName,
-    suffix: DocFileSuffix,
+    path: DocumentPath,
     attribution: DocMutationAttribution,
     authority?: BrainActionAuthority,
   ): Promise<DocCreateResult>;
 
-  currentEpochForName?(name: DocName): string | undefined;
+  currentEpochForPath?(path: DocumentPath): string | undefined;
   createSeeded?(
-    name: DocName,
-    suffix: DocFileSuffix,
+    path: DocumentPath,
     attribution: DocMutationAttribution,
     update: Uint8Array,
     authority?: BrainActionAuthority,
@@ -607,7 +602,7 @@ export interface StoredAppend {
 export type AgentDirectWrite = AgentWriteAuthorization & {
   readonly document: YDoc;
   readonly origin: unknown;
-  readonly documentName: DocName;
+  readonly documentName: DocumentPath;
   readonly expectedDocumentId?: DocId;
   readonly attribution: AgentWriteAttribution;
   readonly mutate: (document: YDoc, write?: AgentWriteContext) => void;
@@ -622,14 +617,14 @@ export interface StagedWriteFlash {
 }
 
 export interface StagedDocumentWrite {
-  readonly documentName: DocName;
+  readonly documentName: DocumentPath;
   readonly update: Uint8Array;
   readonly flash?: StagedWriteFlash;
   readonly residentWriter?: StagedResidentWriter;
 }
 
 export interface StagedResidentWriter {
-  readonly documentName: DocName;
+  readonly documentName: DocumentPath;
   readonly document: YDoc;
   readonly epoch: string;
   settle(): boolean;
@@ -646,7 +641,7 @@ export interface ExecImportedAsset {
   readonly ext: string;
   readonly byteLength: number;
   readonly contentType: string;
-  readonly replacesDocument?: DocName;
+  readonly replacesDocument?: DocumentPath;
 }
 
 export interface ExecReplacedAsset {
@@ -666,21 +661,20 @@ export interface ExecCatalogRequest {
     readonly path: string;
     readonly files: readonly string[];
   }[];
-  readonly deletedDocs: readonly DocName[];
-  readonly writtenDocs?: readonly { readonly name: DocName; readonly epoch?: string }[];
+  readonly deletedDocs: readonly DocumentPath[];
+  readonly writtenDocs?: readonly { readonly name: DocumentPath; readonly epoch?: string }[];
   readonly deletedFolders: readonly string[];
   readonly joinedRemovals?: {
     readonly docIds: readonly string[];
     readonly folderIds: readonly string[];
   };
   readonly renamedDocs: readonly {
-    readonly from: DocName;
-    readonly to: string;
-    readonly suffix?: DocFileSuffix;
+    readonly from: DocumentPath;
+    readonly to: DocumentPath;
     readonly expectedId?: DocId;
   }[];
   readonly createdFolders: readonly string[];
-  readonly createdDocs: readonly { readonly name: DocName; readonly suffix: DocFileSuffix }[];
+  readonly createdDocs: readonly DocumentPath[];
   readonly createdAssets: readonly { readonly from: string; readonly to: string }[];
   readonly importedAssets?: readonly ExecImportedAsset[];
   readonly replacedAssets?: readonly ExecReplacedAsset[];
@@ -716,8 +710,8 @@ export interface ExecCreatedSymlink {
 }
 
 export interface ExecCatalogMovedDoc {
-  readonly from: DocName;
-  readonly to: DocName;
+  readonly from: DocumentPath;
+  readonly to: DocumentPath;
 }
 
 export interface ExecCatalogSettlement {
@@ -741,7 +735,8 @@ export type ExecCatalogRefusal =
 export type ExecCatalogPlan =
   | {
       readonly ok: true;
-      readonly docIds: ReadonlyMap<DocName, { readonly id: DocId; readonly epoch: string }>;
+      readonly docIds: ReadonlyMap<DocumentPath, { readonly id: DocId; readonly epoch: string }>;
+      readonly createdPaths: ReadonlyMap<DocumentPath, DocumentPath>;
       readonly executableChanges: readonly Pick<ExecDocExecutable, 'name' | 'executable'>[];
       repair?(): Promise<void>;
       sql(transaction: never): void;
@@ -770,11 +765,11 @@ export type ExecCatalogPlan =
 export interface StagedCatalogCommit {
   sql(transaction: unknown): void;
   complete?(transaction: unknown): void;
-  readonly lineage: ReadonlyMap<DocName, { readonly id: DocId; readonly epoch: string }>;
+  readonly lineage: ReadonlyMap<DocumentPath, { readonly id: DocId; readonly epoch: string }>;
 }
 
 export interface RewrittenPageText {
-  readonly documentName: DocName;
+  readonly documentName: DocumentPath;
   readonly markdown: string;
 }
 
@@ -782,7 +777,7 @@ export interface StagedLinkRewrite {
   readonly rewritten: readonly (RewrittenPageText & {
     readonly baseVersion: StoredHeadVersion | undefined;
   })[];
-  readonly moved?: readonly DocName[];
+  readonly moved?: readonly DocumentPath[];
 }
 
 export type CommittedPageRewrite = DocumentWriteReceipt & Pick<RewrittenPageText, 'markdown'>;
@@ -804,16 +799,16 @@ export interface StagedWritesCommit {
   readonly attribution: AgentWriteAttribution;
   readonly command: string;
   readonly stdinDigest?: string;
-  readonly residentDocument: (documentName: DocName) => Promise<YDoc | undefined>;
+  readonly residentDocument: (documentName: DocumentPath) => Promise<YDoc | undefined>;
   readonly reserveResidentWriters?: (
     writers: readonly StagedResidentWriter[],
   ) => Promise<() => void>;
-  readonly onUncaptured?: (documentName: DocName, document: YDoc | undefined) => void;
-  readonly validateResident?: (documentName: DocName, document: YDoc | undefined) => void;
+  readonly onUncaptured?: (documentName: DocumentPath, document: YDoc | undefined) => void;
+  readonly validateResident?: (documentName: DocumentPath, document: YDoc | undefined) => void;
   readonly duplicateSince?: number;
   readonly catalog?: StagedCatalogCommit;
   readonly expectedHeads?: readonly {
-    readonly name: DocName;
+    readonly name: DocumentPath;
     readonly version: StoredHeadVersion;
   }[];
 }
@@ -836,9 +831,9 @@ export class StagedPublicationUnsettledError extends Error {
 }
 
 export class StagedTargetChangedError extends Error {
-  readonly documentName: DocName;
+  readonly documentName: DocumentPath;
 
-  constructor(documentName: DocName) {
+  constructor(documentName: DocumentPath) {
     super('Text a shell command changes on this page was changed by someone else first.');
     this.name = 'StagedTargetChangedError';
     this.documentName = documentName;
@@ -856,17 +851,21 @@ export function markResidentRemoved(document: YDoc, removal: ResidentRemoval): v
 }
 
 export interface ResidentDocuments {
-  readonly open: (name: DocName) => Promise<YDoc | undefined>;
-  readonly unload: (name: DocName, removal?: ResidentRemoval, owner?: DocLifetime) => Promise<void>;
+  readonly open: (name: DocumentPath) => Promise<YDoc | undefined>;
+  readonly unload: (
+    name: DocumentPath,
+    removal?: ResidentRemoval,
+    owner?: DocLifetime,
+  ) => Promise<void>;
 }
 
 export interface ResidentTarget extends DocLifetime {
-  readonly name: DocName;
+  readonly name: DocumentPath;
 }
 
-export type UnsettledResident = DocName | ResidentTarget;
+export type UnsettledResident = DocumentPath | ResidentTarget;
 
-export function unsettledName(resident: UnsettledResident): DocName {
+export function unsettledName(resident: UnsettledResident): DocumentPath {
   return typeof resident === 'string' ? resident : resident.name;
 }
 
@@ -886,7 +885,7 @@ export async function unloadResidents(
             }),
         ] as const),
   );
-  const failed: DocName[] = [];
+  const failed: DocumentPath[] = [];
   const errors: unknown[] = [];
   for (const [name, unload] of unloads) {
     try {
@@ -901,7 +900,7 @@ export async function unloadResidents(
 }
 
 export interface CommittedDocumentVersion {
-  readonly documentName: DocName;
+  readonly documentName: DocumentPath;
   readonly version: StoredHeadVersion;
 }
 
@@ -918,14 +917,14 @@ export type StagedWritesOutcome =
       readonly kind: 'committed';
       readonly committed: readonly CommittedDocumentVersion[];
       readonly unsettled: readonly UnsettledResident[];
-      readonly notReplayed?: readonly DocName[];
+      readonly notReplayed?: readonly DocumentPath[];
     }
   | { readonly kind: 'duplicate'; readonly duplicateOf: CommittedCommand };
 
 export interface UndoDirectWrite {
   readonly authority?: BrainActionAuthority;
   readonly document: YDoc;
-  readonly documentName: DocName;
+  readonly documentName: DocumentPath;
   readonly attribution: AgentWriteAttribution;
   readonly transact: () => boolean;
 }
@@ -969,11 +968,15 @@ export interface SocketEditWriter {
 }
 
 export class UnregisteredDocumentEditError extends Error {
-  readonly documentName: DocName;
+  readonly documentName: DocumentPath;
   readonly writer: SocketEditWriter;
   readonly authority?: BrainActionAuthority;
 
-  constructor(documentName: DocName, writer: SocketEditWriter, authority?: BrainActionAuthority) {
+  constructor(
+    documentName: DocumentPath,
+    writer: SocketEditWriter,
+    authority?: BrainActionAuthority,
+  ) {
     super(`cannot append: ${documentName} is synced but absent from the registry`);
     this.name = 'UnregisteredDocumentEditError';
     this.documentName = documentName;
@@ -992,9 +995,9 @@ export class DocumentClosingError extends Error {
 }
 
 export class StaleResidentEditError extends Error {
-  readonly documentName: DocName;
+  readonly documentName: DocumentPath;
 
-  constructor(documentName: DocName) {
+  constructor(documentName: DocumentPath) {
     super(`cannot append: ${documentName} is not the document lifetime the store holds`);
     this.name = 'StaleResidentEditError';
     this.documentName = documentName;
@@ -1030,7 +1033,7 @@ export function currentResidentLifetime(binding: ResidentBinding): DocLifetime |
 }
 
 export interface ResidentLifetimes {
-  binding(document: YDoc, name: DocName): ResidentBinding;
+  binding(document: YDoc, name: string): ResidentBinding;
   isRetired(document: YDoc): boolean;
   retire(document: YDoc): void;
 }
@@ -1090,7 +1093,7 @@ export type StoredHeadResult =
   | { readonly ok: false; readonly reason: 'not-found' };
 
 export interface StoredHeadEntry {
-  readonly name: DocName;
+  readonly name: DocumentPath;
   readonly content: string;
   readonly changeKey: string;
 }
@@ -1099,7 +1102,7 @@ export const RENAME_CANDIDATE_BYTE_BUDGET = 32 * 1024 * 1024;
 
 export interface RenameCandidateQuery {
   readonly keys: readonly string[];
-  readonly movedDocs: readonly DocName[];
+  readonly movedDocs: readonly DocumentPath[];
   readonly stage: 'before-commit' | 'after-commit';
   readonly maxDocs: number;
 }
@@ -1197,11 +1200,11 @@ export interface CollaborationPersistence {
 
   readonly seedStrategy: SeedStrategy;
 
-  readStoredHead(name: DocName): Promise<StoredHeadResult>;
+  readStoredHead(name: DocumentPath): Promise<StoredHeadResult>;
 
-  readonly readStoredStateSize?: (name: DocName) => Promise<StoredStateSize | undefined>;
+  readonly readStoredStateSize?: (name: DocumentPath) => Promise<StoredStateSize | undefined>;
 
-  readonly guardOpen?: (name: DocName) => Promise<GuardedOpen>;
+  readonly guardOpen?: (name: DocumentPath) => Promise<GuardedOpen>;
 
   readStoredHeads(): Promise<readonly StoredHeadEntry[]>;
 
@@ -1212,23 +1215,26 @@ export interface CollaborationPersistence {
 
   readonly readStoredHeadsCapped?: (cap: StoredHeadsCap) => Promise<CappedStoredHeads>;
 
-  readonly readMirroredHead?: (name: DocName) => Promise<MirroredHeadResult>;
+  readonly readMirroredHead?: (name: DocumentPath) => Promise<MirroredHeadResult>;
 
   readonly mirroredHeadsMentioning?: (
     needles: readonly string[],
-  ) => Promise<ReadonlyMap<DocName, boolean>>;
+  ) => Promise<ReadonlyMap<DocumentPath, boolean>>;
 
   readonly statStoredHeads?: (
-    names: readonly DocName[],
-  ) => Promise<ReadonlyMap<DocName, StoredHeadStat>>;
+    names: readonly DocumentPath[],
+  ) => Promise<ReadonlyMap<DocumentPath, StoredHeadStat>>;
 
   readonly replayStoredState?: (
-    name: DocName,
+    name: DocumentPath,
     into: YDoc,
     at?: StoredHeadVersion,
   ) => Promise<StoredStateReplay>;
 
-  readonly recentlyWrittenDocs?: (session: string, since: number) => Promise<readonly DocName[]>;
+  readonly recentlyWrittenDocs?: (
+    session: string,
+    since: number,
+  ) => Promise<readonly DocumentPath[]>;
 
   readonly findCommittedCommand?: (
     session: string,
@@ -1246,7 +1252,7 @@ export interface CollaborationPersistence {
 
   readonly linkRenameWindows?: LinkRenameWindows;
 
-  readonly unwrittenEmptyPageSeed?: (documentName: DocName) => Uint8Array | undefined;
+  readonly unwrittenEmptyPageSeed?: (documentName: DocumentPath) => Uint8Array | undefined;
 
   readonly captureUndoWrite?: (write: UndoDirectWrite) => Promise<boolean>;
 
@@ -1355,7 +1361,7 @@ export interface HistoryListing {
 }
 
 export type HistoryDocTarget =
-  | { readonly doc: DocName; readonly docId?: never }
+  | { readonly doc: DocumentPath; readonly docId?: never }
   | { readonly docId: DocId; readonly doc?: never };
 
 export type HistoryListRequest = HistoryDocTarget & {
@@ -1553,7 +1559,7 @@ export interface AssetMultipartStore {
 export type ChangeListener = (generation: number) => void;
 
 export type MarkdownBytesListener = (
-  name: DocName,
+  name: DocumentPath,
   bytes: number,
   previousBytes: number | undefined,
   replacedOversizedListing?: boolean,
@@ -1660,8 +1666,7 @@ export interface StoredFolderRow extends StoredFileRowBase {
 
 export interface StoredDocumentRow extends StoredFileRowBase {
   readonly kind: 'document';
-  readonly docName: DocName;
-  readonly suffix: DocFileSuffix;
+  readonly path: DocumentPath;
   readonly executable: boolean;
 }
 

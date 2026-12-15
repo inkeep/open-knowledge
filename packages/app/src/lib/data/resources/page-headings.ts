@@ -1,7 +1,7 @@
-import { documentPathOf } from '@/lib/document-paths';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { rereadingWhenListChanged } from '../reread-changed-list';
 import { defineResource } from '../resource';
-import { v1, v1EveryPage, v1LoadFailure } from '../sources';
+import { v1, v1EveryPage } from '../sources';
 
 const lookupDocument = v1(
   (api) => api.brains.documents.lookup,
@@ -24,12 +24,7 @@ export const pageHeadings = defineResource({
   source: {
     ...documentHeadings,
     load: async (context, docName: string) => {
-      const path = await documentPathOf(docName, { signal: context.signal }).catch(
-        (error: unknown) => {
-          throw v1LoadFailure(context, lookupDocument.procedure, error);
-        },
-      );
-      const { id } = await lookupDocument.load(context, path);
+      const { id } = await lookupDocument.load(context, storedDocumentPath(docName));
       return documentHeadings.load(context, id);
     },
   },

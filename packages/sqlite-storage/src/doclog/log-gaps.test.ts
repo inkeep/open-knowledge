@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type CollaborationPersistence,
   type DocId,
-  type DocName,
   setRuntimeLoggerFactory,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -28,7 +29,7 @@ interface LogRecord {
 }
 
 interface Fixture {
-  readonly name: DocName;
+  readonly name: DocumentPath;
   readonly docId: DocId;
   readonly epoch: string;
   readonly head: number;
@@ -82,11 +83,11 @@ function gapEvents(): unknown[] {
 }
 
 async function createdDoc(
-  name: string,
+  name: DocumentPath,
 ): Promise<{ readonly docId: DocId; readonly epoch: string }> {
   const created = await registry.create(name);
   if (!created.ok) throw new Error(`create ${name} failed: ${created.reason}`);
-  const epoch = registry.currentEpochForName(name as DocName);
+  const epoch = registry.currentEpochForPath(name);
   if (epoch === undefined) throw new Error(`no epoch for ${name}`);
   return { docId: created.id, epoch };
 }
@@ -123,7 +124,7 @@ async function storeRows(
 }
 
 async function deletedRowFixture(): Promise<Fixture> {
-  const doc = await createdDoc('deleted-row');
+  const doc = await createdDoc(storedDocumentPath('deleted-row.md'));
   await storeRows(
     doc,
     wordUpdates(WORDS).map((bytes, index) => [index + 1, bytes] as const),
@@ -132,20 +133,20 @@ async function deletedRowFixture(): Promise<Fixture> {
     doc.docId,
     doc.epoch,
   ]);
-  return { name: 'deleted-row' as DocName, ...doc, head: 7, firstMissingSeq: 4 };
+  return { name: storedDocumentPath('deleted-row.md'), ...doc, head: 7, firstMissingSeq: 4 };
 }
 
 async function latestOnlyFixture(): Promise<Fixture> {
-  const doc = await createdDoc('latest-only');
+  const doc = await createdDoc(storedDocumentPath('latest-only.md'));
   const collapsed = new Y.Doc();
   collapsed.getText('source').insert(0, WORDS.join(''));
   await storeRows(doc, [[7, Y.encodeStateAsUpdate(collapsed)]]);
   collapsed.destroy();
-  return { name: 'latest-only' as DocName, ...doc, head: 7, firstMissingSeq: 1 };
+  return { name: storedDocumentPath('latest-only.md'), ...doc, head: 7, firstMissingSeq: 1 };
 }
 
 async function importedGapFixture(): Promise<Fixture> {
-  const doc = await createdDoc('imported-gap');
+  const doc = await createdDoc(storedDocumentPath('imported-gap.md'));
   const updates = wordUpdates(WORDS);
   await storeRows(
     doc,
@@ -158,11 +159,11 @@ async function importedGapFixture(): Promise<Fixture> {
   await db.transaction((tx) =>
     insertKeyframe(tx, { docId: doc.docId, epoch: doc.epoch, uptoSeq: 7, bytes }),
   );
-  return { name: 'imported-gap' as DocName, ...doc, head: 7, firstMissingSeq: 4 };
+  return { name: storedDocumentPath('imported-gap.md'), ...doc, head: 7, firstMissingSeq: 4 };
 }
 
 async function missingHeadRowsFixture(): Promise<Fixture> {
-  const doc = await createdDoc('missing-head-rows');
+  const doc = await createdDoc(storedDocumentPath('missing-head-rows.md'));
   await storeRows(
     doc,
     wordUpdates(WORDS).map((bytes, index) => [index + 1, bytes] as const),
@@ -171,7 +172,7 @@ async function missingHeadRowsFixture(): Promise<Fixture> {
     doc.docId,
     doc.epoch,
   ]);
-  return { name: 'missing-head-rows' as DocName, ...doc, head: 7, firstMissingSeq: 6 };
+  return { name: storedDocumentPath('missing-head-rows.md'), ...doc, head: 7, firstMissingSeq: 6 };
 }
 
 const GAP_FIXTURES = [
@@ -185,7 +186,7 @@ type LoadPayload = Parameters<
   NonNullable<CollaborationPersistence['extension']['onLoadDocument']>
 >[0];
 
-async function load(persistence: CollaborationPersistence, name: DocName): Promise<Y.Doc> {
+async function load(persistence: CollaborationPersistence, name: DocumentPath): Promise<Y.Doc> {
   const document = new Y.Doc();
   residents.push(document);
   await persistence.extension.onLoadDocument?.({
@@ -269,7 +270,7 @@ describe('replay across a missing seq', () => {
   });
 
   test('a contiguous log replays to its target in full', async () => {
-    const doc = await createdDoc('contiguous');
+    const doc = await createdDoc(storedDocumentPath('contiguous.md'));
     await storeRows(
       doc,
       wordUpdates(WORDS).map((bytes, index) => [index + 1, bytes] as const),
@@ -308,7 +309,7 @@ describe('loading a document whose log is missing a seq', () => {
   );
 
   test('a seq-contiguous log with only a causal hole is not blocked, and the causal detector still reports it', async () => {
-    const doc = await createdDoc('causal-hole');
+    const doc = await createdDoc(storedDocumentPath('causal-hole.md'));
     const [first, , third] = wordUpdates(['alpha ', 'bravo ', 'charlie ']);
     if (!first || !third) throw new Error('missing causal atoms');
     await storeRows(doc, [
@@ -316,7 +317,7 @@ describe('loading a document whose log is missing a seq', () => {
       [2, third],
     ]);
 
-    const document = await load(writingPersistence(), 'causal-hole' as DocName);
+    const document = await load(writingPersistence(), storedDocumentPath('causal-hole.md'));
 
     expect(document.getText('source').toString()).toBe('alpha ');
     expect(gapEvents()).toEqual([]);

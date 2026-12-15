@@ -394,7 +394,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
           },
         )
         .toContain('ordered-skill');
-      await page.goto('/#/__skills__/.agents/skills/ordered-skill/SKILL');
+      await page.goto('/#/__skills__/.agents/skills/ordered-skill/SKILL.md');
       const panel = page.getByTestId('property-panel');
       const shown = ['description', 'license', 'owner'];
       const order = async () => (await propertyOrder(panel)).filter((key) => shown.includes(key));

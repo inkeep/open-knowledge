@@ -74,18 +74,18 @@ describe('bare-name resolution ordering contract', () => {
 
 describe('explicit Markdown suffix navigation parity', () => {
   test.each([
-    ['x.md', ['x', 'x.md'], 'x.md'],
-    ['x.md.md', ['x', 'x.md', 'x.md.md'], 'x.md.md'],
-    ['x.md.md', ['x', 'x.md'], 'x.md'],
-    ['notes/beta.md', ['notes/beta', 'notes/beta-md'], 'notes/beta'],
-    ['notes/beta.md', ['Notes/Beta', 'notes/beta-md'], 'Notes/Beta'],
-    ['Beta Guide.MDX', ['notes/Beta Guide', 'beta-guide-mdx'], 'notes/Beta Guide'],
-    ['reports.md', ['reports/index', 'reports-md'], 'reports/index'],
-    ['reports.mdx', ['reports/reports', 'reports-mdx'], 'reports/reports'],
-    ['beta.md', ['notes/beta', 'beta-md'], 'notes/beta'],
-    ['notes/beta.md', ['notes/beta-md'], 'notes/beta-md'],
-    ['beta.md', ['notes/beta-md'], 'notes/beta-md'],
-    ['reports.md', ['reports.md/index'], 'reports.md/index'],
+    ['x.md', ['x.md', 'x.md.md'], 'x.md'],
+    ['x.md.md', ['x.md', 'x.md.md', 'x.md.md.md'], 'x.md.md'],
+    ['x.md.md', ['x.md', 'x.md.md'], 'x.md.md'],
+    ['notes/beta.md', ['notes/beta.md', 'notes/beta-md.md'], 'notes/beta.md'],
+    ['notes/beta.md', ['Notes/Beta.md', 'notes/beta-md.md'], 'Notes/Beta.md'],
+    ['Beta Guide.MDX', ['notes/Beta Guide.md', 'beta-guide-mdx.md'], 'notes/Beta Guide.md'],
+    ['reports.md', ['reports/index.md', 'reports-md.md'], 'reports/index.md'],
+    ['reports.mdx', ['reports/reports.md', 'reports-mdx.md'], 'reports/reports.md'],
+    ['beta.md', ['notes/beta.md', 'beta-md.md'], 'notes/beta.md'],
+    ['notes/beta.md', ['notes/beta-md.md'], 'notes/beta-md.md'],
+    ['beta.md', ['notes/beta-md.md'], 'notes/beta-md.md'],
+    ['reports.md', ['reports.md/index.md'], 'reports.md/index.md'],
   ] satisfies Array<[string, string[], string]>)(
     '%s in %j opens %s',
     (target, docNames, expected) => {

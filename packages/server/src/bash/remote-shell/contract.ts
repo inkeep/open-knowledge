@@ -1,10 +1,10 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { StoredUploadListingState } from '@inkeep/openknowledge-core/uploads';
 import type { ExecSearchLiteral } from '../../exec-search-literal.ts';
 import type { DocumentCorpusReadService } from '../../storage/document-corpus-read-service.ts';
 import type {
   CappedStoredHeads,
   CollaborationPersistence,
-  DocName,
   StoredHeadResult,
   StoredHeadStat,
   StoredHeadVersion,
@@ -60,7 +60,9 @@ type RemoteShellStat = Pick<StoredHeadStat, 'size' | 'modifiedAt' | 'version'>;
 
 export interface RemoteShellReplica {
   tree(uploads: readonly RemoteShellHeldUpload[]): Promise<RemoteShellTree | undefined>;
-  stats(names: readonly DocName[]): Promise<ReadonlyMap<DocName, RemoteShellStat> | undefined>;
+  stats(
+    names: readonly DocumentPath[],
+  ): Promise<ReadonlyMap<DocumentPath, RemoteShellStat> | undefined>;
   mentions(texts: readonly string[], limit: number): Promise<CappedStoredHeads | undefined>;
 }
 
@@ -73,10 +75,10 @@ export interface RemoteShellRequest {
   readonly env?: Readonly<Record<string, string>>;
   readonly tree: RemoteShellTreeRef | null;
   readonly connectionId?: string;
-  readonly seen: readonly { readonly docName: DocName; readonly version: StoredHeadVersion }[];
+  readonly seen: readonly { readonly docName: DocumentPath; readonly version: StoredHeadVersion }[];
   readonly recent: RecentlyWritten;
   readonly base: readonly (readonly [string, StoredHeadVersion])[];
-  readonly expectedHeads: readonly (readonly [DocName, StoredHeadVersion])[];
+  readonly expectedHeads: readonly (readonly [DocumentPath, StoredHeadVersion])[];
   readonly maxDocBytes: number;
   readonly linkCandidateCap?: number;
   readonly storesFiles?: boolean;
@@ -129,14 +131,16 @@ export interface RemoteShellBusyReply {
 
 export interface RemoteShellMain {
   tree(): Promise<RemoteShellTree>;
-  stats(names: readonly DocName[]): Promise<readonly (readonly [DocName, RemoteShellStat])[]>;
+  stats(
+    names: readonly DocumentPath[],
+  ): Promise<readonly (readonly [DocumentPath, RemoteShellStat])[]>;
   mentions(
     texts: readonly string[],
     limit: number,
   ): ReturnType<DocumentCorpusReadService['readStoredHeadsMentioning']>;
   asset(storedLeaf: string): Promise<Uint8Array>;
   assetHead(storedLeaf: string, byteLength: number): Promise<Uint8Array>;
-  settledHead(name: DocName): Promise<StoredHeadResult>;
+  settledHead(name: DocumentPath): Promise<StoredHeadResult>;
 }
 
 const BUSY_MESSAGES = {

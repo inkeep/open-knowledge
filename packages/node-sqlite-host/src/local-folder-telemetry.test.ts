@@ -166,8 +166,8 @@ test.runIf(process.platform !== 'win32')(
     await host.opening;
     await host.runtime.application.editDocument({
       kind: 'agent-write-md',
-      docName: 'welcome',
-      body: { docName: 'welcome', markdown: '# Replaced\n', position: 'replace' },
+      docName: 'welcome.md',
+      body: { docName: 'welcome.md', markdown: '# Replaced\n', position: 'replace' },
       agent: {
         rawAgentId: undefined,
         suppliedWriterId: undefined,

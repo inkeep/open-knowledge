@@ -164,7 +164,6 @@ export type {
   SYSTEM_DOC_NAME,
   skillFileLiveDocName,
   skillLiveDocName,
-  stripMdExt,
 } from '@inkeep/openknowledge-core/constants/cc1';
 export type { CHROME_BG_DARK, CHROME_BG_LIGHT } from '@inkeep/openknowledge-core/constants/chrome';
 export type {
@@ -811,10 +810,7 @@ export type { isLoomUrl, parseLoomUrl } from '@inkeep/openknowledge-core/utils/l
 export type { parsePdfAnchor } from '@inkeep/openknowledge-core/utils/pdf-anchor';
 export type { randomUUID } from '@inkeep/openknowledge-core/utils/random-uuid';
 export type { formatRelativeAge } from '@inkeep/openknowledge-core/utils/relative-time';
-export type {
-  decodeHrefPath,
-  resolveInternalHref,
-} from '@inkeep/openknowledge-core/utils/resolve-internal-href';
+export type { decodeHrefPath } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
 export type { sanitizeFolderName } from '@inkeep/openknowledge-core/utils/sanitize-folder-name';
 export type {
   getHeadingSlug,

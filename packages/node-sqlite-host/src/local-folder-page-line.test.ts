@@ -8,7 +8,7 @@ import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-import { docNameOf, fetchBrainListing } from './files-listing.test-helper.ts';
+import { fetchBrainListing } from './files-listing.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
 
 const KIB = 1024;
@@ -147,13 +147,13 @@ function scopedTo(dir: string) {
   return expect.arrayContaining([expect.objectContaining({ dirs: expect.arrayContaining([dir]) })]);
 }
 
-async function listedPage(host: PageHost, docName: string): Promise<FileEntry | undefined> {
+async function listedPage(host: PageHost, path: string): Promise<FileEntry | undefined> {
   const { items } = await fetchBrainListing(host.url, { recursive: true });
-  return items.find((item) => docNameOf(item) === docName);
+  return items.find((item) => item.path === path);
 }
 
-async function listedSize(host: PageHost, docName: string): Promise<number | null> {
-  const page = await listedPage(host, docName);
+async function listedSize(host: PageHost, path: string): Promise<number | null> {
+  const page = await listedPage(host, path);
   return page?.kind === 'document' ? page.size : null;
 }
 
@@ -171,11 +171,11 @@ async function searchReady(url: string): Promise<boolean> {
   return true;
 }
 
-function sizesListedOnFiles(host: PageHost, docName: string) {
+function sizesListedOnFiles(host: PageHost, path: string) {
   const sizes: (number | null | 'unread')[] = [];
   const files = listenForFiles(host, () => {
     listingReads.push(
-      listedSize(host, docName).then(
+      listedSize(host, path).then(
         (size) => {
           sizes.push(size);
         },
@@ -196,8 +196,8 @@ test('a page of exactly 512 KiB, a small page and a 600 KiB JSON file still open
     'data.json': json,
   });
 
-  const exact = await host.hocuspocus.openDirectConnection('exact');
-  const small = await host.hocuspocus.openDirectConnection('small');
+  const exact = await host.hocuspocus.openDirectConnection('exact.md');
+  const small = await host.hocuspocus.openDirectConnection('small.md');
   const data = await host.hocuspocus.openDirectConnection('data.json');
 
   expect(exact.document?.getText('source').length).toBe(DOCUMENT_OPEN_BYTE_LIMIT);
@@ -212,11 +212,11 @@ describe('on the folder host, a page crossing the 512 KiB editing line', () => {
       'over.md': markdownOfBytes(DOCUMENT_OPEN_BYTE_LIMIT + 1, 'Over'),
     });
 
-    await expect(host.hocuspocus.openDirectConnection('over')).rejects.toMatchObject({
+    await expect(host.hocuspocus.openDirectConnection('over.md')).rejects.toMatchObject({
       reason: PAGE_OPEN_REFUSAL,
     });
-    expect(host.hocuspocus.documents.has('over')).toBe(false);
-    expect(await listedSize(host, 'over')).toBe(DOCUMENT_OPEN_BYTE_LIMIT + 1);
+    expect(host.hocuspocus.documents.has('over.md')).toBe(false);
+    expect(await listedSize(host, 'over.md')).toBe(DOCUMENT_OPEN_BYTE_LIMIT + 1);
   });
 
   test('a page over the line written while the folder host runs is listed with its stored size and time', async () => {
@@ -229,9 +229,9 @@ describe('on the folder host, a page crossing the 512 KiB editing line', () => {
     await host.reconcile();
 
     await expect
-      .poll(() => listedPage(host, 'later'), POLL)
+      .poll(() => listedPage(host, 'later.md'), POLL)
       .toMatchObject({ kind: 'document', size: Buffer.byteLength(markdown) });
-    const later = await listedPage(host, 'later');
+    const later = await listedPage(host, 'later.md');
     expect(Date.parse(later?.updatedAt ?? '')).toBeGreaterThanOrEqual(before - 1000);
   });
 
@@ -239,37 +239,37 @@ describe('on the folder host, a page crossing the 512 KiB editing line', () => {
     const { host, folder } = await bootFolder({
       'sub/trimmed.md': markdownOfBytes(600 * KIB, 'Trimmed'),
     });
-    await expect(host.hocuspocus.openDirectConnection('sub/trimmed')).rejects.toMatchObject({
+    await expect(host.hocuspocus.openDirectConnection('sub/trimmed.md')).rejects.toMatchObject({
       reason: PAGE_OPEN_REFUSAL,
     });
     await host.settled();
     const trimmed = '# Trimmed, now small\n';
-    const { sizes, files } = sizesListedOnFiles(host, 'sub/trimmed');
+    const { sizes, files } = sizesListedOnFiles(host, 'sub/trimmed.md');
     const received = await files;
 
     await writeFile(join(folder, 'sub', 'trimmed.md'), trimmed);
 
     await expect.poll(() => received, POLL).toEqual(scopedTo('sub'));
     await expect.poll(() => sizes, POLL).toContain(Buffer.byteLength(trimmed));
-    const reopened = await host.hocuspocus.openDirectConnection('sub/trimmed');
+    const reopened = await host.hocuspocus.openDirectConnection('sub/trimmed.md');
     expect(reopened.document?.getText('source').toString()).toBe(trimmed);
     await reopened.disconnect();
   });
 
   test('a page grown past the line on disk while open signals files, closes the open page and refuses the next open', async () => {
     const { host, folder } = await bootFolder({ 'sub/growing.md': '# Growing\n\nSmall.\n' });
-    const page = openPage(host, 'sub/growing');
+    const page = openPage(host, 'sub/growing.md');
     await page.synced;
     await host.settled();
-    const { sizes, files } = sizesListedOnFiles(host, 'sub/growing');
+    const { sizes, files } = sizesListedOnFiles(host, 'sub/growing.md');
     const received = await files;
 
     await writeFile(join(folder, 'sub', 'growing.md'), markdownOfBytes(600 * KIB, 'Growing'));
 
     await expect.poll(() => received, POLL).toEqual(scopedTo('sub'));
     await expect.poll(() => sizes, POLL).toContain(600 * KIB);
-    await expect.poll(() => host.hocuspocus.documents.has('sub/growing'), POLL).toBe(false);
-    const reopened = openPage(host, 'sub/growing');
+    await expect.poll(() => host.hocuspocus.documents.has('sub/growing.md'), POLL).toBe(false);
+    const reopened = openPage(host, 'sub/growing.md');
     await expect.poll(() => reopened.refusals, POLL).toContain(PAGE_OPEN_REFUSAL);
   });
 
@@ -278,8 +278,8 @@ describe('on the folder host, a page crossing the 512 KiB editing line', () => {
       'sub/pasted.md': markdownOfBytes(510 * KIB, 'Pasted'),
     });
     await host.opening;
-    const pasting = openPage(host, 'sub/pasted');
-    const beside = openPage(host, 'sub/pasted');
+    const pasting = openPage(host, 'sub/pasted.md');
+    const beside = openPage(host, 'sub/pasted.md');
     await Promise.all([pasting.synced, beside.synced]);
     const file = join(folder, 'sub', 'pasted.md');
     const pasted = 'p'.repeat(20 * KIB);
@@ -289,8 +289,8 @@ describe('on the folder host, a page crossing the 512 KiB editing line', () => {
     const besideSource = beside.document.getText('source');
     besideSource.insert(besideSource.length, '\n\nBeside, sent before the close.\n');
 
-    await expect.poll(() => host.hocuspocus.documents.has('sub/pasted'), POLL).toBe(false);
-    const reopened = openPage(host, 'sub/pasted');
+    await expect.poll(() => host.hocuspocus.documents.has('sub/pasted.md'), POLL).toBe(false);
+    const reopened = openPage(host, 'sub/pasted.md');
     await expect.poll(() => reopened.refusals, POLL).toContain(PAGE_OPEN_REFUSAL);
     await expect
       .poll(async () => {

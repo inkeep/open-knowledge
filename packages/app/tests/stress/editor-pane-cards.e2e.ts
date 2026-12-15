@@ -72,10 +72,10 @@ async function openDoc(
   api: { seedDocs: (docs: Array<{ name: string; markdown: string }>) => Promise<void> },
   width: number,
 ) {
-  const docName = `editor-pane-cards-${width}-${test.info().workerIndex}`;
+  const docName = `editor-pane-cards-${width}-${test.info().workerIndex}.md`;
   await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${docName}`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
     timeout: BOOT_TIMEOUT_MS,
@@ -586,7 +586,7 @@ test('a new document deep link selects Editor after a narrow Chat visit', async 
   await expect(page).toHaveURL(new RegExp(`#/${source}\\.md$`));
   await expect(page.locator('[data-editor-activity-mount][data-doc-name]').first()).toHaveAttribute(
     'data-doc-name',
-    source,
+    `${source}.md`,
     { timeout: BOOT_TIMEOUT_MS },
   );
   await page.goForward();
@@ -618,7 +618,7 @@ test('search and history reveal their documents from narrow Chat', async ({ page
     .getByRole('button', { name: /^Search(\s|$)/ })
     .click();
   await page.locator('[data-slot="command-input"]').fill(second);
-  await page.getByTestId(`command-palette-nav-file-${second}`).click();
+  await page.getByTestId(`command-palette-nav-file-${second}.md`).click();
   await expect(page).toHaveURL(new RegExp(`#/${second}\\.md$`));
   await expect(page.locator(EDITOR_CARD)).toBeVisible();
   await expect(page.locator(CHAT_CARD)).toBeHidden();
@@ -948,7 +948,7 @@ test('a disconnected document destination leaves error recovery and header navig
     let disconnectDestination = false;
     await routeDocumentConnectionDrop(
       context,
-      (docName) => disconnectDestination && docName === second,
+      (docName) => disconnectDestination && docName === `${second}.md`,
     );
     await page.setViewportSize({ width: 767, height: 800 });
     await page.goto(`/#/${first}.md`);
@@ -1032,7 +1032,7 @@ test('a deleted document destination returns to a surviving editor without claim
     const deletion = await fetch(`${workerServer.baseURL}/api/delete-path`, {
       method: 'POST',
       headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'file', path: second }),
+      body: JSON.stringify({ kind: 'file', path: `${second}.md` }),
     });
     expect(deletion.ok).toBe(true);
     await page.evaluate((hash) => {

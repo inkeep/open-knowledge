@@ -61,7 +61,7 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
 
 describe('C9: join mid-debounce', () => {
   test('client joins after WYSIWYG edit, before debounce fires — receives full content', async () => {
-    const docName = `c9-basic-${crypto.randomUUID()}`;
+    const docName = `c9-basic-${crypto.randomUUID()}.md`;
 
     const clientA = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
@@ -84,7 +84,7 @@ describe('C9: join mid-debounce', () => {
   });
 
   test('client joins during rapid WYSIWYG edits — converges after edits settle', async () => {
-    const docName = `c9-rapid-${crypto.randomUUID()}`;
+    const docName = `c9-rapid-${crypto.randomUUID()}.md`;
 
     const clientA = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
@@ -105,7 +105,7 @@ describe('C9: join mid-debounce', () => {
   });
 
   test('client joins after agent write, before bridge settles — receives agent content', async () => {
-    const docName = `c9-agent-${crypto.randomUUID()}`;
+    const docName = `c9-agent-${crypto.randomUUID()}.md`;
 
     await agentWriteMd(server.port, '# C9 Agent Join\n\nC9-AGENT-SEEDED-CONTENT\n', {
       docName,
@@ -123,7 +123,7 @@ describe('C9: join mid-debounce', () => {
   });
 
   test('two clients exist, third joins mid-debounce — all three converge', async () => {
-    const docName = `c9-three-${crypto.randomUUID()}`;
+    const docName = `c9-three-${crypto.randomUUID()}.md`;
 
     const clientA = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     const clientB = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
@@ -144,7 +144,7 @@ describe('C9: join mid-debounce', () => {
   });
 
   test('client joins after WYSIWYG + source edits — sees both representations', async () => {
-    const docName = `c9-mixed-${crypto.randomUUID()}`;
+    const docName = `c9-mixed-${crypto.randomUUID()}.md`;
 
     const clientA = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
@@ -169,7 +169,7 @@ describe('C9: join mid-debounce', () => {
   });
 
   test('late joiner makes own edit — contributes to converged state', async () => {
-    const docName = `c9-joiner-edits-${crypto.randomUUID()}`;
+    const docName = `c9-joiner-edits-${crypto.randomUUID()}.md`;
 
     const clientA = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
@@ -198,7 +198,7 @@ describe('C9: join mid-debounce', () => {
   });
 
   test('sequential join-leave-join cycle — second joiner gets accumulated state', async () => {
-    const docName = `c9-rejoin-${crypto.randomUUID()}`;
+    const docName = `c9-rejoin-${crypto.randomUUID()}.md`;
 
     const clientA = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {

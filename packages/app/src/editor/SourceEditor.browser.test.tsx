@@ -262,7 +262,6 @@ describe('SourceEditor host contract', () => {
     writeSidebarDragPayload(dataTransfer, {
       v: 2,
       kind: 'doc',
-      docName: 'diagrams/flow.mmd',
       path: storedDocumentPath('diagrams/flow.mmd'),
       size: 1,
     });

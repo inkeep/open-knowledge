@@ -4759,6 +4759,9 @@ msgstr "Nie udało się otworzyć pliku {fileName}."
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "Nie udało się otworzyć pliku {fileName}. Sprawdź połączenie z OpenKnowledge i spróbuj ponownie."
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "Nie udało się otworzyć pliku {fileName}. Kilka plików ma tę samą nazwę. Dodaj rozszerzenie do linku."
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "Nie udało się otworzyć pliku {fileName}. Spróbuj ponownie za chwilę."
 
@@ -4851,9 +4854,6 @@ msgstr "Nie udało się odczytać {fileName}."
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "Nie udało się odczytać {fileName}. Plik mógł zostać przeniesiony, usunięty lub jeszcze się nie pobrał. Spróbuj dodać go ponownie."
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "Nie udało się odczytać plików umiejętności. Spróbuj ponownie za chwilę."
 
 msgid "Couldn't read the spelling languages."
 msgstr "Nie udało się odczytać języków sprawdzania pisowni."
@@ -4998,6 +4998,9 @@ msgstr "Nie udało się wysłać zgłoszenia"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "Nie udało się wysłać promptu — spróbuj ponownie."
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "Nie udało się odłożyć wersji roboczej. Spróbuj ponownie."
 
 msgid "Couldn't set up"
 msgstr "Nie udało się skonfigurować"
@@ -12802,6 +12805,9 @@ msgstr "Usługi"
 msgid "Sessions"
 msgstr "Sesje"
 
+msgid "Set draft aside"
+msgstr "Odłóż wersję roboczą"
+
 msgid "Set up a workspace"
 msgstr "Skonfiguruj obszar roboczy"
 
@@ -14746,6 +14752,9 @@ msgstr "Strona nie odpowiada tej wersji. Przywróć ją ponownie, jeśli nadal j
 msgid "The page link is still being prepared."
 msgstr "Link do strony jest nadal przygotowywany."
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "Strona, do której dodano ten plik, już nie istnieje. Otwórz stronę ponownie i dodaj plik."
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "W międzyczasie strona została ponownie opublikowana, więc pozostaje dostępna."
 
@@ -16072,6 +16081,9 @@ msgstr "Tej wersji nie można już odczytać."
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "Tej wersji nie można teraz wyświetlić: {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "Ta wersja nie może odczytać zapisanej wersji roboczej. Odłóż ją, aby pisać dalej. Pozostanie ona na tym urządzeniu."
 
 msgid "This version can't save to the cloud anymore"
 msgstr "Ta wersja nie może już zapisywać w chmurze"

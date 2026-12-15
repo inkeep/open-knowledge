@@ -4,8 +4,48 @@ import {
   type FolderExpansionState,
   foldersMovedBy,
   foldersStillCarried,
+  treeMovesToConfirmedPaths,
   withPendingTreeMoves,
 } from './file-tree-pending-moves';
+
+describe('treeMovesToConfirmedPaths', () => {
+  test('a move lands where the server stored its file, not where it was typed', () => {
+    expect(
+      treeMovesToConfirmedPaths(
+        [
+          { from: 'foo.md', to: 'Published.MDX' },
+          { from: 'img/a.PNG', to: 'img/b.PNG' },
+          { from: 'notes/', to: 'essays/' },
+          { from: 'keep.md', to: 'kept.md' },
+        ],
+        [
+          { fromPath: 'foo.md', toPath: 'Published.mdx' },
+          { fromPath: 'notes/a.md', toPath: 'essays/a.md' },
+          { fromPath: 'keep.md', toPath: 'kept.md' },
+        ],
+        [{ fromPath: 'img/a.PNG', toPath: 'img/b.png' }],
+      ),
+    ).toEqual([
+      { from: 'foo.md', to: 'Published.mdx' },
+      { from: 'img/a.PNG', to: 'img/b.png' },
+      { from: 'notes/', to: 'essays/' },
+      { from: 'keep.md', to: 'kept.md' },
+    ]);
+  });
+
+  test('shows a settled move at the stored path only, with no row left at the typed one', () => {
+    const settled = treeMovesToConfirmedPaths(
+      [{ from: 'foo.md', to: 'Published.MDX' }],
+      [{ fromPath: 'foo.md', toPath: 'Published.mdx' }],
+      [],
+    );
+
+    expect(withPendingTreeMoves(['Published.mdx', 'foo.md', 'zzz.md'], settled).sort()).toEqual([
+      'Published.mdx',
+      'zzz.md',
+    ]);
+  });
+});
 
 describe('withPendingTreeMoves', () => {
   test('shows every file of a batch at its destination before the server confirms it', () => {

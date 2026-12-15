@@ -34,7 +34,7 @@ describe('localTargetInventoryFromIndexes', () => {
     (order) => {
       const contentDir = '/project/content';
       const document: readonly [string, FileIndexEntry] = [
-        'canonical/real.csv',
+        'canonical/real.csv.md',
         entry('markdown', join(contentDir, 'canonical/real.csv.md'), ['document-link']),
       ];
       const file: readonly [string, FileIndexEntry] = [
@@ -64,7 +64,7 @@ describe('localTargetInventoryFromIndexes', () => {
       );
 
       expect(inventory.documentTargets.toSorted()).toEqual(
-        ['canonical/real.csv', 'document-link', 'mirror/real.csv'].toSorted(),
+        ['canonical/real.csv.md', 'document-link', 'mirror/real.csv.md'].toSorted(),
       );
       expect(inventory.fileTargets.toSorted()).toEqual(
         ['asset-link.csv', 'canonical/real.csv', 'mirror/real.csv'].toSorted(),
@@ -419,7 +419,7 @@ describe('createFileExistsOracle', () => {
     '.ok/config.yml',
     '.claude/settings.json',
     'node_modules/pkg/index.js',
-    '__system__.md',
+    '__skill__/notes/SKILL.md',
   ])('refuses an existing protected file: %s', (relativePath) => {
     const root = brain();
     mkdirSync(dirname(join(root, relativePath)), { recursive: true });

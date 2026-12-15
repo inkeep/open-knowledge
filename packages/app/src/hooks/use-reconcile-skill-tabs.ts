@@ -59,7 +59,7 @@ export function tabIdsForSkill(
     return (
       skillTab?.scope === scope &&
       skillTab.name === name &&
-      inCopy(locateServedSkillPath(`${tab.docName}.md`)?.host)
+      inCopy(locateServedSkillPath(tab.docName)?.host)
     );
   });
 }
@@ -87,14 +87,17 @@ export function tabIdsForSkillFile(
 export function skillFileForDocName(
   docName: string,
   skills: ReadonlyArray<SkillsListEntry>,
-  docExt: string,
 ): { skill: SkillsListEntry; filePath: string } | null {
   const parsed = parseSkillTabDocName(docName);
   if (!parsed || parsed.rel === null) return null;
   const skill = skills.find((s) => s.scope === parsed.scope && s.name === parsed.name);
   if (!skill || skill.managed) return null;
-  const filePath = `references/${parsed.rel}${docExt}`;
-  return skillEntryFileLiveDocName(skill, filePath) === docName ? { skill, filePath } : null;
+  const candidates =
+    skill.scope === 'project' ? [`references/${parsed.rel}`] : (skill.filePaths ?? []);
+  const filePath = candidates.find(
+    (path) => path.startsWith('references/') && skillEntryFileLiveDocName(skill, path) === docName,
+  );
+  return filePath === undefined ? null : { skill, filePath };
 }
 
 function skillWriteInFlight(scope: ManagedArtifactScope, name: string): boolean {
@@ -113,7 +116,7 @@ type ReconciledSkill = Pick<
 function movedAwayDocName(docName: string, skill: ReconciledSkill): string | null {
   const bundle = parseBrainSkillBundleDoc(docName);
   if (skill.scope !== 'project' || bundle === null) return null;
-  const host = locateServedSkillPath(`${docName}.md`)?.host;
+  const host = locateServedSkillPath(docName)?.host;
   if (host === undefined || !(skill.symlinkedHosts ?? []).includes(host)) return null;
   const live =
     bundle.rel === null
@@ -124,7 +127,7 @@ function movedAwayDocName(docName: string, skill: ReconciledSkill): string | nul
 
 export function skillRootTabId(docName: string): string {
   const machine = machineSkillOpen(docNavigationTarget(docName, 'plain'));
-  return machine?.kind === 'file' ? skillFileTabId(machine.target) : docTabId(docName);
+  return machine === null ? docTabId(docName) : skillFileTabId(machine);
 }
 
 export function computeSkillTabReconcile(

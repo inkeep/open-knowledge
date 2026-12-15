@@ -45,7 +45,7 @@ describe('PRD-7117 US-001 — kind discriminator + all-files admission', () => {
     const handle = await startWatcher(contentDir, async () => {});
     try {
       const all = handle.getAllFilesIndex();
-      expect(indexedKinds(all, 'readme')).toEqual(['markdown']);
+      expect(indexedKinds(all, 'readme.md')).toEqual(['markdown']);
       expect(indexedKinds(all, 'data.csv')).toEqual(['file']);
       expect(indexedKinds(all, 'config.json')).toEqual(['file']);
       expect(indexedKinds(all, 'src/index.ts')).toEqual(['file']);
@@ -62,19 +62,19 @@ describe('PRD-7117 US-001 — kind discriminator + all-files admission', () => {
     const handle = await startWatcher(contentDir, async () => {});
     try {
       const md = handle.getFileIndex();
-      expect(md.has('note')).toBe(true);
+      expect(md.has('note.md')).toBe(true);
       expect(md.has('image.png')).toBe(false);
       expect(md.has('script.ts')).toBe(false);
 
       expect(md.size).toBe(1);
 
-      expect([...md.keys()]).toEqual(['note']);
+      expect([...md.keys()]).toEqual(['note.md']);
       expect([...md.values()].every((e) => e.kind === 'markdown')).toBe(true);
       const collected: string[] = [];
       md.forEach((_v, k) => {
         collected.push(k);
       });
-      expect(collected).toEqual(['note']);
+      expect(collected).toEqual(['note.md']);
 
       expect([...handle.getAllFilesIndex()]).toHaveLength(3);
     } finally {
@@ -123,7 +123,7 @@ describe('PRD-7117 US-001 — kind discriminator + all-files admission', () => {
     try {
       const all = handle.getAllFilesIndex();
       expect(indexedKinds(all, 'app.ts')).toEqual(['file']);
-      expect(indexedKinds(all, 'readme')).toEqual(['markdown']);
+      expect(indexedKinds(all, 'readme.md')).toEqual(['markdown']);
       expect(indexedKinds(all, 'dist/bundle.js')).toEqual([]);
     } finally {
       await handle.unsubscribe();
@@ -152,7 +152,7 @@ describe('PRD-7117 US-001 — kind discriminator + all-files admission', () => {
     const handle = await startWatcher(contentDir, async () => {});
     try {
       expect(indexedKinds(handle.getAllFilesIndex(), 'old.txt')).toEqual(['file']);
-      expect(indexedKinds(handle.getAllFilesIndex(), 'doc')).toEqual(['markdown']);
+      expect(indexedKinds(handle.getAllFilesIndex(), 'doc.md')).toEqual(['markdown']);
 
       unlinkSync(resolve(contentDir, 'old.txt'));
       await nativeSubscriptionOn(contentDir).deliver([
@@ -160,7 +160,7 @@ describe('PRD-7117 US-001 — kind discriminator + all-files admission', () => {
       ]);
 
       expect(indexedKinds(handle.getAllFilesIndex(), 'old.txt')).toEqual([]);
-      expect(indexedKinds(handle.getAllFilesIndex(), 'doc')).toEqual(['markdown']);
+      expect(indexedKinds(handle.getAllFilesIndex(), 'doc.md')).toEqual(['markdown']);
     } finally {
       await handle.unsubscribe();
     }
@@ -173,14 +173,14 @@ describe('PRD-7117 US-001 — kind discriminator + all-files admission', () => {
 
     const handle = await startWatcher(contentDir, async () => {});
     try {
-      expect(handle.getFileIndex().has('doomed')).toBe(true);
-      expect(indexedKinds(handle.getAllFilesIndex(), 'doomed')).toEqual(['markdown']);
+      expect(handle.getFileIndex().has('doomed.md')).toBe(true);
+      expect(indexedKinds(handle.getAllFilesIndex(), 'doomed.md')).toEqual(['markdown']);
       expect(indexedKinds(handle.getAllFilesIndex(), 'doomed.txt')).toEqual(['file']);
 
       handle.mutateFileIndex({
         kind: 'delete',
         path: resolve(contentDir, 'doomed.md'),
-        docName: 'doomed',
+        docName: 'doomed.md',
       });
       handle.mutateFileIndex({
         kind: 'file-delete',
@@ -188,10 +188,10 @@ describe('PRD-7117 US-001 — kind discriminator + all-files admission', () => {
         relativePath: 'doomed.txt',
       });
 
-      expect(indexedKinds(handle.getAllFilesIndex(), 'doomed')).toEqual([]);
+      expect(indexedKinds(handle.getAllFilesIndex(), 'doomed.md')).toEqual([]);
       expect(indexedKinds(handle.getAllFilesIndex(), 'doomed.txt')).toEqual([]);
-      expect(handle.getFileIndex().has('doomed')).toBe(false);
-      expect(handle.getFileIndex().has('survives')).toBe(true);
+      expect(handle.getFileIndex().has('doomed.md')).toBe(false);
+      expect(handle.getFileIndex().has('survives.md')).toBe(true);
     } finally {
       await handle.unsubscribe();
     }
@@ -210,12 +210,12 @@ describe('PRD-7117 US-001 — kind discriminator + all-files admission', () => {
       handle.mutateFileIndex({
         kind: 'create',
         path: resolve(contentDir, 'c.md'),
-        docName: 'c',
+        docName: 'c.md',
         content: '# C\n',
       });
       const third = handle.getFileIndex();
       expect(third).not.toBe(first);
-      expect(third.has('c')).toBe(true);
+      expect(third.has('c.md')).toBe(true);
     } finally {
       await handle.unsubscribe();
     }

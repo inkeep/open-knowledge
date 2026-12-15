@@ -1,4 +1,4 @@
-import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   classifyPublicApiError,
   type DocumentVersionEntrySchema,
@@ -8,12 +8,13 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import type { TimelineEntry } from '@inkeep/openknowledge-core/types/timeline';
 import type { HeadingEntry } from '@inkeep/openknowledge-core/utils/slug';
+import { resolveWikiLinkTargetDocName } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import { queryOptions } from '@tanstack/react-query';
 import type { z } from 'zod';
+import { getPageListCache } from '@/editor/page-list-cache';
 import { type BrainApiConnection, callBrainApi, connectBrainApi } from '@/lib/brain-api-support';
 import { type BrainReadScope, brainReadKey } from '@/lib/data/brain-read-scope';
 import { rereadWhenListChanged } from '@/lib/data/reread-changed-list';
-import { documentPathOf, wikiLinkTargetPath } from '@/lib/document-paths';
 import { nextPageQuery, readEveryPage } from '@/lib/list-pages';
 import type { BrainRequestScope } from '@/lib/public-api-client';
 import { publicApiCall, warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
@@ -80,7 +81,7 @@ async function readDocumentId(
   docName: string,
   signal: AbortSignal | undefined,
 ): Promise<string> {
-  return readDocumentIdAt(area, brain, await documentPathOf(docName, { signal }), signal);
+  return readDocumentIdAt(area, brain, storedDocumentPath(docName), signal);
 }
 
 async function readDocumentIdAt(
@@ -206,18 +207,19 @@ export async function getDocumentVersion(
 }
 
 export async function listWikiLinkTargetHeadings(target: string): Promise<HeadingEntry[]> {
-  const [brain, path] = await Promise.allSettled([
-    connectBrainApi('except-outputs'),
-    wikiLinkTargetPath(target),
-  ]);
-  if (brain.status === 'rejected') throw brain.reason;
-  if (path.status === 'rejected') throw path.reason;
-  return listHeadingsAt(brain.value, path.value);
+  const listing = getPageListCache();
+  const brain = await connectBrainApi('except-outputs');
+  return listHeadingsAt(
+    brain,
+    storedDocumentPath(
+      listing === null ? target : (resolveWikiLinkTargetDocName(target, listing) ?? target),
+    ),
+  );
 }
 
 export async function listDocumentHeadings(docName: string): Promise<HeadingEntry[]> {
   const brain = await connectBrainApi('except-outputs');
-  return listHeadingsAt(brain, await documentPathOf(docName));
+  return listHeadingsAt(brain, storedDocumentPath(docName));
 }
 
 async function listHeadingsAt(

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ArchiveStore } from '../archive/archive.ts';
 import { FaultInjectingArchive } from '../archive/fault-injecting-archive.ts';
@@ -32,7 +33,7 @@ let doc: SealDoc;
 
 beforeEach(async () => {
   fixture = await openSealFixture();
-  doc = await createSealDoc(fixture, 'large');
+  doc = await createSealDoc(fixture, storedDocumentPath('large.md'));
 });
 
 afterEach(() => {

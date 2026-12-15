@@ -122,9 +122,9 @@ test('the page a keyboard tab switch is leaving takes no typing while it is stil
           panes: [
             {
               id: 'pane-main',
-              openTabs: ['morning-note', 'evening-note'],
+              openTabs: ['morning-note.md', 'evening-note.md'],
               pinnedTabIds: [],
-              activeTabId: 'morning-note',
+              activeTabId: 'morning-note.md',
               size: 100,
             },
           ],

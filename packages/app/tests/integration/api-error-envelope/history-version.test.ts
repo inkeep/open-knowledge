@@ -30,13 +30,13 @@ const VERSION_NOT_FOUND = {
 };
 
 function uniqueDoc(prefix: string): string {
-  return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+  return `${prefix}-${crypto.randomUUID().slice(0, 8)}.md`;
 }
 
 async function existingDoc(prefix: string): Promise<string> {
   const docName = uniqueDoc(prefix);
   await agentWriteMd(server.port, '# Present\n', { docName, position: 'replace' });
-  return `${docName}.md`;
+  return docName;
 }
 
 describe('getDocumentVersion envelope', () => {
@@ -50,7 +50,7 @@ describe('getDocumentVersion envelope', () => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[1-9][0-9]*$/,
     );
 
-    const res = await fetchDocumentVersion(server.port, `${docName}.md`, sha);
+    const res = await fetchDocumentVersion(server.port, docName, sha);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toMatch(/^application\/json/);
     const body = (await res.json()) as Record<string, unknown>;

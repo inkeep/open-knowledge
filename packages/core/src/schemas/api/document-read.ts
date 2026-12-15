@@ -186,10 +186,6 @@ const DocumentEntrySchema = z
       description:
         'Whether the local server followed a symbolic link to this entry. Defaults to `false`.',
     }),
-    canonicalDocName: z.string().nullable().default(null).meta({
-      description:
-        "Name or path of the resolved item, or `null` if the server didn't follow a symbolic link.",
-    }),
     targetPath: z.string().nullable().default(null).meta({
       description:
         "Resolved path relative to the brain root, or `null` if the server didn't follow a symbolic link.",
@@ -472,7 +468,28 @@ export const FolderLinkFields = {
 } as const;
 
 export const ForwardLinkResolvedDocumentSchema = z
-  .object({ ...ResolvedDocumentLinkFields, anchor: LinkAnchorSchema })
+  .object({
+    ...ResolvedDocumentLinkFields,
+    anchor: LinkAnchorSchema,
+    sourceLinks: z
+      .array(
+        z.looseObject({
+          form: responseEnum(['wiki', 'markdown'], {
+            description:
+              'Link syntax in the source document. Ignore references with an unknown form.',
+          }),
+          text: z.string().min(1).meta({
+            description:
+              'Wiki target without its alias or heading, or the Markdown destination as written.',
+          }),
+        }),
+      )
+      .optional()
+      .meta({
+        description:
+          'Distinct links in the source that resolve to this document. Included when `includeSourceLinks` is true.',
+      }),
+  })
   .loose()
   .meta({
     id: 'DocumentForwardLink',
@@ -637,7 +654,7 @@ export type ForwardLinkAsset = z.infer<typeof ForwardLinkAssetSchema>;
 export const ForwardLinksSuccessSchema = z
   .object({
     items: z.array(ForwardLinkEntrySchema).meta({
-      description: `One row per target or URL. Documents and folders by indexed name, then URLs. ${LINK_ROW_KINDS_DESCRIPTION}`,
+      description: `Documents and folders sorted by target, followed by external links sorted by URL. Each target or URL appears once. ${LINK_ROW_KINDS_DESCRIPTION}`,
     }),
     nextCursor: NextCursorSchema,
     totalCount: ListTotalCountSchema,

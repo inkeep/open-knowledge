@@ -40,13 +40,14 @@ async function createFromEntry(page: Page, entry: Entry): Promise<string> {
       );
       await rename.press('Enter');
       expect((await created).ok()).toBe(true);
+      const createdName = entry === 'toolbar-file' ? `${name}.md` : name;
       await expect(
         sidebar.getByRole('treeitem', {
-          name: entry === 'toolbar-file' ? `${name}.md` : name,
+          name: createdName,
           exact: true,
         }),
       ).toBeVisible();
-      return name;
+      return createdName;
     }
     case 'palette-file': {
       await focusPageBody(page);
@@ -62,13 +63,13 @@ async function createFromEntry(page: Page, entry: Entry): Promise<string> {
       await fileName.fill(name);
       await fileName.press('Enter');
       await expect(dialog).toBeHidden();
-      return name;
+      return `${name}.md`;
     }
     case 'shortcut-file': {
       await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+Alt+KeyN`);
       await expect(page).toHaveURL(/#\/[^?]*untitled(-\d+)?\.md$/);
       const created = decodeURIComponent(new URL(page.url()).hash.slice(2));
-      return (created.split('/').at(-1) ?? created).replace(/\.md$/, '');
+      return created.split('/').at(-1) ?? created;
     }
   }
 }

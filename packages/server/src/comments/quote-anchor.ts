@@ -29,11 +29,11 @@ export function hasUniqueCommentPassage(
 export type CommentPassageReader = (docId: string) => Promise<string | undefined>;
 
 export function commentPassageReader(
-  registry: Pick<DocRegistry, 'nameForId'>,
+  registry: Pick<DocRegistry, 'pathForId'>,
   documents: Pick<DocumentReadService, 'readDoc'>,
 ): CommentPassageReader {
   return async (docId) => {
-    const name = registry.nameForId(parseDocId(docId));
+    const name = registry.pathForId(parseDocId(docId));
     if (name === undefined) return undefined;
     const read = await documents.readDoc(name);
     return read.ok ? read.content : undefined;

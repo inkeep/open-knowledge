@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
 import {
   abortingDb,
@@ -27,23 +28,23 @@ useQueueFixture();
 
 test('a change affecting at most 250 sources is re-resolved inside its own transaction', async () => {
   await seed();
-  expect(await edges('notes/guide')).toEqual([
+  expect(await edges('notes/guide.md')).toEqual([
     { target: 'area', resolved: null },
     { target: 'ghost', resolved: null },
-    { target: 'notes/target', resolved: 'notes/target' },
+    { target: 'notes/target.md', resolved: 'notes/target.md' },
     { target: 'tools/Makefile', resolved: null },
     { target: 'tools/Makefile copy', resolved: null },
   ]);
 
-  await createPage('ghost', '# Ghost\n');
-  await createPage('area/index', '# Area\n');
+  await createPage(storedDocumentPath('ghost.md'), '# Ghost\n');
+  await createPage(storedDocumentPath('area/index.md'), '# Area\n');
   await uploadFile('tools/Makefile');
 
   expect(await queueState()).toEqual({ queued: 0, pendingKeys: null });
-  expect(await edges('notes/guide')).toEqual([
-    { target: 'area/index', resolved: 'area/index' },
-    { target: 'ghost', resolved: 'ghost' },
-    { target: 'notes/target', resolved: 'notes/target' },
+  expect(await edges('notes/guide.md')).toEqual([
+    { target: 'area/index.md', resolved: 'area/index.md' },
+    { target: 'ghost.md', resolved: 'ghost.md' },
+    { target: 'notes/target.md', resolved: 'notes/target.md' },
     { target: 'tools/Makefile copy', resolved: null },
   ]);
   expect(fx.batchLogs).toEqual([]);
@@ -52,19 +53,19 @@ test('a change affecting at most 250 sources is re-resolved inside its own trans
 test('a hub change above 250 sources drains in alarm batches of 250 and logs each batch', async () => {
   for (let index = 0; index < 300; index++)
     await createPage(
-      `refs/r-${String(index).padStart(3, '0')}`,
+      storedDocumentPath(`refs/r-${String(index).padStart(3, '0')}.md`),
       `# Ref ${index}\n\nPoints at [[hub]].\n`,
     );
   await mirrorAll();
   fx.clock = 1_900_000_000_000;
 
-  await createPage('hub', '# Hub\n');
+  await createPage(storedDocumentPath('hub.md'), '# Hub\n');
 
   expect(await queueState()).toEqual({ queued: 300, pendingKeys: null });
   expect(await pending()).toBe(true);
   expect(
     await rows(
-      "SELECT count(*) AS resolved FROM lg_edge WHERE target = 'hub' AND target_id IS NOT NULL",
+      "SELECT count(*) AS resolved FROM lg_edge WHERE target = 'hub.md' AND target_id IS NOT NULL",
     ),
   ).toEqual([{ resolved: 0 }]);
 
@@ -114,7 +115,7 @@ test('a hub change above 250 sources drains in alarm batches of 250 and logs eac
   expect(await pending()).toBe(false);
   expect(
     await rows(
-      "SELECT count(*) AS resolved FROM lg_edge WHERE target = 'hub' AND target_id IS NOT NULL",
+      "SELECT count(*) AS resolved FROM lg_edge WHERE target = 'hub.md' AND target_id IS NOT NULL",
     ),
   ).toEqual([{ resolved: 300 }]);
 });
@@ -194,30 +195,33 @@ test('a folder move too large for one enqueue splits under a pending marker that
       "SELECT count(*) AS resolved FROM lg_edge e JOIN lg_doc s ON s.id = e.source_id WHERE s.name LIKE 'archive/big/%' AND e.target_id IS NOT NULL",
     ),
   ).toEqual([{ resolved: 0 }]);
-  expect(await edges('outside/watcher')).toEqual([
-    { target: 'archive/big/p-399', resolved: 'archive/big/p-399' },
+  expect(await edges('outside/watcher.md')).toEqual([
+    { target: 'archive/big/p-399.md', resolved: 'archive/big/p-399.md' },
     { target: 'big/p-398', resolved: null },
   ]);
 }, 60_000);
 
 test('an edit to a queued source and the later queue pass converge on the same rows', async () => {
   for (let index = 0; index < 300; index++)
-    await createPage(`refs/r-${String(index).padStart(3, '0')}`, `# Ref\n\n[[hub]]\n`);
-  const edited = await createPage('refs/edited', '# Edited\n\n[[hub]]\n');
+    await createPage(
+      storedDocumentPath(`refs/r-${String(index).padStart(3, '0')}.md`),
+      `# Ref\n\n[[hub]]\n`,
+    );
+  const edited = await createPage(storedDocumentPath('refs/edited.md'), '# Edited\n\n[[hub]]\n');
   await mirrorAll();
-  await createPage('hub', '# Hub\n');
+  await createPage(storedDocumentPath('hub.md'), '# Hub\n');
   expect((await queueState()).queued).toBe(301);
 
   await editPage(edited, '# Edited\n\n[[hub]] and [[ghost]].\n');
   await mirrorAll();
-  const mirrored = await edges('refs/edited');
+  const mirrored = await edges('refs/edited.md');
   expect(mirrored).toEqual([
     { target: 'ghost', resolved: null },
-    { target: 'hub', resolved: 'hub' },
+    { target: 'hub.md', resolved: 'hub.md' },
   ]);
 
   await drain();
-  expect(await edges('refs/edited')).toEqual(mirrored);
+  expect(await edges('refs/edited.md')).toEqual(mirrored);
 });
 
 test('re-resolution reads only stored raw links, never page bodies', async () => {
@@ -229,7 +233,7 @@ test('re-resolution reads only stored raw links, never page bodies', async () =>
 
   expect(
     await rows(
-      "SELECT count(*) AS resolved FROM lg_edge WHERE target = 'hub' AND target_id IS NOT NULL",
+      "SELECT count(*) AS resolved FROM lg_edge WHERE target = 'hub.md' AND target_id IS NOT NULL",
     ),
   ).toEqual([{ resolved: 300 }]);
 });
@@ -261,11 +265,14 @@ test('a pass that runs out of budget while waiting for foreground work starts no
 
 test('an edit that rewrites a quarantined page clears it from the queue without waiting for a restart', async () => {
   for (let index = 0; index < 300; index++)
-    await createPage(`refs/r-${String(index).padStart(3, '0')}`, `# Ref\n\n[[hub]]\n`);
-  const broken = await createPage('refs/broken', '# Broken\n\n[[hub]]\n');
+    await createPage(
+      storedDocumentPath(`refs/r-${String(index).padStart(3, '0')}.md`),
+      `# Ref\n\n[[hub]]\n`,
+    );
+  const broken = await createPage(storedDocumentPath('refs/broken.md'), '# Broken\n\n[[hub]]\n');
   await mirrorAll();
-  await createPage('hub', '# Hub\n');
-  await fx.db.query("UPDATE lg_doc SET links = 'not json' WHERE name = 'refs/broken'");
+  await createPage(storedDocumentPath('hub.md'), '# Hub\n');
+  await fx.db.query("UPDATE lg_doc SET links = 'not json' WHERE name = 'refs/broken.md'");
   await drain();
   for (let attempt = 2; attempt <= 8; attempt++) {
     fx.clock += 300_000;
@@ -277,18 +284,21 @@ test('an edit that rewrites a quarantined page clears it from the queue without 
   await mirrorAll();
 
   expect(await waiting()).toEqual({ pending: false, wait: null });
-  expect(await edges('refs/broken')).toEqual([{ target: 'hub', resolved: 'hub' }]);
+  expect(await edges('refs/broken.md')).toEqual([{ target: 'hub.md', resolved: 'hub.md' }]);
 });
 
 test('a page left out of the link tables for size stays left out when re-resolved and stays a link target', async () => {
-  await createPage('notes/target', '# Target\n');
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
   const lines = Array.from(
     { length: 24_000 },
     (_, index) =>
       `- The index entry number ${index} points at [[notes/entry-${index}]] for reference.`,
   );
-  await createPage('notes/big', `# Big\n\n${lines.join('\n')}\n[[notes/target]]\n`);
-  await createPage('notes/reader', '# Reader\n\nSee [[notes/big]].\n');
+  await createPage(
+    storedDocumentPath('notes/big.md'),
+    `# Big\n\n${lines.join('\n')}\n[[notes/target]]\n`,
+  );
+  await createPage(storedDocumentPath('notes/reader.md'), '# Reader\n\nSee [[notes/big]].\n');
   await mirrorAll();
   const leftOut = {
     indexed: 2,
@@ -302,27 +312,31 @@ test('a page left out of the link tables for size stays left out when re-resolve
       `SELECT l.indexed, l.title, l.links, l.deps,
               (SELECT count(*) FROM lg_edge e WHERE e.source_id = l.id) AS edges
          FROM lg_doc l WHERE l.name = ?`,
-      ['notes/moved-big'],
+      ['notes/moved-big.md'],
     );
-  expect(await edges('notes/reader')).toEqual([{ target: 'notes/big', resolved: 'notes/big' }]);
+  expect(await edges('notes/reader.md')).toEqual([
+    { target: 'notes/big.md', resolved: 'notes/big.md' },
+  ]);
 
   const renamed = await fx.storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/big',
-    to: 'notes/moved-big',
+    from: storedDocumentPath('notes/big.md'),
+    to: storedDocumentPath('notes/moved-big.md'),
     attribution,
   });
   expect(renamed.ok).toBe(true);
 
   expect(await queueState()).toEqual({ queued: 0, pendingKeys: null });
   expect(await bigRow()).toEqual([leftOut]);
-  expect(await edges('notes/reader')).toEqual([{ target: 'notes/big', resolved: null }]);
+  expect(await edges('notes/reader.md')).toEqual([{ target: 'notes/big', resolved: null }]);
 
   await fx.storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/moved-big',
-    to: 'notes/big',
+    from: storedDocumentPath('notes/moved-big.md'),
+    to: storedDocumentPath('notes/big.md'),
     attribution,
   });
-  expect(await edges('notes/reader')).toEqual([{ target: 'notes/big', resolved: 'notes/big' }]);
+  expect(await edges('notes/reader.md')).toEqual([
+    { target: 'notes/big.md', resolved: 'notes/big.md' },
+  ]);
 }, 60_000);

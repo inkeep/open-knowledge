@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
 import { Bash, InMemoryFs } from 'just-bash/browser';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -97,7 +98,10 @@ const serving = (texts: Readonly<Record<string, string>>) =>
     path === folder
       ? {
           skill: pdf,
-          files: Object.entries(texts).map(([rel, text]) => ({ path: `${folder}/${rel}`, text })),
+          files: Object.entries(texts).map(([rel, text]) => ({
+            path: storedDocumentPath(`${folder}/${rel}`),
+            text,
+          })),
         }
       : undefined,
   );
@@ -268,8 +272,8 @@ test('a rename records the hash of the stored text while the catalog still serve
   writeLock('before-rename');
   const renamedSkillMd = skillMd.replace('name: pdf', 'name: pdf-forms');
   const stored = new Map([
-    [`${folder}/SKILL`, renamedSkillMd],
-    [`${folder}/references/guide`, guide],
+    [`${folder}/SKILL.md`, renamedSkillMd],
+    [`${folder}/references/guide.md`, guide],
   ]);
   const provenance = host().forStore({
     catalog: serving({ 'SKILL.md': skillMd, 'references/guide.md': guide }),

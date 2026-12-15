@@ -44,8 +44,8 @@ async function undoAs(docName: string, session: string, steps: number | 'all'): 
 
 describe('C11 — Agent undo isolation + CC1 signal', () => {
   test('AC-P4: last-scope undo on fileX pops exactly one StackItem; fileY stack untouched', async () => {
-    const docX = `test-c11-p4-x-${crypto.randomUUID()}`;
-    const docY = `test-c11-p4-y-${crypto.randomUUID()}`;
+    const docX = `test-c11-p4-x-${crypto.randomUUID()}.md`;
+    const docY = `test-c11-p4-y-${crypto.randomUUID()}.md`;
     const agentSuffix = `p4-${crypto.randomUUID().slice(0, 8)}`;
     const sessionManager = server.sessionManager;
 
@@ -77,8 +77,8 @@ describe('C11 — Agent undo isolation + CC1 signal', () => {
   });
 
   test('AC-P5: session/file-scope undo on fileX pops entire stack; fileX reverts; fileY preserved', async () => {
-    const docX = `test-c11-p5-x-${crypto.randomUUID()}`;
-    const docY = `test-c11-p5-y-${crypto.randomUUID()}`;
+    const docX = `test-c11-p5-x-${crypto.randomUUID()}.md`;
+    const docY = `test-c11-p5-y-${crypto.randomUUID()}.md`;
     const agentSuffix = `p5-${crypto.randomUUID().slice(0, 8)}`;
     const sessionManager = server.sessionManager;
 
@@ -116,7 +116,7 @@ describe('C11 — Agent undo isolation + CC1 signal', () => {
   });
 
   test('AC-P6: session undo for A pops only A Items; B + human content survive', async () => {
-    const docZ = `test-c11-p6-z-${crypto.randomUUID()}`;
+    const docZ = `test-c11-p6-z-${crypto.randomUUID()}.md`;
     const agentA = `p6a-${crypto.randomUUID().slice(0, 8)}`;
     const agentB = `p6b-${crypto.randomUUID().slice(0, 8)}`;
     const sessionManager = server.sessionManager;
@@ -157,7 +157,7 @@ describe('C11 — Agent undo isolation + CC1 signal', () => {
       if (!broadcaster) throw new Error('cc1Broadcaster unexpectedly null');
       const spy = vi.spyOn(broadcaster, 'signal');
 
-      const docName = `test-c11-cc1-${crypto.randomUUID()}`;
+      const docName = `test-c11-cc1-${crypto.randomUUID()}.md`;
       const agentSuffix = `cc1-${crypto.randomUUID().slice(0, 8)}`;
 
       await writeAs(agentSuffix, '# CC1 test\n\ncontent\n', docName, ccServer);

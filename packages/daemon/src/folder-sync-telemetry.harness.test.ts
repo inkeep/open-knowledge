@@ -133,9 +133,9 @@ describe('folder sync metrics from a running coordinator', () => {
     const coordinator = await startSettled(prefix, time);
     const names = Array.from(
       { length: 50 },
-      (_, index) => `${prefix}-${String(index).padStart(2, '0')}`,
+      (_, index) => `${prefix}-${String(index).padStart(2, '0')}.md`,
     );
-    for (const name of names) writeFileSync(join(folder, `${name}.md`), `# ${name}\n`);
+    for (const name of names) writeFileSync(join(folder, name), `# ${name}\n`);
     await intakeIdle(coordinator, names.length);
     time.advance(1_000);
     for (const name of names)
@@ -151,7 +151,7 @@ describe('folder sync metrics from a running coordinator', () => {
     await intakeIdle(coordinator, 1);
     time.advance(1_000);
     await pollUntil(
-      () => getServerState(server, `${prefix}-single`)?.ytext.toString() === '# Single\n',
+      () => getServerState(server, `${prefix}-single.md`)?.ytext.toString() === '# Single\n',
       15_000,
     );
     await coordinator.settled;
@@ -161,7 +161,7 @@ describe('folder sync metrics from a running coordinator', () => {
     expect(grewBy(started, single, REVIEWS, { event: 'created' }).value).toBe(0);
     expect(grewBy(started, single, HOLDS_RAISED, { hold: 'bulk-review-required' }).value).toBe(0);
 
-    for (const name of names) unlinkSync(join(folder, `${name}.md`));
+    for (const name of names) unlinkSync(join(folder, name));
     await intakeIdle(coordinator, names.length);
     time.advance(1_000);
     await coordinator.settled;
@@ -184,7 +184,7 @@ describe('folder sync metrics from a running coordinator', () => {
     const reviewId = status.review.reviewId;
     expect(coordinator.reviewKeepPaused(expectation(coordinator))).toMatchObject({ ok: true });
 
-    for (const name of names) writeFileSync(join(folder, `${name}.md`), `# ${name}\n`);
+    for (const name of names) writeFileSync(join(folder, name), `# ${name}\n`);
     await intakeIdle(coordinator, names.length);
     time.advance(1_000);
     const refreshed = await coordinator.reviewRefresh(expectation(coordinator));

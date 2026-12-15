@@ -1,8 +1,8 @@
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { retryAfterMs } from '@inkeep/openknowledge-core/public-api';
 import { fileRouteOfName } from '@inkeep/openknowledge-core/route-admit';
 import {
   type CreatePageRequest,
-  type CreatePageSuccess,
   CreatePageSuccessSchema,
 } from '@inkeep/openknowledge-core/schemas/api';
 import type { MessageDescriptor } from '@lingui/core';
@@ -12,7 +12,6 @@ import { notePageCreatedHere } from '@/editor/pages-created-here';
 import { connectBrainApi } from '@/lib/brain-api-support';
 import { getBrainScopeGeneration } from '@/lib/brain-scope';
 import { brainSetupUnavailableCopy } from '@/lib/cloud-connection-copy';
-import { filePathToDocName } from '@/lib/doc-hash';
 import { emitDocumentsChanged } from '@/lib/documents-events';
 import { sendKeyedFileChange } from '@/lib/keyed-file-change';
 import { KEYED_FILE_CHANGE_TIMING } from '@/lib/keyed-file-change-timing';
@@ -56,7 +55,7 @@ type PendingPageRefusal = {
 };
 
 export type CreatePageResult =
-  | ({ ok: true; documentId?: string } & Pick<CreatePageSuccess, 'docName'>)
+  | { ok: true; path: DocumentPath; documentId?: string }
   | { ok: false; error: CreatePageError };
 
 export function pendingPageRefusal(
@@ -96,7 +95,7 @@ export function pendingPageTakenRefusal(
       message:
         '{fileName} clashes with {clashesWith}, whose name differs only by letter case or accents.',
     }),
-    { fileName: path, clashesWith: `${by}.md` },
+    { fileName: path, clashesWith: by },
   );
   return { kind: 'http', status: 409, title: messageText(message), noticeTitle: message.rich };
 }
@@ -118,7 +117,7 @@ async function createPendingBrainPage(brainId: string, path: string): Promise<Cr
       notePageCreatedHere(docName);
       noteFileCreated();
       emitDocumentsChanged(['files']);
-      return { ok: true, docName };
+      return { ok: true, path: docName };
   }
 }
 
@@ -179,7 +178,7 @@ export async function createPageRequest(
 
   if (writeOutcomeUnknown(res)) return { ok: false, error: { kind: 'unconfirmed' } };
 
-  let createdDocName: string;
+  let createdPath: DocumentPath;
   let documentId: string | undefined;
   try {
     const parsed = await parseServerResponse(res, '');
@@ -215,7 +214,7 @@ export async function createPageRequest(
       });
       return { ok: false, error: { kind: 'unconfirmed' } };
     }
-    createdDocName = success.data.docName;
+    createdPath = storedDocumentPath(success.data.docName);
     const id = success.data.documentId;
     if (typeof id === 'string' && id.length > 0) documentId = id;
     if (attempt.recovering) {
@@ -228,13 +227,13 @@ export async function createPageRequest(
       );
       if (current.id !== documentId || current.documentType !== 'markdown')
         return { ok: false, error: { kind: 'unconfirmed', committed: true, documentId } };
-      createdDocName = filePathToDocName(current.path);
+      createdPath = storedDocumentPath(current.path);
     }
     if (
       fileRouteOfName(args.path) === 'page' &&
       getBrainScopeGeneration() === createStartedInScopeGeneration
     ) {
-      notePageCreatedHere(createdDocName);
+      notePageCreatedHere(createdPath);
     }
   } catch (err) {
     console.warn('[create-page-request] response unreadable:', err);
@@ -251,5 +250,5 @@ export async function createPageRequest(
   ) {
     noteFileCreated();
   }
-  return { ok: true, docName: createdDocName, ...(documentId === undefined ? {} : { documentId }) };
+  return { ok: true, path: createdPath, ...(documentId === undefined ? {} : { documentId }) };
 }

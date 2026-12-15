@@ -44,7 +44,7 @@ const NO_UPLOADS: ReadonlySet<PathFold> = new Set();
 
 describe('which stored files the cloud replaced with a document at the same path', () => {
   const app = settled('asset-app', 'src/app.ts');
-  const document = { docName: 'src/app.ts', relPath: 'src/app.ts' };
+  const document = { relPath: 'src/app.ts' };
 
   test('a settled file whose record is gone and whose path a document holds is handed off', () => {
     expect(
@@ -52,15 +52,15 @@ describe('which stored files the cloud replaced with a document at the same path
     ).toEqual([{ settlement: app, docName: 'src/app.ts', relPath: 'src/app.ts' }]);
   });
 
-  test('a page whose path differs from its document name is handed off under its document name', () => {
+  test('a page is handed off under its path', () => {
     const readme = settled('asset-readme', 'README.md');
     expect(
       storedFilesReplacedByDocuments(
         [readme],
         NO_UPLOADS,
-        listing({ documents: [{ docName: 'README', relPath: 'README.md' }] }),
+        listing({ documents: [{ relPath: 'README.md' }] }),
       ),
-    ).toEqual([{ settlement: readme, docName: 'README', relPath: 'README.md' }]);
+    ).toEqual([{ settlement: readme, docName: 'README.md', relPath: 'README.md' }]);
   });
 
   test('nothing is handed off while the record, another record, an upload or a pending upload holds the path', () => {
@@ -92,7 +92,7 @@ describe('which stored files the cloud replaced with a document at the same path
       storedFilesReplacedByDocuments(
         [app],
         NO_UPLOADS,
-        listing({ documents: [{ docName: 'src/App.ts', relPath: 'src/App.ts' }] }),
+        listing({ documents: [{ relPath: 'src/App.ts' }] }),
       ),
     ).toEqual([]);
     expect(

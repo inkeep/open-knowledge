@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { stageFileContent } from '@inkeep/openknowledge-server';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -27,8 +29,8 @@ afterEach(async () => {
 });
 
 interface CatalogChange {
-  readonly renamedDocs?: { from: string; to: string; suffix: '.md' }[];
-  readonly deletedDocs?: string[];
+  readonly renamedDocs?: { from: DocumentPath; to: DocumentPath }[];
+  readonly deletedDocs?: DocumentPath[];
 }
 
 interface PassHooks {
@@ -37,7 +39,7 @@ interface PassHooks {
   readonly onAdmission?: (
     relPath: string,
     change: (catalog: CatalogChange) => Promise<void>,
-    edit: (name: string, text: string) => Promise<void>,
+    edit: (path: DocumentPath, text: string) => Promise<void>,
   ) => Promise<void>;
 }
 
@@ -81,8 +83,8 @@ async function folderSync(files: Readonly<Record<string, string>>, hooks: PassHo
         attribution: { actor: 'user', session: 'editor', summary: undefined },
       },
     );
-  const edit = (name: string, text: string): Promise<void> => {
-    const docId = storage.docRegistry.idForName(name);
+  const edit = (name: DocumentPath, text: string): Promise<void> => {
+    const docId = storage.docRegistry.idForPath(name);
     if (docId === undefined) throw new Error(`Missing document ${name}`);
     return storage.transactCanonical((tx) => {
       const row = tx.query<{ current_epoch: string; brain_id: string; update_bytes: Uint8Array }>(
@@ -122,7 +124,7 @@ async function folderSync(files: Readonly<Record<string, string>>, hooks: PassHo
     ...(hooks.holdPublication === undefined ? {} : { holdPublication: hooks.holdPublication }),
   });
   let drains = 0;
-  const created: string[] = [];
+  const created: DocumentPath[] = [];
   const sync = new LocalFileSync({
     db: runtime.project.db,
     storage,
@@ -145,7 +147,7 @@ async function folderSync(files: Readonly<Record<string, string>>, hooks: PassHo
     publishResident: async () => undefined,
     invalidateResident: async () => undefined,
     onNamespaceChange: (event) => {
-      if (event.kind === 'created') created.push(event.name);
+      if (event.kind === 'created') created.push(event.path);
     },
   });
   cleanups.push(() => sync.close());
@@ -172,11 +174,13 @@ test('a file the pass read before the store moved a page onto its path and delet
       onAdmission: async (relPath, change) => {
         if (relPath !== 'f/new.md' || deleted) return;
         deleted = true;
-        await change({ deletedDocs: ['f/new'] });
+        await change({ deletedDocs: [storedDocumentPath('f/new.md')] });
       },
     },
   );
-  await f.change({ renamedDocs: [{ from: 'f/old', to: 'f/new', suffix: '.md' }] });
+  await f.change({
+    renamedDocs: [{ from: storedDocumentPath('f/old.md'), to: storedDocumentPath('f/new.md') }],
+  });
 
   const pass = await f.sync.reconcile();
 
@@ -185,15 +189,17 @@ test('a file the pass read before the store moved a page onto its path and delet
   expect(pass.accepted).toBe(0);
   expect(pass.namespaceChanges).not.toContain('f/new.md');
   expect(f.created).toEqual([]);
-  expect(f.registry.idForName('f/new')).toBeUndefined();
-  expect(f.registry.idForName('f/old')).toBeUndefined();
+  expect(f.registry.idForPath(storedDocumentPath('f/new.md'))).toBeUndefined();
+  expect(f.registry.idForPath(storedDocumentPath('f/old.md'))).toBeUndefined();
 });
 
 test('a deleted page whose own file moved before its removal was written does not come back as a page', async () => {
   const f = await folderSync({ 'f/old.md': '# Old\n' });
-  await f.change({ renamedDocs: [{ from: 'f/old', to: 'f/new', suffix: '.md' }] });
+  await f.change({
+    renamedDocs: [{ from: storedDocumentPath('f/old.md'), to: storedDocumentPath('f/new.md') }],
+  });
   renameSync(join(f.content, 'f', 'old.md'), join(f.content, 'f', 'new.md'));
-  await f.change({ deletedDocs: ['f/new'] });
+  await f.change({ deletedDocs: [storedDocumentPath('f/new.md')] });
 
   const pass = await f.sync.reconcile();
 
@@ -201,14 +207,14 @@ test('a deleted page whose own file moved before its removal was written does no
   expect(pass.accepted).toBe(0);
   expect(pass.namespaceChanges).toEqual([]);
   expect(f.created).toEqual([]);
-  expect(f.registry.idForName('f/new')).toBeUndefined();
+  expect(f.registry.idForPath(storedDocumentPath('f/new.md'))).toBeUndefined();
 
   const next = await f.sync.reconcile();
 
   expect(next.claimed).toBeUndefined();
   expect(next.accepted).toBe(0);
   expect(f.created).toEqual([]);
-  expect(f.registry.idForName('f/new')).toBeUndefined();
+  expect(f.registry.idForPath(storedDocumentPath('f/new.md'))).toBeUndefined();
   expect(existsSync(join(f.content, 'f', 'new.md'))).toBe(false);
 });
 
@@ -220,12 +226,16 @@ test('a file the pass read before the store moved its page again does not become
       onAdmission: async (relPath, change) => {
         if (relPath !== 'f/b.md' || moved) return;
         moved = true;
-        await change({ renamedDocs: [{ from: 'f/b', to: 'f/c', suffix: '.md' }] });
+        await change({
+          renamedDocs: [{ from: storedDocumentPath('f/b.md'), to: storedDocumentPath('f/c.md') }],
+        });
       },
     },
   );
-  const page = f.registry.idForName('f/a');
-  await f.change({ renamedDocs: [{ from: 'f/a', to: 'f/b', suffix: '.md' }] });
+  const page = f.registry.idForPath(storedDocumentPath('f/a.md'));
+  await f.change({
+    renamedDocs: [{ from: storedDocumentPath('f/a.md'), to: storedDocumentPath('f/b.md') }],
+  });
   renameSync(join(f.content, 'f', 'a.md'), join(f.content, 'f', 'b.md'));
 
   const pass = await f.sync.reconcile();
@@ -235,15 +245,15 @@ test('a file the pass read before the store moved its page again does not become
   expect(pass.accepted).toBe(0);
   expect(pass.namespaceChanges).toEqual([]);
   expect(f.created).toEqual([]);
-  expect(f.registry.idForName('f/b')).toBeUndefined();
-  expect(f.registry.idForName('f/c')).toBe(page);
+  expect(f.registry.idForPath(storedDocumentPath('f/b.md'))).toBeUndefined();
+  expect(f.registry.idForPath(storedDocumentPath('f/c.md'))).toBe(page);
 
   const next = await f.sync.reconcile();
 
   expect(next.claimed).toBeUndefined();
   expect(f.created).toEqual([]);
-  expect(f.registry.idForName('f/b')).toBeUndefined();
-  expect(f.registry.idForName('f/c')).toBe(page);
+  expect(f.registry.idForPath(storedDocumentPath('f/b.md'))).toBeUndefined();
+  expect(f.registry.idForPath(storedDocumentPath('f/c.md'))).toBe(page);
   expect(existsSync(join(f.content, 'f', 'b.md'))).toBe(false);
   expect(existsSync(join(f.content, 'f', 'c.md'))).toBe(true);
 });
@@ -258,12 +268,16 @@ test('a file the pass read before the store moved its page again, while the page
       onAdmission: async (relPath, change) => {
         if (relPath !== 'f/b.md' || moved) return;
         moved = true;
-        await change({ renamedDocs: [{ from: 'f/b', to: 'f/c', suffix: '.md' }] });
+        await change({
+          renamedDocs: [{ from: storedDocumentPath('f/b.md'), to: storedDocumentPath('f/c.md') }],
+        });
       },
     },
   );
-  const page = f.registry.idForName('f/a');
-  await f.change({ renamedDocs: [{ from: 'f/a', to: 'f/b', suffix: '.md' }] });
+  const page = f.registry.idForPath(storedDocumentPath('f/a.md'));
+  await f.change({
+    renamedDocs: [{ from: storedDocumentPath('f/a.md'), to: storedDocumentPath('f/b.md') }],
+  });
   renameSync(join(f.content, 'f', 'a.md'), join(f.content, 'f', 'b.md'));
 
   const held = await f.sync.reconcile();
@@ -275,8 +289,8 @@ test('a file the pass read before the store moved its page again, while the page
     moved,
     claimed: held.claimed,
     conflicts: [...held.conflicts, ...released.conflicts, ...next.conflicts],
-    b: f.registry.idForName('f/b'),
-    c: f.registry.idForName('f/c'),
+    b: f.registry.idForPath(storedDocumentPath('f/b.md')),
+    c: f.registry.idForPath(storedDocumentPath('f/c.md')),
     files: readdirSync(join(f.content, 'f')).sort(),
     text: readFileSync(join(f.content, 'f', 'c.md'), 'utf8'),
   }).toEqual({
@@ -298,21 +312,23 @@ test('a content edit during the wait leaves the file of a page renamed elsewhere
       onAdmission: async (relPath, _change, edit) => {
         if (relPath !== 'f/moved.md' || edited) return;
         edited = true;
-        await edit('f/renamed', '# A edited in the app\n');
+        await edit(storedDocumentPath('f/renamed.md'), '# A edited in the app\n');
       },
     },
   );
-  const page = f.registry.idForName('f/a');
-  await f.change({ renamedDocs: [{ from: 'f/a', to: 'f/renamed', suffix: '.md' }] });
+  const page = f.registry.idForPath(storedDocumentPath('f/a.md'));
+  await f.change({
+    renamedDocs: [{ from: storedDocumentPath('f/a.md'), to: storedDocumentPath('f/renamed.md') }],
+  });
   renameSync(join(f.content, 'f', 'a.md'), join(f.content, 'f', 'moved.md'));
 
   const pass = await f.sync.reconcile();
 
   expect(edited).toBe(true);
   expect(pass.claimed).toBeUndefined();
-  expect(f.created).toEqual(['f/moved']);
-  expect(f.registry.idForName('f/renamed')).toBe(page);
-  const moved = f.registry.idForName('f/moved');
+  expect(f.created).toEqual(['f/moved.md']);
+  expect(f.registry.idForPath(storedDocumentPath('f/renamed.md'))).toBe(page);
+  const moved = f.registry.idForPath(storedDocumentPath('f/moved.md'));
   expect(moved).toBeDefined();
   expect(moved).not.toBe(page);
 });
@@ -332,12 +348,14 @@ test('a claimed file waits for the next trigger instead of starting another pass
       onAdmission: async (relPath, change) => {
         if (relPath !== 'f/new.md' || deleted) return;
         deleted = true;
-        await change({ deletedDocs: ['f/new'] });
+        await change({ deletedDocs: [storedDocumentPath('f/new.md')] });
       },
     },
   );
   await f.sync.start(() => undefined, { safetyFloorMs: 600_000 });
-  await f.change({ renamedDocs: [{ from: 'f/old', to: 'f/new', suffix: '.md' }] });
+  await f.change({
+    renamedDocs: [{ from: storedDocumentPath('f/old.md'), to: storedDocumentPath('f/new.md') }],
+  });
   armed = true;
 
   const pass = await f.sync.reconcile();
@@ -350,37 +368,39 @@ test('a claimed file waits for the next trigger instead of starting another pass
 
 test('a file written at the path of a page deleted before the pass becomes a page', async () => {
   const f = await folderSync({ 'f/new.md': '# First\n' });
-  const first = f.registry.idForName('f/new');
-  await f.change({ deletedDocs: ['f/new'] });
+  const first = f.registry.idForPath(storedDocumentPath('f/new.md'));
+  await f.change({ deletedDocs: [storedDocumentPath('f/new.md')] });
   await f.sync.reconcile();
   expect(existsSync(join(f.content, 'f', 'new.md'))).toBe(false);
 
   writeFileSync(join(f.content, 'f', 'new.md'), '# Again\n');
   const pass = await f.sync.reconcile();
 
-  const again = f.registry.idForName('f/new');
+  const again = f.registry.idForPath(storedDocumentPath('f/new.md'));
   expect(again).toBeDefined();
   expect(again).not.toBe(first);
   expect(pass.claimed).toBeUndefined();
   expect(pass.accepted).toBe(1);
-  expect(f.created).toEqual(['f/new']);
+  expect(f.created).toEqual(['f/new.md']);
 });
 
 test('a file written with the old bytes at the path of a page renamed and deleted before the pass stays a page', async () => {
   const f = await folderSync({ 'f/a.md': '# A\n' });
-  const first = f.registry.idForName('f/a');
-  await f.change({ renamedDocs: [{ from: 'f/a', to: 'f/b', suffix: '.md' }] });
-  await f.change({ deletedDocs: ['f/b'] });
+  const first = f.registry.idForPath(storedDocumentPath('f/a.md'));
+  await f.change({
+    renamedDocs: [{ from: storedDocumentPath('f/a.md'), to: storedDocumentPath('f/b.md') }],
+  });
+  await f.change({ deletedDocs: [storedDocumentPath('f/b.md')] });
   writeFileSync(join(f.content, 'f', 'b.md'), '# A\n');
 
   await f.sync.reconcile();
   await f.sync.reconcile();
 
-  const kept = f.registry.idForName('f/b');
+  const kept = f.registry.idForPath(storedDocumentPath('f/b.md'));
   expect(kept).toBeDefined();
   expect(kept).not.toBe(first);
-  expect(f.created).toEqual(['f/b']);
-  expect(f.registry.idForName('f/a')).toBeUndefined();
+  expect(f.created).toEqual(['f/b.md']);
+  expect(f.registry.idForPath(storedDocumentPath('f/a.md'))).toBeUndefined();
   expect(readFileSync(join(f.content, 'f', 'b.md'), 'utf8')).toBe('# A\n');
   expect(existsSync(join(f.content, 'f', 'a.md'))).toBe(false);
 });

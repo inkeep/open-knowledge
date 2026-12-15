@@ -19,11 +19,10 @@ type PageOutcome = 'created' | 'settled' | 'pending';
 async function createPageOnServer(
   accountId: string,
   brainId: string,
-  docName: string,
+  path: string,
   scope: BrainRequestScope,
   verifyOnly = false,
 ): Promise<PageOutcome> {
-  const path = `${docName}.md`;
   const attempt = preparePendingBrainWrite(accountId, brainId, path, verifyOnly);
   const result =
     attempt !== undefined && attempt.status !== 'verify'
@@ -49,7 +48,7 @@ async function createPageOnServer(
   }
   if (scope.signal.aborted) return 'pending';
   if (result?.ok) {
-    notePageCreateSettled(docName);
+    notePageCreateSettled(path);
     return 'created';
   }
   const committed = failure?.kind === 'committed' && attempt?.status === 'new';
@@ -64,33 +63,33 @@ async function createPageOnServer(
       if (scope.signal.aborted) return 'pending';
       const matches = documentId === undefined ? current.path === path : current.id === documentId;
       if (matches && current.documentType === 'markdown') {
-        notePageCreateSettled(docName);
+        notePageCreateSettled(path);
         return documentId === undefined ? 'settled' : 'created';
       }
     } catch (error) {
       if (scope.signal.aborted) return 'pending';
       console.warn('[pending-brain] could not verify the page made during setup', {
         brainId,
-        docName,
+        path,
         error,
       });
     }
   }
   console.warn('[pending-brain] a page made during setup was not created on the server', {
     brainId,
-    docName,
+    path,
     error: result?.error,
   });
-  notePageCreateRefused(docName, async () => {
+  notePageCreateRefused(path, async () => {
     const outcome = await createPageOnServer(
       accountId,
       brainId,
-      docName,
+      path,
       scope,
       verifyOnly || committed,
     );
     if (outcome === 'created' || outcome === 'settled')
-      markPendingBrainSynced(accountId, brainId, [docName]);
+      markPendingBrainSynced(accountId, brainId, [path]);
     return outcome === 'created';
   });
   return 'pending';

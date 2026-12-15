@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   earlierSpelledFolderSyncOperationKind,
   type FolderSyncOperation,
@@ -12,7 +13,6 @@ import {
   recordBrainActionAuthority,
   withFolderSyncOperationBookkeeping,
 } from '../brain-action-authority.ts';
-import type { DocumentKindFacts } from '../cc1-broadcast.ts';
 import type {
   ConditionalDocumentsRequest,
   ConditionalDocumentsResult,
@@ -36,7 +36,6 @@ import {
 import type {
   AgentWriteAttribution,
   CollaborationPersistence,
-  DocName,
   DocRegistry,
   ExecCatalogPlan,
   ExecCatalogRequest,
@@ -96,8 +95,7 @@ interface FolderSyncExecuteRequest {
 }
 
 interface FolderSyncRegistry {
-  idForName: DocRegistry['idForName'];
-  nameForId: DocRegistry['nameForId'];
+  idForPath: DocRegistry['idForPath'];
   pathForId: DocRegistry['pathForId'];
   resolvePath: DocRegistry['resolvePath'];
   checkSymlinkTarget?: DocRegistry['checkSymlinkTarget'];
@@ -119,7 +117,6 @@ type FolderSyncConditionalDocuments = <T>(
 ) => Promise<ConditionalDocumentsResult<T>>;
 
 export interface FolderSyncHost {
-  readonly docExtensions: DocumentKindFacts;
   readonly projectId: string;
   readonly store: FolderSyncStore;
   readonly registry: FolderSyncRegistry;
@@ -128,12 +125,12 @@ export interface FolderSyncHost {
   readonly settle: (
     settlement: ExecCommitSettlement,
   ) => Promise<readonly LifecycleCleanupFailure[]>;
-  readonly residentName: (docId: string) => DocName | undefined;
-  readonly unloadResident: (name: DocName) => Promise<void>;
+  readonly residentName: (docId: string) => DocumentPath | undefined;
+  readonly unloadResident: (name: DocumentPath) => Promise<void>;
   readonly settleReceivedEdits: SettleReceivedEdits;
   readonly renameReferences?: (mapping: {
-    readonly from: DocName;
-    readonly to: DocName;
+    readonly from: DocumentPath;
+    readonly to: DocumentPath;
   }) => Promise<RenameReferencePreview>;
   readonly assetRenameReferences?: (mapping: {
     readonly fromPath: string;

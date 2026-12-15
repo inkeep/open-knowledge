@@ -23,9 +23,8 @@ async function clearVisibleContentEntries(baseURL: string, contentDir: string): 
       await deletePathIfExists(baseURL, 'folder', entry.name);
       continue;
     }
-    const docPath = entry.name.replace(/\.(md|mdx)$/i, '');
-    if (docPath !== entry.name) {
-      await deletePathIfExists(baseURL, 'file', docPath);
+    if (/\.mdx?$/i.test(entry.name)) {
+      await deletePathIfExists(baseURL, 'file', entry.name);
     }
   }
 }
@@ -397,7 +396,7 @@ test('a background deletion of the focused row leaves keyboard focus inside the 
   await fileRow(page, 'nested-doc.md').focus();
   await expect.poll(() => focusedRowLabel(page)).toBe('nested-doc.md');
 
-  await deletePathIfExists(workerServer.baseURL, 'file', 'sidebar-folder/nested-doc');
+  await deletePathIfExists(workerServer.baseURL, 'file', 'sidebar-folder/nested-doc.md');
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'detached', timeout: 15_000 });
 
   await expect.poll(() => focusIsInsideFileTree(page, 'sidebar-folder/')).toBe(true);

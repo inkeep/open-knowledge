@@ -154,7 +154,7 @@ describe('rm and mv of a link act on the link', () => {
     expect(run).toMatchObject({ exitCode: 0, stdout: 'y\n' });
     expect(linkChanges(run)).toEqual(NONE);
     expect(run.changes?.catalog).toMatchObject({
-      deletedDocs: [{ name: '.agents/skills/x/SKILL', path: '.agents/skills/x/SKILL.md' }],
+      deletedDocs: [{ path: '.agents/skills/x/SKILL.md' }],
       deletedFolders: ['.agents/skills/x'],
     });
   });

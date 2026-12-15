@@ -1,5 +1,7 @@
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { loadRemovedDocsJournal } from '@inkeep/openknowledge-server';
 import { waitWithinTestBudget } from '@inkeep/openknowledge-server/testing';
@@ -120,8 +122,8 @@ test('the attachments of a folder removed outside the app make no trash entry an
   );
 });
 
-async function pageSubject(rig: FolderHostRig, name: string): Promise<ErasedSubject> {
-  const docId = rig.host.localBrain.storage.docRegistry.idForName(name);
+async function pageSubject(rig: FolderHostRig, name: DocumentPath): Promise<ErasedSubject> {
+  const docId = rig.host.localBrain.storage.docRegistry.idForPath(name);
   if (docId === undefined) throw new Error(`no live page ${name}`);
   const subject = await erasedPage(rig.host.localBrain.project.db, docId);
   return subject.kind === 'doc' ? { ...subject, names: [name] } : subject;
@@ -137,9 +139,12 @@ test.each(['SKILL.md', 'skill.md'])(
       'tidy/steps.md': '# Steps\n',
       'kept.md': '# Kept\n',
     });
-    const manifestPage = `tidy/${manifest.replace(/\.md$/, '')}`;
+    const manifestPage = storedDocumentPath(`tidy/${manifest}`);
     const registry = rig.host.localBrain.storage.docRegistry;
-    const ids = [registry.idForName(manifestPage), registry.idForName('tidy/steps')];
+    const ids = [
+      registry.idForPath(manifestPage),
+      registry.idForPath(storedDocumentPath('tidy/steps.md')),
+    ];
     expect(ids.every((id) => id !== undefined)).toBe(true);
 
     await removeOutsideTheApp(rig, 'tidy');
@@ -157,14 +162,17 @@ test.each(['SKILL.md', 'skill.md'])(
       status: 200,
       body: { restoredPath: 'tidy' },
     });
-    expect([registry.idForName(manifestPage), registry.idForName('tidy/steps')]).toEqual(ids);
+    expect([
+      registry.idForPath(manifestPage),
+      registry.idForPath(storedDocumentPath('tidy/steps.md')),
+    ]).toEqual(ids);
     expect(await trashed(rig)).toEqual([]);
   },
 );
 
 test('a text file giving way to a page of its name makes no trash entry and its old page is erased', async () => {
   const rig = await boot({ README: 'plain words\n', 'kept.md': '# Kept\n' });
-  const text = await pageSubject(rig, 'README');
+  const text = await pageSubject(rig, storedDocumentPath('README'));
 
   const created = await fetch(`${rig.host.url}/api/create-page`, {
     method: 'POST',
@@ -188,13 +196,16 @@ async function rewrite(rig: FolderHostRig, docName: string, content: string): Pr
   await rig.host.localBrain.files.reconcile();
 }
 
-async function pagesById(rig: FolderHostRig, names: readonly string[]) {
+async function pagesById(rig: FolderHostRig, paths: readonly string[]) {
   const registry = rig.host.localBrain.storage.docRegistry;
   return Object.fromEntries(
     await Promise.all(
-      names.map(async (name) => [
-        name,
-        { id: registry.idForName(name), history: await documentHistory(rig.host, `${name}.md`) },
+      paths.map(async (path) => [
+        path,
+        {
+          id: registry.idForPath(storedDocumentPath(path)),
+          history: await documentHistory(rig.host, path),
+        },
       ]),
     ),
   );
@@ -231,8 +242,8 @@ test('a folder removed outside the app in one pass is one entry that restores th
   });
   const imported = await newestVersion(rig.host, 'trip/notes.md');
   await rewrite(rig, 'trip/notes', '# Notes v2\n\n![Map](map.png)\n');
-  const before = await pagesById(rig, ['trip/notes', 'trip/days/one']);
-  expect(before['trip/notes'].history.versions[0]?.version).not.toBe(imported);
+  const before = await pagesById(rig, ['trip/notes.md', 'trip/days/one.md']);
+  expect(before['trip/notes.md'].history.versions[0]?.version).not.toBe(imported);
   const obligationsBefore = await obligationCount(rig);
 
   await removeOutsideTheApp(rig, 'trip');
@@ -245,7 +256,7 @@ test('a folder removed outside the app in one pass is one entry that restores th
     body: { restoredPath: 'trip' },
   });
   expect(await rig.host.settleProjection(10_000)).toBe(true);
-  expect(await pagesById(rig, ['trip/notes', 'trip/days/one'])).toEqual(before);
+  expect(await pagesById(rig, ['trip/notes.md', 'trip/days/one.md'])).toEqual(before);
   expect(await onDisk(join(rig.folder, 'trip/notes.md'))).toBe('# Notes v2\n\n![Map](map.png)\n');
   expect(await onDisk(join(rig.folder, 'trip/days/one.md'))).toBe('# Day one\n');
   expect(await trashed(rig)).toEqual([]);
@@ -253,7 +264,7 @@ test('a folder removed outside the app in one pass is one entry that restores th
 
 test('pages removed in an earlier pass than their folder stay entries of their own and still restore into it', async () => {
   const rig = await boot({ 'trip/notes.md': '# Notes\n', 'trip/plan.md': '# Plan\n' });
-  const before = await pagesById(rig, ['trip/notes', 'trip/plan']);
+  const before = await pagesById(rig, ['trip/notes.md', 'trip/plan.md']);
 
   await removeOutsideTheApp(rig, 'trip/notes.md');
   await removeOutsideTheApp(rig, 'trip');
@@ -269,7 +280,7 @@ test('pages removed in an earlier pass than their folder stay entries of their o
     body: { restoredPath: 'trip/notes.md' },
   });
   expect(await rig.host.settleProjection(10_000)).toBe(true);
-  expect(await pagesById(rig, ['trip/notes', 'trip/plan'])).toEqual(before);
+  expect(await pagesById(rig, ['trip/notes.md', 'trip/plan.md'])).toEqual(before);
   expect(await onDisk(join(rig.folder, 'trip/notes.md'))).toBe('# Notes\n');
   expect(await trashed(rig)).toEqual([]);
 });
@@ -294,8 +305,8 @@ test.each([
       'kept.md': '# Kept\n',
     });
     await rewrite(rig, 'notes/alpha', '# Alpha\n\nThe quick brown fox jumps.\n');
-    const before = await pagesById(rig, ['notes/alpha']);
-    const docId = before['notes/alpha'].id;
+    const before = await pagesById(rig, ['notes/alpha.md']);
+    const docId = before['notes/alpha.md'].id;
     if (docId === undefined) throw new Error('no page notes/alpha');
     const comments = createPublicApiClient({
       connection: { connectionType: 'cli' },
@@ -320,7 +331,7 @@ test.each([
       body: { restoredPath: 'notes/alpha.md' },
     });
     expect(await rig.host.settleProjection(10_000)).toBe(true);
-    expect(await pagesById(rig, ['notes/alpha'])).toEqual(before);
+    expect(await pagesById(rig, ['notes/alpha.md'])).toEqual(before);
     expect(await onDisk(join(rig.folder, 'notes/alpha.md'))).toBe(
       '# Alpha\n\nThe quick brown fox jumps.\n',
     );
@@ -333,21 +344,23 @@ test.each([
 
 test('a file put back at the path of a page removed outside the app is a new page, and the old page restores beside it as -1', async () => {
   const rig = await boot({ 'plan.md': '# Plan\n\nOld words.\n' });
-  const before = await pagesById(rig, ['plan']);
+  const before = await pagesById(rig, ['plan.md']);
 
   await removeOutsideTheApp(rig, 'plan.md');
   await rig.write('plan.md', '# Plan\n\nOld words.\n');
   await rig.host.localBrain.files.reconcile();
 
-  const returned = rig.host.localBrain.storage.docRegistry.idForName('plan');
+  const returned = rig.host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('plan.md'));
   expect(returned).toEqual(expect.any(String));
-  expect(returned).not.toBe(before.plan.id);
+  expect(returned).not.toBe(before['plan.md'].id);
   expect(await restore(rig, await entryIdOf(rig, 'document:plan.md'))).toMatchObject({
     status: 200,
     body: { restoredPath: 'plan-1.md' },
   });
   expect(await rig.host.settleProjection(10_000)).toBe(true);
-  expect(await pagesById(rig, ['plan-1'])).toEqual({ 'plan-1': before.plan });
-  expect(rig.host.localBrain.storage.docRegistry.idForName('plan')).toBe(returned);
+  expect(await pagesById(rig, ['plan-1.md'])).toEqual({ 'plan-1.md': before['plan.md'] });
+  expect(rig.host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('plan.md'))).toBe(
+    returned,
+  );
   expect(await onDisk(join(rig.folder, 'plan-1.md'))).toBe('# Plan\n\nOld words.\n');
 });

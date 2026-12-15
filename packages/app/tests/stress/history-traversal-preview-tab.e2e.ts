@@ -94,10 +94,10 @@ async function seedThreeDocs(
 ): Promise<{ names: [string, string, string]; storageKey: string }> {
   const storageKey = await browserTabSessionStorageKey(baseURL);
   const id = randomUUID().slice(0, 8);
-  const names: [string, string, string] = [`hist-a-${id}`, `hist-b-${id}`, `hist-c-${id}`];
+  const names: [string, string, string] = [`hist-a-${id}.md`, `hist-b-${id}.md`, `hist-c-${id}.md`];
   await api.seedDocs(names.map((name) => ({ name, markdown: `# ${name}\n\nSeed body.\n` })));
   await page.goto('/');
-  for (const label of [...REQUIRED_FIXTURE_ENTRY_NAMES, ...names.map((name) => `${name}.md`)]) {
+  for (const label of [...REQUIRED_FIXTURE_ENTRY_NAMES, ...names]) {
     await expect(sidebarTreeItem(page, label)).toBeVisible();
   }
   return { names, storageKey };
@@ -114,30 +114,30 @@ test.describe('history traversal and the preview tab slot', () => {
       storageKey,
     } = await seedThreeDocs(api, page, workerServer.baseURL);
 
-    await sidebarTreeItem(page, `${a}.md`).click();
+    await sidebarTreeItem(page, a).click();
     await expectOpenTabs(page, [a], storageKey);
-    await sidebarTreeItem(page, `${b}.md`).click();
+    await sidebarTreeItem(page, b).click();
     await expectOpenTabs(page, [b], storageKey);
-    await sidebarTreeItem(page, `${c}.md`).click();
+    await sidebarTreeItem(page, c).click();
     await expectOpenTabs(page, [c], storageKey);
-    await expectPreviewTab(editorTab(page, `${c}.md`), true);
+    await expectPreviewTab(editorTab(page, c), true);
 
     await page.goBack();
-    await expectHash(page, `#/${b}.md`);
+    await expectHash(page, `#/${b}`);
     await expectOpenTabs(page, [b], storageKey);
-    await expectPreviewTab(editorTab(page, `${b}.md`), true);
-    await expect(editorTab(page, `${c}.md`)).toHaveCount(0);
+    await expectPreviewTab(editorTab(page, b), true);
+    await expect(editorTab(page, c)).toHaveCount(0);
 
     await page.goBack();
-    await expectHash(page, `#/${a}.md`);
+    await expectHash(page, `#/${a}`);
     await expectOpenTabs(page, [a], storageKey);
-    await expectPreviewTab(editorTab(page, `${a}.md`), true);
-    await expect(editorTab(page, `${b}.md`)).toHaveCount(0);
+    await expectPreviewTab(editorTab(page, a), true);
+    await expect(editorTab(page, b)).toHaveCount(0);
 
     await page.goForward();
-    await expectHash(page, `#/${b}.md`);
+    await expectHash(page, `#/${b}`);
     await expectOpenTabs(page, [b], storageKey);
-    await expectPreviewTab(editorTab(page, `${b}.md`), true);
+    await expectPreviewTab(editorTab(page, b), true);
   });
 
   test('back to a previewed doc remains preview when the hash handler is re-entered', async ({
@@ -151,13 +151,13 @@ test.describe('history traversal and the preview tab slot', () => {
       storageKey,
     } = await seedThreeDocs(api, page, workerServer.baseURL);
 
-    await sidebarTreeItem(page, `${a}.md`).click();
+    await sidebarTreeItem(page, a).click();
     await expectOpenTabs(page, [a], storageKey);
-    await sidebarTreeItem(page, `${b}.md`).click();
+    await sidebarTreeItem(page, b).click();
     await expectOpenTabs(page, [b], storageKey);
-    await sidebarTreeItem(page, `${c}.md`).click();
+    await sidebarTreeItem(page, c).click();
     await expectOpenTabs(page, [c], storageKey);
-    await expectPreviewTab(editorTab(page, `${c}.md`), true);
+    await expectPreviewTab(editorTab(page, c), true);
 
     await armHashChangeReentry(page);
     await page.goBack();
@@ -166,9 +166,9 @@ test.describe('history traversal and the preview tab slot', () => {
         message: 'the armed hashchange was not delivered twice to its listeners',
       })
       .toBeGreaterThan(0);
-    await expectHash(page, `#/${b}.md`);
+    await expectHash(page, `#/${b}`);
     await expectOpenTabs(page, [b], storageKey);
-    await expectPreviewTab(editorTab(page, `${b}.md`), true);
-    await expect(editorTab(page, `${c}.md`)).toHaveCount(0);
+    await expectPreviewTab(editorTab(page, b), true);
+    await expect(editorTab(page, c)).toHaveCount(0);
   });
 });

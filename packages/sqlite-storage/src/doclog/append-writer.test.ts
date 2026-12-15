@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { appendLogUpdate } from './append.ts';
 import {
@@ -13,7 +14,7 @@ let doc: SealDoc;
 
 beforeEach(async () => {
   fixture = await openSealFixture();
-  doc = await createSealDoc(fixture, 'writer');
+  doc = await createSealDoc(fixture, storedDocumentPath('writer.md'));
 });
 
 afterEach(() => {

@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import {
   forgetNativeSubscriptions,
@@ -50,7 +52,9 @@ test.each([
       invalidateResident: async () => undefined,
       onError: (error) => errors.push(error),
     });
-    expect(await runtime.storage.collaborationPersistence.readStoredHead('note')).toMatchObject({
+    expect(
+      await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath('note.md')),
+    ).toMatchObject({
       ok: true,
       content: '# Before\n',
     });
@@ -72,7 +76,9 @@ test.each([
       clock.advance(0);
       const deadline = performance.now() + 10_000;
       for (;;) {
-        const head = await active.storage.collaborationPersistence.readStoredHead('note');
+        const head = await active.storage.collaborationPersistence.readStoredHead(
+          storedDocumentPath('note.md'),
+        );
         if (head.ok && head.content === '# After notice\n') break;
         if (performance.now() > deadline)
           throw new Error('timed out waiting for the pass after the new subscription');
@@ -80,7 +86,9 @@ test.each([
       }
     }
     await runtime.files.close();
-    expect(await runtime.storage.collaborationPersistence.readStoredHead('note')).toMatchObject({
+    expect(
+      await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath('note.md')),
+    ).toMatchObject({
       ok: true,
       content: unchanged ? '# Before\n' : '# After notice\n',
     });
@@ -129,7 +137,7 @@ test.each(['ordinary', 'rescan'] as const)(
       });
       await runtime.files.close();
       forgetNativeSubscriptions();
-      const firstId = runtime.storage.docRegistry.idForName('a');
+      const firstId = runtime.storage.docRegistry.idForPath(storedDocumentPath('a.md'));
       expect(firstId).toBeDefined();
       files = new LocalFileSync({
         db: runtime.project.db,
@@ -163,11 +171,15 @@ test.each(['ordinary', 'rescan'] as const)(
       );
       release.resolve();
       await files.close();
-      expect(await runtime.storage.collaborationPersistence.readStoredHead('a')).toMatchObject({
+      expect(
+        await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath('a.md')),
+      ).toMatchObject({
         ok: true,
         content: '# After first\n',
       });
-      expect(await runtime.storage.collaborationPersistence.readStoredHead('z')).toMatchObject({
+      expect(
+        await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath('z.md')),
+      ).toMatchObject({
         ok: true,
         content: '# After late notification\n',
       });
@@ -191,7 +203,7 @@ const attribution = { actor: 'user', session: 'editor', summary: undefined };
 
 async function openDroppedEventsRuntime(
   file: string,
-  onInvalidate: (name: string) => Promise<void> = async () => undefined,
+  onInvalidate: (path: DocumentPath) => Promise<void> = async () => undefined,
 ) {
   forgetNativeSubscriptions();
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-local-dropped-')));
@@ -222,17 +234,19 @@ async function openDroppedEventsRuntime(
 
 test('a deletion seen only through a rescan notice removes the page', async () => {
   const { runtime, folder, errors } = await openDroppedEventsRuntime('note.md');
-  const original = runtime.storage.docRegistry.idForName('note');
+  const original = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
   expect(original).toBeDefined();
   await rm(join(folder, 'note.md'));
-  expect(runtime.storage.docRegistry.idForName('note')).toBe(original);
+  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBe(original);
 
   await nativeSubscriptionOn(folder).deliver([], RESCAN);
   await runtime.files.close();
 
   expect({
-    identity: runtime.storage.docRegistry.idForName('note'),
-    head: (await runtime.storage.collaborationPersistence.readStoredHead('note')).ok,
+    identity: runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md')),
+    head: (
+      await runtime.storage.collaborationPersistence.readStoredHead(storedDocumentPath('note.md'))
+    ).ok,
     errors,
   }).toEqual({ identity: undefined, head: false, errors: [] });
 });
@@ -241,12 +255,15 @@ test('a page recreated in the app while a rescan notice removes the deleted page
   let recreate = false;
   let recreated: unknown;
   const opened = await openDroppedEventsRuntime('note.md', async (name) => {
-    if (name !== 'note' || !recreate) return;
+    if (name !== 'note.md' || !recreate) return;
     recreate = false;
-    recreated = await opened.runtime.storage.docRegistry.create('note', '.md', attribution);
+    recreated = await opened.runtime.storage.docRegistry.create(
+      storedDocumentPath('note.md'),
+      attribution,
+    );
   });
   const { runtime, folder, errors } = opened;
-  const original = runtime.storage.docRegistry.idForName('note');
+  const original = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
   await rm(join(folder, 'note.md'));
   recreate = true;
 
@@ -254,12 +271,14 @@ test('a page recreated in the app while a rescan notice removes the deleted page
   await runtime.files.reconcile();
   await runtime.files.close();
 
-  const replacement = runtime.storage.docRegistry.idForName('note');
+  const replacement = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
   expect(recreated).toMatchObject({ ok: true });
   expect(replacement).toBeDefined();
   expect(replacement).not.toBe(original);
   expect({
-    head: await runtime.storage.collaborationPersistence.readStoredHead('note'),
+    head: await runtime.storage.collaborationPersistence.readStoredHead(
+      storedDocumentPath('note.md'),
+    ),
     disk: await readFile(join(folder, 'note.md'), 'utf8'),
     errors,
   }).toEqual({

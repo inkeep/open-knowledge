@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CreatePageResult } from './create-page-request';
 import { createKeyStillRemembered, createNewPage, type NewPageCreateHost } from './new-page-create';
@@ -37,8 +38,8 @@ const FULL: CreatePageResult = {
   error: { kind: 'http', status: 507, outOfStorage: true },
 };
 
-function created(docName: string): CreatePageResult {
-  return { ok: true, docName, documentId: 'created-document' };
+function created(path: string): CreatePageResult {
+  return { ok: true, path: storedDocumentPath(path), documentId: 'created-document' };
 }
 
 function host(
@@ -71,7 +72,7 @@ function host(
         if (answer === undefined) throw new Error(`no answer left for ${docName}`);
         return answer;
       },
-      freeName: () => `untitled-${nextFree++}`,
+      freeName: () => `untitled-${nextFree++}.md`,
       rename: (from, to) => {
         if (!usable(to)) return false;
         events.push({ kind: 'renamed', from, to });
@@ -105,26 +106,26 @@ beforeEach(() => {
 describe('creating a new page whose tab is already open', () => {
   test('a committed create without an answer ends in recovery without any resend', async () => {
     const run = host([{ ok: false, error: { kind: 'unconfirmed', committed: true } }, TAKEN]);
-    expect(await createNewPage('untitled', run.host)).toBe(false);
+    expect(await createNewPage('untitled.md', run.host)).toBe(false);
     expect(run.keys).toHaveLength(1);
     expect(run.retries).toHaveLength(0);
   });
 
   test('a retry after a lost response and a real collision moves the draft to a free name', async () => {
-    const run = host([OFFLINE, TAKEN, created('untitled-2')]);
-    expect(await createNewPage('untitled', run.host)).toBe(false);
+    const run = host([OFFLINE, TAKEN, created('untitled-2.md')]);
+    expect(await createNewPage('untitled.md', run.host)).toBe(false);
     expect(await run.retries[0]?.()).toBe(true);
     expect(run.events.slice(-3)).toEqual([
-      { kind: 'renamed', from: 'untitled', to: 'untitled-2' },
-      { kind: 'sent', docName: 'untitled-2' },
-      { kind: 'created', sent: 'untitled-2', created: 'untitled-2' },
+      { kind: 'renamed', from: 'untitled.md', to: 'untitled-2.md' },
+      { kind: 'sent', docName: 'untitled-2.md' },
+      { kind: 'created', sent: 'untitled-2.md', created: 'untitled-2.md' },
     ]);
     expect(run.keys[2]).not.toBe(run.keys[0]);
   });
 
   test('a long outage cannot replay an expired create, even after a crash', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(500_000);
-    const run = host([OFFLINE, created('untitled')]);
+    const run = host([OFFLINE, created('untitled.md')]);
     const delayed = {
       ...run.host,
       waitToResend: async () => {
@@ -132,7 +133,7 @@ describe('creating a new page whose tab is already open', () => {
       },
     };
     expect(
-      await createNewPage('untitled', delayed, {
+      await createNewPage('untitled.md', delayed, {
         kind: 'resumed',
         idempotencyKey: 'original',
         firstSentAt: 10_000,
@@ -144,34 +145,34 @@ describe('creating a new page whose tab is already open', () => {
 
   test('a manual retry cannot renew an expired key', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
-    const run = host([...Array<CreatePageResult>(5).fill(UNCONFIRMED), created('untitled')]);
-    expect(await createNewPage('untitled', run.host)).toBe(false);
+    const run = host([...Array<CreatePageResult>(5).fill(UNCONFIRMED), created('untitled.md')]);
+    expect(await createNewPage('untitled.md', run.host)).toBe(false);
     clock.mockReturnValue(601_000);
     expect(await run.retries[0]?.()).toBe(false);
     expect(run.keys).toHaveLength(5);
   });
 
   test('ends created under the name the server answers with', async () => {
-    const run = host([created('untitled')]);
+    const run = host([created('untitled.md')]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(true);
+    expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled' },
-      { kind: 'created', sent: 'untitled', created: 'untitled' },
+      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'created', sent: 'untitled.md', created: 'untitled.md' },
     ]);
   });
 
   test('moves to the next free name when the name is taken, and sends again', async () => {
-    const run = host([TAKEN, created('untitled-2')]);
+    const run = host([TAKEN, created('untitled-2.md')]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(true);
+    expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled' },
-      { kind: 'renamed', from: 'untitled', to: 'untitled-2' },
-      { kind: 'sent', docName: 'untitled-2' },
-      { kind: 'created', sent: 'untitled-2', created: 'untitled-2' },
+      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'renamed', from: 'untitled.md', to: 'untitled-2.md' },
+      { kind: 'sent', docName: 'untitled-2.md' },
+      { kind: 'created', sent: 'untitled-2.md', created: 'untitled-2.md' },
     ]);
   });
 
@@ -183,41 +184,41 @@ describe('creating a new page whose tab is already open', () => {
   ] as const)('keeps the draft when the name is taken after %s', async (_, lost) => {
     const run = host([lost, BUSY, TAKEN]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(false);
+    expect(await createNewPage('untitled.md', run.host)).toBe(false);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled' },
+      { kind: 'sent', docName: 'untitled.md' },
       { kind: 'waited', resends: 0, atLeastMs: 0 },
-      { kind: 'sent', docName: 'untitled' },
+      { kind: 'sent', docName: 'untitled.md' },
       { kind: 'waited', resends: 1, atLeastMs: 0 },
-      { kind: 'sent', docName: 'untitled' },
-      { kind: 'refused', docName: 'untitled', status: 'unconfirmed' },
+      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'refused', docName: 'untitled.md', status: 'unconfirmed' },
     ]);
   });
 
   test('a refusal keeps the page and a retry sends the same name again', async () => {
-    const run = host([FULL, created('untitled')]);
+    const run = host([FULL, created('untitled.md')]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(false);
+    expect(await createNewPage('untitled.md', run.host)).toBe(false);
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled' },
-      { kind: 'refused', docName: 'untitled', status: 507 },
+      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'refused', docName: 'untitled.md', status: 507 },
     ]);
 
     expect(await run.retries[0]?.()).toBe(true);
     expect(run.events.slice(2)).toEqual([
-      { kind: 'sent', docName: 'untitled' },
-      { kind: 'created', sent: 'untitled', created: 'untitled' },
+      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'created', sent: 'untitled.md', created: 'untitled.md' },
     ]);
   });
 
   test('stops renaming after five taken names and reports the last one refused', async () => {
     const run = host([TAKEN, TAKEN, TAKEN, TAKEN, TAKEN]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(false);
+    expect(await createNewPage('untitled.md', run.host)).toBe(false);
 
     expect(run.events.filter((event) => event.kind === 'sent')).toHaveLength(5);
-    expect(run.events.at(-1)).toEqual({ kind: 'refused', docName: 'untitled-5', status: 409 });
+    expect(run.events.at(-1)).toEqual({ kind: 'refused', docName: 'untitled-5.md', status: 409 });
   });
 
   test('does nothing more once the brain it was made in is left', async () => {
@@ -232,14 +233,14 @@ describe('creating a new page whose tab is already open', () => {
       },
     };
 
-    expect(await createNewPage('untitled', leavingHost)).toBe(false);
+    expect(await createNewPage('untitled.md', leavingHost)).toBe(false);
 
-    expect(run.events).toEqual([{ kind: 'sent', docName: 'untitled' }]);
+    expect(run.events).toEqual([{ kind: 'sent', docName: 'untitled.md' }]);
   });
 
   test('a created answer that arrives after the brain was left is logged as discarded', async () => {
     const leaving = new AbortController();
-    const run = host([created('untitled')], leaving.signal);
+    const run = host([created('untitled.md')], leaving.signal);
     const leavingHost: NewPageCreateHost = {
       ...run.host,
       send: async (docName) => {
@@ -249,67 +250,67 @@ describe('creating a new page whose tab is already open', () => {
       },
     };
 
-    expect(await createNewPage('untitled', leavingHost)).toBe(false);
+    expect(await createNewPage('untitled.md', leavingHost)).toBe(false);
 
-    expect(run.events).toEqual([{ kind: 'sent', docName: 'untitled' }]);
+    expect(run.events).toEqual([{ kind: 'sent', docName: 'untitled.md' }]);
     expect(console.warn).toHaveBeenCalledWith(
       '[new-page-create] stopped sending a new page',
-      expect.objectContaining({ docName: 'untitled', sends: 1, discarded: 'created' }),
+      expect.objectContaining({ docName: 'untitled.md', sends: 1, discarded: 'created' }),
     );
   });
 
   test('sends again after a refusal that may pass, such as a busy server', async () => {
-    const run = host([BUSY, created('untitled')]);
+    const run = host([BUSY, created('untitled.md')]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(true);
+    expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled' },
+      { kind: 'sent', docName: 'untitled.md' },
       { kind: 'waited', resends: 0, atLeastMs: 0 },
-      { kind: 'sent', docName: 'untitled' },
-      { kind: 'created', sent: 'untitled', created: 'untitled' },
+      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'created', sent: 'untitled.md', created: 'untitled.md' },
     ]);
   });
 
   test('a 409 that does not say the name is taken is refused, not renamed', async () => {
     const run = host([ACCOUNT_CHANGED]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(false);
+    expect(await createNewPage('untitled.md', run.host)).toBe(false);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled' },
-      { kind: 'refused', docName: 'untitled', status: 409 },
+      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'refused', docName: 'untitled.md', status: 409 },
     ]);
   });
 
   test('skips a free name the page cannot move to and moves to the next one', async () => {
-    const run = host([TAKEN, created('untitled-3')], undefined, (to) => to !== 'untitled-2');
+    const run = host([TAKEN, created('untitled-3.md')], undefined, (to) => to !== 'untitled-2.md');
 
-    expect(await createNewPage('untitled', run.host)).toBe(true);
+    expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled' },
-      { kind: 'renamed', from: 'untitled', to: 'untitled-3' },
-      { kind: 'sent', docName: 'untitled-3' },
-      { kind: 'created', sent: 'untitled-3', created: 'untitled-3' },
+      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'renamed', from: 'untitled.md', to: 'untitled-3.md' },
+      { kind: 'sent', docName: 'untitled-3.md' },
+      { kind: 'created', sent: 'untitled-3.md', created: 'untitled-3.md' },
     ]);
   });
 
   test('a busy answer from a brain that did not open is refused, not sent again', async () => {
     const run = host([BRAIN_OPEN_FAILED]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(false);
+    expect(await createNewPage('untitled.md', run.host)).toBe(false);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled' },
-      { kind: 'refused', docName: 'untitled', status: 503 },
+      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'refused', docName: 'untitled.md', status: 503 },
     ]);
   });
 
   test('resends of one name carry one idempotency key, and a new name gets a new key', async () => {
-    const run = host([NOT_SENT, BUSY, TAKEN, created('untitled-2')]);
+    const run = host([NOT_SENT, BUSY, TAKEN, created('untitled-2.md')]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(true);
+    expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     const [first, second, third, renamed] = run.keys;
     expect(second).toBe(first);
@@ -331,19 +332,23 @@ describe('creating a new page whose tab is already open', () => {
       },
     };
 
-    expect(await createNewPage('untitled', sending)).toBe(true);
+    expect(await createNewPage('untitled.md', sending)).toBe(true);
 
-    expect([...pages.keys()]).toEqual(['untitled']);
-    expect(run.events.at(-1)).toEqual({ kind: 'created', sent: 'untitled', created: 'untitled' });
+    expect([...pages.keys()]).toEqual(['untitled.md']);
+    expect(run.events.at(-1)).toEqual({
+      kind: 'created',
+      sent: 'untitled.md',
+      created: 'untitled.md',
+    });
   });
 
   test('stops on persistently unconfirmed answers and lets the user retry with the same key', async () => {
-    const run = host([...Array<CreatePageResult>(5).fill(UNCONFIRMED), created('untitled')]);
+    const run = host([...Array<CreatePageResult>(5).fill(UNCONFIRMED), created('untitled.md')]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(false);
+    expect(await createNewPage('untitled.md', run.host)).toBe(false);
     expect(run.events.at(-1)).toEqual({
       kind: 'refused',
-      docName: 'untitled',
+      docName: 'untitled.md',
       status: 'unconfirmed',
     });
     expect(await run.retries[0]?.()).toBe(true);
@@ -358,27 +363,31 @@ describe('creating a new page whose tab is already open', () => {
       OFFLINE,
       OFFLINE,
       RATE_LIMITED,
-      created('untitled'),
+      created('untitled.md'),
     ]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(true);
+    expect(await createNewPage('untitled.md', run.host)).toBe(true);
     expect(run.events).toContainEqual({ kind: 'waited', resends: 5, atLeastMs: 20_000 });
     expect(new Set(run.keys).size).toBe(1);
   });
 
   test('sends that never left this device keep the key, so a create whose answer was lost is replayed', async () => {
-    const run = host([OFFLINE, NOT_SENT, NOT_SENT, NOT_SENT, created('untitled')]);
+    const run = host([OFFLINE, NOT_SENT, NOT_SENT, NOT_SENT, created('untitled.md')]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(true);
+    expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     expect(new Set(run.keys).size).toBe(1);
-    expect(run.events.at(-1)).toEqual({ kind: 'created', sent: 'untitled', created: 'untitled' });
+    expect(run.events.at(-1)).toEqual({
+      kind: 'created',
+      sent: 'untitled.md',
+      created: 'untitled.md',
+    });
   });
 
   test('waits at least as long as a rate-limit answer asks before sending again', async () => {
-    const run = host([RATE_LIMITED, created('untitled')]);
+    const run = host([RATE_LIMITED, created('untitled.md')]);
 
-    expect(await createNewPage('untitled', run.host)).toBe(true);
+    expect(await createNewPage('untitled.md', run.host)).toBe(true);
 
     expect(run.events[1]).toEqual({ kind: 'waited', resends: 0, atLeastMs: 20_000 });
   });
@@ -391,11 +400,11 @@ describe('creating a new page whose tab is already open', () => {
       () => false,
     );
 
-    expect(await createNewPage('untitled', run.host)).toBe(false);
+    expect(await createNewPage('untitled.md', run.host)).toBe(false);
 
     expect(run.events).toEqual([
-      { kind: 'sent', docName: 'untitled' },
-      { kind: 'refused', docName: 'untitled', status: 409 },
+      { kind: 'sent', docName: 'untitled.md' },
+      { kind: 'refused', docName: 'untitled.md', status: 409 },
     ]);
     expect(await run.retries[0]?.()).toBe(false);
     expect(new Set(run.keys).size).toBe(1);
@@ -404,10 +413,10 @@ describe('creating a new page whose tab is already open', () => {
 
 describe('a create sent again after a crash', () => {
   test('starts from the key the crashed window used, and keeps it across an unanswered resend', async () => {
-    const run = host([UNCONFIRMED, created('untitled')]);
+    const run = host([UNCONFIRMED, created('untitled.md')]);
 
     expect(
-      await createNewPage('untitled', run.host, {
+      await createNewPage('untitled.md', run.host, {
         kind: 'resumed',
         idempotencyKey: 'key-of-the-crashed-window',
         firstSentAt: Date.now(),
@@ -421,7 +430,7 @@ describe('a create sent again after a crash', () => {
     const run = host([TAKEN]);
 
     expect(
-      await createNewPage('untitled', run.host, {
+      await createNewPage('untitled.md', run.host, {
         kind: 'resumed',
         idempotencyKey: 'key-of-the-crashed-window',
         firstSentAt: Date.now(),
@@ -431,16 +440,16 @@ describe('a create sent again after a crash', () => {
     expect(run.keys).toEqual(['key-of-the-crashed-window']);
     expect(run.events.at(-1)).toEqual({
       kind: 'refused',
-      docName: 'untitled',
+      docName: 'untitled.md',
       status: 'unconfirmed',
     });
   });
 
   test('keeps the answered key through four unconfirmed resends after a crash', async () => {
-    const run = host([UNCONFIRMED, UNCONFIRMED, UNCONFIRMED, UNCONFIRMED, created('untitled')]);
+    const run = host([UNCONFIRMED, UNCONFIRMED, UNCONFIRMED, UNCONFIRMED, created('untitled.md')]);
 
     expect(
-      await createNewPage('untitled', run.host, {
+      await createNewPage('untitled.md', run.host, {
         kind: 'answered',
         idempotencyKey: 'key-of-the-answered-create',
         firstSentAt: Date.now(),

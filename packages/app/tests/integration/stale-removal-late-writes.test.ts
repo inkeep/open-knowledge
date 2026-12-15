@@ -173,7 +173,7 @@ test('an update the old page sent before its close never lands in the recreated 
   scenario.deleteExternally();
   await scenario.finishDeletion();
   expect(scenario.lineage()).toBeUndefined();
-  const created = await createPageRequest(scenario.server, { path: `${scenario.docName}.md` });
+  const created = await createPageRequest(scenario.server, { path: scenario.docName });
   expect(created.ok, await created.text()).toBe(true);
   const replacement = scenario.lineage();
   expect(replacement?.docId).toEqual(expect.any(String));
@@ -213,7 +213,7 @@ test('an agent session opened before its page was deleted is refused at install 
   scenario.deleteExternally();
   await unload.reached;
   const replacementCommitted = scenario.lineageCommitted(originalLineage);
-  const created = await createPageRequest(scenario.server, { path: `${scenario.docName}.md` });
+  const created = await createPageRequest(scenario.server, { path: scenario.docName });
   expect(created.ok, await created.text()).toBe(true);
   const replacement = await replacementCommitted;
   expect(replacement.docId).not.toBe(originalLineage?.docId);

@@ -134,7 +134,7 @@ describe('createAssetWriter', () => {
       kind: 'asset-write',
       name,
       source: { kind: 'path', path },
-      target: { parentDocName: 'notes/page', linksPage: true, ...handedLimits(), ...target },
+      target: { parentDocName: 'notes/page.md', linksPage: true, ...handedLimits(), ...target },
     };
   }
 
@@ -144,7 +144,7 @@ describe('createAssetWriter', () => {
       name,
       source: { kind: 'bytes', bytes: new Uint8Array(bytes) },
       target: {
-        parentDocName: 'notes/page',
+        parentDocName: 'notes/page.md',
         linksPage: true,
         intake: 'clipboard_paste',
         ...handedLimits(),
@@ -156,7 +156,7 @@ describe('createAssetWriter', () => {
     return {
       ...pasteRequest(bytes, name),
       target: {
-        parentDocName: 'notes/page',
+        parentDocName: 'notes/page.md',
         linksPage: true,
         intake: 'clipboard_paste',
         ...handedLimits(),
@@ -604,8 +604,8 @@ describe('createAssetWriter', () => {
   });
 
   test.each([
-    ['an attachment folder under the project-state folder', '.openknowledge/att', 'notes/page'],
-    ['an attachment folder under a .git folder', 'media/.git', 'notes/page'],
+    ['an attachment folder under the project-state folder', '.openknowledge/att', 'notes/page.md'],
+    ['an attachment folder under a .git folder', 'media/.git', 'notes/page.md'],
     ['a paste into a template tab', undefined, '.openknowledge/templates/meeting'],
   ])(
     '%s is refused as a reserved path before anything is written',
@@ -689,7 +689,7 @@ describe('createAssetWriter', () => {
     expect(readFileSync(join(staging, 'notes', 'photo.png'))).toEqual(JPEG);
     expect(listTree(folder)).toEqual(before);
     expect(handoffs.map((handoff) => [handoff.root, handoff.relPath, handoff.pageDocName])).toEqual(
-      [[{ kind: 'staging', folder: staging }, 'notes/photo.png', 'notes/page']],
+      [[{ kind: 'staging', folder: staging }, 'notes/photo.png', 'notes/page.md']],
     );
   });
 
@@ -819,7 +819,7 @@ describe('createAssetWriter', () => {
         size: JPEG.byteLength,
         mtimeMs: info.mtimeMs,
         inode: `${statSync(join(folder, 'notes', 'photo.png'), { bigint: true }).ino}`,
-        pageDocName: 'notes/page',
+        pageDocName: 'notes/page.md',
         pageId: null,
         fallback: false,
         deduped: false,
@@ -838,19 +838,19 @@ describe('createAssetWriter', () => {
     expect(readFileSync(join(folder, 'assets', 'pasted-20261005-123456.png'))).toEqual(PNG);
   });
 
-  test('under the default setting a paste lands in its page’s own folder whether or not the page name carries its extension', async () => {
+  test('under the default setting a paste lands in its page’s own folder whichever Markdown extension the page carries', async () => {
     attachmentFolderPath = undefined;
 
-    const bare = await writer().write(
-      BRAIN,
-      pasteRequestWith(PNG, 'image.png', { parentDocName: 'notes/page' }),
-    );
-    const named = await writer().write(
+    const markdown = await writer().write(
       BRAIN,
       pasteRequestWith(PNG, 'image.png', { parentDocName: 'notes/page.md' }),
     );
+    const mdx = await writer().write(
+      BRAIN,
+      pasteRequestWith(PNG, 'image.png', { parentDocName: 'notes/page.mdx' }),
+    );
 
-    expect([bare, named]).toEqual([
+    expect([markdown, mdx]).toEqual([
       { ok: true, path: 'notes/page.assets/pasted-20261005-123456.png', deduped: false },
       { ok: true, path: 'notes/page.assets/pasted-20261005-123456-1.png', deduped: false },
     ]);
@@ -1000,12 +1000,12 @@ describe('createAssetWriter', () => {
     await expect(
       writer().write(BRAIN, {
         ...pasteRequest(PNG),
-        target: { parentDocName: 'notes/page' },
+        target: { parentDocName: 'notes/page.md' },
       }),
     ).resolves.toEqual({ ok: false, reason: 'invalid-request' });
 
     expect(handoffs.map((handoff) => [handoff.relPath, handoff.pageDocName])).toEqual([
-      ['research/chart.jpg', 'notes/page'],
+      ['research/chart.jpg', 'notes/page.md'],
     ]);
   });
 
@@ -1106,7 +1106,7 @@ describe('createAssetWriter', () => {
       expect(result).toEqual({ ok: true, path: 'notes/diagram-1.png', deduped: false });
       expect(listTree(folder)).toEqual([`notes/diagram-1.png:${PNG.byteLength}`, 'notes:dir']);
       expect(handoffs.map((handoff) => [handoff.relPath, handoff.pageDocName])).toEqual([
-        ['notes/diagram-1.png', 'notes/page'],
+        ['notes/diagram-1.png', 'notes/page.md'],
       ]);
     });
 

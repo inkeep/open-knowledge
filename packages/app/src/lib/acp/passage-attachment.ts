@@ -16,6 +16,7 @@ import {
   selectionChipLabel,
   selectionSnapshotToCompose,
 } from '@/editor/selection-context';
+import { pageTitleOf } from '@/lib/listed-entry';
 
 export type PassageAttachment = Extract<AttachmentPart, { kind: 'blob' }> & {
   readonly textPayload: true;
@@ -92,16 +93,11 @@ export function commentPassageAttachment(docName: string, text: string): Passage
     data: text,
     textPayload: true,
     mimeType: 'text/markdown',
-    name: passageDocLabel(docName),
+    name: pageTitleOf(docName),
     source: { docName, selection: { kind: 'anchor', markdown: text } },
   };
 }
 
 export function isPassageAttachment(part: AttachmentPart): part is PassageAttachment {
   return part.kind === 'blob' && part.textPayload && part.source !== undefined;
-}
-
-export function passageDocLabel(docName: string): string {
-  const slash = docName.lastIndexOf('/');
-  return slash >= 0 ? docName.slice(slash + 1) : docName;
 }

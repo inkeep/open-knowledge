@@ -103,7 +103,6 @@ export type BrainDocumentImportResult<
       readonly id: DocId;
       readonly path: string;
       readonly docName: string;
-      readonly docExt?: '.md' | '.mdx' | '';
       readonly deduped: boolean;
     }
   | (Extract<BrainUploadResult, { readonly kind: 'uploaded' }> & {
@@ -132,7 +131,6 @@ export type BrainUploadOpResult<T> =
 export interface BrainExistingPage {
   readonly path: string;
   readonly docName: string;
-  readonly docExt?: '.md' | '.mdx' | '';
   readonly bytes: Uint8Array<ArrayBuffer>;
 }
 

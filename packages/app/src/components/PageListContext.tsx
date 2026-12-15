@@ -67,6 +67,7 @@ import {
   currentAssetVersionHost,
   listedAssetVersion,
 } from '@/lib/listed-asset-version';
+import { pageExtensionOf } from '@/lib/listed-entry';
 import { pageListReady } from '@/lib/perf/startup-marks';
 import { createRefreshScheduler } from '@/lib/refresh-scheduler';
 import { BRAIN_CHANGES, createFreshness, refreshOnReturn, stampFetch } from '@/lib/return-refresh';
@@ -131,7 +132,7 @@ interface PageListContextValue {
   error: string | null;
   savedListing: boolean;
   refetch: () => Promise<ListingRefreshOutcome>;
-  addPage: (docName: string, docExt?: string, path?: DocumentPath) => void;
+  addPage: (docName: string, docExt?: string) => void;
 }
 
 export type ListedStoredFileReason = StoredFileReason;
@@ -199,12 +200,11 @@ function pruneConfirmedOptimisticExtensions<V>(
 
 function withOptimisticPaths(
   serverPaths: ReadonlyMap<string, DocumentPath>,
-  optimisticPaths: ReadonlyMap<string, DocumentPath>,
   optimisticPages: ReadonlySet<string>,
 ): ReadonlyMap<string, DocumentPath> {
-  const pending = [...optimisticPaths].filter(
-    ([docName]) => optimisticPages.has(docName) && !serverPaths.has(docName),
-  );
+  const pending = [...optimisticPages]
+    .filter((path) => !serverPaths.has(path))
+    .map((path) => [path, DocumentPathSchema.parse(path)] as const);
   return pending.length === 0 ? serverPaths : new Map([...serverPaths, ...pending]);
 }
 
@@ -449,9 +449,6 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
   const [optimisticPageExtensions, setOptimisticPageExtensions] = useState<
     ReadonlyMap<string, string>
   >(new Map());
-  const [optimisticPagePaths, setOptimisticPagePaths] = useState<ReadonlyMap<string, DocumentPath>>(
-    new Map(),
-  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savedListing, setSavedListing] = useState(false);
@@ -555,7 +552,6 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
         if (listed !== null) writeSavedPageList(listed);
         setOptimisticPages((prev) => pruneConfirmedOptimisticPages(prev, pageNames));
         setOptimisticPageExtensions((prev) => pruneConfirmedOptimisticExtensions(prev, pageNames));
-        setOptimisticPagePaths((prev) => pruneConfirmedOptimisticExtensions(prev, pageNames));
         freshness.confirm(stamp);
         setError(null);
         recoveryRef.current?.succeeded();
@@ -587,14 +583,7 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
     return runRefresh(documentTeardownRef.current?.isUnloading() !== true);
   }
 
-  function addPage(docName: string, docExt?: string, path?: DocumentPath) {
-    setOptimisticPagePaths((prev) => {
-      if (prev.get(docName) === path) return prev;
-      const next = new Map(prev);
-      if (path === undefined) next.delete(docName);
-      else next.set(docName, path);
-      return next;
-    });
+  function addPage(docName: string, docExt?: string) {
     setOptimisticPageExtensions((prev) => {
       if (prev.get(docName) === docExt) return prev;
       const next = new Map(prev);
@@ -653,7 +642,6 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
       setTabItems(undefined);
       setOptimisticPages(new Set());
       setOptimisticPageExtensions(new Map());
-      setOptimisticPagePaths(new Map());
       resetArrivingAssetLinks();
       setDirectoryScope(undefined);
       setLoading(true);
@@ -722,7 +710,8 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
   const pageExtensions = new Map(
     [...optimisticPageExtensions].filter(([name]) => optimisticPages.has(name)),
   );
-  for (const [name, meta] of serverPageMeta) pageExtensions.set(name, meta.docExt ?? '.md');
+  for (const [path, meta] of serverPageMeta)
+    pageExtensions.set(path, meta.docExt ?? pageExtensionOf(path));
   const soleDocument = useSyncExternalStore(
     subscribeDocumentIndex,
     shownSoleDocument,
@@ -730,10 +719,7 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
   );
   const listed = directoryScope !== undefined;
   const documentIndex = documentIndexOf(
-    withSoleDocument(
-      withOptimisticPaths(serverDocumentPaths, optimisticPagePaths, optimisticPages),
-      soleDocument,
-    ),
+    withSoleDocument(withOptimisticPaths(serverDocumentPaths, optimisticPages), soleDocument),
     isAuthoritativeListing({ loading, listed, error, savedListing }),
     liveListing ? tabItems : undefined,
   );

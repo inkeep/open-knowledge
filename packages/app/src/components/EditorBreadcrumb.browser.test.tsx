@@ -27,13 +27,13 @@ afterEach(() => {
 describe.each([
   {
     name: 'folder',
-    props: { docName: 'Guides/Examples/Charlie' },
+    props: { docName: 'Guides/Examples/Charlie.md' },
     labels: ['Guides', 'Examples'],
   },
   {
     name: 'filename',
     props: {
-      docName: 'Guides/Examples/Charlie',
+      docName: 'Guides/Examples/Charlie.md',
       includeCurrentPage: true,
       emphasizeCurrentPage: false,
       showFolders: false,

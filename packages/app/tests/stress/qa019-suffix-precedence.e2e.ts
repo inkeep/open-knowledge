@@ -131,6 +131,7 @@ test('QA-019: exact / one-suffix-stripped / original-fuzzy precedence agrees acr
   const INDEX = `idx-${K}/index`;
   const MISS = `missing-${K}`;
 
+  const pathOf = (docName: string) => `${docName}${docName === MDX ? '.mdx' : '.md'}`;
   const corpus = [
     `[[${DOTTED}]]`,
     `[[${DOTTED}.md]]`,
@@ -179,10 +180,12 @@ test('QA-019: exact / one-suffix-stripped / original-fuzzy precedence agrees acr
 
   await expect
     .poll(() => pageNames(baseURL), { timeout: 30_000 })
-    .toEqual(expect.arrayContaining([SRC, PLAIN, DOTTED, BETA, DECOY, FUZZ, MDX, INDEX]));
+    .toEqual(
+      expect.arrayContaining([SRC, PLAIN, DOTTED, BETA, DECOY, FUZZ, MDX, INDEX].map(pathOf)),
+    );
   const names = await pageNames(baseURL);
-  expect(names).not.toContain('q');
-  expect(names).not.toContain(`sub-${K}/q`);
+  expect(names).not.toContain('q.md');
+  expect(names).not.toContain(FUZZ);
   expect(await docContent(baseURL, `${PLAIN}.md`)).toContain(`MKPLAIN${K}`);
   const dottedReadBack = await readDoc(baseURL, `${DOTTED}.md`);
   const fuzzReadBack = await readDoc(baseURL, `${FUZZ}.md`);
@@ -194,7 +197,6 @@ test('QA-019: exact / one-suffix-stripped / original-fuzzy precedence agrees acr
   expect(await docContent(baseURL, DOTTED)).toContain(`MKPLAIN${K}`);
   expect((await readDoc(baseURL, FUZZ)).status).toBe(404);
 
-  const pathOf = (docName: string) => `${docName}${docName === MDX ? '.mdx' : '.md'}`;
   const expectedTargets = [PLAIN, DOTTED, BETA, FUZZ, MDX, INDEX].map(pathOf).sort();
   await expect
     .poll(() => forwardTargets(baseURL, pathOf(SRC)), { timeout: 30_000 })
@@ -222,17 +224,17 @@ test('QA-019: exact / one-suffix-stripped / original-fuzzy precedence agrees acr
   await api.replaceDoc(SRC, `# Source\n\n${corpus.map((l, i) => `L${i + 1} ${l}`).join('\n\n')}\n`);
 
   const richCases: Array<{ label: string; selector: string; doc: string; marker: string }> = [
-    { label: 'L1 exact-dotted-beats-stripped', selector: DOTTED, doc: DOTTED, marker: 'MKDOTTED' },
-    { label: 'L2 strip-exactly-one', selector: `${DOTTED}.md`, doc: DOTTED, marker: 'MKDOTTED' },
+    { label: 'L1 exact-path', selector: DOTTED, doc: PLAIN, marker: 'MKPLAIN' },
+    { label: 'L2 exact-double-suffix', selector: `${DOTTED}.md`, doc: DOTTED, marker: 'MKDOTTED' },
     { label: 'L3 plain-exact', selector: PLAIN, doc: PLAIN, marker: 'MKPLAIN' },
-    { label: 'L4 suffix-strip-over-decoy', selector: `${BETA}.md`, doc: BETA, marker: 'MKBETA' },
+    { label: 'L4 exact-path-over-decoy', selector: `${BETA}.md`, doc: BETA, marker: 'MKBETA' },
     {
       label: 'L6 original-fuzzy-after-stripped-miss',
       selector: 'q.md',
       doc: FUZZ,
       marker: 'MKFUZZ',
     },
-    { label: 'L7 mdx-strip', selector: `${MDX}.mdx`, doc: MDX, marker: 'MKMDX' },
+    { label: 'L7 exact-mdx', selector: `${MDX}.mdx`, doc: MDX, marker: 'MKMDX' },
     { label: 'L9 case-insensitive-basename', selector: 'BETA', doc: BETA, marker: 'MKBETA' },
   ];
 
@@ -326,7 +328,7 @@ test('QA-019: exact / one-suffix-stripped / original-fuzzy precedence agrees acr
 
   const dottedSourceLink = page
     .locator('.cm-content .cm-wiki-link')
-    .filter({ hasText: DOTTED })
+    .filter({ hasText: pathOf(DOTTED) })
     .first();
   await expect(dottedSourceLink).toBeVisible({ timeout: 20_000 });
   const openedPromise = page.context().waitForEvent('page', { timeout: 20_000 });
@@ -369,7 +371,7 @@ test('QA-019: cache-missing new-tab click is not replayed after cache republicat
   ]);
   await expect
     .poll(() => pageNames(baseURL), { timeout: 30_000 })
-    .toEqual(expect.arrayContaining([SRC, TARGET]));
+    .toEqual(expect.arrayContaining([`${SRC}.md`, `${TARGET}.md`]));
   await openDoc(page, SRC);
   const chip = page.locator(`${WYSIWYG} [data-wiki-link][data-target="${TARGET}"]`).first();
   await expect(chip, 'deferred new-tab chip present').toBeVisible({ timeout: 20_000 });
@@ -409,7 +411,7 @@ test('QA-019: cache-missing new-tab click is not replayed after cache republicat
   expect(await page.evaluate(() => window.__test_pageListCache?.republish() ?? false)).toBe(true);
   listingGate.resolve();
   await expect
-    .poll(() => page.evaluate(observedPageList, interim), { timeout: 20_000 })
+    .poll(() => page.evaluate(observedPageList, `${interim}.md`), { timeout: 20_000 })
     .toMatchObject({ targetPresent: true });
   await page.evaluate(() => Promise.resolve());
   expect(await page.evaluate(() => decodeURIComponent(window.location.hash))).toBe(`#/${SRC}.md`);
@@ -452,7 +454,7 @@ for (const channel of ['basename', 'folder-index']) {
       const chip = page.locator(`${WYSIWYG} [data-wiki-link][data-target="${linkTarget}"]`);
       await expect(chip).toBeVisible({ timeout: 20_000 });
       await expect
-        .poll(() => page.evaluate(observedPageList, target), { timeout: 20_000 })
+        .poll(() => page.evaluate(observedPageList, `${target}.md`), { timeout: 20_000 })
         .toMatchObject({ targetPresent: true });
 
       await deleteBrainPath(
@@ -461,7 +463,7 @@ for (const channel of ['basename', 'folder-index']) {
         channel === 'basename' ? `${target}.md` : folder,
       );
       await expect
-        .poll(() => page.evaluate(observedPageList, target), { timeout: 20_000 })
+        .poll(() => page.evaluate(observedPageList, `${target}.md`), { timeout: 20_000 })
         .toMatchObject({ targetPresent: false });
       expect((await readDoc(baseURL, `${target}.md`)).status).toBe(404);
 
@@ -481,7 +483,7 @@ for (const channel of ['basename', 'folder-index']) {
       expect(serverRead.status).toBe(200);
       expect(serverRead.content).toContain(marker);
       await expect.poll(() => heldListings, { timeout: 20_000 }).toBeGreaterThan(0);
-      const beforeClick = await page.evaluate(observedPageList, target);
+      const beforeClick = await page.evaluate(observedPageList, `${target}.md`);
       expect(beforeClick).toMatchObject({ targetPresent: false });
       const releaseListing = listingReleases.get(page);
       if (releaseListing === undefined) throw new Error('Listing release was not registered');
@@ -489,12 +491,12 @@ for (const channel of ['basename', 'folder-index']) {
       if (publication === 'before') {
         releaseListing();
         await expect
-          .poll(() => page.evaluate(observedPageList, target), { timeout: 20_000 })
+          .poll(() => page.evaluate(observedPageList, `${target}.md`), { timeout: 20_000 })
           .toMatchObject({ targetPresent: true });
       }
       await chip.click();
       if (publication === 'after') {
-        expect(await page.evaluate(observedPageList, target)).toMatchObject({
+        expect(await page.evaluate(observedPageList, `${target}.md`)).toMatchObject({
           targetPresent: false,
         });
         releaseListing();
@@ -524,7 +526,7 @@ test('QA-019: a settled missing-target click does not replay after a later page 
   ]);
   await openDoc(page, source);
   await expect
-    .poll(() => page.evaluate(observedPageList, target), { timeout: 20_000 })
+    .poll(() => page.evaluate(observedPageList, `${target}.md`), { timeout: 20_000 })
     .toMatchObject({ targetPresent: false });
   const chip = page.locator(`${WYSIWYG} [data-wiki-link][data-target="${target}"]`);
   await expect(chip).toBeVisible({ timeout: 20_000 });
@@ -538,7 +540,7 @@ test('QA-019: a settled missing-target click does not replay after a later page 
   await api.replaceDoc(target, `# Later destination\n\nMKLATER${key}\n`);
   expect((await readDoc(baseURL, `${target}.md`)).status).toBe(200);
   await expect
-    .poll(() => page.evaluate(observedPageList, target), { timeout: 20_000 })
+    .poll(() => page.evaluate(observedPageList, `${target}.md`), { timeout: 20_000 })
     .toMatchObject({ targetPresent: true });
   expect(await page.evaluate(() => decodeURIComponent(window.location.hash))).toBe(
     `#/${source}.md`,
@@ -562,7 +564,7 @@ test('QA-019: an unchanged completed listing settles a missing-target click', as
   ]);
   await openDoc(page, source);
   await expect
-    .poll(() => page.evaluate(observedPageList, target), { timeout: 20_000 })
+    .poll(() => page.evaluate(observedPageList, `${target}.md`), { timeout: 20_000 })
     .toMatchObject({ targetPresent: false });
   const chip = page.locator(`${WYSIWYG} [data-wiki-link][data-target="${target}"]`);
   await expect(chip).toBeVisible({ timeout: 20_000 });
@@ -595,7 +597,7 @@ test('QA-019: an unchanged completed listing settles a missing-target click', as
       generation: state.generation,
       attempt: state.attempt,
     }),
-    source,
+    `${source}.md`,
   );
   expect(beforeClick.sourcePresent).toBe(true);
   expect(beforeClick.generation).toBeGreaterThan(0);
@@ -633,7 +635,7 @@ test('QA-019: an unchanged completed listing settles a missing-target click', as
   await api.replaceDoc(target, `# Later destination\n\nMKLATER${key}\n`);
   expect((await readDoc(baseURL, `${target}.md`)).status).toBe(200);
   await expect
-    .poll(() => page.evaluate(observedPageList, target), { timeout: 20_000 })
+    .poll(() => page.evaluate(observedPageList, `${target}.md`), { timeout: 20_000 })
     .toMatchObject({ targetPresent: true });
   expect(await page.evaluate(() => decodeURIComponent(window.location.hash))).toBe(
     `#/${source}.md`,

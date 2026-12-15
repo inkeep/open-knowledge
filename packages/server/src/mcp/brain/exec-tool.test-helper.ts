@@ -2,7 +2,6 @@ import { inertExecCommit } from '../../bash/commit-staged.test-helper.ts';
 import { ConnectionViews } from '../../bash/connection-views.ts';
 import { memoryStore } from '../../bash/crdt-fs.test-helper.ts';
 import { type ExecAssetLinks, type ExecCallDeps, ExecQueue } from '../../bash/exec-call.ts';
-import { createDocExtensions } from '../../doc-extensions.ts';
 import type { BrainExecDeps } from './shared/commit.ts';
 import { register } from './tools/exec.ts';
 
@@ -35,12 +34,9 @@ export function testExecDeps(
   const unused = async () => {
     throw new Error('the exec commit path calls no file op');
   };
-  const docExtensions = createDocExtensions();
   return {
-    docExtensions,
     store,
     commit: {
-      docExtensions,
       runExecCommit,
       fileOps: {
         settleExecCommit: async () => {},

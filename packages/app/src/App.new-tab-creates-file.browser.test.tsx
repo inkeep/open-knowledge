@@ -13,13 +13,17 @@ import { documentItem } from '@/test-utils/file-items.test-helper';
 import { renderWithI18n } from '../tests/foundation/render-with-i18n.test-helper';
 
 type DocTarget = { kind: 'doc'; target: string; docName: string };
-const LISTED_PAGES: ReadonlySet<string> = new Set(['notes/page-a', 'guides/intro']);
+const LISTED_PAGES: ReadonlySet<string> = new Set(['notes/page-a.md', 'guides/intro.md']);
 
-const activeTarget: DocTarget = { kind: 'doc', target: 'notes/page-a', docName: 'notes/page-a' };
+const activeTarget: DocTarget = {
+  kind: 'doc',
+  target: 'notes/page-a.md',
+  docName: 'notes/page-a.md',
+};
 const otherPaneTarget: DocTarget = {
   kind: 'doc',
-  target: 'guides/intro',
-  docName: 'guides/intro',
+  target: 'guides/intro.md',
+  docName: 'guides/intro.md',
 };
 const focusPaneMock = vi.fn((_paneId: string) => {});
 const openTargetTransitionMock = vi.fn(
@@ -241,10 +245,10 @@ describe('a New tab request for a new file', () => {
 
     emitCreateUntitledFile({ paneId: 'pane-b' });
 
-    await waitFor(() => expect(openedDocNames()).toContain('guides/untitled'));
+    await waitFor(() => expect(openedDocNames()).toContain('guides/untitled.md'));
     expect(focusPaneMock.mock.calls).toEqual([['pane-b'], ['pane-a'], ['pane-b']]);
     const lastFocus = Math.max(...focusPaneMock.mock.invocationCallOrder);
-    const openIndex = openedDocNames().indexOf('guides/untitled');
+    const openIndex = openedDocNames().indexOf('guides/untitled.md');
     expect(lastFocus).toBeLessThan(
       openTargetTransitionMock.mock.invocationCallOrder[openIndex] ?? 0,
     );

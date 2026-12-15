@@ -1,20 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { createDocExtensions } from './doc-extensions';
 import {
   containsConflictMarkers,
   containsUnresolvedConflictBlock,
   MAX_LCS_CELLS,
-  type ReconcileInput,
-  reconcile as reconcileWithOwner,
+  reconcile,
   splitMarkdownBlocks,
   splitMarkdownDocument,
 } from './reconciliation';
-
-const markdownOwner = createDocExtensions();
-
-function reconcile(input: ReconcileInput, options?: Parameters<typeof reconcileWithOwner>[2]) {
-  return reconcileWithOwner(markdownOwner, input, options);
-}
 
 describe('splitMarkdownBlocks', () => {
   test('splits on blank lines', () => {
@@ -109,29 +101,27 @@ describe('containsConflictMarkers', () => {
 });
 
 describe('reconcile', () => {
-  const docName = 'test-doc';
+  const docName = 'test-doc.md';
 
-  test.each([
-    ['flow.mmd', '.md'],
-    ['board.excalidraw', '.mdx'],
-  ])('registered Markdown identity outranks the diagram-shaped name %s', (ownedName, suffix) => {
-    const owner = createDocExtensions();
-    owner.registerDocExtension(ownedName, suffix);
-    expect(
-      reconcileWithOwner(owner, {
-        docName: ownedName,
-        base: '# Before\n',
-        ours: '# Before\n',
-        theirs: '# After\n',
-      }),
-    ).toEqual({ kind: 'clean', newContent: '# After\n' });
-  });
+  test.each(['flow.mmd.md', 'board.excalidraw.mdx'])(
+    'a Markdown page whose name holds a diagram extension reconciles as Markdown: %s',
+    (pagePath) => {
+      expect(
+        reconcile({
+          docName: pagePath,
+          base: '# Before\n',
+          ours: '# Before\n',
+          theirs: '# After\n',
+        }),
+      ).toEqual({ kind: 'clean', newContent: '# After\n' });
+    },
+  );
 
   test.each(['flow.mmd', 'board.excalidraw'])(
     'a genuine diagram document stays outside Markdown reconciliation: %s',
     (textName) => {
       expect(
-        reconcileWithOwner(createDocExtensions(), {
+        reconcile({
           docName: textName,
           base: 'before\n',
           ours: 'before\n',
@@ -326,7 +316,7 @@ describe('reconcile', () => {
   describe('empty base', () => {
     test('refused: identical non-empty sides are not concatenated (no-base)', () => {
       const content = '# SPEC\n\nSection one.\n\nSection two.\n';
-      const result = reconcile({ docName: 'SPEC', base: '', ours: content, theirs: content });
+      const result = reconcile({ docName: 'SPEC.md', base: '', ours: content, theirs: content });
       expect(result.kind).not.toBe('merged');
       expect(result.kind).toBe('refused');
       if (result.kind === 'refused') {
@@ -526,7 +516,7 @@ describe('reconcile', () => {
   });
   test('merged: two common blocks in one insert group keep their interleave position exactly once', () => {
     const outcome = reconcile({
-      docName: 'SPEC',
+      docName: 'SPEC.md',
       base: 'Anchor.\n',
       ours: 'Anchor.\n\nX.\n\nA.\n\nY.\n\nC.\n',
       theirs: 'Anchor.\n\nA.\n\nB.\n\nC.\n',

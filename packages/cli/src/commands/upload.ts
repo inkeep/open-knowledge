@@ -691,11 +691,7 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
   }
   const { body: imported, status } = answer;
   if (status === 200) io.err(alreadyHeld(imported.path));
-  const expectedName =
-    imported.kind === 'document' && imported.documentType === 'markdown'
-      ? name.replace(/\.mdx?$/i, (suffix) => suffix.toLowerCase())
-      : name;
-  const renamed = status === 201 && basename(imported.path) !== expectedName;
+  const renamed = status === 201 && basename(imported.path) !== name;
   if (renamed)
     io.err(
       `Saved as ${escapeNameForDisplay(imported.path)} because ${escapeNameForDisplay(requestedPath)} is taken. To edit an existing document, use exec.`,

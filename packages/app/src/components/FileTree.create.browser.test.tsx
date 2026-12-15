@@ -36,7 +36,7 @@ const DOCUMENTS: FileEntry[] = [
   },
   {
     kind: 'document',
-    docName: 'notes/source',
+    docName: 'notes/source.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -279,14 +279,14 @@ function makeFetchMock() {
         entry: {
           id,
           kind: 'document',
-          path: 'notes/Untitled',
+          path: 'notes/Untitled.md',
           deletedAt: new Date(1).toISOString(),
           createdAt: new Date(1).toISOString(),
           expiresAt: new Date(2).toISOString(),
           bytes: 0,
           fileCount: 1,
         },
-        restoredPath: 'notes/Untitled',
+        restoredPath: 'notes/Untitled.md',
         filesMissing: false,
       });
     }
@@ -323,7 +323,7 @@ vi.doMock('next-themes', async (importOriginal) => {
   };
 });
 
-let activeDocNameMock = 'notes/source';
+let activeDocNameMock = 'notes/source.md';
 
 vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/editor/DocumentContext')>();
@@ -563,7 +563,7 @@ describe('FileTree startCreating addPage symmetry', () => {
     menuItem = { kind: 'directory', path: 'notes/' };
     closeMenuMock = vi.fn<CloseMenu>(() => {});
     createResponse = {
-      docName: 'notes/Untitled',
+      docName: 'notes/Untitled.md',
       path: 'notes/Untitled.md',
     };
     createStatus = 200;
@@ -607,9 +607,7 @@ describe('FileTree startCreating addPage symmetry', () => {
     const [call] = createPageCalls();
     expect(call?.url).toBe('/api/create-page');
     expect(call?.init?.method).toBe('POST');
-    await waitFor(() =>
-      expect(addPageMock).toHaveBeenCalledWith('notes/Untitled', '.md', 'notes/Untitled.md'),
-    );
+    await waitFor(() => expect(addPageMock).toHaveBeenCalledWith('notes/Untitled.md', '.md'));
     expect(addPageMock).toHaveBeenCalledTimes(1);
   });
 
@@ -799,7 +797,7 @@ describe('naming a new file in the sidebar', () => {
     model = new StubModel();
     menuItem = { kind: 'directory', path: 'notes/' };
     closeMenuMock = vi.fn<CloseMenu>(() => {});
-    createResponse = { docName: 'notes/Untitled', path: 'notes/Untitled.md' };
+    createResponse = { docName: 'notes/Untitled.md', path: 'notes/Untitled.md' };
     createStatus = 200;
     createGate = null;
     createFetchError = null;
@@ -824,7 +822,7 @@ describe('naming a new file in the sidebar', () => {
     consoleWarnSpy.mockRestore();
     leaveHost();
     clearRenameFocusIdentity();
-    activeDocNameMock = 'notes/source';
+    activeDocNameMock = 'notes/source.md';
   });
 
   test.each(NAMING_HOSTS)(
@@ -841,7 +839,7 @@ describe('naming a new file in the sidebar', () => {
       expect(requestBodies('/api/create-page')).toEqual([{ path: 'notes/test.py' }]);
       expect(requestBodies('/api/rename-path')).toEqual([]);
       expect(requestBodies('/api/delete-path')).toEqual([]);
-      expect(addPageMock).toHaveBeenLastCalledWith('notes/test.py', '', 'notes/test.py');
+      expect(addPageMock).toHaveBeenLastCalledWith('notes/test.py', '');
       expect(toastErrorMock).not.toHaveBeenCalled();
     },
   );
@@ -856,7 +854,7 @@ describe('naming a new file in the sidebar', () => {
       enter();
       renderFileTree();
       const placeholder = await startNamingNewFile();
-      createResponse = { docName: `notes/${typed}`, path: `notes/${typed}.md` };
+      createResponse = { docName: `notes/${typed}.md`, path: `notes/${typed}.md` };
 
       await nameNewFile(placeholder, `notes/${typed}`);
 
@@ -899,12 +897,12 @@ describe('a new page in a brain with a trash', () => {
     model = new StubModel();
     menuItem = { kind: 'directory', path: 'notes/' };
     closeMenuMock = vi.fn<CloseMenu>(() => {});
-    createResponse = { docName: 'notes/Untitled', path: 'notes/Untitled.md' };
+    createResponse = { docName: 'notes/Untitled.md', path: 'notes/Untitled.md' };
     createStatus = 200;
     createGate = null;
     createFetchError = null;
     deletePathStatus = 200;
-    deletePathResponse = { deletedDocNames: ['notes/Untitled'], trashEntryId: 'new-entry' };
+    deletePathResponse = { deletedDocNames: ['notes/Untitled.md'], trashEntryId: 'new-entry' };
     deletePathFetchError = null;
     renameReply = { renamed: [] };
     renameGate = null;

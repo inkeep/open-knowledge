@@ -1,4 +1,9 @@
-import { docNameToTreePath } from './file-tree-adapter';
+import {
+  asTargetNamespace,
+  type TargetNamespace,
+} from '@inkeep/openknowledge-core/utils/target-namespace';
+import { folderIndexDocNames } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
+import { pageLabelOf, pageTitleOf } from '@/lib/listed-entry';
 import type { PageMeta } from './PageListContext';
 
 export type FolderOverviewEntry =
@@ -18,25 +23,16 @@ interface FolderOverviewData {
   children: FolderOverviewEntry[];
 }
 
-function getLegacyFolderNoteDocName(folderPath: string): string | null {
-  const leaf = folderPath.split('/').pop();
-  return leaf ? `${folderPath}/${leaf}` : null;
-}
-
-function getFolderTitle(folderPath: string, pageTitles: ReadonlyMap<string, string>): string {
-  const canonicalTitle = pageTitles.get(`${folderPath}/index`);
-  if (canonicalTitle) {
-    return canonicalTitle;
+function getFolderTitle(
+  folderPath: string,
+  pages: TargetNamespace<'document'>,
+  pageTitles: ReadonlyMap<string, string>,
+): string {
+  for (const link of folderIndexDocNames(folderPath)) {
+    const notePath = pages.resolve(link);
+    const title = notePath === undefined ? undefined : pageTitles.get(notePath);
+    if (title) return title;
   }
-
-  const legacyFolderNoteDocName = getLegacyFolderNoteDocName(folderPath);
-  if (legacyFolderNoteDocName) {
-    const legacyTitle = pageTitles.get(legacyFolderNoteDocName);
-    if (legacyTitle) {
-      return legacyTitle;
-    }
-  }
-
   return folderPath.split('/').pop() ?? folderPath;
 }
 
@@ -46,17 +42,17 @@ function resolveTitle(
   pageTitles: ReadonlyMap<string, string>,
 ): string {
   const raw = pageTitles.get(docNameOrPath);
-  if (raw && raw !== docNameOrPath) return raw;
+  if (raw && raw !== docNameOrPath && raw !== pageLabelOf(docNameOrPath)) return raw;
   return leafName;
 }
 
 function fileNameUnlessTitleShowsIt(
   title: string,
   fileName: string,
-  stem = fileName,
+  shownName = fileName,
 ): string | undefined {
   const label = title.toLocaleLowerCase();
-  if (label === stem.toLocaleLowerCase() || label === fileName.toLocaleLowerCase()) {
+  if (label === shownName.toLocaleLowerCase() || label === fileName.toLocaleLowerCase()) {
     return undefined;
   }
   return fileName;
@@ -72,13 +68,14 @@ export function buildFolderOverviewData(
   },
 ): FolderOverviewData {
   const prefix = folderPath === '' ? '' : `${folderPath}/`;
+  const pages = asTargetNamespace('document', options.pages);
 
   const folders: FolderOverviewEntry[] = [...options.folderPaths]
     .filter((path) => path.startsWith(prefix))
     .map((path) => ({ path, rel: path.slice(prefix.length) }))
     .filter((e) => e.rel.length > 0 && !e.rel.includes('/'))
     .map(({ path, rel }) => {
-      const title = getFolderTitle(path, options.pageTitles);
+      const title = getFolderTitle(path, pages, options.pageTitles);
       return {
         kind: 'folder' as const,
         path,
@@ -88,20 +85,20 @@ export function buildFolderOverviewData(
       };
     });
 
-  const files: FolderOverviewEntry[] = [...options.pages]
-    .filter((docName) => docName.startsWith(prefix))
-    .map((docName) => ({ docName, rel: docName.slice(prefix.length) }))
+  const files: FolderOverviewEntry[] = [...pages]
+    .filter((path) => path.startsWith(prefix))
+    .map((path) => ({ path, rel: path.slice(prefix.length) }))
     .filter((e) => e.rel.length > 0 && !e.rel.includes('/'))
-    .map(({ docName, rel }) => {
-      const meta = options.pageMeta.get(docName);
-      const title = resolveTitle(docName, rel, options.pageTitles);
-      const fileName = docNameToTreePath(rel, meta?.docExt);
+    .map(({ path, rel }) => {
+      const meta = options.pageMeta.get(path);
+      const shownName = pageTitleOf(rel);
+      const title = resolveTitle(path, shownName, options.pageTitles);
       return {
         kind: 'file' as const,
-        path: docName,
+        path,
         name: rel,
         title,
-        fileName: fileNameUnlessTitleShowsIt(title, fileName, rel),
+        fileName: fileNameUnlessTitleShowsIt(title, rel, shownName),
         size: meta?.size ?? 0,
         modified: meta?.modified ?? '',
       };
@@ -113,7 +110,7 @@ export function buildFolderOverviewData(
   });
 
   return {
-    title: getFolderTitle(folderPath, options.pageTitles),
+    title: getFolderTitle(folderPath, pages, options.pageTitles),
     children,
   };
 }

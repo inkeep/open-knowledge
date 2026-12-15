@@ -44,7 +44,7 @@ const cases: ReadonlyArray<{
       'archive/beta.md': '# Dotted\n',
       source: '[[notes/beta.md]]\n',
     },
-    expected: { source: '[[archive/beta|notes/beta.md]]\n' },
+    expected: { source: '[[archive/beta.mdx|notes/beta.md]]\n' },
     targets: { source: ['archive/beta'] },
   },
   {
@@ -87,7 +87,7 @@ test.each(cases)(
       );
       const root = rig.folder;
       client = await connectFetchMcpClient(`${rig.url}/brain-mcp`, fetch, { name: 'codex' });
-      const connection = await rig.host.runtime.hocuspocus.openDirectConnection('source');
+      const connection = await rig.host.runtime.hocuspocus.openDirectConnection('source.md');
       try {
         const result = await client.callTool({ name: 'exec', arguments: { command } });
         expect(result.structuredContent, JSON.stringify(result)).toMatchObject({ exitCode: 0 });

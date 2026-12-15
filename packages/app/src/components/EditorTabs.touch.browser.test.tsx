@@ -22,7 +22,7 @@ test('a stationary touch on a tab reveals its folder above the existing path act
 }) => {
   await openBrainWindow({
     viewport: { width: 1440, height: 900 },
-    documents: ['start', 'east/shared/SPEC', 'east/index'],
+    documents: ['start.md', 'east/shared/SPEC.md', 'east/index.md'],
   });
   await openSpec('east');
 

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { assetClassOfBytes } from '@inkeep/openknowledge-core/asset-type';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getCommandNames, getNetworkCommandNames, InMemoryFs } from 'just-bash/browser';
 import { describe, expect, test } from 'vitest';
 import {
@@ -33,7 +34,7 @@ describe('reader-only sizing', () => {
       expect(result.stdout).toBe(command.startsWith('tail') ? 'two\n' : 'one\n');
       expect(store.counts.headReads).toBe(1);
       expect(project.readLog()).toEqual([
-        { path: 'fresh.md', docName: 'fresh', version: { epoch: 'e1', seq: 1 } },
+        { path: 'fresh.md', docName: 'fresh.md', version: { epoch: 'e1', seq: 1 } },
       ]);
       expect((await execSettled(bash, 'stat -c %s fresh.md')).stdout).toBe('8\n');
     },
@@ -96,8 +97,8 @@ describe('rg sizes each file by the text it reads', () => {
 
   test('rg and stat see the head of a page this connection wrote after its mirror', async () => {
     const store = memoryStore({ 'todo.md': 'first\n' });
-    store.editAfterMirror('todo', (text) => text.insert(text.length, 'appended\n'));
-    store.recordWrite('conn-a', 'todo');
+    store.editAfterMirror('todo.md', (text) => text.insert(text.length, 'appended\n'));
+    store.recordWrite('conn-a', 'todo.md');
     const project = new CrdtFileSystem({
       ...store,
       connection: { id: 'conn-a', views: new ConnectionViews() },
@@ -113,10 +114,10 @@ describe('rg sizes each file by the text it reads', () => {
 
   test('rg and stat see the head an exec expects when the mirror is behind it', async () => {
     const store = memoryStore({ 'todo.md': 'first\n' });
-    store.editAfterMirror('todo', (text) => text.insert(text.length, 'appended\n'));
+    store.editAfterMirror('todo.md', (text) => text.insert(text.length, 'appended\n'));
     const project = new CrdtFileSystem({
       ...store,
-      expectedHeads: new Map([['todo', { epoch: 'e1', seq: 2 }]]),
+      expectedHeads: new Map([[storedDocumentPath('todo.md'), { epoch: 'e1', seq: 2 }]]),
     });
     const bash = await createBrainBash(new RefusingBaseFileSystem(store.refusals), project);
     expect(await execSettled(bash, 'rg appended todo.md')).toMatchObject({
@@ -1490,13 +1491,13 @@ describe('what a connection saw in an earlier call', () => {
     const store = memoryStore({ 'plan.md': 'one\ntwo\n' });
     const connection = { id: 'conn-a', views: new ConnectionViews() };
     await runBrainCommand({ store, command: 'cat plan.md', connection });
-    store.editAfterMirror('plan', (text) => text.insert(text.length, 'three from a human\n'));
+    store.editAfterMirror('plan.md', (text) => text.insert(text.length, 'three from a human\n'));
 
     const result = await runBrainCommand({ store, command: rewrite, connection });
 
     const [document] = result.changes?.documents ?? [];
     expect(document?.baseVersion).toEqual({ epoch: 'e1', seq: 1 });
-    expect(store.applyToHead('plan', await store.stagedUpdateOf(document))).toBe(
+    expect(store.applyToHead('plan.md', await store.stagedUpdateOf(document))).toBe(
       'ONE\ntwo\nthree from a human\n',
     );
   });
@@ -1504,7 +1505,7 @@ describe('what a connection saw in an earlier call', () => {
   test('a rewrite given the version it read merges after that read was forgotten', async () => {
     const store = memoryStore({ 'plan.md': 'one\ntwo\n' });
     const [read] = (await runBrainCommand({ store, command: 'cat plan.md' })).reads;
-    store.editAfterMirror('plan', (text) => text.insert(text.length, 'three from a human\n'));
+    store.editAfterMirror('plan.md', (text) => text.insert(text.length, 'three from a human\n'));
 
     const result = await runBrainCommand({
       store,
@@ -1513,7 +1514,7 @@ describe('what a connection saw in an earlier call', () => {
     });
 
     const [document] = result.changes?.documents ?? [];
-    expect(store.applyToHead('plan', await store.stagedUpdateOf(document))).toBe(
+    expect(store.applyToHead('plan.md', await store.stagedUpdateOf(document))).toBe(
       'ONE\ntwo\nthree from a human\n',
     );
   });
@@ -1525,7 +1526,7 @@ describe('what a connection saw in an earlier call', () => {
       command: 'cat plan.md',
       connection: { id: 'conn-a', views: new ConnectionViews() },
     });
-    store.editAfterMirror('plan', (text) => text.insert(text.length, 'three from a human\n'));
+    store.editAfterMirror('plan.md', (text) => text.insert(text.length, 'three from a human\n'));
 
     const result = await runBrainCommand({
       store,
@@ -1553,7 +1554,7 @@ describe('replacing a page this command never read', () => {
             const read = await readMirroredHead(...args);
             if (!edited) {
               edited = true;
-              store.editAfterMirror('plan', (text) => text.insert(text.length, 'human\n'));
+              store.editAfterMirror('plan.md', (text) => text.insert(text.length, 'human\n'));
             }
             return read;
           },
@@ -1573,10 +1574,10 @@ describe('replacing a page this command never read', () => {
       const store = memoryStore({ 'plan.md': 'one\ntwo\n' });
       const connection = { id: 'append-then-replace', views: new ConnectionViews() };
       const read = await runBrainCommand({ store, command: 'cat plan.md', connection });
-      const version = read.reads?.find((entry) => entry.docName === 'plan')?.version;
+      const version = read.reads?.find((entry) => entry.docName === 'plan.md')?.version;
       expect(version).toBeDefined();
       if (!version) throw new Error('the initial read has no version');
-      store.editAfterMirror('plan', (text) => text.insert(text.length, 'human\n'));
+      store.editAfterMirror('plan.md', (text) => text.insert(text.length, 'human\n'));
       const result = await runBrainCommand({
         store,
         command: 'echo x >> plan.md && echo new > plan.md',
@@ -1594,7 +1595,7 @@ describe('replacing a page this command never read', () => {
       expect(retried.refusal).toBeUndefined();
       expect(retried.stdout).toBe('one\ntwo\nhuman\nx\n');
       const [document] = retried.changes?.documents ?? [];
-      expect(store.applyToHead('plan', await store.stagedUpdateOf(document))).toBe('new\n');
+      expect(store.applyToHead('plan.md', await store.stagedUpdateOf(document))).toBe('new\n');
     },
   );
 
@@ -1642,7 +1643,7 @@ describe('replacing a page this command never read', () => {
 
     expect(result.refusal).toBeUndefined();
     const [document] = result.changes?.documents ?? [];
-    expect(store.applyToHead('plan', await store.stagedUpdateOf(document))).toBe(expected);
+    expect(store.applyToHead('plan.md', await store.stagedUpdateOf(document))).toBe(expected);
   });
 
   test('reading one page does not permit replacing another', async () => {
@@ -1682,7 +1683,7 @@ describe('replacing a page this command never read', () => {
     });
 
     expect(refused.refusal).toMatchObject({ code: 'outside-brain' });
-    expect(views.lastSeen('conn-a', 'plan')).toBeUndefined();
+    expect(views.lastSeen('conn-a', storedDocumentPath('plan.md'))).toBeUndefined();
   });
 });
 

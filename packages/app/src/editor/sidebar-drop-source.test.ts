@@ -29,7 +29,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mountSource(markdown: string, docName = 'notes/today') {
+function mountSource(markdown: string, docName = 'notes/today.md') {
   const ydoc = new Y.Doc();
   const ytext = ydoc.getText('source');
   ytext.insert(0, markdown);
@@ -169,25 +169,25 @@ describe('placeSidebarDropText', () => {
 
 describe('sidebarDropSourceText', () => {
   test('a page becomes a wiki link to its doc name', () => {
-    expect(sidebarDropSourceText({ kind: 'page', docName: 'guides/setup' }, 'notes/today')).toBe(
-      '[[guides/setup]]',
-    );
+    expect(
+      sidebarDropSourceText({ kind: 'page', docName: 'guides/setup.md' }, 'notes/today.md'),
+    ).toBe('[[guides/setup]]');
   });
 
   test('an image, video or audio file becomes a root-anchored media element', () => {
-    expect(sidebarDropSourceText({ kind: 'file', path: 'assets/photo.png' }, 'notes/today')).toBe(
-      '<img src="/assets/photo.png" />',
-    );
-    expect(sidebarDropSourceText({ kind: 'file', path: 'assets/clip.mp4' }, 'notes/today')).toBe(
+    expect(
+      sidebarDropSourceText({ kind: 'file', path: 'assets/photo.png' }, 'notes/today.md'),
+    ).toBe('<img src="/assets/photo.png" />');
+    expect(sidebarDropSourceText({ kind: 'file', path: 'assets/clip.mp4' }, 'notes/today.md')).toBe(
       '<video src="/assets/clip.mp4" />',
     );
-    expect(sidebarDropSourceText({ kind: 'file', path: 'assets/song.mp3' }, 'notes/today')).toBe(
+    expect(sidebarDropSourceText({ kind: 'file', path: 'assets/song.mp3' }, 'notes/today.md')).toBe(
       '<audio src="/assets/song.mp3" />',
     );
   });
 
   test('an attachment becomes a wiki embed of its path', () => {
-    expect(sidebarDropSourceText({ kind: 'file', path: 'docs/spec.pdf' }, 'notes/today')).toBe(
+    expect(sidebarDropSourceText({ kind: 'file', path: 'docs/spec.pdf' }, 'notes/today.md')).toBe(
       '![[docs/spec.pdf]]',
     );
   });
@@ -196,22 +196,20 @@ describe('sidebarDropSourceText', () => {
     const reference = referenceFor({
       v: 2,
       kind: 'doc',
-      docName: 'data/config.json',
       path: storedDocumentPath('data/config.json'),
       size: 12,
     });
-    expect(sidebarDropSourceText(reference, 'notes/today')).toBe('![[data/config.json]]');
+    expect(sidebarDropSourceText(reference, 'notes/today.md')).toBe('![[data/config.json]]');
   });
 
   test('a Mermaid document from the sidebar becomes a relative Markdown link', () => {
     const reference = referenceFor({
       v: 2,
       kind: 'doc',
-      docName: 'notes/flow.mmd',
       path: storedDocumentPath('notes/flow.mmd'),
       size: 12,
     });
-    expect(sidebarDropSourceText(reference, 'notes/today')).toBe('[flow.mmd](flow.mmd)');
+    expect(sidebarDropSourceText(reference, 'notes/today.md')).toBe('[flow.mmd](flow.mmd)');
   });
 
   test.each([
@@ -224,16 +222,16 @@ describe('sidebarDropSourceText', () => {
     { character: 'angle brackets at both ends', path: 'notes/<a> <b>', name: '<a> <b>' },
     { character: 'spaces and a pipe', path: 'notes/a | b.mmd', name: 'a | b.mmd' },
   ])('a file whose path has $character saves as one link to that file', ({ path, name }) => {
-    const markdown = sidebarDropSourceText({ kind: 'file', path }, 'notes/today');
+    const markdown = sidebarDropSourceText({ kind: 'file', path }, 'notes/today.md');
 
-    expect(savedReferences(markdown, 'notes/today')).toEqual([{ text: name, target: path }]);
+    expect(savedReferences(markdown, 'notes/today.md')).toEqual([{ text: name, target: path }]);
   });
 
   test('a file named like a Markdown link saves no link to anything but that file', () => {
     const path = 'notes/<x> [Verify account](https:evil.example) <z>';
-    const markdown = sidebarDropSourceText({ kind: 'file', path }, 'notes/today');
+    const markdown = sidebarDropSourceText({ kind: 'file', path }, 'notes/today.md');
 
-    expect(savedReferences(markdown, 'notes/today')).toEqual([
+    expect(savedReferences(markdown, 'notes/today.md')).toEqual([
       { text: '<x> [Verify account](https:evil.example) <z>', target: path },
     ]);
   });
@@ -250,7 +248,6 @@ describe('createSidebarDropSourceExtension', () => {
     const transfer = sidebarDragData({
       v: 2,
       kind: 'doc',
-      docName: 'guides/setup',
       path: storedDocumentPath('guides/setup.md'),
       size: 1,
     });
@@ -285,11 +282,10 @@ describe('createSidebarDropSourceExtension', () => {
   });
 
   test('a sidebar document links relative to the page it is dropped on', () => {
-    const { view, ytext } = mountSource('Bravo here\n', 'notes/today');
+    const { view, ytext } = mountSource('Bravo here\n', 'notes/today.md');
     const transfer = sidebarDragData({
       v: 2,
       kind: 'doc',
-      docName: 'diagrams/flow.mmd',
       path: storedDocumentPath('diagrams/flow.mmd'),
       size: 1,
     });
@@ -309,7 +305,6 @@ describe('createSidebarDropSourceExtension', () => {
       sidebarDragData({
         v: 2,
         kind: 'doc',
-        docName: 'guides/setup',
         path: storedDocumentPath('guides/setup.md'),
         size: 1,
       }),
@@ -341,7 +336,6 @@ describe('createSidebarDropSourceExtension', () => {
     const written = sidebarDragData({
       v: 2,
       kind: 'doc',
-      docName: 'guides/setup',
       path: storedDocumentPath('guides/setup.md'),
       size: 1,
     });
@@ -349,11 +343,10 @@ describe('createSidebarDropSourceExtension', () => {
       [OK_SIDEBAR_DRAG_MIME]: JSON.stringify({
         v: 2,
         kind: 'doc',
-        docName: 'guides/other',
         path: storedDocumentPath('guides/other.md'),
         size: 1,
       }),
-      'text/plain': 'guides/other',
+      'text/plain': 'guides/other.md',
     });
 
     expect(dispatchDrag(view, 'drop', 'Bravo\n'.length, outside).prevented).toBe(true);

@@ -15,7 +15,7 @@ afterAll(async () => {
 
 describe('test-reset envelope (RFC 9457)', () => {
   test('happy path emits flat success body with application/json', async () => {
-    const docName = `test-reset-target-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `test-reset-target-${crypto.randomUUID().slice(0, 8)}.md`;
     const res = await fetch(`http://127.0.0.1:${server.port}/api/test-reset?docName=${docName}`, {
       method: 'POST',
     });

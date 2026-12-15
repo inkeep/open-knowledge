@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getLogger } from '@inkeep/openknowledge-server';
 import { setRuntimeLoggerFactory } from '@inkeep/openknowledge-server/runtime-logger';
-import type { DocId, DocName, StoredHeadEntry } from '@inkeep/openknowledge-server/storage-runtime';
+import type { DocId, StoredHeadEntry } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { NULL_ARCHIVE } from '../archive/archive.ts';
@@ -42,12 +44,12 @@ afterEach(() => {
 });
 
 async function written(
-  name: DocName,
+  name: DocumentPath,
   words: readonly string[],
 ): Promise<{ readonly id: DocId; readonly epoch: string }> {
   const created = await registry.create(name);
   if (!created.ok) throw new Error(`create ${name} failed: ${created.reason}`);
-  const epoch = registry.currentEpochForName(name);
+  const epoch = registry.currentEpochForPath(name);
   if (epoch === undefined) throw new Error(`no epoch for ${name}`);
   const source = new Y.Doc();
   for (const word of words) {
@@ -71,7 +73,7 @@ async function written(
   return { id: created.id, epoch };
 }
 
-async function readHeads(name: DocName, docId: DocId) {
+async function readHeads(name: DocumentPath, docId: DocId) {
   const persistence = createSqlitePersistence({
     archivedReads: new ArchivedReadGate(),
     archive: NULL_ARCHIVE,
@@ -99,8 +101,8 @@ async function readHeads(name: DocName, docId: DocId) {
 }
 
 test('a document pruned through its head keeps that head in every stored-head reader', async () => {
-  const doc = await written('notes/pruned', ['alpha ', 'beta ', 'gamma']);
-  const before = await readHeads('notes/pruned', doc.id);
+  const doc = await written(storedDocumentPath('notes/pruned.md'), ['alpha ', 'beta ', 'gamma']);
+  const before = await readHeads(storedDocumentPath('notes/pruned.md'), doc.id);
   expect(before).toEqual({
     replayed: { seq: 3, content: 'alpha beta gamma' },
     stored: { seq: 3, content: 'alpha beta gamma' },
@@ -111,7 +113,7 @@ test('a document pruned through its head keeps that head in every stored-head re
 
   await pruneLogThroughHead(db, doc, 3);
 
-  expect(await readHeads('notes/pruned', doc.id)).toEqual(before);
+  expect(await readHeads(storedDocumentPath('notes/pruned.md'), doc.id)).toEqual(before);
   const projector = new HeadMirrorProjector({ db, registry });
   expect(await projector.project(doc.id)).toEqual({ projected: true, epoch: doc.epoch, seq: 3 });
   const mirrored = await createSqlitePersistence({
@@ -119,7 +121,7 @@ test('a document pruned through its head keeps that head in every stored-head re
     archive: NULL_ARCHIVE,
     db,
     registry,
-  }).readMirroredHead?.('notes/pruned');
+  }).readMirroredHead?.(storedDocumentPath('notes/pruned.md'));
   expect(mirrored).toEqual({
     ok: true,
     content: 'alpha beta gamma',
@@ -128,7 +130,7 @@ test('a document pruned through its head keeps that head in every stored-head re
 });
 
 test('projecting a page whose mirror already holds its log head replays nothing', async () => {
-  const page = await written('notes/current', ['alpha ', 'beta']);
+  const page = await written(storedDocumentPath('notes/current.md'), ['alpha ', 'beta']);
   const projector = new HeadMirrorProjector({ db, registry });
   expect(await projector.project(page.id)).toEqual({ projected: true, epoch: page.epoch, seq: 2 });
   const [stored] = (
@@ -148,7 +150,7 @@ test('projecting a page whose mirror already holds its log head replays nothing'
 });
 
 test('a stored head whose mirror trails its log is stated as lagging', async () => {
-  const doc = await written('notes/behind', ['alpha ', 'beta ']);
+  const doc = await written(storedDocumentPath('notes/behind.md'), ['alpha ', 'beta ']);
   const projector = new HeadMirrorProjector({ db, registry });
   expect(await projector.project(doc.id)).toEqual({ projected: true, epoch: doc.epoch, seq: 2 });
   const persistence = createSqlitePersistence({
@@ -158,11 +160,16 @@ test('a stored head whose mirror trails its log is stated as lagging', async () 
     registry,
   });
   expect(
-    (await persistence.statStoredHeads?.(['notes/behind']))?.get('notes/behind'),
+    (await persistence.statStoredHeads?.([storedDocumentPath('notes/behind.md')]))?.get(
+      storedDocumentPath('notes/behind.md'),
+    ),
   ).not.toHaveProperty('lagging');
 
   const source = new Y.Doc();
-  const replayed = await persistence.replayStoredState?.('notes/behind', source);
+  const replayed = await persistence.replayStoredState?.(
+    storedDocumentPath('notes/behind.md'),
+    source,
+  );
   expect(replayed?.ok).toBe(true);
   const before = Y.encodeStateVector(source);
   source.getText('source').insert(source.getText('source').length, 'gamma');
@@ -182,19 +189,21 @@ test('a stored head whose mirror trails its log is stated as lagging', async () 
   source.destroy();
 
   expect(
-    (await persistence.statStoredHeads?.(['notes/behind']))?.get('notes/behind'),
+    (await persistence.statStoredHeads?.([storedDocumentPath('notes/behind.md')]))?.get(
+      storedDocumentPath('notes/behind.md'),
+    ),
   ).toMatchObject({
     version: { epoch: doc.epoch, seq: 3 },
     lagging: true,
   });
-  expect(await persistence.readStoredHead('notes/behind')).toMatchObject({
+  expect(await persistence.readStoredHead(storedDocumentPath('notes/behind.md'))).toMatchObject({
     ok: true,
     content: 'alpha beta gamma',
   });
 });
 
 test('an import seal enqueues search at the stored head of a document pruned through its head', async () => {
-  const doc = await written('notes/imported', ['alpha ', 'beta ', 'gamma']);
+  const doc = await written(storedDocumentPath('notes/imported.md'), ['alpha ', 'beta ', 'gamma']);
   await pruneLogThroughHead(db, doc, 3);
   await db.query('DELETE FROM search_jobs');
 
@@ -208,7 +217,7 @@ test('an import seal enqueues search at the stored head of a document pruned thr
   expect(jobs.rows).toEqual([{ doc_id: doc.id, epoch: doc.epoch, through_seq: 3 }]);
 });
 
-async function appendText(name: DocName, text: string): Promise<number> {
+async function appendText(name: DocumentPath, text: string): Promise<number> {
   const lineage = registry.lookupForLoad(name);
   if (!lineage) throw new Error(`${name} is not registered`);
   const source = new Y.Doc();
@@ -264,19 +273,19 @@ function summarized(heads: readonly StoredHeadEntry[]) {
 }
 
 test('a store whose head mirror is projected in the background reads pages the mirror has not caught up with from their log', async () => {
-  const edited = await written('notes/edited', ['alpha ']);
+  const edited = await written(storedDocumentPath('notes/edited.md'), ['alpha ']);
   const projector = new HeadMirrorProjector({ db, registry, trailingMs: 60_000 });
   expect(await projector.project(edited.id)).toMatchObject({ projected: true, seq: 1 });
-  expect(await appendText('notes/edited', '![](pic.png)')).toBe(2);
-  const unmirrored = await written('notes/new', ['fresh']);
-  const steady = await written('steady', ['same']);
+  expect(await appendText(storedDocumentPath('notes/edited.md'), '![](pic.png)')).toBe(2);
+  const unmirrored = await written(storedDocumentPath('notes/new.md'), ['fresh']);
+  const steady = await written(storedDocumentPath('steady.md'), ['same']);
   await projector.project(steady.id);
   const persistence = projectorPersistence(projector);
 
   expect(summarized(await persistence.readStoredHeads())).toEqual([
-    { name: 'notes/edited', content: 'alpha ![](pic.png)', changeKey: `${edited.epoch}:2` },
-    { name: 'notes/new', content: 'fresh', changeKey: `${unmirrored.epoch}:1` },
-    { name: 'steady', content: 'same', changeKey: `${steady.epoch}:1` },
+    { name: 'notes/edited.md', content: 'alpha ![](pic.png)', changeKey: `${edited.epoch}:2` },
+    { name: 'notes/new.md', content: 'fresh', changeKey: `${unmirrored.epoch}:1` },
+    { name: 'steady.md', content: 'same', changeKey: `${steady.epoch}:1` },
   ]);
   expect(await persistence.readStoredHeadsCapped?.({ limit: 1 })).toEqual({
     truncated: true,
@@ -292,7 +301,7 @@ test('a store whose head mirror is projected in the background reads pages the m
   expect(await persistence.readStoredHeadsMentioning?.(['pic.png'], { limit: 10 })).toEqual({
     truncated: false,
     heads: [
-      { name: 'notes/edited', content: 'alpha ![](pic.png)', changeKey: `${edited.epoch}:2` },
+      { name: 'notes/edited.md', content: 'alpha ![](pic.png)', changeKey: `${edited.epoch}:2` },
     ],
   });
 });
@@ -307,19 +316,19 @@ function unreplayableReports(warn: { mock: { calls: unknown[][] } }) {
 
 test('a lagging page whose log cannot be replayed serves its last mirrored head and is logged once by id while every other page reads current', async () => {
   const warn = vi.spyOn(getLogger('sqlite-storage:head-mirror-read'), 'warn');
-  const broken = await written('notes/broken', ['alpha']);
+  const broken = await written(storedDocumentPath('notes/broken.md'), ['alpha']);
   const projector = new HeadMirrorProjector({ db, registry, trailingMs: 60_000 });
   await projector.project(broken.id);
-  await corruptUpdate(broken, await appendText('notes/broken', ' beta'));
-  const lost = await written('notes/lost', ['never mirrored']);
+  await corruptUpdate(broken, await appendText(storedDocumentPath('notes/broken.md'), ' beta'));
+  const lost = await written(storedDocumentPath('notes/lost.md'), ['never mirrored']);
   await corruptUpdate(lost, 1);
-  const fresh = await written('notes/fresh', ['fresh']);
+  const fresh = await written(storedDocumentPath('notes/fresh.md'), ['fresh']);
   const persistence = projectorPersistence(projector);
 
   for (let read = 0; read < 2; read++)
     expect(summarized(await persistence.readStoredHeads())).toEqual([
-      { name: 'notes/broken', content: 'alpha', changeKey: `${broken.epoch}:1` },
-      { name: 'notes/fresh', content: 'fresh', changeKey: `${fresh.epoch}:1` },
+      { name: 'notes/broken.md', content: 'alpha', changeKey: `${broken.epoch}:1` },
+      { name: 'notes/fresh.md', content: 'fresh', changeKey: `${fresh.epoch}:1` },
     ]);
   expect(unreplayableReports(warn)).toEqual(
     [
@@ -331,10 +340,10 @@ test('a lagging page whose log cannot be replayed serves its last mirrored head 
 
 test('a lagging page whose log cannot be replayed and whose mirrored head is corrupt rejects the read and logs both errors', async () => {
   const warn = vi.spyOn(getLogger('sqlite-storage:head-mirror-read'), 'warn');
-  const broken = await written('notes/broken', ['alpha']);
+  const broken = await written(storedDocumentPath('notes/broken.md'), ['alpha']);
   const projector = new HeadMirrorProjector({ db, registry, trailingMs: 60_000 });
   await projector.project(broken.id);
-  await corruptUpdate(broken, await appendText('notes/broken', ' beta'));
+  await corruptUpdate(broken, await appendText(storedDocumentPath('notes/broken.md'), ' beta'));
   await db.query('UPDATE doc_md_heads SET total_bytes = total_bytes + 1 WHERE doc_id = ?', [
     broken.id,
   ]);
@@ -358,10 +367,10 @@ test('a lagging page whose log cannot be replayed and whose mirrored head is cor
 
 test('a lagging page whose stored update does not decode logs the decoder reason with its replay failure', async () => {
   const warn = vi.spyOn(getLogger('sqlite-storage:head-mirror-read'), 'warn');
-  const page = await written('notes/garbled', ['alpha']);
+  const page = await written(storedDocumentPath('notes/garbled.md'), ['alpha']);
   const projector = new HeadMirrorProjector({ db, registry, trailingMs: 60_000 });
   await projector.project(page.id);
-  const seq = await appendText('notes/garbled', ' beta');
+  const seq = await appendText(storedDocumentPath('notes/garbled.md'), ' beta');
   const [stored] = (
     await db.query<{ total_bytes: number }>(
       'SELECT total_bytes FROM doc_updates WHERE doc_id = ? AND epoch = ? AND seq = ?',
@@ -389,7 +398,7 @@ test('a lagging page whose stored update does not decode logs the decoder reason
   ]);
 
   expect(summarized(await projectorPersistence(projector).readStoredHeads())).toEqual([
-    { name: 'notes/garbled', content: 'alpha', changeKey: `${page.epoch}:1` },
+    { name: 'notes/garbled.md', content: 'alpha', changeKey: `${page.epoch}:1` },
   ]);
   expect(warn).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -406,14 +415,14 @@ test('a lagging page whose stored update does not decode logs the decoder reason
 
 test('a page whose corrupt log keeps growing warns again when its log head moves', async () => {
   const warn = vi.spyOn(getLogger('sqlite-storage:head-mirror-read'), 'warn');
-  const broken = await written('notes/broken', ['alpha']);
+  const broken = await written(storedDocumentPath('notes/broken.md'), ['alpha']);
   const projector = new HeadMirrorProjector({ db, registry, trailingMs: 60_000 });
   await projector.project(broken.id);
-  await corruptUpdate(broken, await appendText('notes/broken', ' beta'));
+  await corruptUpdate(broken, await appendText(storedDocumentPath('notes/broken.md'), ' beta'));
   const persistence = projectorPersistence(projector);
 
   expect(summarized(await persistence.readStoredHeads())).toEqual([
-    { name: 'notes/broken', content: 'alpha', changeKey: `${broken.epoch}:1` },
+    { name: 'notes/broken.md', content: 'alpha', changeKey: `${broken.epoch}:1` },
   ]);
   const grown = new Y.Doc();
   grown.getText('source').insert(0, ' more');
@@ -432,7 +441,7 @@ test('a page whose corrupt log keeps growing warns again when its log head moves
   });
   grown.destroy();
   expect(summarized(await persistence.readStoredHeads())).toEqual([
-    { name: 'notes/broken', content: 'alpha', changeKey: `${broken.epoch}:1` },
+    { name: 'notes/broken.md', content: 'alpha', changeKey: `${broken.epoch}:1` },
   ]);
   expect(unreplayableReports(warn)).toEqual([
     { docId: broken.id, epoch: broken.epoch, seq: 2, outcome: 'served-mirror' },
@@ -442,19 +451,19 @@ test('a page whose corrupt log keeps growing warns again when its log head moves
 
 test('a lagging page the registry cannot name is reported as dropped like a live row it cannot name', async () => {
   const warn = vi.spyOn(getLogger('sqlite-storage:head-mirror-read'), 'warn');
-  const unnamed = await written('notes/unnamed', ['never mirrored']);
-  const named = await written('notes/named', ['also unmirrored']);
+  const unnamed = await written(storedDocumentPath('notes/unnamed.md'), ['never mirrored']);
+  const named = await written(storedDocumentPath('notes/named.md'), ['also unmirrored']);
   const reader = createStoredHeadsReader({
     db,
     registry: {
       brainId,
-      nameForId: (id) => (id === unnamed.id ? undefined : registry.nameForId(id)),
+      pathForId: (id) => (id === unnamed.id ? undefined : registry.pathForId(id)),
     },
     replayLagging: 'stale-mirror',
   });
 
   expect(summarized(await reader())).toEqual([
-    { name: 'notes/named', content: 'also unmirrored', changeKey: `${named.epoch}:1` },
+    { name: 'notes/named.md', content: 'also unmirrored', changeKey: `${named.epoch}:1` },
   ]);
   expect(warn).toHaveBeenCalledWith(
     expect.objectContaining({ dropped: 1, served: 1, brainId }),
@@ -471,10 +480,10 @@ test.each([
 ])(
   '%s while replaying a lagging page rejects the read instead of serving its mirror',
   async (_, failure) => {
-    const edited = await written('notes/edited', ['alpha']);
+    const edited = await written(storedDocumentPath('notes/edited.md'), ['alpha']);
     const projector = new HeadMirrorProjector({ db, registry, trailingMs: 60_000 });
     await projector.project(edited.id);
-    await appendText('notes/edited', ' beta');
+    await appendText(storedDocumentPath('notes/edited.md'), ' beta');
     const persistence = projectorPersistence(projector);
     const transaction = db.transaction.bind(db);
     const spy = vi.spyOn(db, 'transaction').mockImplementation(((...args: unknown[]) => {
@@ -487,7 +496,7 @@ test.each([
     });
     spy.mockRestore();
     expect(summarized(await persistence.readStoredHeads())).toEqual([
-      { name: 'notes/edited', content: 'alpha beta', changeKey: `${edited.epoch}:2` },
+      { name: 'notes/edited.md', content: 'alpha beta', changeKey: `${edited.epoch}:2` },
     ]);
   },
 );

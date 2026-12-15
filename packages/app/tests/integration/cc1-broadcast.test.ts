@@ -12,7 +12,6 @@ import {
 import * as encoding from 'lib0/encoding';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-import { localDocExtensions } from '../../../server/src/local-doc-extensions';
 import {
   isDocumentListed,
   readBrainListing,
@@ -23,6 +22,7 @@ import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   createPageRequest,
   createTestServer,
+  fetchDocumentContent,
   pollUntil,
   type TestServer,
   waitForSync,
@@ -31,6 +31,10 @@ import {
 let server: TestServer;
 
 const SIGNAL_SETTLE_MS = 3 * CC1_DEBOUNCE_MS;
+
+async function waitForFileSignal(signals: readonly CC1DerivedViewPayload[], previousCount: number) {
+  await pollUntil(() => signals.length > previousCount, 5000, 20, 'a new ch:files signal');
+}
 
 async function settledSignalCount(signals: readonly unknown[]): Promise<number> {
   let seen = signals.length;
@@ -66,12 +70,12 @@ describe('CC1 broadcast — L1 integration', () => {
       await wait(100);
 
       const fileName = `cc1-test-${crypto.randomUUID()}.md`;
+      const beforeCreate = signals.length;
       writeFileSync(join(server.contentDir, fileName), '# hello\n', 'utf-8');
-
-      await wait(500);
+      await waitForFileSignal(signals, beforeCreate);
 
       expect(signals.length).toBeGreaterThanOrEqual(1);
-      const signal = signals[0];
+      const signal = signals[beforeCreate];
       expect(signal.v).toBe(1);
       expect(signal.ch).toBe('files');
       expect(typeof signal.seq).toBe('number');
@@ -87,9 +91,9 @@ describe('CC1 broadcast — L1 integration', () => {
       await waitForSync(provider);
       await wait(100);
 
-      const docName = `cc1-empty-${crypto.randomUUID()}`;
+      const docName = `cc1-empty-${crypto.randomUUID()}.md`;
       const filesBefore = Math.max(0, ...signals.map((signal) => signal.seq));
-      writeFileSync(join(server.contentDir, `${docName}.md`), '', 'utf-8');
+      writeFileSync(join(server.contentDir, docName), '', 'utf-8');
 
       await pollUntil(
         () => signals.some((signal) => signal.seq > filesBefore),
@@ -157,9 +161,9 @@ describe('CC1 broadcast — L1 integration', () => {
 
       const burstDocs: string[] = [];
       for (let i = 0; i < 50; i++) {
-        const docName = `cc1-burst-${i}-${crypto.randomUUID()}`;
+        const docName = `cc1-burst-${i}-${crypto.randomUUID()}.md`;
         burstDocs.push(docName);
-        writeFileSync(join(server.contentDir, `${docName}.md`), `# burst ${i}\n`, 'utf-8');
+        writeFileSync(join(server.contentDir, docName), `# burst ${i}\n`, 'utf-8');
       }
 
       await pollUntil(() => signals.length > baseline, 5000, 20, 'a ch:files signal for the burst');
@@ -188,16 +192,25 @@ describe('CC1 broadcast — L1 integration', () => {
 
       const fileName = `cc1-update-test-${crypto.randomUUID()}.md`;
       const filePath = join(server.contentDir, fileName);
+      const beforeCreate = signals.length;
       writeFileSync(filePath, '# original\n', 'utf-8');
-
-      await wait(500);
-      const createCount = signals.length;
+      await waitForFileSignal(signals, beforeCreate);
+      const createCount = await settledSignalCount(signals);
       expect(createCount).toBeGreaterThanOrEqual(1);
 
       writeFileSync(filePath, '# updated content\n', 'utf-8');
 
-      await wait(500);
-      expect(signals.length).toBe(createCount);
+      await pollUntil(
+        async () => {
+          const response = await fetchDocumentContent(server.port, fileName);
+          const body: { content: string } = await response.json();
+          return body.content === '# updated content\n';
+        },
+        5000,
+        50,
+        'the edited document to be readable',
+      );
+      expect(await settledSignalCount(signals)).toBe(createCount);
     } finally {
       destroy();
     }
@@ -207,12 +220,14 @@ describe('CC1 broadcast — L1 integration', () => {
     expect(existsSync(join(server.contentDir, '__system__.md'))).toBe(false);
 
     const body = await readBrainListing(server.port, {});
-    const systemDocs = body.items.filter((d) => d.docName === '__system__');
+    const systemDocs = body.items.filter(
+      (d) => d.path === '__system__' || d.path === '__system__.md',
+    );
     expect(systemDocs).toHaveLength(0);
   });
 
   test('POST /api/create-page rejects __system__ docName', async () => {
-    const res = await createPageRequest(server.port, { path: '__system__.md' });
+    const res = await createPageRequest(server.port, { path: '__system__' });
     expect(res.status).toBe(400);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body).toMatchObject({ code: 'RESERVED_DOC_NAME' });
@@ -256,11 +271,12 @@ describe('CC1 broadcast — L1 integration', () => {
       await wait(100);
 
       const fileName = `cc1-shape-${crypto.randomUUID()}.md`;
+      const beforeCreate = signals.length;
       writeFileSync(join(server.contentDir, fileName), '# shape test\n', 'utf-8');
-      await wait(500);
+      await waitForFileSignal(signals, beforeCreate);
 
       expect(signals.length).toBeGreaterThanOrEqual(1);
-      const payload = signals[0];
+      const payload = signals[beforeCreate];
       expect(Object.keys(payload).sort()).toEqual(['ch', 'dirs', 'seq', 'v']);
       expect(payload.dirs).toEqual(['']);
       expect(payload.v).toBe(1);
@@ -278,15 +294,14 @@ describe('CC1 broadcast — L1 integration', () => {
 
       const fileName = `cc1-delete-test-${crypto.randomUUID()}.md`;
       const filePath = join(server.contentDir, fileName);
+      const beforeCreate = signals.length;
       writeFileSync(filePath, '# to be deleted\n', 'utf-8');
-      await wait(500);
-      const createCount = signals.length;
+      await waitForFileSignal(signals, beforeCreate);
+      const createCount = await settledSignalCount(signals);
       expect(createCount).toBeGreaterThanOrEqual(1);
 
       unlinkSync(filePath);
-      await wait(500);
-
-      expect(signals.length).toBeGreaterThan(createCount);
+      await waitForFileSignal(signals, createCount);
       const deleteSignal = signals[signals.length - 1];
       expect(deleteSignal.v).toBe(1);
       expect(deleteSignal.ch).toBe('files');
@@ -305,15 +320,14 @@ describe('CC1 broadcast — L1 integration', () => {
       const newName = `cc1-rename-new-${crypto.randomUUID()}.md`;
       const oldPath = join(server.contentDir, oldName);
       const newPath = join(server.contentDir, newName);
+      const beforeCreate = signals.length;
       writeFileSync(oldPath, '# to be renamed\n', 'utf-8');
-      await wait(500);
-      const createCount = signals.length;
+      await waitForFileSignal(signals, beforeCreate);
+      const createCount = await settledSignalCount(signals);
       expect(createCount).toBeGreaterThanOrEqual(1);
 
       renameSync(oldPath, newPath);
-      await wait(600);
-
-      expect(signals.length).toBeGreaterThan(createCount);
+      await waitForFileSignal(signals, createCount);
       const lastSignal = signals[signals.length - 1];
       expect(lastSignal.v).toBe(1);
       expect(lastSignal.ch).toBe('files');
@@ -323,7 +337,7 @@ describe('CC1 broadcast — L1 integration', () => {
   });
 
   test('reconcile with __system__ docName returns noop', () => {
-    const result = reconcile(localDocExtensions, {
+    const result = reconcile({
       docName: SYSTEM_DOC_NAME,
       base: '',
       ours: 'any content',

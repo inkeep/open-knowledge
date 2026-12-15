@@ -1,5 +1,4 @@
 import { basename, dirname, relative, sep } from 'node:path';
-import { stripMdExt } from '@inkeep/openknowledge-core';
 import {
   type DocumentPath,
   DocumentPathSchema,
@@ -114,7 +113,10 @@ export interface AppLinkDeps<Id> {
   readonly lookupFolderOwner: (folder: string) => Promise<FolderOwnerLookup>;
   readonly startBrainByFolder: (window: Id, brain: DeviceBrainId, folder: string) => void;
   readonly signedIn: (server: CloudServer) => Promise<AccountStatus>;
-  readonly locateSyncedDocument: (brainUrl: string, doc: string) => Promise<SyncedItemResolution>;
+  readonly locateSyncedDocument: (
+    brainUrl: string,
+    path: DocumentPath,
+  ) => Promise<SyncedItemResolution>;
   readonly classifyFile: (path: string) => HandedFile;
   readonly judgeBrainFile: (brainFolder: string, file: string) => Promise<BrainFileJudgement>;
   readonly refuseFile: (path: string, reason: string, cause: unknown) => void;
@@ -381,7 +383,7 @@ export function createAppLinkRouter<Id>(deps: AppLinkDeps<Id>): AppLinkRouter {
   ): Promise<FileRouting> => {
     const { file } = handed;
     const path = fileDocumentPath(owner, file);
-    const located = await deps.locateSyncedDocument(owner.projectUrl, stripMdExt(path));
+    const located = await deps.locateSyncedDocument(owner.projectUrl, path);
     if (located.kind === 'synced' && located.relPath === relativeName(owner.folder, file)) {
       deps.land(brainTarget(brain, { kind: 'doc', path }));
       return { kind: 'opened' };

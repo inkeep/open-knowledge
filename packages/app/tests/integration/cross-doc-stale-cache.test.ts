@@ -12,8 +12,8 @@ import {
   seedPoolServerInstanceId,
 } from './test-harness';
 
-const DOC_A_NAME = 'doc-a';
-const DOC_B_NAME = 'doc-b';
+const DOC_A_NAME = 'doc-a.md';
+const DOC_B_NAME = 'doc-b.md';
 
 const DOC_A_FIXTURE = `# Doc A
 
@@ -58,8 +58,8 @@ describe('Cross-document stale cache (epoch-scoped IDB)', () => {
     let server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
-    writeFileSync(join(server.contentDir, `${DOC_A_NAME}.md`), DOC_A_FIXTURE, 'utf-8');
-    writeFileSync(join(server.contentDir, `${DOC_B_NAME}.md`), DOC_B_FIXTURE, 'utf-8');
+    writeFileSync(join(server.contentDir, DOC_A_NAME), DOC_A_FIXTURE, 'utf-8');
+    writeFileSync(join(server.contentDir, DOC_B_NAME), DOC_B_FIXTURE, 'utf-8');
 
     const firstPool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => firstPool.dispose());
@@ -69,7 +69,7 @@ describe('Cross-document stale cache (epoch-scoped IDB)', () => {
     await syncOpenDoc(firstPool, DOC_B_NAME);
     await wait(300);
 
-    const baselineB = readFileSync(join(server.contentDir, `${DOC_B_NAME}.md`), 'utf-8');
+    const baselineB = readFileSync(join(server.contentDir, DOC_B_NAME), 'utf-8');
     expect((baselineB.match(/BB-CROSS-STALE-VVt4/g) ?? []).length).toBe(1);
     expect((baselineB.match(/BB-TAIL-VVt4/g) ?? []).length).toBe(1);
     expect((baselineB.match(/# Doc B/g) ?? []).length).toBe(1);
@@ -103,7 +103,7 @@ describe('Cross-document stale cache (epoch-scoped IDB)', () => {
     await syncOpenDoc(secondPool, DOC_B_NAME);
     await wait(250);
 
-    const docBPath = join(server.contentDir, `${DOC_B_NAME}.md`);
+    const docBPath = join(server.contentDir, DOC_B_NAME);
     const settledB = await pollDiskContentStable(
       docBPath,
       (c) =>

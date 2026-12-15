@@ -1,5 +1,7 @@
 import { lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test } from 'vitest';
 import {
   bootFolderHostRig,
@@ -45,9 +47,9 @@ async function trashed(host: LocalFolderHost) {
   return items.map(({ kind, path, fileCount }) => ({ kind, path, fileCount }));
 }
 
-async function documentContent(host: LocalFolderHost, docName: string): Promise<string> {
+async function documentContent(host: LocalFolderHost, path: string): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status).toBe(200);
@@ -108,7 +110,7 @@ async function bootWhereFolderParentBecameFile(edit: 'waiting' | 'none') {
       { create: false },
     );
     await appended.body?.cancel();
-    expect(await documentContent(host, 'sub/deeper/page')).toContain('Agent line.');
+    expect(await documentContent(host, 'sub/deeper/page.md')).toContain('Agent line.');
   }
   rmSync(join(folder, 'sub'), { recursive: true });
   writeFileSync(join(folder, 'sub'), FILE_IN_THE_WAY);
@@ -120,7 +122,7 @@ async function bootWhereFolderParentBecameFile(edit: 'waiting' | 'none') {
   const reconcile = async (passes: number) => {
     for (let count = 0; count < passes; count += 1) await files.reconcile();
   };
-  const pageId = (name: string) => host.localBrain.storage.docRegistry.idForName(name);
+  const pageId = (name: DocumentPath) => host.localBrain.storage.docRegistry.idForPath(name);
   const settled = () => files.withFilesSettled(async () => 'ran');
   return { host, folder, reconcile, pageId, settled };
 }
@@ -129,15 +131,15 @@ export function registerFolderUnderFileTests(): void {
   test('a folder whose parent became a file while an agent edit to a page in it waits is not deleted in the app while the file stands, keeping its page, the edit and its history, and once the file goes it is deleted to the trash with its page and nothing comes back', async () => {
     const { host, folder, reconcile, pageId, settled } =
       await bootWhereFolderParentBecameFile('waiting');
-    const page = pageId('sub/deeper/page');
+    const page = pageId(storedDocumentPath('sub/deeper/page.md'));
     const history = await documentHistory(host, 'sub/deeper/page.md');
 
     const refused = await deleteFolder(host, 'sub/deeper');
 
     expect({
       refused: notDeleted(refused),
-      page: pageId('sub/deeper/page'),
-      content: await documentContent(host, 'sub/deeper/page'),
+      page: pageId(storedDocumentPath('sub/deeper/page.md')),
+      content: await documentContent(host, 'sub/deeper/page.md'),
       versionsBefore: history.versions.length,
       history: await documentHistory(host, 'sub/deeper/page.md'),
       sub: fileText(join(folder, 'sub')),
@@ -162,7 +164,7 @@ export function registerFolderUnderFileTests(): void {
       landed,
       status: deleted.status,
       deletedPages: deleted.body.deleted?.filter(({ kind }) => kind === 'document'),
-      page: pageId('sub/deeper/page'),
+      page: pageId(storedDocumentPath('sub/deeper/page.md')),
       sub: filesIn(join(folder, 'sub')),
       trash: await trashed(host),
       pending: await unsettledObligations(host),
@@ -182,7 +184,7 @@ export function registerFolderUnderFileTests(): void {
   test('a folder whose parent became a file while an agent edit to a page in it waits, moved in the app, lands with its page and the edit and leaves the file alone', async () => {
     const { host, folder, reconcile, pageId, settled } =
       await bootWhereFolderParentBecameFile('waiting');
-    const page = pageId('sub/deeper/page');
+    const page = pageId(storedDocumentPath('sub/deeper/page.md'));
 
     expect((await moveFolder(host, 'sub/deeper', 'moved')).status).toBe(200);
     await reconcile(2);
@@ -191,11 +193,11 @@ export function registerFolderUnderFileTests(): void {
     expect(landed).toContain('Agent line.');
     expect({
       landed,
-      page: pageId('moved/page'),
+      page: pageId(storedDocumentPath('moved/page.md')),
       sub: fileText(join(folder, 'sub')),
       pending: await unsettledObligations(host),
     }).toEqual({
-      landed: await documentContent(host, 'moved/page'),
+      landed: await documentContent(host, 'moved/page.md'),
       page,
       sub: FILE_IN_THE_WAY,
       pending: [],
@@ -207,7 +209,7 @@ export function registerFolderUnderFileTests(): void {
     expect({
       landed: fileText(join(folder, 'moved', 'page.md')),
       sub: filesIn(join(folder, 'sub')),
-      oldPage: pageId('sub/deeper/page'),
+      oldPage: pageId(storedDocumentPath('sub/deeper/page.md')),
       pending: await unsettledObligations(host),
       settled: await settled(),
     }).toEqual({ landed, sub: [], oldPage: undefined, pending: [], settled: 'ran' });
@@ -215,7 +217,7 @@ export function registerFolderUnderFileTests(): void {
 
   test('a folder whose parent became a file is not deleted in the app while the file stands, and once deleted after the file goes, restoring it while a file stands at its parent folder again lands it at the top of the brain with its page and the edit, leaving the file alone', async () => {
     const { host, folder, reconcile, pageId } = await bootWhereFolderParentBecameFile('waiting');
-    const page = pageId('sub/deeper/page');
+    const page = pageId(storedDocumentPath('sub/deeper/page.md'));
     const refused = await deleteFolder(host, 'sub/deeper');
     rmSync(join(folder, 'sub'));
     await reconcile(2);
@@ -233,8 +235,8 @@ export function registerFolderUnderFileTests(): void {
       deleted: deleted.status,
       restored: { status: restored.status, restoredPath: restored.body.restoredPath },
       landed: fileText(join(folder, 'deeper', 'page.md')),
-      content: await documentContent(host, 'deeper/page'),
-      page: pageId('deeper/page'),
+      content: await documentContent(host, 'deeper/page.md'),
+      page: pageId(storedDocumentPath('deeper/page.md')),
       sub: fileText(join(folder, 'sub')),
     }).toEqual({
       refused: unsettledBrainRefusal,
@@ -270,7 +272,7 @@ export function registerFolderUnderFileTests(): void {
     expect({
       restored: { status: restored.status, restoredPath: restored.body.restoredPath },
       landed: fileText(join(folder, 'page.md')),
-      content: await documentContent(host, 'page'),
+      content: await documentContent(host, 'page.md'),
       sub: fileText(join(folder, 'sub')),
       pagesInTrash: (await trashed(host)).filter(({ kind }) => kind === 'document'),
     }).toEqual({
@@ -286,7 +288,7 @@ export function registerFolderUnderFileTests(): void {
     const { host, folder, pageId } = await bootWhereFolderParentBecameFile('none');
 
     expect({
-      page: pageId('sub/deeper/page'),
+      page: pageId(storedDocumentPath('sub/deeper/page.md')),
       move: (await moveFolder(host, 'sub/deeper', 'moved')).status,
       delete: (await deleteFolder(host, 'sub/deeper')).status,
       sub: fileText(join(folder, 'sub')),

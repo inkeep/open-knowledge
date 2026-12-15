@@ -85,7 +85,7 @@ async function boot(options: {
   return { host, folder };
 }
 
-async function openClientThatStaysAway(host: LocalFolderHost, docName: string): Promise<void> {
+async function openClientThatStaysAway(host: LocalFolderHost, path: string): Promise<void> {
   const websocket = new HocuspocusProviderWebsocket({
     url: `${host.url.replace('http:', 'ws:')}/collab`,
     delay: 600_000,
@@ -95,7 +95,7 @@ async function openClientThatStaysAway(host: LocalFolderHost, docName: string): 
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     websocketProvider: websocket,
-    name: docName,
+    name: path,
     document,
   });
   provider.attach();
@@ -107,10 +107,10 @@ async function openClientThatStaysAway(host: LocalFolderHost, docName: string): 
   await expect.poll(() => provider.isSynced, { timeout: 10_000 }).toBe(true);
 }
 
-async function writeAsAgent(host: LocalFolderHost, docName: string): Promise<void> {
+async function writeAsAgent(host: LocalFolderHost, path: string): Promise<void> {
   const response = await writeDocumentAt(
     `${host.url}/v1/brains/local`,
-    `${docName}.md`,
+    path,
     {
       content: '# Written by an agent\n',
       mode: 'replace',
@@ -137,9 +137,9 @@ function post(host: LocalFolderHost, path: string): Promise<Response> {
   });
 }
 
-async function storedHead(host: LocalFolderHost, docName: string): Promise<string | null> {
+async function storedHead(host: LocalFolderHost, path: string): Promise<string | null> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   if (response.status === 404) return null;
@@ -180,10 +180,10 @@ test('a host opened on a folder outside a sandbox serves no test hooks even when
     { contentDir: folder },
     'Test hooks are not mounted because the folder is not inside a test sandbox',
   );
-  for (const path of ['/api/test-reset?docName=welcome', '/api/test-rescan-files'])
+  for (const path of ['/api/test-reset?docName=welcome.md', '/api/test-rescan-files'])
     expect((await post(host, path)).status, path).not.toBe(200);
   expect(await readFile(join(folder, 'welcome.md'), 'utf8')).toBe('# Welcome\n');
-  expect(await storedHead(host, 'welcome')).toBe('# Welcome\n');
+  expect(await storedHead(host, 'welcome.md')).toBe('# Welcome\n');
 });
 
 test('test hooks are not mounted for a folder outside a test sandbox', async () => {
@@ -206,38 +206,38 @@ test('test hooks are not mounted for a folder outside a test sandbox', async () 
 
 test('a test reset empties the document on disk and in storage', async () => {
   const { host, folder } = await boot({ enableTestRoutes: true });
-  expect(await storedHead(host, 'welcome')).toBe('# Welcome\n');
-  const reset = await post(host, '/api/test-reset?docName=welcome');
+  expect(await storedHead(host, 'welcome.md')).toBe('# Welcome\n');
+  const reset = await post(host, '/api/test-reset?docName=welcome.md');
   expect(reset.status, await reset.clone().text()).toBe(200);
   expect(await readFile(join(folder, 'welcome.md'), 'utf8')).toBe('');
-  expect(await storedHead(host, 'welcome')).toBe('');
+  expect(await storedHead(host, 'welcome.md')).toBe('');
 });
 
 test('a test reset refuses an unknown scope, a server scope without an isolated config home, and a document outside the folder', async () => {
   const { host, folder } = await boot({ enableTestRoutes: true, homeOutsideSandbox: true });
   expect((await post(host, '/api/test-reset?scope=everything')).status).toBe(400);
-  const unisolated = await post(host, '/api/test-reset?scope=server&docName=welcome');
+  const unisolated = await post(host, '/api/test-reset?scope=server&docName=welcome.md');
   expect(unisolated.status).toBe(400);
   expect((await unisolated.json()).title).toBe(
     'scope=server needs a server started with an isolated config home.',
   );
   expect(await readFile(join(folder, 'welcome.md'), 'utf8')).toBe('# Welcome\n');
-  expect((await post(host, '/api/test-reset?docName=..%2Foutside')).status).toBe(400);
+  expect((await post(host, '/api/test-reset?docName=..%2Foutside.md')).status).toBe(400);
 });
 
 test('a server-scope reset closes every client and agent session, unloads every document, drops saved settings and empties only the named document', async () => {
   const { host, folder } = await boot({ enableTestRoutes: true });
   await writeFile(join(folder, 'scratch.md'), 'kept on disk\n');
   expect((await post(host, '/api/test-rescan-files')).status).toBe(200);
-  await openClientThatStaysAway(host, 'scratch');
-  await openClientThatStaysAway(host, 'welcome');
-  await writeAsAgent(host, 'agent-notes');
+  await openClientThatStaysAway(host, 'scratch.md');
+  await openClientThatStaysAway(host, 'welcome.md');
+  await writeAsAgent(host, 'agent-notes.md');
   expect(userDocumentsLoaded(host)).toEqual(
-    expect.arrayContaining(['scratch', 'welcome', 'agent-notes']),
+    expect.arrayContaining(['scratch.md', 'welcome.md', 'agent-notes.md']),
   );
   expect(host.runtime.application.sessionManager.liveSessionCount).toBeGreaterThan(0);
 
-  const reset = await post(host, '/api/test-reset?scope=server&docName=welcome');
+  const reset = await post(host, '/api/test-reset?scope=server&docName=welcome.md');
 
   expect(reset.status, await reset.clone().text()).toBe(200);
   expect(await reset.json()).toEqual({ scope: 'server', residue: NO_RESIDUE });
@@ -247,7 +247,7 @@ test('a server-scope reset closes every client and agent session, unloads every 
   expect(await readFile(join(folder, 'scratch.md'), 'utf8')).toBe('kept on disk\n');
   expect(await readFile(join(folder, 'agent-notes.md'), 'utf8')).toBe('# Written by an agent\n');
   expect(existsSync(join(folder, '.openknowledge', 'config.yml'))).toBe(false);
-  expect(await storedHead(host, 'welcome')).toBe('');
+  expect(await storedHead(host, 'welcome.md')).toBe('');
 });
 
 test('a file rescan admits a file written to disk before it answers', async () => {
@@ -255,7 +255,7 @@ test('a file rescan admits a file written to disk before it answers', async () =
   await writeFile(join(folder, 'fresh.md'), '# Fresh\n');
   const rescan = await post(host, '/api/test-rescan-files');
   expect(rescan.status, await rescan.clone().text()).toBe(200);
-  expect(await storedHead(host, 'fresh')).toBe('# Fresh\n');
+  expect(await storedHead(host, 'fresh.md')).toBe('# Fresh\n');
 });
 
 test('a backlink rescan answers once the link graph has rescanned', async () => {
@@ -303,7 +303,7 @@ test('a test reset or file rescan after a failed first-open check answers the fa
   const { host, folder } = await boot({ enableTestRoutes: true });
   check.fail('welcome.md');
   await expect(host.opening).rejects.toThrow();
-  for (const path of ['/api/test-reset?docName=welcome', '/api/test-rescan-files']) {
+  for (const path of ['/api/test-reset?docName=welcome.md', '/api/test-rescan-files']) {
     const response = await post(host, path);
     const body = await response.text();
     expect(response.status, `${path}: ${body}`).toBe(503);
@@ -332,7 +332,6 @@ function stubHooks(contentDir: string, options: StubReset) {
   const answers = [...(options.settled ?? [])];
   return createTestHooks({
     contentDir,
-    docExtensions: { docNameToRelativePath: (name) => `${name}.md` },
     runtime: {
       hocuspocus: {
         closeConnections: () => undefined,
@@ -385,7 +384,7 @@ async function stubReset(
 
 test('a reset refuses a document inside a nested brain and an empty docName as invalid requests', async () => {
   const nested = await stubReset({
-    query: '?docName=nested%2Fdoc',
+    query: '?docName=nested%2Fdoc.md',
     prepare: async (contentDir) => {
       await mkdir(join(contentDir, 'nested', '.openknowledge'), { recursive: true });
       await writeFile(join(contentDir, 'nested', '.openknowledge', 'config.yml'), '');
@@ -417,7 +416,7 @@ test('a reset answers a filesystem error while resolving a valid name as a logge
   expect(problem.detail).toContain('EMFILE');
   expect(doc).toBe('# Before\n');
   expect(error).toHaveBeenCalledWith(
-    expect.objectContaining({ docName: 'test-doc', phase: 'before-truncate' }),
+    expect.objectContaining({ docName: 'test-doc.md', phase: 'before-truncate' }),
     expect.any(String),
   );
 });
@@ -437,7 +436,7 @@ test('a presence-scope reset clears every agent presence and leaves documents al
   expect(await response.json()).toEqual({ scope: 'presence' });
   expect(cleared).toEqual(['agent-a', 'agent-b']);
   expect(doc).toBe('# Before\n');
-  const refused = await stubReset({ query: '?scope=presence&docName=test-doc', presence });
+  const refused = await stubReset({ query: '?scope=presence&docName=test-doc.md', presence });
   expect(refused.response.status).toBe(400);
   expect((await refused.response.json()).title).toBe(
     'docName cannot be combined with scope=presence: a presence-scope reset clears agent presence only.',
@@ -461,13 +460,13 @@ test('a refused reset names the paths that held the projection', async () => {
   const problem = await response.json();
   expect(problem.title).toContain('did not truncate');
   expect(problem.detail).toBe(
-    `The folder projection did not report settled while resetting test-doc: ${reason}.`,
+    `The folder projection did not report settled while resetting test-doc.md: ${reason}.`,
   );
   expect(doc).toBe('# Before\n');
 });
 
 test.each([
-  ['a document reset', '', 'test-doc'],
+  ['a document reset', '', 'test-doc.md'],
   ['a server-scope reset', '?scope=server', undefined],
 ])(
   '%s forgets displaced versions once the unload settles, before it empties the page',
@@ -531,11 +530,11 @@ test('a reset that throws says whether it had truncated the document, and names 
   expect(afterProblem.detail).toContain('rescan exploded');
   expect(after.doc).toBe('');
   expect(error).toHaveBeenCalledWith(
-    expect.objectContaining({ docName: 'test-doc', phase: 'before-truncate' }),
+    expect.objectContaining({ docName: 'test-doc.md', phase: 'before-truncate' }),
     expect.any(String),
   );
   expect(error).toHaveBeenCalledWith(
-    expect.objectContaining({ docName: 'test-doc', phase: 'after-truncate' }),
+    expect.objectContaining({ docName: 'test-doc.md', phase: 'after-truncate' }),
     expect.any(String),
   );
 });

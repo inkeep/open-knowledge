@@ -1,12 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
   buildUnresolvedWikiLinkAttrs,
-  canUseTargetAsPathSegment,
   isResolvedWikiLinkTarget,
   resolveWikiLinkAssetTarget,
   resolveWikiLinkTargetDocName,
   toWikiLinkSlug,
-  wikiLinkSuggestedFilename,
 } from './wiki-link-helpers';
 
 describe('toWikiLinkSlug', () => {
@@ -182,35 +180,6 @@ describe('isResolvedWikiLinkTarget — case-insensitive resolution against case-
     const pages = new Set(['README']);
     expect(isResolvedWikiLinkTarget('', pages)).toBe(false);
     expect(isResolvedWikiLinkTarget('   ', pages)).toBe(false);
-  });
-});
-
-describe('canUseTargetAsPathSegment', () => {
-  test('accepts plain text and spaces', () => {
-    expect(canUseTargetAsPathSegment('Y')).toBe(true);
-    expect(canUseTargetAsPathSegment('Page Name')).toBe(true);
-  });
-
-  test('rejects path separators, reserved chars, dot/dotdot, trailing dot/space', () => {
-    expect(canUseTargetAsPathSegment('Page/Name')).toBe(false);
-    expect(canUseTargetAsPathSegment('a\\b')).toBe(false);
-    expect(canUseTargetAsPathSegment('Trailing Dot.')).toBe(false);
-    expect(canUseTargetAsPathSegment('  ')).toBe(false);
-    expect(canUseTargetAsPathSegment('.')).toBe(false);
-    expect(canUseTargetAsPathSegment('..')).toBe(false);
-    expect(canUseTargetAsPathSegment('a:b')).toBe(false);
-  });
-});
-
-describe('wikiLinkSuggestedFilename', () => {
-  test('preserves a valid unresolved target as the literal filename', () => {
-    expect(wikiLinkSuggestedFilename('Y')).toBe('Y.md');
-    expect(wikiLinkSuggestedFilename('Page Name')).toBe('Page Name.md');
-  });
-
-  test('falls back to slug form for invalid path segments', () => {
-    expect(wikiLinkSuggestedFilename('Page/Name')).toBe('page-name.md');
-    expect(wikiLinkSuggestedFilename('Trailing Dot.')).toBe('trailing-dot.md');
   });
 });
 

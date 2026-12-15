@@ -514,11 +514,11 @@ test('markdown link edit dialog preserves page mode while clearing and updates t
   await expect(sectionLabel).toBeVisible();
 
   await targetInput.fill(`/${suggestionTarget}`);
-  const suggestion = page.getByRole('option', { name: `/${suggestionTarget} Page` });
+  const suggestion = page.getByRole('option', { name: `/${suggestionTarget}.md Page` });
   await expect(suggestion).toBeVisible();
   await suggestion.click();
   await expect(page.getByRole('dialog', { name: 'Edit markdown link' })).toBeVisible();
-  await expect(targetInput).toHaveValue(suggestionTarget);
+  await expect(targetInput).toHaveValue(`${suggestionTarget}.md`);
 
   await page.getByRole('button', { name: 'Save' }).click();
 

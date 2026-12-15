@@ -61,20 +61,20 @@ function issued<T>(value: T | undefined): T {
   return value;
 }
 
-function page(docName: string) {
+function page(path: string) {
   return {
     kind: 'document',
-    docName,
-    path: `${docName}.md`,
+    docName: path,
+    path,
     docExt: '.md',
-    title: docName,
+    title: path,
     size: 1,
   };
 }
 
-function servedPages(etag: string, docNames: readonly string[]): ListingAnswer {
+function servedPages(etag: string, paths: readonly string[]): ListingAnswer {
   return {
-    items: docNames.map((docName) => documentItem(`${docName}.md`, { title: docName, size: 1 })),
+    items: paths.map((path) => documentItem(path, { title: path, size: 1 })),
     etag,
   };
 }
@@ -237,7 +237,7 @@ async function afterEarlierListingWrites(): Promise<void> {
 
 beforeEach(() => {
   askedEtags = [];
-  respond = () => servedPages('"r1"', ['first', 'second']);
+  respond = () => servedPages('"r1"', ['first.md', 'second.md']);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   serveCloudListing();
@@ -255,24 +255,24 @@ afterEach(() => {
 
 test('a listing the server answers 304 to does not rewrite the saved page list', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
-    entries: [page('first'), page('second')],
+    v: 3,
+    entries: [page('first.md'), page('second.md')],
     etag: '"r1"',
   });
   const writes = observePageListWrites();
   mount();
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
-  expect(shown('pages')).toBe('first,second');
+  expect(shown('pages')).toBe('first.md,second.md');
   await afterEarlierListingWrites();
   expect(writes).toHaveLength(0);
 });
 
 test('a saved page list keeps each page date whether the row was saved with modified or updatedAt', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
+    v: 3,
     entries: [
-      { ...page('first'), modified: '2026-11-01T08:00:00.000Z' },
-      { ...page('second'), updatedAt: '2026-11-02T09:00:00.000Z' },
+      { ...page('first.md'), modified: '2026-11-01T08:00:00.000Z' },
+      { ...page('second.md'), updatedAt: '2026-11-02T09:00:00.000Z' },
     ],
     etag: '"r1"',
   });
@@ -280,14 +280,14 @@ test('a saved page list keeps each page date whether the row was saved with modi
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
   expect(askedEtags).toContain('"r1"');
   expect(shown('page-dates')).toBe(
-    'first=2026-11-01T08:00:00.000Z,second=2026-11-02T09:00:00.000Z',
+    'first.md=2026-11-01T08:00:00.000Z,second.md=2026-11-02T09:00:00.000Z',
   );
 });
 
 test('a saved listing that collapsed same-stem pages requires a fresh listing', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
-    entries: [page('plan'), { ...page('plan'), path: 'plan.mdx', docExt: '.mdx' }],
+    v: 3,
+    entries: [page('plan.md'), { ...page('plan.md'), path: 'plan.mdx', docExt: '.mdx' }],
     etag: '"r1"',
   });
   const saved = await readSavedPageList();
@@ -298,7 +298,7 @@ test('a saved listing that collapsed same-stem pages requires a fresh listing', 
 test('a saved folder without an ID is refreshed even when the server ETag has not changed', async () => {
   const folder = folderItem('notes');
   await writeOfflineListing('page-list', {
-    v: 2,
+    v: 3,
     entries: [{ kind: 'folder', path: 'notes' }],
     etag: '"r1"',
   });
@@ -324,34 +324,34 @@ test('a saved folder without an ID is refreshed even when the server ETag has no
 
 test('a listing with a newer ETag rewrites the saved page list', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
-    entries: [page('first'), page('second')],
+    v: 3,
+    entries: [page('first.md'), page('second.md')],
     etag: '"r1"',
   });
   const writes = observePageListWrites();
-  respond = () => servedPages('"r2"', ['first', 'second', 'third']);
+  respond = () => servedPages('"r2"', ['first.md', 'second.md', 'third.md']);
   mount();
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
-  expect(shown('pages')).toBe('first,second,third');
+  expect(shown('pages')).toBe('first.md,second.md,third.md');
   await waitFor(async () => expect((await readSavedPageList())?.etag).toBe('"r2"'), SETTLE);
   expect(writes).toHaveLength(1);
 });
 
 test('a newer listing another surface fetched first still reaches the saved page list', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
-    entries: [page('first'), page('second')],
+    v: 3,
+    entries: [page('first.md'), page('second.md')],
     etag: '"r1"',
   });
   mount();
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
-  respond = () => servedPages('"r2"', ['first', 'second', 'third']);
+  respond = () => servedPages('"r2"', ['first.md', 'second.md', 'third.md']);
   await fetchDocumentListShared({ fresh: true });
   askedEtags = [];
 
   act(() => emitDocumentsChanged(['files']));
 
-  await waitFor(() => expect(shown('pages')).toBe('first,second,third'), SETTLE);
+  await waitFor(() => expect(shown('pages')).toBe('first.md,second.md,third.md'), SETTLE);
   expect(askedEtags).toEqual(['"r2"']);
   await waitFor(async () => expect((await readSavedPageList())?.etag).toBe('"r2"'), SETTLE);
 });
@@ -364,12 +364,12 @@ test('a reload shows the saved page list at once while the listing is on its way
   mount();
 
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
-  expect(shown('pages')).toBe('first,second');
+  expect(shown('pages')).toBe('first.md,second.md');
 
   await act(async () => held.resolve({ items: [], etag: '"r1"' }));
 
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
-  expect(shown('pages')).toBe('first,second');
+  expect(shown('pages')).toBe('first.md,second.md');
 });
 
 test('while the saved page list waits for the server, existence checks still see the listing as loading and links see no listing', async () => {
@@ -386,7 +386,7 @@ test('while the saved page list waits for the server, existence checks still see
   await act(async () => held.resolve({ items: [], etag: '"r1"' }));
 
   await waitFor(
-    () => expect([...(getPageListCache()?.pages ?? [])].sort()).toEqual(['first', 'second']),
+    () => expect([...(getPageListCache()?.pages ?? [])].sort()).toEqual(['first.md', 'second.md']),
     SETTLE,
   );
   expect(shown('loading')).toBe('false');
@@ -397,12 +397,12 @@ test('the first listing after a reload asks with the ETag of the saved page list
   askedEtags = [];
   respond = (ifNoneMatch) =>
     ifNoneMatch === '"r1"'
-      ? servedPages('"r2"', ['first', 'second', 'third'])
+      ? servedPages('"r2"', ['first.md', 'second.md', 'third.md'])
       : servedPages('"r2"', []);
 
   mount();
 
-  await waitFor(() => expect(shown('pages')).toBe('first,second,third'), SETTLE);
+  await waitFor(() => expect(shown('pages')).toBe('first.md,second.md,third.md'), SETTLE);
   expect(shown('state')).toBe('listed');
   expect(askedEtags[0]).toBe('"r1"');
 });
@@ -427,7 +427,7 @@ test('the saved asset versions and stored-file reasons stay hidden until the ser
   mount();
 
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
-  expect(shown('pages')).toBe('first');
+  expect(shown('pages')).toBe('first.md');
   expect(shown('stored-file')).toBe('no version,no reason');
 
   await act(async () => held.resolve({ items: [], etag: '"r1"' }));
@@ -451,15 +451,15 @@ test('a listing another surface starts first after a reload also asks with the E
 
 test("switching to a brain with a saved page list shows that list at once and asks with that brain's ETag", async () => {
   const saved = showCloudBrain();
-  respond = () => servedPages('"r-saved"', ['saved-brain-page']);
+  respond = () => servedPages('"r-saved"', ['saved-brain-page.md']);
   await loadOnceAndReload();
   showCloudBrain();
-  respond = () => servedPages('"r-other"', ['other-brain-page']);
+  respond = () => servedPages('"r-other"', ['other-brain-page.md']);
   mount();
-  await waitFor(() => expect(shown('pages')).toBe('other-brain-page'), SETTLE);
+  await waitFor(() => expect(shown('pages')).toBe('other-brain-page.md'), SETTLE);
   const held = Promise.withResolvers<ListingAnswer>();
   respond = (_ifNoneMatch, brainId) =>
-    brainId === saved ? held.promise : servedPages('"r-other"', ['other-brain-page']);
+    brainId === saved ? held.promise : servedPages('"r-other"', ['other-brain-page.md']);
   askedEtags = [];
 
   act(() => {
@@ -467,13 +467,13 @@ test("switching to a brain with a saved page list shows that list at once and as
   });
 
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
-  expect(shown('pages')).toBe('saved-brain-page');
+  expect(shown('pages')).toBe('saved-brain-page.md');
   await waitFor(() => expect(askedEtags).toContain('"r-saved"'), SETTLE);
 
   await act(async () => held.resolve({ items: [], etag: '"r-saved"' }));
 
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
-  expect(shown('pages')).toBe('saved-brain-page');
+  expect(shown('pages')).toBe('saved-brain-page.md');
 });
 
 test('an unlisted page address is not found only once the server has answered, not from the saved page list', async () => {
@@ -486,7 +486,7 @@ test('an unlisted page address is not found only once the server has answered, n
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
   expect(shown('unlisted-address')).toBe('awaiting-listing');
 
-  await act(async () => held.resolve(servedPages('"r2"', ['first', 'second'])));
+  await act(async () => held.resolve(servedPages('"r2"', ['first.md', 'second.md'])));
 
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
   expect(shown('unlisted-address')).toBe('not-found');
@@ -494,8 +494,8 @@ test('an unlisted page address is not found only once the server has answered, n
 
 test('a page list saved before listings carried an ETag is still shown at once, and the first listing asks for the whole list', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
-    entries: [page('saved')],
+    v: 3,
+    entries: [page('saved.md')],
     truncated: false,
     revision: 'r1',
   });
@@ -505,12 +505,12 @@ test('a page list saved before listings carried an ETag is still shown at once, 
   mount();
 
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
-  expect(shown('pages')).toBe('saved');
+  expect(shown('pages')).toBe('saved.md');
   await waitFor(() => expect(askedEtags).toEqual([null]), SETTLE);
 
-  await act(async () => held.resolve(servedPages('"r2"', ['fresh'])));
+  await act(async () => held.resolve(servedPages('"r2"', ['fresh.md'])));
 
-  await waitFor(() => expect(shown('pages')).toBe('fresh'), SETTLE);
+  await waitFor(() => expect(shown('pages')).toBe('fresh.md'), SETTLE);
   expect(shown('state')).toBe('listed');
 });
 
@@ -522,9 +522,9 @@ test('a reload that cannot reach the cloud keeps the saved page list and says it
 
   await waitFor(() => expect(shown('error')).toBe('shown'), SETTLE);
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
-  expect(shown('pages')).toBe('first,second');
+  expect(shown('pages')).toBe('first.md,second.md');
   expect(shown('unlisted-address')).toBe('awaiting-listing');
-  await waitFor(() => expect(listedInCache()).toBe('first,second'), SETTLE);
+  await waitFor(() => expect(listedInCache()).toBe('first.md,second.md'), SETTLE);
   expect(getPageListCache()?.confirmed).toBe(false);
 });
 
@@ -540,9 +540,9 @@ test('an offline start with nothing saved shows the error, not a saved list', as
 
 test('a saved page list with a stored-file path outside the brain is not shown', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
+    v: 3,
     entries: [
-      page('saved'),
+      page('saved.md'),
       {
         kind: 'asset',
         path: '../notes.txt',
@@ -565,7 +565,7 @@ test('a saved page list with a stored-file path outside the brain is not shown',
 
 test('an earlier saved listing keeps the retained asset reason after confirmation', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
+    v: 3,
     entries: [
       {
         kind: 'asset',
@@ -588,9 +588,9 @@ test('an earlier saved listing keeps the retained asset reason after confirmatio
 
 test('a saved page list with a stored-file reason this app does not know is kept, and that file has no reason', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
+    v: 3,
     entries: [
-      page('saved'),
+      page('saved.md'),
       {
         kind: 'asset',
         path: STORED_FILE,
@@ -607,14 +607,14 @@ test('a saved page list with a stored-file reason this app does not know is kept
   mount();
 
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
-  expect(shown('pages')).toBe('saved');
+  expect(shown('pages')).toBe('saved.md');
   expect(shown('stored-file-listed')).toBe('true');
   expect(shown('stored-file')).toBe('no version,no reason');
 
   await act(async () => held.resolve({ items: [], etag: '"r1"' }));
 
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
-  expect(shown('pages')).toBe('saved');
+  expect(shown('pages')).toBe('saved.md');
   expect(shown('stored-file-listed')).toBe('true');
   expect(shown('stored-file')).toBe('no version,no reason');
   expect(askedEtags).toEqual(['"r1"']);
@@ -622,9 +622,9 @@ test('a saved page list with a stored-file reason this app does not know is kept
 
 test('a file an earlier build saved as an upload that ended shows as ended, not as uploading, once the cloud confirms the saved page list', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
+    v: 3,
     entries: [
-      page('saved'),
+      page('saved.md'),
       { kind: 'asset', path: ENDED_UPLOAD, assetExt: 'pdf', referencedBy: [], state: 'unfinished' },
     ],
     etag: '"r1"',
@@ -640,15 +640,15 @@ test('a file an earlier build saved as an upload that ended shows as ended, not 
 
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
   expect(askedEtags).toEqual(['"r1"']);
-  expect(shown('pages')).toBe('saved');
+  expect(shown('pages')).toBe('saved.md');
   expect(shown('ended-upload')).toBe('unfinished');
 });
 
 test('a saved page list with an entry of a kind this app does not know still shows its pages', async () => {
   await writeOfflineListing('page-list', {
-    v: 2,
+    v: 3,
     entries: [
-      page('saved'),
+      page('saved.md'),
       { kind: 'mount', path: 'shared', referencedBy: [], storedFileReason: 'svg' },
     ],
     etag: '"r1"',
@@ -659,7 +659,7 @@ test('a saved page list with an entry of a kind this app does not know still sho
 
   await waitFor(() => expect(shown('error')).toBe('shown'), SETTLE);
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
-  expect(shown('pages')).toBe('saved');
+  expect(shown('pages')).toBe('saved.md');
 });
 
 test('the live listing replaces the saved one once the cloud is reachable', async () => {
@@ -669,20 +669,20 @@ test('the live listing replaces the saved one once the cloud is reachable', asyn
   await waitFor(() => expect(shown('error')).toBe('shown'), SETTLE);
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
 
-  respond = () => servedPages('"r2"', ['second', 'third']);
+  respond = () => servedPages('"r2"', ['second.md', 'third.md']);
   act(() => window.dispatchEvent(new Event('online')));
 
-  await waitFor(() => expect(shown('pages')).toBe('second,third'), SETTLE);
+  await waitFor(() => expect(shown('pages')).toBe('second.md,third.md'), SETTLE);
   expect(shown('state')).toBe('listed');
   expect(shown('error')).toBe('none');
   await waitFor(() => expect(getPageListCache()?.confirmed).toBe(true), SETTLE);
-  expect(listedInCache()).toBe('second,third');
+  expect(listedInCache()).toBe('second.md,third.md');
 });
 
 test('a brain still being set up publishes its list as unconfirmed until the server lists it', async () => {
   const brainId = showCloudBrain();
   presentPendingBrain(brainId);
-  respond = () => servedPages('r1', ['first']);
+  respond = () => servedPages('r1', ['first.md']);
 
   mount();
 
@@ -692,7 +692,7 @@ test('a brain still being set up publishes its list as unconfirmed until the ser
 
   act(() => presentPendingBrain(null));
 
-  await waitFor(() => expect(listedInCache()).toBe('first'), SETTLE);
+  await waitFor(() => expect(listedInCache()).toBe('first.md'), SETTLE);
   expect(getPageListCache()?.confirmed).toBe(true);
 });
 
@@ -702,48 +702,51 @@ test('the page list publishes each listed document path, and treats a saved list
   mount();
   await waitFor(() => expect(shown('error')).toBe('shown'), SETTLE);
   await waitFor(() => expect(shown('state')).toBe('saved'), SETTLE);
-  await waitFor(() => expect(currentDocumentIndex().pathOf('first')).toBe('first.md'), SETTLE);
+  await waitFor(() => expect(currentDocumentIndex().pathOf('first.md')).toBe('first.md'), SETTLE);
   expect(currentDocumentIndex().authoritative).toBe(false);
 
-  respond = () => servedPages('"r2"', ['second', 'third']);
+  respond = () => servedPages('"r2"', ['second.md', 'third.md']);
   act(() => window.dispatchEvent(new Event('online')));
 
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
   await waitFor(() => expect(currentDocumentIndex().authoritative).toBe(true), SETTLE);
   const index = currentDocumentIndex();
   expect([
-    index.pathOf('first'),
-    index.pathOf('third'),
+    index.pathOf('first.md'),
+    index.pathOf('third.md'),
     index.docNameAt(storedDocumentPath('second.md')),
-  ]).toEqual([undefined, 'third.md', 'second']);
+  ]).toEqual([undefined, 'third.md', 'second.md']);
 });
 
-test('a page this window creates enters the index at the path its create named, until the listing names its own', async () => {
+test('a page this window creates enters the index at its path until the listing names it', async () => {
   mount();
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
 
-  act(() => addListedPage('drafts/new', undefined, storedDocumentPath('drafts/new.mdx')));
-  act(() => addListedPage('drafts/moved'));
-  await waitFor(() => expect(shown('pages')).toBe('drafts/moved,drafts/new,first,second'), SETTLE);
+  act(() => addListedPage('drafts/new.mdx', '.mdx'));
+  act(() => addListedPage('drafts/moved.md'));
+  await waitFor(
+    () => expect(shown('pages')).toBe('drafts/moved.md,drafts/new.mdx,first.md,second.md'),
+    SETTLE,
+  );
   const index = currentDocumentIndex();
-  expect([index.pathOf('drafts/new'), index.pathOf('drafts/moved'), index.authoritative]).toEqual([
-    'drafts/new.mdx',
-    undefined,
-    true,
-  ]);
+  expect([
+    index.pathOf('drafts/new.mdx'),
+    index.pathOf('drafts/moved.md'),
+    index.authoritative,
+  ]).toEqual(['drafts/new.mdx', 'drafts/moved.md', true]);
 });
 
 test('a refresh that fails after a live listing keeps its document paths but no longer calls them authoritative', async () => {
   mount();
   await waitFor(() => expect(shown('state')).toBe('listed'), SETTLE);
   await waitFor(() => expect(currentDocumentIndex().authoritative).toBe(true), SETTLE);
-  expect(currentDocumentIndex().pathOf('first')).toBe('first.md');
+  expect(currentDocumentIndex().pathOf('first.md')).toBe('first.md');
 
   respond = () => 'offline';
   act(() => emitDocumentsChanged(['files']));
   await waitFor(() => expect(shown('error')).toBe('shown'), SETTLE);
   await waitFor(() => expect(currentDocumentIndex().authoritative).toBe(false), SETTLE);
-  expect(currentDocumentIndex().pathOf('first')).toBe('first.md');
+  expect(currentDocumentIndex().pathOf('first.md')).toBe('first.md');
 
   const recovery = Promise.withResolvers<ListingAnswer>();
   respond = () => recovery.promise;
@@ -754,8 +757,10 @@ test('a refresh that fails after a live listing keeps its document paths but no 
   expect(currentDocumentIndex().authoritative).toBe(false);
   expect(shown('error')).toBe('shown');
 
-  await act(async () => recovery.resolve(servedPages('"r2"', ['first', 'second', 'third'])));
-  await waitFor(() => expect(currentDocumentIndex().pathOf('third')).toBe('third.md'), SETTLE);
+  await act(async () =>
+    recovery.resolve(servedPages('"r2"', ['first.md', 'second.md', 'third.md'])),
+  );
+  await waitFor(() => expect(currentDocumentIndex().pathOf('third.md')).toBe('third.md'), SETTLE);
   expect(currentDocumentIndex().authoritative).toBe(true);
   expect(shown('error')).toBe('none');
 });
@@ -780,13 +785,13 @@ test('registering a page after a failed refresh leaves the document index unauth
   await waitFor(() => expect(shown('error')).toBe('shown'), SETTLE);
   await waitFor(() => expect(currentDocumentIndex().authoritative).toBe(false), SETTLE);
 
-  act(() => addPage?.('created', '.md'));
-  expect(shown('pages')).toBe('created,first,second');
+  act(() => addPage?.('created.md', '.md'));
+  expect(shown('pages')).toBe('created.md,first.md,second.md');
   expect(currentDocumentIndex().authoritative).toBe(false);
   expect(shown('error')).toBe('shown');
 
-  respond = () => servedPages('"r2"', ['created', 'first', 'second']);
+  respond = () => servedPages('"r2"', ['created.md', 'first.md', 'second.md']);
   act(() => emitDocumentsChanged(['files']));
-  await waitFor(() => expect(currentDocumentIndex().pathOf('created')).toBe('created.md'), SETTLE);
-  expect(currentDocumentIndex().authoritative).toBe(true);
+  await waitFor(() => expect(currentDocumentIndex().authoritative).toBe(true), SETTLE);
+  expect(currentDocumentIndex().pathOf('created.md')).toBe('created.md');
 });

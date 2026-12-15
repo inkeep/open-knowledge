@@ -111,7 +111,7 @@ describe('C3: mixed-mode concurrent edits', () => {
   });
 
   test('WYSIWYG + source with seed content — no content loss', async () => {
-    const docName = `c3-seed-${crypto.randomUUID()}`;
+    const docName = `c3-seed-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,
@@ -220,7 +220,7 @@ describe('C3: mixed-mode concurrent edits', () => {
   });
 
   test('mixed-mode with agent write — all three write surfaces converge', async () => {
-    const docName = `c3-agent-${crypto.randomUUID()}`;
+    const docName = `c3-agent-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,

@@ -74,7 +74,7 @@ export type RestoredWindow =
   | {
       kind: 'doc';
       projectPath: string;
-      docName: string;
+      path: string;
       bounds?: PersistedWindowBounds;
     };
 
@@ -82,7 +82,7 @@ export function windowRestoreKey(w: RestoredWindow): string {
   if (w.kind === 'project') return w.projectPath;
   if (w.kind === 'cloud') return w.projectUrl;
   if (w.kind === 'file') return w.filePath;
-  return `\u0000doc:${w.projectPath}\u0000${w.docName}`;
+  return `\u0000doc:${w.projectPath}\u0000${w.path}`;
 }
 
 export function restoreSurvivorPath(w: RestoredWindow): string {

@@ -41,16 +41,16 @@ afterAll(async () => {
 });
 
 async function seedCloudDocument(docName: string, markdown: string): Promise<void> {
-  const created = await createPageRequest(server, { path: `${docName}.md` });
+  const created = await createPageRequest(server, { path: docName });
   if (!created.ok)
     throw new Error(`Fixture creation failed: ${created.status} ${await created.text()}`);
-  expect(await created.json()).toMatchObject({ document: { path: `${docName}.md` } });
+  expect(await created.json()).toMatchObject({ document: { path: docName } });
   const written = await agentWriteMdRequest(server, { docName, markdown, position: 'replace' });
   if (!written.ok)
     throw new Error(`Fixture seed failed: ${written.status} ${await written.text()}`);
   AgentWriteMdSuccessSchema.extend({ warnings: warningsField }).parse(await written.json());
   expect(await listBrainEntries(server.baseUrl)).toContainEqual(
-    expect.objectContaining({ kind: 'document', path: `${docName}.md` }),
+    expect.objectContaining({ kind: 'document', path: docName }),
   );
   expect(getServerState(server, docName)?.ytext.toString()).toBe(markdown);
 }
@@ -84,10 +84,10 @@ const cases = (['watcher add', 'watcher change'] as const).flatMap((producer) =>
 test.each(cases)(
   '$producer delivered $delivery a newer materialization preserves both peer inserts',
   async ({ producer, delivery }) => {
-    const docName = `stale-echo-${crypto.randomUUID()}`;
+    const docName = `stale-echo-${crypto.randomUUID()}.md`;
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-stale-echo-folder-')));
     const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-stale-echo-state-')));
-    const relPath = `${docName}.md`;
+    const relPath = docName;
     const absPath = join(folder, relPath);
     const initial = `# ${docName}\n\nseed\n`;
     const base = producer === 'watcher change' ? `${initial}settled\n` : initial;
@@ -215,10 +215,10 @@ test.skip('an intentional local reversion to earlier materialized bytes reaches 
   },
   timeout: HARNESS_BOOT_TIMEOUT_MS,
 }, async () => {
-  const docName = `local-reversion-${crypto.randomUUID()}`;
+  const docName = `local-reversion-${crypto.randomUUID()}.md`;
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-local-reversion-folder-')));
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-local-reversion-state-')));
-  const relPath = `${docName}.md`;
+  const relPath = docName;
   const absPath = join(folder, relPath);
   const base = `# ${docName}\n\nseed\n`;
   const newer = `${base}remote addition\n`;
@@ -257,10 +257,10 @@ test.skip('an intentional local reversion to earlier materialized bytes reaches 
 test(
   'a delayed folder observation durably admits the current local edit',
   async () => {
-    const docName = `current-edit-${crypto.randomUUID()}`;
+    const docName = `current-edit-${crypto.randomUUID()}.md`;
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-current-edit-folder-')));
     const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-current-edit-state-')));
-    const relPath = `${docName}.md`;
+    const relPath = docName;
     const absPath = join(folder, relPath);
     const base = `# ${docName}\n\nseed\n`;
     const newer = `${base}peer addition\n`;

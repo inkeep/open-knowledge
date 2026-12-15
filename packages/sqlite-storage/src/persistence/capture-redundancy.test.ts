@@ -68,7 +68,7 @@ async function offer(
   type: number = SYNC_STEP_2,
 ): Promise<'appended' | 'skipped'> {
   const before = await storedRows();
-  await hook({ type, payload, documentName: 'notes', context: SOCKET_EDITOR_CONTEXT, document });
+  await hook({ type, payload, documentName: 'notes.md', context: SOCKET_EDITOR_CONTEXT, document });
   return (await storedRows()) > before ? 'appended' : 'skipped';
 }
 

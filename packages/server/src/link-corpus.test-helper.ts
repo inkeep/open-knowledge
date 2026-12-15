@@ -39,12 +39,12 @@ export function generateLinkCorpus(options: {
 
   const pageNames: string[] = [];
   for (let a = 0; a < options.areas; a++) {
-    for (let p = 0; p < options.pagesPerArea; p++) pageNames.push(`${area(a)}/page-${p}`);
-    pageNames.push(`${area(a)}/notes-${a % 2}`, `${area(a)}/deep/page-${a}`);
-    if (a % 2 === 0) pageNames.push(`${area(a)}/index`);
-    if (a % 3 === 1) pageNames.push(`${area(a)}/${area(a)}`);
+    for (let p = 0; p < options.pagesPerArea; p++) pageNames.push(`${area(a)}/page-${p}.md`);
+    pageNames.push(`${area(a)}/notes-${a % 2}.md`, `${area(a)}/deep/page-${a}.md`);
+    if (a % 2 === 0) pageNames.push(`${area(a)}/index.md`);
+    if (a % 3 === 1) pageNames.push(`${area(a)}/${area(a)}.md`);
   }
-  pageNames.push('home', 'notes-0');
+  pageNames.push('home.md', 'notes-0.md');
 
   const linkLine = (): string => {
     const target = `${anyArea()}/${anyPage()}`;
@@ -128,7 +128,7 @@ export function generateLinkCorpus(options: {
     })),
     {
       kind: 'write-page',
-      name: `${area(1)}/probe`,
+      name: `${area(1)}/probe.md`,
       markdown: [
         '# Probe',
         '',
@@ -142,15 +142,15 @@ export function generateLinkCorpus(options: {
         '',
       ].join('\n'),
     },
-    { kind: 'write-page', name: `${area(1)}/plain`, markdown: 'No heading here.\n' },
+    { kind: 'write-page', name: `${area(1)}/plain.md`, markdown: 'No heading here.\n' },
     {
       kind: 'write-page',
-      name: `${area(0)}/drawing`,
+      name: `${area(0)}/drawing.md`,
       markdown: '# Drawing\n\n<Excalidraw src="./diagram.excalidraw" />\n',
     },
     {
       kind: 'write-page',
-      name: `${area(3)}/spaced`,
+      name: `${area(3)}/spaced.md`,
       markdown: `# Spaced\n\nSee [[${area(1)} .md]] here.\n`,
     },
     { kind: 'write-page', name: '__system__', markdown: '# System\n\n[[home]]\n' },
@@ -159,18 +159,18 @@ export function generateLinkCorpus(options: {
       name: '__skill__/global/helper',
       markdown: '# Global helper\n\n[[home]] and /writer\n',
     },
-    { kind: 'write-page', name: `${area(3)}/\uFF01x`, markdown: '# Fullwidth\n' },
-    { kind: 'write-page', name: `${area(3)}/\u{1F600}x`, markdown: '# Emoji\n' },
-    { kind: 'write-page', name: `${area(3)}/cafe\u0301`, markdown: '# Cafe\n' },
-    { kind: 'write-page', name: `${area(0)}/chart.png`, markdown: '# Chart page\n' },
+    { kind: 'write-page', name: `${area(3)}/\uFF01x.md`, markdown: '# Fullwidth\n' },
+    { kind: 'write-page', name: `${area(3)}/\u{1F600}x.md`, markdown: '# Emoji\n' },
+    { kind: 'write-page', name: `${area(3)}/cafe\u0301.md`, markdown: '# Cafe\n' },
+    { kind: 'write-page', name: `${area(0)}/chart.png.md`, markdown: '# Chart page\n' },
     {
       kind: 'write-page',
-      name: `${area(0)}/probe`,
+      name: `${area(0)}/probe.md`,
       markdown: `# Probe\n\n[make](Makefile) and [[${area(0)}]] and [[${area(0)}/page-2]].\n\n![[chart.png]] and [[${area(1)}/plain]].\n\n[[x]] and [[${area(3)}/caf\u00e9]] and [[__system__]] and [[__skill__/global/helper]].\n`,
     },
     {
       kind: 'write-page',
-      name: `${area(4)}/externals`,
+      name: `${area(4)}/externals.md`,
       markdown: [
         '# Externals',
         '',
@@ -188,27 +188,27 @@ export function generateLinkCorpus(options: {
     },
     {
       kind: 'write-page',
-      name: `${area(0)}/externals`,
+      name: `${area(0)}/externals.md`,
       markdown: '# Other\n\nShared [other label](https://example.com/dup) mention.\n',
     },
     {
       kind: 'write-page',
-      name: `${area(2)}/probe`,
+      name: `${area(2)}/probe.md`,
       markdown: `# Probe\n\n[out](../${area(1)}/probe.md) and [in](page-1.md) and [[${area(2)}/page-0]].\n`,
     },
     {
       kind: 'write-page',
-      name: `${SKILL_ROOT}/helper/SKILL`,
+      name: `${SKILL_ROOT}/helper/SKILL.md`,
       markdown: '# Helper\n\nSee [usage](references/usage.md) and [[references/usage]].\n',
     },
     {
       kind: 'write-page',
-      name: `${SKILL_ROOT}/helper/references/usage`,
+      name: `${SKILL_ROOT}/helper/references/usage.md`,
       markdown: `# Usage\n\nBack to [[${area(0)}/page-0]].\n`,
     },
     {
       kind: 'write-page',
-      name: `${SKILL_ROOT}/writer/SKILL`,
+      name: `${SKILL_ROOT}/writer/SKILL.md`,
       markdown: '# Writer\n\nCall /helper before writing.\n',
     },
   ];
@@ -216,45 +216,49 @@ export function generateLinkCorpus(options: {
   const steps: CorpusStep[] = [
     {
       label: 'create a basename winner',
-      mutations: [{ kind: 'write-page', name: 'aaa/page-1', markdown: '# Early\n' }],
+      mutations: [{ kind: 'write-page', name: 'aaa/page-1.md', markdown: '# Early\n' }],
     },
     {
       label: 'create a dead target',
       mutations: [
-        { kind: 'write-page', name: `${area(1)}/future-1`, markdown: '# Future\n\n[[home]]\n' },
+        { kind: 'write-page', name: `${area(1)}/future-1.md`, markdown: '# Future\n\n[[home]]\n' },
       ],
     },
     {
       label: 'create a folder index',
-      mutations: [{ kind: 'write-page', name: `${area(1)}/index`, markdown: '# Index\n' }],
+      mutations: [{ kind: 'write-page', name: `${area(1)}/index.md`, markdown: '# Index\n' }],
     },
     {
       label: 'create a slug twin',
-      mutations: [{ kind: 'write-page', name: `${area(2)}/Page-2`, markdown: '# Twin\n' }],
+      mutations: [{ kind: 'write-page', name: `${area(2)}/Page-2.md`, markdown: '# Twin\n' }],
     },
     {
       label: 'rename a page',
-      mutations: [{ kind: 'rename-page', from: `${area(1)}/page-1`, to: `${area(3)}/moved-1` }],
+      mutations: [
+        { kind: 'rename-page', from: `${area(1)}/page-1.md`, to: `${area(3)}/moved-1.md` },
+      ],
     },
     {
       label: 'rename a page without a heading',
-      mutations: [{ kind: 'rename-page', from: `${area(1)}/plain`, to: `${area(4)}/plain-moved` }],
+      mutations: [
+        { kind: 'rename-page', from: `${area(1)}/plain.md`, to: `${area(4)}/plain-moved.md` },
+      ],
     },
     {
       label: 'edit a page',
-      mutations: [{ kind: 'write-page', name: 'home', markdown: pageMarkdown('home') }],
+      mutations: [{ kind: 'write-page', name: 'home.md', markdown: pageMarkdown('home.md') }],
     },
     {
       label: 'delete a page',
-      mutations: [{ kind: 'delete-page', name: `${area(0)}/page-2` }],
+      mutations: [{ kind: 'delete-page', name: `${area(0)}/page-2.md` }],
     },
     {
       label: 'restore a page',
       mutations: [
         {
           kind: 'write-page',
-          name: `${area(0)}/page-2`,
-          markdown: pageMarkdown(`${area(0)}/page-2`),
+          name: `${area(0)}/page-2.md`,
+          markdown: pageMarkdown(`${area(0)}/page-2.md`),
         },
       ],
     },
@@ -272,33 +276,33 @@ export function generateLinkCorpus(options: {
     },
     {
       label: 'delete a folder index',
-      mutations: [{ kind: 'delete-page', name: `${area(0)}/index` }],
+      mutations: [{ kind: 'delete-page', name: `${area(0)}/index.md` }],
     },
     {
       label: 'rename a skill reference',
       mutations: [
         {
           kind: 'rename-page',
-          from: `${SKILL_ROOT}/helper/references/usage`,
-          to: `${SKILL_ROOT}/helper/references/guide`,
+          from: `${SKILL_ROOT}/helper/references/usage.md`,
+          to: `${SKILL_ROOT}/helper/references/guide.md`,
         },
       ],
     },
     {
       label: 'create a folder index named in another case',
-      mutations: [{ kind: 'write-page', name: `${area(3)}/deep/index`, markdown: '# Deep\n' }],
+      mutations: [{ kind: 'write-page', name: `${area(3)}/deep/index.md`, markdown: '# Deep\n' }],
     },
     {
       label: 'create a flat page that slugs like a folder index',
-      mutations: [{ kind: 'write-page', name: `${area(3)}-deep-index`, markdown: '# Twin\n' }],
+      mutations: [{ kind: 'write-page', name: `${area(3)}-deep-index.md`, markdown: '# Twin\n' }],
     },
     {
       label: 'duplicate a page',
       mutations: [
         {
           kind: 'write-page',
-          name: `${area(3)}/page-0-copy`,
-          markdown: pageMarkdown(`${area(3)}/page-0`),
+          name: `${area(3)}/page-0-copy.md`,
+          markdown: pageMarkdown(`${area(3)}/page-0.md`),
         },
       ],
     },

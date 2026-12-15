@@ -70,6 +70,50 @@ const EXPECTED_LOCAL_KIND_CHANGES: readonly ExpectedLocalKindChange[] = [
     field,
     because: 'a text file in a skill folder is a document' as const,
   })),
+  ...[
+    '.agents/skills/example/SKILL.md',
+    'LICENSE.md',
+    'README.md',
+    'notes.md',
+    'test.py.md',
+  ].flatMap((path) => [
+    {
+      path,
+      field: 'docName' as const,
+      because: 'a document is named by its full path' as const,
+      becomes: path,
+    },
+    {
+      path,
+      field: 'suffix' as const,
+      because: 'a document is named by its full path' as const,
+      becomes: '',
+    },
+  ]),
+  ...['.agents/skills/example/SKILL.md', 'LICENSE.md', 'README.md', 'notes.md'].map((path) => ({
+    path,
+    field: 'opensAs' as const,
+    because: 'a document is named by its full path' as const,
+    becomes: { kind: 'document', docName: path, editor: 'markdown' },
+  })),
+  {
+    path: 'README.md',
+    field: 'linksOut',
+    because: 'a document is named by its full path',
+    becomes: ['doc:notes.md'],
+  },
+  {
+    path: 'README.md',
+    field: 'linksIn',
+    because: 'a document is named by its full path',
+    becomes: ['notes.md'],
+  },
+  {
+    path: 'notes.md',
+    field: 'linksIn',
+    because: 'a document is named by its full path',
+    becomes: ['README.md'],
+  },
 ];
 
 const FOLDER_HOST_FILES_VIEW_CHANGES: readonly ExpectedLocalKindChange[] = [

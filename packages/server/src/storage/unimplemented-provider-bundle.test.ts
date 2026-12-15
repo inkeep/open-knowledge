@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import { SYSTEM_DOC_NAME } from '../cc1-broadcast.ts';
 import { parseDocId } from './doc-id.ts';
@@ -32,8 +33,8 @@ describe('makeUnimplementedProviderBundle()', () => {
     const id = parseDocId('x');
     expectNotImplemented(() => r.resolvePath('x'), 'docRegistry', 'resolvePath');
     expectNotImplemented(() => r.pathForId(id), 'docRegistry', 'pathForId');
-    expectNotImplemented(() => r.nameForId(id), 'docRegistry', 'nameForId');
-    expectNotImplemented(() => r.idForName('x'), 'docRegistry', 'idForName');
+    expectNotImplemented(() => r.pathForId(id), 'docRegistry', 'pathForId');
+    expectNotImplemented(() => r.idForPath(storedDocumentPath('x.md')), 'docRegistry', 'idForPath');
     expectNotImplemented(() => r.list(), 'docRegistry', 'list');
     expectNotImplemented(() => r.enumerate(), 'docRegistry', 'enumerate');
     expectNotImplemented(() => r.folderGraph(), 'docRegistry', 'folderGraph');
@@ -67,12 +68,12 @@ describe('makeUnimplementedProviderBundle()', () => {
   test('every history operation throws NotImplementedError naming the provider and method', () => {
     const h = makeUnimplementedProviderBundle().historyStore;
     expectNotImplemented(
-      () => h.listHistory({ doc: 'notes/x', limit: 50, offset: 0 }),
+      () => h.listHistory({ doc: storedDocumentPath('notes/x.md'), limit: 50, offset: 0 }),
       'historyStore',
       'listHistory',
     );
     expectNotImplemented(
-      () => h.readVersionContent({ doc: 'notes/x', version: 'v1' }),
+      () => h.readVersionContent({ doc: storedDocumentPath('notes/x.md'), version: 'v1' }),
       'historyStore',
       'readVersionContent',
     );

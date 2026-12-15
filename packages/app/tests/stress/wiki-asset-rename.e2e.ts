@@ -19,7 +19,7 @@ async function expectNoRecoveredEdits(page: Page) {
     .toBe(true);
   const copies = await page.evaluate(async () => {
     const databases = (await indexedDB.databases()).filter(
-      (db) => db.name?.startsWith('ok@') && db.name.endsWith(':recovered-edits-v1'),
+      (db) => db.name?.startsWith('ok@') && db.name.endsWith(':recovered-edits-v2'),
     );
     if (databases.length === 0) throw new Error('Recovery storage was not initialized');
     return Promise.all(

@@ -71,8 +71,8 @@ describe('client-persisted state meets a re-seeded doc lineage (deferred-attach 
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
 
-    const docName = `lineage-deferred-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `lineage-deferred-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
@@ -153,8 +153,8 @@ describe('client-persisted state meets a re-seeded doc lineage (fresh-pool rejoi
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
 
-    const docName = `lineage-freshpool-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `lineage-freshpool-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 

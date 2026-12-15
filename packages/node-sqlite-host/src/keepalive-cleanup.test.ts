@@ -64,13 +64,13 @@ interface Minted {
 
 function postEdit(
   host: Host,
-  docName: string,
+  path: string,
   connectionId: string,
   agentName?: string,
 ): Promise<Response> {
   return writeDocumentAt(
     `http://127.0.0.1:${host.port}/v1/brains/${brainId}`,
-    `${docName}.md`,
+    path,
     { content: '# Edited\n', mode: 'replace' },
     {
       headers: {
@@ -85,28 +85,28 @@ function postEdit(
 
 async function edit(
   host: Host,
-  docName: string,
+  path: string,
   connectionId: string,
   agentName?: string,
 ): Promise<Minted> {
-  const response = await postEdit(host, docName, connectionId, agentName);
+  const response = await postEdit(host, path, connectionId, agentName);
   expect(response.status, await response.clone().text()).toBe(200);
   const { sessionId: session } = (await response.json()) as { sessionId: string };
   const presence = await vi.waitFor(() => {
-    const found = presenceOn(host, docName);
-    if (found === undefined) throw new Error(`expected an agent writing ${docName}`);
+    const found = presenceOn(host, path);
+    if (found === undefined) throw new Error(`expected an agent writing ${path}`);
     return found;
   });
   return { session, key: toBroadcasterKey(session), presence };
 }
 
-function presenceOn(host: Host, docName: string): string | undefined {
+function presenceOn(host: Host, path: string): string | undefined {
   const entries = Object.entries(host.brain.runtime.agentPresence.getPresenceMap());
-  return entries.find(([, entry]) => entry.currentDoc === docName)?.[0];
+  return entries.find(([, entry]) => entry.currentDoc === path)?.[0];
 }
 
 async function createdByPerson(host: Host): Promise<string> {
-  const name = docName();
+  const path = pagePath();
   const response = await host.brain.fetch(
     new Request(`http://127.0.0.1:${host.port}/v1/brains/${brainId}/documents`, {
       method: 'POST',
@@ -115,11 +115,11 @@ async function createdByPerson(host: Host): Promise<string> {
         'content-type': 'application/json',
         authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ path: `${name}.md`, content: '# Seed\n' }),
+      body: JSON.stringify({ path, content: '# Seed\n' }),
     }),
   );
   expect(response.status, await response.clone().text()).toBe(201);
-  return name;
+  return path;
 }
 
 function openKeepalive(host: Host, connectionId: string): Promise<WebSocket> {
@@ -142,13 +142,13 @@ async function closeSocket(socket: WebSocket): Promise<void> {
   await closed;
 }
 
-const docName = () => `keepalive-${randomUUID().slice(0, 8)}`;
+const pagePath = () => `keepalive-${randomUUID().slice(0, 8)}.md`;
 
 test('a keepalive without credentials closes the session and presence a bearer-authenticated named edit opened', async () => {
   const host = await bootTokenHost();
   const { agentPresence, application } = host.brain.runtime;
   const agent = `token-agent-${randomUUID().slice(0, 8)}`;
-  const doc = docName();
+  const doc = pagePath();
   const keepalive = await openKeepalive(host, agent);
   const { key, presence } = await edit(host, doc, agent, 'claude-code');
   expect(application.sessionManager.hasSession(doc, key)).toBe(true);
@@ -164,7 +164,7 @@ test('a keepalive closes the session and presence of an unnamed caller whose con
   const host = await bootTokenHost();
   const { agentPresence, application } = host.brain.runtime;
   const agent = `mcp-${randomUUID().slice(0, 8)}`;
-  const doc = docName();
+  const doc = pagePath();
   const keepalive = await openKeepalive(host, agent);
   const { key, presence } = await edit(host, doc, agent);
   expect(application.sessionManager.hasSession(doc, key)).toBe(true);
@@ -181,8 +181,8 @@ test('a keepalive adds no presence entry beside the one its connection edits sha
   const { agentPresence } = host.brain.runtime;
   const agent = `token-agent-${randomUUID().slice(0, 8)}`;
   await openKeepalive(host, agent);
-  const named = await edit(host, docName(), agent, 'claude-code');
-  const unnamed = await edit(host, docName(), agent);
+  const named = await edit(host, pagePath(), agent, 'claude-code');
+  const unnamed = await edit(host, pagePath(), agent);
   await openKeepalive(host, agent);
   expect(unnamed.presence).toBe(named.presence);
   expect(Object.keys(agentPresence.getPresenceMap())).toEqual([named.presence]);
@@ -191,11 +191,11 @@ test('a keepalive adds no presence entry beside the one its connection edits sha
 test('a keepalive named after another caller session leaves that session and its presence open', async () => {
   const host = await bootTokenHost();
   const { agentPresence, application } = host.brain.runtime;
-  const victimDoc = docName();
+  const victimDoc = pagePath();
   const victim = await edit(host, victimDoc, `victim-${randomUUID().slice(0, 8)}`, 'claude-code');
   await closeSocket(await openKeepalive(host, victim.key));
   await closeSocket(await openKeepalive(host, victim.session));
-  const bystanderDoc = docName();
+  const bystanderDoc = pagePath();
   const bystanderId = `bystander-${randomUUID().slice(0, 8)}`;
   const bystanderKeepalive = await openKeepalive(host, bystanderId);
   const bystander = await edit(host, bystanderDoc, bystanderId, 'claude-code');
@@ -211,11 +211,11 @@ test('a live keepalive keeps its recorded keys while more edit-only connections 
   const host = await bootTokenHost({ maxRecordedConnections: 4 });
   const { application } = host.brain.runtime;
   const agent = `held-${randomUUID().slice(0, 8)}`;
-  const doc = docName();
+  const doc = pagePath();
   const keepalive = await openKeepalive(host, agent);
   const { key } = await edit(host, doc, agent, 'claude-code');
   for (let i = 0; i < 6; i++)
-    await edit(host, docName(), `edit-only-${i}-${randomUUID().slice(0, 8)}`);
+    await edit(host, pagePath(), `edit-only-${i}-${randomUUID().slice(0, 8)}`);
   await closeSocket(keepalive);
   await vi.waitFor(() => expect(application.sessionManager.hasSession(doc, key)).toBe(false));
 });
@@ -234,7 +234,7 @@ test('a keepalive that never edits shows its agent in presence until its grace c
 test('a keepalive keeps its agent in presence when the first edit on its connection is refused', async () => {
   const host = await bootTokenHost({ maxSessions: 1, minEvictableIdleMs: 60_000 });
   const { agentPresence } = host.brain.runtime;
-  await edit(host, docName(), `holder-${randomUUID().slice(0, 8)}`, 'claude-code');
+  await edit(host, pagePath(), `holder-${randomUUID().slice(0, 8)}`, 'claude-code');
   const agent = `refused-${randomUUID().slice(0, 8)}`;
   await openKeepalive(host, agent);
   const refused = await postEdit(host, await createdByPerson(host), agent, 'claude-code');
@@ -243,7 +243,7 @@ test('a keepalive keeps its agent in presence when the first edit on its connect
 });
 
 async function awaitBystanderCleanup(host: Host): Promise<void> {
-  const doc = docName();
+  const doc = pagePath();
   const id = `bystander-${randomUUID().slice(0, 8)}`;
   const keepalive = await openKeepalive(host, id);
   const bystander = await edit(host, doc, id, 'claude-code');
@@ -269,7 +269,7 @@ test('a keepalive named after a key in a namespace the server derives from ident
       displayName: 'Victim',
       icon: iconFromClientName('claude-code'),
       color: colorFromSeed(key),
-      currentDoc: 'victim',
+      currentDoc: 'victim.md',
       mode: 'idle',
       ts,
     });
@@ -345,7 +345,7 @@ test('a keepalive named after a key the server minted for an unnamed caller does
   expect(agentPresence.getPresenceMap()[minted]).toBeUndefined();
   await write('second');
   const written = agentPresence.getPresenceMap()[minted];
-  expect(written?.currentDoc).toBe('second');
+  expect(written?.currentDoc).toBe('second.md');
   await closeSocket(keepalive);
   await awaitBystanderCleanup(host);
   expect(agentPresence.getPresenceMap()[minted]).toEqual(written);
@@ -365,7 +365,7 @@ test('a keepalive whose id only looks like a key the server derives from identit
 test("a keepalive's own presence entry stays fresh past the presence eviction window, also after a refused first edit", async () => {
   const host = await bootTokenHost({ maxSessions: 1, minEvictableIdleMs: 60_000 });
   const { agentPresence } = host.brain.runtime;
-  await edit(host, docName(), `holder-${randomUUID().slice(0, 8)}`, 'claude-code');
+  await edit(host, pagePath(), `holder-${randomUUID().slice(0, 8)}`, 'claude-code');
   onTestFinished(() => {
     vi.useRealTimers();
   });
@@ -386,7 +386,7 @@ test('a keepalive named after the connection id a named edit sent keeps that edi
   const host = await bootTokenHost();
   const { agentPresence } = host.brain.runtime;
   const agent = `fold-probe-${randomUUID().slice(0, 8)}`;
-  const { presence: key } = await edit(host, docName(), agent, 'fold-probe');
+  const { presence: key } = await edit(host, pagePath(), agent, 'fold-probe');
   expect(agentPresence.getPresenceMap()[key]).toBeDefined();
   onTestFinished(() => {
     vi.useRealTimers();

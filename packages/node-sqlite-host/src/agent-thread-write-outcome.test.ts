@@ -5,6 +5,8 @@ import type {
   ThreadEvent,
   ThreadServerFrame,
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import {
   AcpRegistry,
@@ -273,7 +275,7 @@ async function openWriter(threads: AcpThreadManager) {
   };
 }
 
-async function stored(brain: RunningNodeBrain, name: string): Promise<string | null> {
+async function stored(brain: RunningNodeBrain, name: DocumentPath): Promise<string | null> {
   const read = await brain.runtime.application.documentReadService.readDoc(name);
   return read.ok ? read.content : null;
 }
@@ -293,7 +295,7 @@ test(
       _meta: { openknowledge: { outcome: 'applied', saved: true, nextStep: 'none' } },
     });
     const flash = brain.runtime.hocuspocus.documents
-      .get('journal/today')
+      .get('journal/today.md')
       ?.getMap('agent-flash')
       .get(`agent-acp-${writer.threadId}`);
     expect(flash).toMatchObject({
@@ -318,10 +320,12 @@ test(
       saved: true,
       nextStep: 're-read',
     });
-    expect(await stored(brain, 'journal/today')).toBe('# Today\n\nSecond draft.\n');
+    expect(await stored(brain, storedDocumentPath('journal/today.md'))).toBe(
+      '# Today\n\nSecond draft.\n',
+    );
     expect(calls).toEqual([
-      { hook: 'after', name: 'journal/today', intake: true },
-      { hook: 'after', name: 'journal/today', intake: true },
+      { hook: 'after', name: 'journal/today.md', intake: true },
+      { hook: 'after', name: 'journal/today.md', intake: true },
     ]);
   },
   TEST_TIMEOUT_MS,
@@ -336,11 +340,11 @@ test(
     const session = `agent-acp-${writer.threadId}`;
 
     expect((await writer.write(join(folder, 'plan.md'), '# Plan\n')).error).toBeNull();
-    expect(sessionManager.hasSession('plan', session)).toBe(true);
+    expect(sessionManager.hasSession(storedDocumentPath('plan.md'), session)).toBe(true);
 
     await threads.closeThread(writer.threadId);
 
-    expect(sessionManager.hasSession('plan', session)).toBe(false);
+    expect(sessionManager.hasSession(storedDocumentPath('plan.md'), session)).toBe(false);
   },
   TEST_TIMEOUT_MS,
 );
@@ -372,7 +376,7 @@ test(
     expect(held.error?.message).toContain('tell the user which file it is');
     expect(held.error?.message).toContain('Do not repeat this write.');
     expect(held.error?.message).not.toMatch(/re-read/i);
-    expect(await stored(brain, 'plan')).toBe('# Plan\n\nAgent line.\n');
+    expect(await stored(brain, storedDocumentPath('plan.md'))).toBe('# Plan\n\nAgent line.\n');
   },
   TEST_TIMEOUT_MS,
 );
@@ -409,7 +413,7 @@ test(
     expect(held.error?.message).toContain(`${cause}. The edit is kept in the document.`);
     expect(held.error?.message).toContain('Do not repeat this write.');
     expect(held.error?.message).not.toContain('on its own');
-    expect(await stored(brain, 'plan')).toBe('# Plan\n\nAgent line.\n');
+    expect(await stored(brain, storedDocumentPath('plan.md'))).toBe('# Plan\n\nAgent line.\n');
   },
   TEST_TIMEOUT_MS,
 );
@@ -450,7 +454,7 @@ test(
     expect(held.error?.message).toContain(
       'Do not repeat this write: re-read the document before editing it further.',
     );
-    expect(await stored(brain, 'plan')).toBe('# Plan\n\nAgent line.\n');
+    expect(await stored(brain, storedDocumentPath('plan.md'))).toBe('# Plan\n\nAgent line.\n');
   },
   TEST_TIMEOUT_MS,
 );

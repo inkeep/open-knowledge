@@ -70,6 +70,7 @@ const UPLOAD_PROBLEM_KINDS = {
   'urn:openknowledge:error:asset-uploading': 'conflict',
   'urn:openknowledge:error:asset-not-ready': 'conflict',
   'urn:openknowledge:error:asset-not-found': 'not-found',
+  'urn:openknowledge:error:doc-not-found': 'not-found',
   'urn:openknowledge:error:asset-name-refused': 'conflict',
   'urn:openknowledge:error:name-collision': 'conflict',
   'urn:openknowledge:error:asset-precondition-failed': 'precondition-failed',

@@ -10,7 +10,6 @@ import { homedir } from 'node:os';
 import { dirname, relative, resolve, sep } from 'node:path';
 import {
   AGENTS_SKILLS_ROOT,
-  isManagedArtifactDocName,
   LEGACY_SKILL_STORE_ROOT,
   LIFECYCLE_ROOT,
   LINEAGE_EPOCH_KEY,
@@ -32,7 +31,6 @@ import {
 } from '@inkeep/openknowledge-core/server';
 import type * as Y from 'yjs';
 import type { DeriveLossDetectOptions } from './bridge-loss-detector.ts';
-import type { DocumentKindFacts } from './cc1-broadcast.ts';
 import { applyDiskContentToDoc, FILE_WATCHER_ORIGIN } from './disk-content-intake.ts';
 import { type MergeNoticeRecorder, moveReasonOfRefusal } from './doc-notices.ts';
 import { backUpDisplacedVersion } from './edit-backups.ts';
@@ -64,13 +62,7 @@ import {
 
 const log = getLogger('managed-artifact-persistence');
 
-export const managedArtifactDocumentKinds: DocumentKindFacts = Object.freeze({
-  isRegisteredMarkdownDocName: isManagedArtifactDocName,
-  namesEditableTextDocument: () => false,
-});
-
 export interface ManagedArtifactCtx {
-  readonly documentKinds: DocumentKindFacts;
   projectDir: string;
   homedirOverride?: string;
   lkgCache: Map<string, string>;
@@ -143,14 +135,6 @@ export function managedArtifactSkillsRoots(ctx: ManagedArtifactLocation): string
   );
 }
 
-function resolveBundleFileOnDisk(baseNoExt: string): string {
-  return existsSync(`${baseNoExt}.md`)
-    ? `${baseNoExt}.md`
-    : existsSync(`${baseNoExt}.mdx`)
-      ? `${baseNoExt}.mdx`
-      : `${baseNoExt}.md`;
-}
-
 function managedSkillBundleDir(
   scope: ManagedArtifactScope,
   name: string,
@@ -199,7 +183,7 @@ export function managedArtifactAbsPath(documentName: string, ctx: ManagedArtifac
     if (abs === null) {
       throw new Error(`managedArtifactAbsPath: external skill not registered: ${documentName}`);
     }
-    return ext.rel === null ? abs : resolveBundleFileOnDisk(abs);
+    return abs;
   }
   const parsed = parseManagedArtifactName(documentName);
   if (parsed === null || parsed.kind !== 'skill') {
@@ -217,7 +201,7 @@ export function managedArtifactAbsPath(documentName: string, ctx: ManagedArtifac
     if (relSegs.length === 0 || relSegs.some((s) => s === '..')) {
       throw new Error(`managedArtifactAbsPath: invalid skill file path for ${documentName}`);
     }
-    abs = resolveBundleFileOnDisk(resolve(skillDir, ...relSegs));
+    abs = resolve(skillDir, ...relSegs);
   }
   if (!abs.startsWith(skillDir + sep)) {
     throw new Error(`managedArtifactAbsPath: path escape for ${documentName}`);
@@ -251,8 +235,7 @@ export function managedArtifactDocNameForPath(
       }
       const last = tail[tail.length - 1] ?? '';
       if (/\.mdx?$/i.test(last) && !tail.includes('..')) {
-        const relNoExt = tail.join('/').replace(/\.mdx?$/i, '');
-        return `${MANAGED_ARTIFACT_PREFIX_SKILL}global/${name}${qualifier}/${relNoExt}`;
+        return `${MANAGED_ARTIFACT_PREFIX_SKILL}global/${name}${qualifier}/${tail.join('/')}`;
       }
     }
     return null;
@@ -408,7 +391,7 @@ async function takeOutsideVersion(
     agree(documentName, disk.text, ctx);
     return settle('applied');
   }
-  const merge = reconcile(ctx.documentKinds, {
+  const merge = reconcile({
     docName: documentName,
     base,
     ours,

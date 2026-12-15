@@ -13,6 +13,7 @@ import {
 } from '@inkeep/openknowledge-core';
 import { compareSpellings } from '@inkeep/openknowledge-core/utils/target-identity';
 import { isLinkIndexExcludedDoc } from './cc1-broadcast.ts';
+import { wikiLinkStem } from './doc-extensions.ts';
 import { type CorpusMutation, expandMoves, parentFolders } from './link-corpus.test-helper.ts';
 import { LinkListChangedError } from './link-graph-errors.ts';
 import {
@@ -113,7 +114,7 @@ export class ReferenceLinkStore {
       resolvePage: (spelling) =>
         this.pages.has(spelling)
           ? spelling
-          : lowestSpelling(this.byIdentity.get(identityKey('document', spelling))),
+          : lowestSpelling(this.byIdentity.get(identityKey('document', wikiLinkStem(spelling)))),
       pageWithSlug: (slug) => lowestSpelling(this.byPathSlug.get(slug)),
       pagesWithSlug: (slug) => [...(this.byPathSlug.get(slug) ?? [])].sort(compareSpellings),
       pageWithBasenameSlug: (slug) => lowestSpelling(this.byBasenameSlug.get(slug)),
@@ -130,7 +131,7 @@ export class ReferenceLinkStore {
         const frontmatter = this.pages.get(name)?.frontmatter;
         return {
           id: referenceDocumentId(name),
-          path: `${name}.md`,
+          path: name,
           title: this.title(name),
           metadata: frontmatter
             ? parseFrontmatterMetadata(frontmatter)
@@ -614,7 +615,7 @@ export class ReferenceLinkStore {
       getBacklinks: async (name) => this.backlinks(name),
       getBacklinksPage: async (name, page) =>
         keysetRowsOf(
-          this.backlinks(name).map((entry) => ({ path: `${entry.source}.md`, entry })),
+          this.backlinks(name).map((entry) => ({ path: entry.source, entry })),
           (row) => row.path,
           page,
         ),
@@ -628,10 +629,7 @@ export class ReferenceLinkStore {
       getOrphans: async (names, mode) => this.orphans(names, mode),
       getOrphansPage: async (mode, page) =>
         keysetRowsOf(
-          this.orphans(this.listedNames(), mode).map((name) => ({
-            path: `${name}.md`,
-            entry: name,
-          })),
+          this.orphans(this.listedNames(), mode).map((name) => ({ path: name, entry: name })),
           (row) => row.path,
           page,
         ),
@@ -641,7 +639,7 @@ export class ReferenceLinkStore {
       getDocsForTagWithMatches: async (tag) => this.taggedDocuments(tag),
       getDocsForTagPage: async (tag, page) =>
         keysetRowsOf(
-          this.taggedDocuments(tag).map((entry) => ({ path: `${entry.docName}.md`, entry })),
+          this.taggedDocuments(tag).map((entry) => ({ path: entry.docName, entry })),
           (row) => row.path,
           page,
         ),

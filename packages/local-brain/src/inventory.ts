@@ -17,14 +17,12 @@ import {
   statKeepsBirthTimesNow,
 } from '@inkeep/openknowledge-daemon';
 import { type ContentFilter, getLogger } from '@inkeep/openknowledge-server';
-import { splitDocFilename } from '@inkeep/openknowledge-server/doc-extensions';
-import { portablePathKey } from '@inkeep/openknowledge-sqlite-storage/registry/catalog/portable-name';
 import {
-  type ImportedDocClass,
-  importedDocNameForFile,
-  inImportScope,
-  lexicalDocClass,
-} from './document-class.ts';
+  splitDocFileName,
+  withoutDocSuffix,
+} from '@inkeep/openknowledge-sqlite-storage/registry/catalog/names';
+import { portablePathKey } from '@inkeep/openknowledge-sqlite-storage/registry/catalog/portable-name';
+import { type ImportedDocClass, inImportScope, lexicalDocClass } from './document-class.ts';
 import { brainFolderIdentity, type FolderIdentity } from './folder-identity.ts';
 import { lstatPages, type PageStatResult, pageStatOf } from './page-stat-worker.ts';
 
@@ -156,7 +154,7 @@ export class InventoryNames {
   documentOf(relPath: string): DocumentNames {
     const names = this.of(relPath);
     if (names.document === undefined) {
-      const namespaceKey = portablePathKey(importedDocNameForFile(relPath));
+      const namespaceKey = portablePathKey(withoutDocSuffix(relPath));
       names.document = { namespaceKey, keys: [`document:${namespaceKey}`, ...names.pathKeys] };
     }
     return names.document;
@@ -469,8 +467,8 @@ function shadowedDocSibling(
   siblingAdmitted: (siblingPath: string) => boolean,
 ): boolean {
   if (docClass === 'markdown') {
-    const { name, suffix } = splitDocFilename(relPath);
-    return suffix === '.md' && siblingAdmitted(`${name}.mdx`);
+    const { leaf, suffix } = splitDocFileName(relPath);
+    return suffix === '.md' && siblingAdmitted(`${leaf}.mdx`);
   }
   return textFileYieldsToPageSibling(relPath, siblingAdmitted);
 }
@@ -520,8 +518,8 @@ function pathsBySplitName(parent: string, fileNames: ReadonlySet<string>): Map<s
   const byName = new Map<string, string[]>();
   for (const fileName of fileNames) {
     const actualPath = parent ? `${parent}/${fileName}` : fileName;
-    const { name, suffix } = splitDocFilename(actualPath);
-    const key = `${suffix}/${name}`;
+    const { leaf, suffix } = splitDocFileName(actualPath);
+    const key = `${suffix}/${leaf}`;
     const paths = byName.get(key);
     if (paths === undefined) byName.set(key, [actualPath]);
     else paths.push(actualPath);
@@ -536,9 +534,9 @@ export function admittedSiblingFiles(
 ): (siblingPath: string) => boolean {
   let byName: Map<string, string[]> | undefined;
   return (siblingPath) => {
-    const { name, suffix } = splitDocFilename(siblingPath);
+    const { leaf, suffix } = splitDocFileName(siblingPath);
     byName ??= pathsBySplitName(parent, fileNames);
-    const paths = byName.get(`${suffix}/${name}`) ?? [];
+    const paths = byName.get(`${suffix}/${leaf}`) ?? [];
     return paths.some((actualPath) => !filter.isExcluded(actualPath));
   };
 }

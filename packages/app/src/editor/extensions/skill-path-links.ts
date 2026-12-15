@@ -48,7 +48,7 @@ export function skillBundlePathNavHash(
       skillEntryFileLiveDocName({ scope: target.scope, name: target.name, path: '' }, path),
     );
   }
-  const skillDir = skillDocName.replace(/(?:^|\/)SKILL$/i, '');
+  const skillDir = skillDocName.replace(/(?:^|\/)SKILL\.mdx?$/i, '');
   return hashFromDocPath(DocumentPathSchema.parse(skillDir === '' ? path : `${skillDir}/${path}`));
 }
 
@@ -144,23 +144,23 @@ export const SkillPathLinks = Extension.create<{
               const hit = known?.get(slug);
               const view = isStudioDoc(docName) ? 'studio' : 'plain';
               if (hit !== undefined) {
-                const hash = skillRefNavHashForHit(slug, hit, view);
-                if (hash !== null) pushRoute(hash);
+                pushRoute(skillRefNavHashForHit(slug, hit, view));
               } else {
                 void resolveSkillRef({ ref: slug, scope: target.scope, from: target.name }).then(
                   (r) => {
                     if (r.ok && r.kind === 'local' && r.scope && r.name) {
-                      const hash = hashFromDocNavigationTarget(
-                        docNavigationTarget(
-                          skillEntryLiveDocName({
-                            scope: r.scope,
-                            name: r.name,
-                            path: r.dir !== undefined ? `${r.dir}/SKILL.md` : '',
-                          }),
-                          view,
+                      pushRoute(
+                        hashFromDocNavigationTarget(
+                          docNavigationTarget(
+                            skillEntryLiveDocName({
+                              scope: r.scope,
+                              name: r.name,
+                              path: r.dir !== undefined ? `${r.dir}/SKILL.md` : '',
+                            }),
+                            view,
+                          ),
                         ),
                       );
-                      if (hash !== null) pushRoute(hash);
                     } else if (r.ok && r.kind === 'import' && r.source && r.ref) {
                       pushRoute(
                         hashFromSkillPreview({

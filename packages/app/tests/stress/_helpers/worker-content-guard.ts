@@ -1,15 +1,14 @@
 import { readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { isMarkdownDocFile, isTextDocumentBareName } from '@inkeep/openknowledge-core';
+import { isPagePath } from '../../../src/lib/listed-entry.ts';
 import { ACP_REGISTRY_RUNTIME_DIRECTORY, isAcpRegistryCachePath } from './acp-registry-runtime.ts';
 
 const RUNTIME_DIRECTORIES = new Set(['.git', '.openknowledge/local']);
 const PAGE_EXTENSION = /\.(md|mdx)$/i;
 function storedPagePath(path: string): string {
-  const name = path.replace(/\.(md|mdx)$/i, '');
-  if (path.toLowerCase().endsWith('.mdx')) return `${name}.mdx`;
-  if (path.toLowerCase().endsWith('.md')) return `${name}.md`;
-  return isMarkdownDocFile(name) || isTextDocumentBareName(name) ? `${name}.md` : path;
+  if (isPagePath(path)) return path;
+  return isMarkdownDocFile(path) || isTextDocumentBareName(path) ? `${path}.md` : path;
 }
 
 function inventory(contentDir: string): Set<string> {

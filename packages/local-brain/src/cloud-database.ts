@@ -34,17 +34,13 @@ import {
 } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { ROOT_PARENT_SENTINEL } from '@inkeep/openknowledge-sqlite-storage/db/schema';
 import { PAYLOAD_CHUNK_BYTES } from '@inkeep/openknowledge-sqlite-storage/db/storage-limits';
-import {
-  readStoredBrainNames,
-  readStoredDocFileName,
-} from '@inkeep/openknowledge-sqlite-storage/db/stored-brain-names';
+import { readStoredBrainNames } from '@inkeep/openknowledge-sqlite-storage/db/stored-brain-names';
 import {
   WRITER_ATTRIBUTION_SQL_COLUMNS,
   type WriterAttributionRow,
 } from '@inkeep/openknowledge-sqlite-storage/db/writer-attribution';
 import { binaryManifest } from '@inkeep/openknowledge-sqlite-storage/persistence/payloads';
 import { replayDocStateInTransaction } from '@inkeep/openknowledge-sqlite-storage/persistence/replay';
-import { docFileSuffix } from '@inkeep/openknowledge-sqlite-storage/registry/catalog/names';
 import * as Y from 'yjs';
 import type { WaitingRow } from './cloud-waiting.ts';
 import { lexicalDocClass } from './document-class.ts';
@@ -143,7 +139,6 @@ async function readBrainDatabaseStats(
 
 export interface LiveDocument {
   readonly docId: string;
-  readonly docName: string;
   readonly path: string;
   readonly parentFolderId: string | null;
   readonly epoch: string;
@@ -183,30 +178,27 @@ export async function liveFolders(db: ProjectDb): Promise<LiveFolder[]> {
 }
 
 export async function liveDocuments(db: ProjectDb): Promise<LiveDocument[]> {
-  const names = new Map<string, string>();
-  for (const [name, docId] of await documentIdsByName(db)) names.set(docId, name);
+  const paths = new Map<string, string>();
+  for (const [path, docId] of await documentIdsByName(db)) paths.set(docId, path);
   const { brainId } = await readStoredBrainNames(db);
-  const fileName = await readStoredDocFileName(db);
   const rows = (
     await db.query<{
       doc_id: string;
       parent_folder_id: string | null;
-      file_name: string;
       current_epoch: string;
       brain_id: string;
       updated_at: number;
     }>(
-      `SELECT doc_id, parent_folder_id, ${fileName} AS file_name, current_epoch, ${brainId} AS brain_id, updated_at FROM docs WHERE deleted_at IS NULL ORDER BY doc_id`,
+      `SELECT doc_id, parent_folder_id, current_epoch, ${brainId} AS brain_id, updated_at FROM docs WHERE deleted_at IS NULL ORDER BY doc_id`,
     )
   ).rows;
   return rows.flatMap((row) => {
-    const docName = names.get(row.doc_id);
-    if (docName === undefined) return [];
+    const path = paths.get(row.doc_id);
+    if (path === undefined) return [];
     return [
       {
         docId: row.doc_id,
-        docName,
-        path: `${docName}${docFileSuffix(row.file_name)}`,
+        path,
         parentFolderId: row.parent_folder_id,
         epoch: row.current_epoch,
         projectId: row.brain_id,

@@ -31,15 +31,15 @@ describe('T6: Agent write during restart', () => {
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    pool.open('test-doc');
-    pool.setActive('test-doc');
+    pool.open('test-doc.md');
+    pool.setActive('test-doc.md');
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
 
     const firstProvider = pool.getActive()?.provider;
     if (!firstProvider) throw new Error('pre-restart provider missing');
 
     await agentWriteMd(server.port, `\n\n${PRE_RESTART_MARKER}\n`, {
-      docName: 'test-doc',
+      docName: 'test-doc.md',
       position: 'append',
       agentId: 't6-agent-1',
       agentName: 'T6-Agent-Pre',
@@ -72,7 +72,7 @@ describe('T6: Agent write during restart', () => {
     await wait(500);
 
     await agentWriteMd(server.port, `\n\n${POST_RESTART_MARKER}\n`, {
-      docName: 'test-doc',
+      docName: 'test-doc.md',
       position: 'append',
       agentId: 't6-agent-2',
       agentName: 'T6-Agent-Post',

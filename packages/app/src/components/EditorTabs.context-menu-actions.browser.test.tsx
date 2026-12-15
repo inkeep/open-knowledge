@@ -11,8 +11,8 @@ import {
 } from '@/test-utils/visual-contract';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-let activeDocName: string | null = 'docs/team/spec';
-let activeTabId: string | null = 'docs/team/spec';
+let activeDocName: string | null = 'docs/team/spec.mdx';
+let activeTabId: string | null = 'docs/team/spec.mdx';
 let activeNewTabId: string | null = null;
 let activeTarget: unknown = null;
 let isNewTabActive = false;
@@ -450,15 +450,22 @@ function defaultTabs() {
     assetId,
     folderId,
     newId,
-    tabs: ['docs/team/notes', 'docs/team/spec', 'docs/team/readme', folderId, assetId],
-    visible: ['docs/team/notes', 'docs/team/spec', 'docs/team/readme', folderId, assetId, newId],
+    tabs: ['docs/team/notes.md', 'docs/team/spec.mdx', 'docs/team/readme.txt', folderId, assetId],
+    visible: [
+      'docs/team/notes.md',
+      'docs/team/spec.mdx',
+      'docs/team/readme.txt',
+      folderId,
+      assetId,
+      newId,
+    ],
   };
 }
 
 function resetState() {
   const { newId, tabs, visible } = defaultTabs();
-  activeDocName = 'docs/team/spec';
-  activeTabId = 'docs/team/spec';
+  activeDocName = 'docs/team/spec.mdx';
+  activeTabId = 'docs/team/spec.mdx';
   activeNewTabId = null;
   activeTarget = null;
   isNewTabActive = false;
@@ -468,9 +475,9 @@ function resetState() {
   pinnedTabIds = [];
   previewTabId = null;
   pageMeta = new Map([
-    ['docs/team/notes', { docExt: '.md' }],
-    ['docs/team/spec', { docExt: '.mdx' }],
-    ['docs/team/readme', { docExt: '.txt' }],
+    ['docs/team/notes.md', { docExt: '.md' }],
+    ['docs/team/spec.mdx', { docExt: '.mdx' }],
+    ['docs/team/readme.txt', { docExt: '.txt' }],
   ]);
   conflictedDocs = new Set();
   focusedPaneId = 'pane-a';
@@ -570,8 +577,8 @@ describe('EditorTabs runtime behavior', () => {
     },
   );
 
-  test('explicit Markdown metadata stays authoritative for an extension-shaped docName', async () => {
-    const docName = 'notes.ts';
+  test('a page whose stem looks like a code file shows its stem and renames by its file name', async () => {
+    const docName = 'notes.ts.md';
     activeDocName = docName;
     activeTabId = docName;
     openTabs = [docName];
@@ -710,7 +717,7 @@ describe('EditorTabs runtime behavior', () => {
   });
 
   test('double-click and Keep open stabilize preview tabs without changing tab geometry', async () => {
-    previewTabId = 'docs/team/notes';
+    previewTabId = 'docs/team/notes.md';
     const { container, rerenderTabs } = await renderEditorTabs();
     const notesTab = () =>
       tabButton('docs/team/notes.md').closest<HTMLElement>('[data-editor-tab-sortable]');
@@ -730,25 +737,25 @@ describe('EditorTabs runtime behavior', () => {
     expect(previewWidth).toBeGreaterThan(0);
 
     await userEvent.dblClick(previewButton);
-    expect(activateTab).toHaveBeenCalledWith('docs/team/notes');
-    expect(promoteTab).toHaveBeenCalledWith('docs/team/notes');
-    activeTabId = 'docs/team/notes';
-    activeDocName = 'docs/team/notes';
+    expect(activateTab).toHaveBeenCalledWith('docs/team/notes.md');
+    expect(promoteTab).toHaveBeenCalledWith('docs/team/notes.md');
+    activeTabId = 'docs/team/notes.md';
+    activeDocName = 'docs/team/notes.md';
     previewTabId = null;
     rerenderTabs();
     expect(notesTab()?.dataset.activeTab).toBe('true');
     expect(container.querySelectorAll('[data-preview-tab="true"]')).toHaveLength(0);
     expect(notesWidth()).toBe(previewWidth);
 
-    activeTabId = 'docs/team/spec';
-    activeDocName = 'docs/team/spec';
-    previewTabId = 'docs/team/notes';
+    activeTabId = 'docs/team/spec.mdx';
+    activeDocName = 'docs/team/spec.mdx';
+    previewTabId = 'docs/team/notes.md';
     rerenderTabs();
     expect(notesWidth()).toBe(previewWidth);
     activateTab.mockClear();
     promoteTab.mockClear();
     await userEvent.click(screen.getByTestId('editor-tab-context-keep-open'));
-    expect(promoteTab).toHaveBeenCalledWith('docs/team/notes');
+    expect(promoteTab).toHaveBeenCalledWith('docs/team/notes.md');
     expect(activateTab).not.toHaveBeenCalled();
     previewTabId = null;
     rerenderTabs();
@@ -759,13 +766,13 @@ describe('EditorTabs runtime behavior', () => {
 
   test('context actions close visible document tabs in bulk while routing empty tabs through closeNewTab', async () => {
     const { newId } = defaultTabs();
-    pinnedTabIds = ['docs/team/readme'];
+    pinnedTabIds = ['docs/team/readme.txt'];
     await renderEditorTabs();
 
     await userEvent.click(screen.getAllByRole('menuitem', { name: 'Close others' })[0]);
 
     expect(closeTabs).toHaveBeenCalledWith([
-      'docs/team/spec',
+      'docs/team/spec.mdx',
       defaultTabs().folderId,
       defaultTabs().assetId,
     ]);
@@ -776,8 +783,8 @@ describe('EditorTabs runtime behavior', () => {
     await userEvent.click(screen.getAllByRole('menuitem', { name: 'Close all unpinned' })[0]);
 
     expect(closeTabs).toHaveBeenCalledWith([
-      'docs/team/notes',
-      'docs/team/spec',
+      'docs/team/notes.md',
+      'docs/team/spec.mdx',
       defaultTabs().folderId,
       defaultTabs().assetId,
     ]);
@@ -789,13 +796,13 @@ describe('EditorTabs runtime behavior', () => {
     await renderEditorTabs();
 
     await userEvent.click(screen.getAllByTestId('editor-tab-context-split-left')[0]);
-    expect(moveTabToNewPane).toHaveBeenCalledWith('docs/team/notes', 'left');
+    expect(moveTabToNewPane).toHaveBeenCalledWith('docs/team/notes.md', 'left');
     const announcement = screen.getByTestId('editor-tab-split-announcement');
     expect(announcement.getAttribute('aria-live')).toBe('polite');
     expect(announcement.textContent).toBe('Moved docs/team/notes.md to a new pane on the left.');
 
     await userEvent.click(screen.getAllByTestId('editor-tab-context-split-right')[1]);
-    expect(moveTabToNewPane).toHaveBeenCalledWith('docs/team/spec', 'right');
+    expect(moveTabToNewPane).toHaveBeenCalledWith('docs/team/spec.mdx', 'right');
     expect(announcement.textContent).toBe('Moved docs/team/spec.mdx to a new pane on the right.');
 
     const folderTabIndex = visibleTabIds.indexOf(folderId);
@@ -850,10 +857,10 @@ describe('EditorTabs runtime behavior', () => {
   });
 
   test('disables move-to-pane actions when the pane has only one tab', async () => {
-    activeDocName = 'docs/team/notes';
-    activeTabId = 'docs/team/notes';
-    openTabs = ['docs/team/notes'];
-    visibleTabIds = ['docs/team/notes'];
+    activeDocName = 'docs/team/notes.md';
+    activeTabId = 'docs/team/notes.md';
+    openTabs = ['docs/team/notes.md'];
+    visibleTabIds = ['docs/team/notes.md'];
     newTabIds = [];
     await renderEditorTabs();
 
@@ -869,35 +876,35 @@ describe('EditorTabs runtime behavior', () => {
   });
 
   test('pin state changes close controls, menu actions, and middle-click behavior', async () => {
-    pinnedTabIds = ['docs/team/readme'];
+    pinnedTabIds = ['docs/team/readme.txt'];
     await renderEditorTabs();
 
     screen.getByRole('button', { name: 'Close docs/team/notes.md' }).focus();
     await userEvent.keyboard('{Enter}');
-    expect(closeTab).toHaveBeenCalledWith('docs/team/notes');
+    expect(closeTab).toHaveBeenCalledWith('docs/team/notes.md');
 
     const unpinButton = screen.getByRole('button', { name: 'Unpin docs/team/readme.txt' });
     expect(unpinButton.getAttribute('title')).toBeNull();
     expectVisualClassTokens(unpinButton.className, ['text-primary!']);
     await userEvent.click(unpinButton);
-    expect(unpinTab).toHaveBeenCalledWith('docs/team/readme');
+    expect(unpinTab).toHaveBeenCalledWith('docs/team/readme.txt');
 
     await userEvent.click(screen.getAllByRole('menuitem', { name: 'Pin tab' })[0]);
-    expect(pinTab).toHaveBeenCalledWith('docs/team/notes');
+    expect(pinTab).toHaveBeenCalledWith('docs/team/notes.md');
 
     await userEvent.click(screen.getAllByRole('menuitem', { name: 'Unpin tab' })[0]);
-    expect(unpinTab).toHaveBeenCalledWith('docs/team/readme');
+    expect(unpinTab).toHaveBeenCalledWith('docs/team/readme.txt');
 
     await userEvent.click(
       tabButton('docs/team/readme.txt').closest<HTMLElement>('[data-sortable-id]') ??
         tabButton('docs/team/readme.txt'),
       { button: 'middle' },
     );
-    expect(closeTab).not.toHaveBeenCalledWith('docs/team/readme');
+    expect(closeTab).not.toHaveBeenCalledWith('docs/team/readme.txt');
   });
 
   test('tab context menus and active tab styling are visible behavior, not source-shape details', async () => {
-    conflictedDocs.add('docs/team/notes');
+    conflictedDocs.add('docs/team/notes.md');
     await renderEditorTabs();
 
     const conflictedTabButton = screen.getByRole('button', {

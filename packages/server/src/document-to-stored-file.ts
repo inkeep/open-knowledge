@@ -1,19 +1,15 @@
 import { textSiblingOfPage } from '@inkeep/openknowledge-core';
 import { documentSourceBytes } from '@inkeep/openknowledge-core/cloud-constants';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { commitStagedChanges } from './bash/commit-staged.ts';
 import { type StagedChanges, textDigest } from './bash/crdt-fs.ts';
 import { documentAt } from './brain-create-route.ts';
 import { CommittedChangeError } from './brain-operation-error.ts';
-import { splitDocFilename } from './doc-extensions.ts';
 import type { SettleReceivedEdits } from './received-edits.ts';
 import { getLogger } from './runtime-logger.ts';
 import type { LinkRewriteReport } from './services/store-rename-references.ts';
 import type { DocId } from './storage/doc-id.ts';
-import {
-  type CollaborationPersistence,
-  type DocName,
-  StaleStagedWriteError,
-} from './storage/providers.ts';
+import { type CollaborationPersistence, StaleStagedWriteError } from './storage/providers.ts';
 import {
   type StoredFileCaller,
   type StoredFileWriteDeps,
@@ -29,12 +25,11 @@ export interface PageOverTextSiblingDeps extends StoredFileWriteDeps {
 }
 
 export type PageOverTextSibling =
-  | { readonly kind: 'create'; readonly path: string; readonly content: string }
+  | { readonly kind: 'create'; readonly path: DocumentPath; readonly content: string }
   | {
       readonly kind: 'rename';
-      readonly from: DocName;
-      readonly fromPath: string;
-      readonly path: string;
+      readonly from: DocumentPath;
+      readonly path: DocumentPath;
       readonly expectedId?: DocId;
     };
 
@@ -46,7 +41,6 @@ function withPage(page: PageOverTextSibling, sibling: StagedChanges): StagedChan
   if (page.kind === 'rename') {
     const move = {
       from: page.from,
-      fromPath: page.fromPath,
       to: page.path,
       ...(page.expectedId === undefined ? {} : { expectedId: page.expectedId }),
     };
@@ -78,9 +72,10 @@ export async function placePageOverTextSibling(
   page: PageOverTextSibling,
   caller: StoredFileCaller,
 ): Promise<PageOverTextSiblingResult> {
-  const textPath = textSiblingOfPage(page.path);
-  if (textPath === undefined || !documentAt(deps.docRegistry)(textPath))
+  const sibling = textSiblingOfPage(page.path);
+  if (sibling === undefined || !documentAt(deps.docRegistry)(sibling))
     return { ok: false, reason: 'not-found' };
+  const textPath = storedDocumentPath(sibling);
   await deps.settleReceivedEdits(textPath);
   const head = await deps.persistence.readStoredHead(textPath);
   if (!head.ok) return { ok: false, reason: 'not-found' };
@@ -92,7 +87,7 @@ export async function placePageOverTextSibling(
   try {
     const outcome = await exec.queue.enter(() =>
       commitStagedChanges(exec.commit, {
-        changes: withPage(page, stagedFileChanges(file, [{ name: textPath, path: textPath }])),
+        changes: withPage(page, stagedFileChanges(file, [{ path: textPath }])),
         attribution: caller.attribution,
         ...(caller.actionAccess === undefined ? {} : { actionAccess: caller.actionAccess }),
         command: `${page.kind === 'create' ? 'create' : 'move a page to'} ${page.path}, storing the document ${textPath} as a file`,
@@ -109,7 +104,7 @@ export async function placePageOverTextSibling(
       return { ok: false, reason: 'busy' };
     }
     if (outcome.kind === 'committed') {
-      const lineage = outcome.docIds.get(splitDocFilename(page.path).name);
+      const lineage = outcome.docIds.get(page.path);
       if (lineage === undefined)
         throw new CommittedChangeError(new Error('Missing committed page identity'), 'answer', {});
       return { ok: true, id: lineage.id, links: outcome.links };

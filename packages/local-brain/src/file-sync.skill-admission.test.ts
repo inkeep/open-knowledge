@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import {
   forgetNativeSubscriptions,
@@ -103,8 +104,8 @@ test('a skill folder created under a skill root after start is imported on its w
   );
   await f.files.recheckDocuments([]);
 
-  expect(f.registry.idForName(`${skill}/SKILL`)).toBeDefined();
-  expect(f.registry.idForName(`${skill}/references/guide`)).toBeDefined();
+  expect(f.registry.idForPath(storedDocumentPath(`${skill}/SKILL.md`))).toBeDefined();
+  expect(f.registry.idForPath(storedDocumentPath(`${skill}/references/guide.md`))).toBeDefined();
   expect(f.errors).toEqual([]);
 });
 
@@ -132,7 +133,7 @@ test('the watcher records a new skill folder by what its sync pass does with it,
 
   const about = (name: string) =>
     decisions.filter(([, path]) => path === join(f.folder, name)).map(([decision]) => decision);
-  expect(f.registry.idForName(`${skill}/SKILL`)).toBeDefined();
+  expect(f.registry.idForPath(storedDocumentPath(`${skill}/SKILL.md`))).toBeDefined();
   expect(about(`${skill}/SKILL.md`)).toEqual(['dispatched']);
   expect(about(`${skill}/references/guide.md`)).toEqual(['dispatched']);
   expect(about('.claude/skills/not-a-skill/notes.md')).toEqual(['drop-filter-excluded']);

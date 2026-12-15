@@ -1,31 +1,19 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test, vi } from 'vitest';
 import { LinkIndexBuildingError } from '../link-graph-errors.ts';
 import type { LinkGraphReads } from '../link-graph-reads.ts';
 import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
-import type { CatalogSnapshotEntry } from '../storage/providers.ts';
 import { linkGraphBacklinks } from './exec-backlinks.ts';
-
-const NAMES = ['wine/rhone', 'wine/README', 'wine/napa', 'wine/bordeaux', 'notes/other'];
-
-function catalogOf(names: readonly string[]): () => CatalogSnapshotEntry[] {
-  return () =>
-    names.map((name, index) => ({
-      id: `doc-${index}` as CatalogSnapshotEntry['id'],
-      name,
-      suffix: '.md',
-      canonicalPath: `${name}.md`,
-    }));
-}
 
 function graphOf(backlinks: Record<string, string[]>): LinkGraphReads {
   return {
-    backlinks: async (docName: string) => {
-      const sources = backlinks[docName];
-      if (sources === undefined) throw new Error(`no graph entry for ${docName}`);
+    backlinks: async (path: string) => {
+      const sources = backlinks[path];
+      if (sources === undefined) throw new Error(`no graph entry for ${path}`);
       return {
         items: sources.map((source) => ({
           id: `doc-${source}`,
-          path: `${source}.md`,
+          path: source,
           title: source,
           anchor: null,
         })),
@@ -38,22 +26,20 @@ function graphOf(backlinks: Record<string, string[]>): LinkGraphReads {
 
 test('link-graph backlinks answer catalog paths and leave out the target itself', async () => {
   const find = linkGraphBacklinks(
-    graphOf({ 'wine/bordeaux': ['wine/rhone', 'wine/bordeaux', 'wine/README', 'wine/rhone'] }),
-    catalogOf(NAMES),
+    graphOf({
+      'wine/bordeaux.md': ['wine/rhone.md', 'wine/bordeaux.md', 'wine/README.md', 'wine/rhone.md'],
+    }),
   );
-  expect(await find(['wine/bordeaux'])).toEqual(
-    new Map([['wine/bordeaux', ['wine/README.md', 'wine/rhone.md']]]),
+  expect(await find([storedDocumentPath('wine/bordeaux.md')])).toEqual(
+    new Map([['wine/bordeaux.md', ['wine/README.md', 'wine/rhone.md']]]),
   );
 });
 
-test('a failed link-graph read answers no backlinks without reading the catalog', async () => {
-  let catalogReads = 0;
-  const find = linkGraphBacklinks(graphOf({ 'wine/bordeaux': ['wine/rhone'] }), () => {
-    catalogReads += 1;
-    return catalogOf(NAMES)();
-  });
-  expect(await find(['wine/bordeaux', 'wine/missing'])).toBeUndefined();
-  expect(catalogReads).toBe(0);
+test('a failed link-graph read answers no backlinks', async () => {
+  const find = linkGraphBacklinks(graphOf({ 'wine/bordeaux.md': ['wine/rhone.md'] }));
+  expect(
+    await find([storedDocumentPath('wine/bordeaux.md'), storedDocumentPath('wine/missing.md')]),
+  ).toBeUndefined();
 });
 
 test.each([
@@ -87,8 +73,14 @@ test.each([
       },
     } as unknown as LinkGraphReads;
     try {
-      const find = linkGraphBacklinks(refusing, catalogOf(NAMES));
-      expect(await find(['wine/bordeaux', 'wine/rhone', 'wine/napa'])).toBeUndefined();
+      const find = linkGraphBacklinks(refusing);
+      expect(
+        await find([
+          storedDocumentPath('wine/bordeaux.md'),
+          storedDocumentPath('wine/rhone.md'),
+          storedDocumentPath('wine/napa.md'),
+        ]),
+      ).toBeUndefined();
     } finally {
       setRuntimeLoggerFactory(previous);
     }
@@ -96,7 +88,7 @@ test.each([
     const other = level === 'info' ? logged.warn : logged.info;
     expect(
       logged[level].mock.calls.map(([data, text]) => [(data as { target: string }).target, text]),
-    ).toEqual([['wine/bordeaux', message]]);
+    ).toEqual([['wine/bordeaux.md', message]]);
     expect(other).not.toHaveBeenCalled();
   },
 );

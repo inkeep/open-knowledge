@@ -135,7 +135,7 @@ describe('in-place skills in the brain skill list', () => {
   test('a skill created AFTER boot is admitted as content via the live re-scan', async () => {
     writeSkill(contentDir, '.claude/skills/live-added', '# Born after boot');
     await expect(
-      pollUntil(() => isDocumentListed(base(), '.claude/skills/live-added/SKILL'), 15000),
+      pollUntil(() => isDocumentListed(base(), '.claude/skills/live-added/SKILL.md'), 15000),
     ).resolves.toBeUndefined();
   });
 

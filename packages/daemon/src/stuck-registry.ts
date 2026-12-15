@@ -17,7 +17,6 @@ import { type HeldStuckFacts, pathFold } from './asset-model.ts';
 import type { CustodyStore, DocKey, DocStatusRow } from './custody-store.ts';
 import type { ConflictShape, DaemonEvent, StuckOwner, StuckReason, UnstuckHow } from './events.ts';
 import { DEFAULT_OWNER, STUCK_REASONS } from './failure-classes.ts';
-import { serverDocName } from './rename-sync.ts';
 import {
   countDocStuck,
   countDocUnstuck,
@@ -329,7 +328,7 @@ export class StuckRegistry {
       if (!REASONS.has(row.reason) || !OWNERS.has(row.owner) || !HOWS.has(row.outcome)) continue;
       rows.push({
         incidentId: row.incidentId,
-        docName: serverDocName(row.relPath),
+        docName: row.relPath,
         relPath: row.relPath,
         reason: row.reason as StuckReason,
         owner: row.owner as StuckOwner,
@@ -538,7 +537,7 @@ export class StuckRegistry {
       const entry: StuckEntry = {
         incidentId: recovery.incidentId,
         docId: input.docId,
-        docName: serverDocName(input.relPath),
+        docName: input.relPath,
         relPath: input.relPath,
         reason: input.reason,
         owner: input.owner,
@@ -614,7 +613,7 @@ export class StuckRegistry {
       existing.automaticRecheck !== input.automaticRecheck ||
       (input.attempts !== undefined && existing.attempts !== input.attempts);
     existing.relPath = input.relPath;
-    existing.docName = serverDocName(input.relPath);
+    existing.docName = input.relPath;
     existing.detail = detail;
     existing.limitBytes = limitBytes;
     existing.clashesWith = clashesWith;
@@ -675,7 +674,7 @@ export class StuckRegistry {
     if (previous === undefined || previous.relPath === relPath) return false;
     const entry = this.#refresh(previous);
     entry.relPath = relPath;
-    entry.docName = serverDocName(relPath);
+    entry.docName = relPath;
     if (cloudRevision !== undefined)
       entry.recovery = {
         ...entry.recovery,
@@ -1135,11 +1134,11 @@ export class StuckRegistry {
     const seed = (docId: string, reason: StuckReason): void => {
       if (this.#entries.has(docId)) return;
       const mapping = this.#custody.readMapping({ workspaceId: this.#workspaceId, docId });
-      const relPath = mapping?.relPath ?? `${docId}.md`;
+      const relPath = mapping?.relPath ?? docId;
       const entry: StuckEntry = {
         incidentId: randomUUID(),
         docId,
-        docName: serverDocName(relPath),
+        docName: relPath,
         relPath,
         reason,
         owner: 'user',
@@ -1229,7 +1228,7 @@ function toEntry(row: DocStatusRow, recovery: RecoveryEpisode): StuckEntry | nul
   return {
     incidentId: row.incidentId,
     docId: row.docId,
-    docName: serverDocName(row.relPath),
+    docName: row.relPath,
     relPath: row.relPath,
     reason: row.reason as StuckReason,
     owner: row.owner as StuckOwner,

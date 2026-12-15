@@ -14,7 +14,6 @@ import {
   readSearchUnavailable,
   retryAfterMs,
 } from '@inkeep/openknowledge-core/public-api';
-import { brainSearchBasename } from '@inkeep/openknowledge-core/search/brain-search';
 import type { RecentBrainEntry } from '@inkeep/openknowledge-core/shell-bridge';
 import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import type { MessageDescriptor } from '@lingui/core';
@@ -165,14 +164,13 @@ import { isCloudNetworkError } from '@/lib/cloud-network-error';
 import type { OkDesktopBridge, OkMenuAction } from '@/lib/desktop-bridge-types';
 import {
   hashFromAssetPath,
+  hashFromDocOrArtifactName,
   hashFromDocPath,
   hashFromFolderPath,
-  hashFromListedDoc,
   hashFromThreadId,
   urlHasLeftScopedBrain,
 } from '@/lib/doc-hash';
 import { useStoreOwnsDocIdentity } from '@/lib/doc-identity-capability-store';
-import { normalizeDocNameInput } from '@/lib/doc-paths';
 import { runWithToast as runWithToastBase } from '@/lib/error-state';
 import { openExternalUrl as openExternalUrlViaHost } from '@/lib/external-link';
 import { useFileOpsCapabilities, useFileOpsWaitForSetup } from '@/lib/file-ops-capability-store';
@@ -183,6 +181,7 @@ import {
   matchesKeyboardShortcut,
 } from '@/lib/keyboard-shortcuts';
 import { lazyWithPreload } from '@/lib/lazy-with-preload';
+import { isPagePath } from '@/lib/listed-entry';
 import { emitLocalMenuAction } from '@/lib/local-menu-action-bus';
 import { useNativeMenuSnapshot } from '@/lib/native-menu-snapshot';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
@@ -242,11 +241,6 @@ function openFromPalette(hash: string): void {
   if (urlHasLeftScopedBrain()) return;
   revealEditor();
   pushRoute(hash);
-}
-
-function looksLikePagePath(path: string): boolean {
-  const leaf = brainSearchBasename(path);
-  return leaf.lastIndexOf('.') <= 0 || normalizeDocNameInput(leaf) !== leaf;
 }
 
 export function NavigationItem({
@@ -641,7 +635,6 @@ function CommandPaletteBody({
     folderPaths,
     filePaths,
     assetPaths,
-    documentIndex,
     loading: pagesLoading,
   } = usePageList();
   const workspace = useBrain();
@@ -1079,14 +1072,13 @@ function CommandPaletteBody({
 
     const opensAsAsset =
       !pages.has(entry.path) &&
-      (filePaths.has(entry.path) || assetPaths.has(entry.path) || !looksLikePagePath(entry.path)) &&
+      (filePaths.has(entry.path) || assetPaths.has(entry.path) || !isPagePath(entry.path)) &&
       !isTextDocumentName(entry.path);
     if (opensAsAsset) {
       openFromPalette(hashFromAssetPath(entry.path));
       return;
     }
-    const hash = hashFromListedDoc(documentIndex, entry.path);
-    if (hash !== null) openFromPalette(hash);
+    openFromPalette(hashFromDocOrArtifactName(entry.path));
   }
 
   const showRecentNavigation =
@@ -1305,8 +1297,7 @@ function CommandPaletteBody({
       if (entry.kind === 'file' && entry.bodyIndexed === true) {
         onOpenChange(false);
         rememberNavigation(entry);
-        const hash = documentEntryHash(entry, documentIndex);
-        if (hash !== null) openFromPalette(hash);
+        openFromPalette(documentEntryHash(entry));
         return;
       }
       navigateToEntry(entry);

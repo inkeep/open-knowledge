@@ -16,14 +16,14 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'guides', size: 0, modified: '2026-11-04T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'guides/onboarding',
+    docName: 'guides/onboarding.md',
     docExt: '.md',
     size: 1,
     modified: '2026-11-04T00:00:00.000Z',
   },
   {
     kind: 'document',
-    docName: 'handbook',
+    docName: 'handbook.md',
     docExt: '.md',
     size: 1,
     modified: '2026-11-04T00:00:00.000Z',
@@ -36,8 +36,8 @@ let listing: FileEntry[] = DOCUMENTS;
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: 'handbook',
-    activeTarget: { kind: 'doc', target: 'handbook', docName: 'handbook' },
+    activeDocName: 'handbook.md',
+    activeTarget: { kind: 'doc', target: 'handbook.md', docName: 'handbook.md' },
     closeTabs: () => {},
     closeDocument: () => {},
     isNewTabActive: false,
@@ -79,7 +79,7 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
   writes.push(`${request.method} ${path}`);
   if (request.method === 'POST' && path.endsWith('/api/create-page')) {
     const created = sentFileChange<{ path: string }>(init?.body).path;
-    return Promise.resolve(Response.json({ docName: created.replace(/\.md$/, ''), path: created }));
+    return Promise.resolve(Response.json({ docName: created }));
   }
   return Promise.resolve(
     Response.json({ defined: false, code: 'FORBIDDEN', message: 'Refused' }, { status: 403 }),

@@ -37,14 +37,14 @@ describe('T14: populated IDB meets stale server instance', () => {
     const staleBytes = Y.encodeStateAsUpdate(seedDoc);
     seedDoc.destroy();
 
-    await seedClientPersistenceState('test-doc', [staleBytes], STALE_INSTANCE_ID);
+    await seedClientPersistenceState('test-doc.md', [staleBytes], STALE_INSTANCE_ID);
 
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => pool.dispose());
     pool.setExpectedServerInstanceId(STALE_INSTANCE_ID);
 
-    pool.open('test-doc');
-    pool.setActive('test-doc');
+    pool.open('test-doc.md');
+    pool.setActive('test-doc.md');
 
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 15_000, 50);

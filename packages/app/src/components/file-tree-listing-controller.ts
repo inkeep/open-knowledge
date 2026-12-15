@@ -3,7 +3,6 @@ import {
   directorySortSpecKey,
 } from '@inkeep/openknowledge-core/namespace/order';
 import { createConnectivityRetry } from '@/lib/connectivity-retry';
-import { type ListedDocumentPath, listedDocumentNamer } from '@/lib/listed-document-names';
 import {
   BRAIN_CHANGES,
   createFreshness,
@@ -11,11 +10,7 @@ import {
   type Freshness,
   stampFetch,
 } from '@/lib/return-refresh';
-import {
-  collectionTreePathOf,
-  fileEntryToTreePath,
-  folderPathToTreeDirectoryPath,
-} from './file-tree-adapter';
+import { fileEntryToTreePath, folderPathToTreeDirectoryPath } from './file-tree-adapter';
 import type {
   DirectoryListingMessages,
   DirectoryListingSource,
@@ -201,23 +196,6 @@ function isDirectChild(directoryTreePath: string, treePath: string): boolean {
   if (!treePath.startsWith(directoryTreePath) || treePath === directoryTreePath) return false;
   const rest = treePath.slice(directoryTreePath.length).replace(/\/$/, '');
   return rest !== '' && !rest.includes('/');
-}
-
-function namePagedDocuments(path: string, entries: FileEntry[]): FileEntry[] {
-  const documents = entries.filter(
-    (entry) => entry.kind === 'document' && entry.docExt && parentDirectory(entry.docName) === path,
-  );
-  const pathOf = collectionTreePathOf(documents);
-  const listed = new Map<FileEntry, ListedDocumentPath>();
-  for (const entry of documents)
-    listed.set(entry, { path: pathOf(entry), documentType: 'markdown' });
-  const nameOf = listedDocumentNamer(listed.values());
-  return entries.map((entry) => {
-    const document = listed.get(entry);
-    if (document === undefined || entry.kind !== 'document') return entry;
-    const { docName } = nameOf(document);
-    return docName === entry.docName ? entry : { ...entry, docName };
-  });
 }
 
 function directChildCount(entries: readonly FileEntry[], directory: string): number {
@@ -1221,9 +1199,7 @@ export class FileTreeListingController {
       freshness: createFreshness(BRAIN_CHANGES, stamp),
     });
     const keptChildFolders = complete ? [] : this.#keptChildFolders(path, result.entries);
-    const children =
-      result.cursors.length > 1 ? namePagedDocuments(path, result.entries) : result.entries;
-    next = spliceDirectoryWindow(next, treeDirectory(path), children, {
+    next = spliceDirectoryWindow(next, treeDirectory(path), result.entries, {
       complete,
       confirmedFolders,
       keepChildFolder: this.#keepChildFolder,
@@ -1465,7 +1441,7 @@ export class FileTreeListingController {
     meta.lastUsedAt = this.#now();
     this.#confirmNewlyListedFolders(result.page.entries);
     const entries = upsertDirectoryEntries(this.#snapshot.entries, result.page.entries);
-    this.#commit(namePagedDocuments(path, entries));
+    this.#commit(entries);
     this.#noteConnectivityRecovered();
     this.#publishPaging();
     this.#evictToBudget(path);

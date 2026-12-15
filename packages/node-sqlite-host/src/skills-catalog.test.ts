@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { localDocExtensions } from '@inkeep/openknowledge-server';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createBrainMcpHandler } from '@inkeep/openknowledge-server/brain-mcp';
 import { createBrainRuntime } from '@inkeep/openknowledge-server/brain-runtime';
 import { notImplemented } from '@inkeep/openknowledge-server/storage-runtime';
@@ -37,7 +37,6 @@ test('the node host skill catalog lists every host folder with digests of the st
     const runtime = await createBrainRuntime({
       websiteTransport: { fetch: globalThis.fetch },
 
-      docExtensions: localDocExtensions,
       storage,
       serverInstanceId: brainId,
       maxResidentDocuments: 64,
@@ -130,7 +129,6 @@ test('skill reads carry no connection identity and read the stored head while th
     const runtime = await createBrainRuntime({
       websiteTransport: { fetch: globalThis.fetch },
 
-      docExtensions: localDocExtensions,
       storage,
       serverInstanceId: brainId,
       maxResidentDocuments: 64,
@@ -195,7 +193,7 @@ test('skill reads carry no connection identity and read the stored head while th
         .poll(
           async () => {
             const mirrored = await runtime.application.documentCorpusReadService.readMirroredHead(
-              '.claude/skills/pdf/SKILL',
+              storedDocumentPath('.claude/skills/pdf/SKILL.md'),
             );
             return mirrored.ok ? mirrored.content : undefined;
           },

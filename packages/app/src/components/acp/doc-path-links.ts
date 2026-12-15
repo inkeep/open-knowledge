@@ -1,9 +1,11 @@
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { isExternalHref } from '@inkeep/openknowledge-core/utils/link-targets';
+import {
+  isExternalHref,
+  resolveAssetBrainPath,
+} from '@inkeep/openknowledge-core/utils/link-targets';
 import {
   decodeHrefAnchor,
   decodeHrefPath,
-  resolveInternalHref,
 } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
 import type { PluggableList } from 'unified';
 import { sanitizeDocName } from '@/components/acp/follow-file';
@@ -36,11 +38,9 @@ export interface BuildDocPathResolverInput {
 export function buildDocPathResolver(input: BuildDocPathResolverInput): DocPathResolver | null {
   const { workspace, documentIndex } = input;
   if (workspace === null || documentIndex.paths.size === 0) return null;
-  let listedPaths: ListedPaths | null = null;
+  const listed = documentIndex.paths;
 
   return (candidate: string): DocumentPath | null => {
-    listedPaths ??= new Map(Array.from(documentIndex.paths.values(), (path) => [path, path]));
-    const listed = listedPaths;
     const hashIdx = candidate.indexOf('#');
     const path = (hashIdx === -1 ? candidate : candidate.slice(0, hashIdx))
       .replace(/^@/, '')
@@ -87,9 +87,7 @@ function rootedPath(path: string): string | null {
     const name = path.replace(/^\/+/, '');
     return name === '' ? null : name;
   }
-  const extension = MARKDOWN_EXT_RE.exec(path)?.[0];
-  const docName = resolveInternalHref(path.replaceAll('%', '%25'), '')?.docName;
-  return extension === undefined || docName === undefined ? null : `${docName}${extension}`;
+  return resolveAssetBrainPath(path, '', { literal: true });
 }
 
 function matchPathTail(path: string, listed: ListedPaths): DocumentPath | null {

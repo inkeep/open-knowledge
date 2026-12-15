@@ -291,7 +291,7 @@ describe('Skills dock on the text-only runtime', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New skill' })).toBeNull());
     expect(saves).toHaveLength(1);
-    expect(opened.at(-1)).toMatchObject({ target: '.agents/skills/drafted/SKILL' });
+    expect(opened.at(-1)).toMatchObject({ target: '.agents/skills/drafted/SKILL.md' });
   });
 
   test('the installed OpenKnowledge skill opens as the read-only built-in preview of the brain copy', async () => {
@@ -338,16 +338,16 @@ describe('Skills dock on the text-only runtime', () => {
 
     act(() => tree?.onSelectionChange(['Brain/pdf/SKILL.md']));
     await waitFor(() =>
-      expect(window.location.hash).toBe(hashFromStudioDocName('.claude/skills/pdf/SKILL')),
+      expect(window.location.hash).toBe(hashFromStudioDocName('.claude/skills/pdf/SKILL.md')),
     );
     expect(opened.at(-1)).toMatchObject({
       kind: 'doc',
-      docName: '.claude/skills/pdf/SKILL',
+      docName: '.claude/skills/pdf/SKILL.md',
       view: 'studio',
     });
 
-    const reference = `.claude/skills/pdf/${pdfReference.replace(/\.md$/, '')}`;
-    publishListedDocuments({ [reference]: `.claude/skills/pdf/${pdfReference}` });
+    const reference = `.claude/skills/pdf/${pdfReference}`;
+    publishListedDocuments([reference]);
     onTestFinished(() => __resetPageListCacheForTests());
     act(() => tree?.onSelectionChange([`Brain/pdf/${pdfReference}`]));
     await waitFor(() => expect(window.location.hash).toBe(`#/.claude/skills/pdf/${pdfReference}`));
@@ -433,7 +433,7 @@ describe.each(['sqlite', 'cloud-in-electron', 'cloud-in-browser'] as const)(
             ? Response.json(
                 editableDoc.startsWith('__extskill__/')
                   ? { path: '/Users/pat/.claude/skills/handy/SKILL.md', id: null }
-                  : { path: `${editableDoc}.md`, id: 'doc_01m84fxabffy585zndgfaen1a8' },
+                  : { path: editableDoc, id: 'doc_01m84fxabffy585zndgfaen1a8' },
               )
             : Response.json(
                 { defined: true, code: 'EXCLUDED_FROM_BRAIN', message: editRefusal },
@@ -540,37 +540,39 @@ describe.each(['sqlite', 'cloud-in-electron', 'cloud-in-browser'] as const)(
       });
 
       test("a detected skill inside the brain opens the brain's own documents", async () => {
-        editableDoc = 'tools/handy/SKILL';
+        editableDoc = 'tools/handy/SKILL.md';
         await renderDock();
         await waitFor(() => expect(tree?.paths).toContain('Global/handy/SKILL.md'));
         opened.length = 0;
 
         act(() => tree?.onSelectionChange(['Global/handy/SKILL.md']));
         await waitFor(() =>
-          expect(opened.at(-1)).toMatchObject({ kind: 'doc', target: 'tools/handy/SKILL' }),
+          expect(opened.at(-1)).toMatchObject({ kind: 'doc', target: 'tools/handy/SKILL.md' }),
         );
         await waitFor(() => expect(tree?.paths).toContain('Global/handy/references/notes.md'));
         act(() => tree?.onSelectionChange(['Global/handy/references/notes.md']));
         await waitFor(() =>
           expect(opened.at(-1)).toMatchObject({
             kind: 'doc',
-            target: 'tools/handy/references/notes',
+            target: 'tools/handy/references/notes.md',
           }),
         );
       });
 
       test('a detected skill whose SKILL.md is the brain root opens root-level sub-files', async () => {
-        editableDoc = 'SKILL';
+        editableDoc = 'SKILL.md';
         await renderDock();
         await waitFor(() => expect(tree?.paths).toContain('Global/handy/SKILL.md'));
         opened.length = 0;
 
         act(() => tree?.onSelectionChange(['Global/handy/SKILL.md']));
-        await waitFor(() => expect(opened.at(-1)).toMatchObject({ kind: 'doc', target: 'SKILL' }));
+        await waitFor(() =>
+          expect(opened.at(-1)).toMatchObject({ kind: 'doc', target: 'SKILL.md' }),
+        );
         await waitFor(() => expect(tree?.paths).toContain('Global/handy/references/notes.md'));
         act(() => tree?.onSelectionChange(['Global/handy/references/notes.md']));
         await waitFor(() =>
-          expect(opened.at(-1)).toMatchObject({ kind: 'doc', target: 'references/notes' }),
+          expect(opened.at(-1)).toMatchObject({ kind: 'doc', target: 'references/notes.md' }),
         );
       });
 

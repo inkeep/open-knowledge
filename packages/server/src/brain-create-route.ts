@@ -1,4 +1,5 @@
 import { isTextDocumentName } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   documentImportRouteAndAdmit,
   fileRouteOfName,
@@ -12,9 +13,9 @@ import {
   inLiveSkillFolder,
   type LiveDocumentPaths,
 } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
-import { createSuffix } from './brain-document-name.ts';
+import { admittedCreatePath, admittedNewPath } from './brain-document-name.ts';
 import type { DocId } from './storage/doc-id.ts';
-import type { DocFileSuffix, DocRegistry } from './storage/providers.ts';
+import type { DocRegistry } from './storage/providers.ts';
 
 type CatalogPaths = Partial<Pick<DocRegistry, 'resolvePath' | 'pathForId'>>;
 
@@ -82,7 +83,11 @@ export function createFileRefusal(
     : 'kept-as-file';
 }
 
-export function routedCreateSuffix(path: string, name: string): DocFileSuffix {
-  if (fileRouteOfName(path) === 'page') return path.toLowerCase().endsWith('.mdx') ? '.mdx' : '.md';
-  return isTextDocumentName(path) ? '' : createSuffix(path, name);
+export function routedCreatePath(
+  raw: string,
+  readOnlySkills: ReadonlySet<string> | undefined,
+): DocumentPath {
+  return isTextDocumentName(raw) && fileRouteOfName(raw) !== 'page'
+    ? admittedNewPath(raw, readOnlySkills)
+    : admittedCreatePath(raw, readOnlySkills);
 }

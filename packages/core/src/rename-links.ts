@@ -11,5 +11,5 @@ export { isExternalHref, resolveAssetBrainPath } from './utils/link-targets.ts';
 export {
   encodeHrefPath,
   encodeHrefPathSegment,
-  resolveInternalHref,
+  resolveInternalHrefPath,
 } from './utils/resolve-internal-href.ts';

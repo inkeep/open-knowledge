@@ -126,7 +126,7 @@ function seedsFor(
     if (file === undefined) continue;
     const seed = {
       relPath: file.path,
-      docName: doc.docName,
+      docName: doc.path,
       docId: doc.docId,
       replicaUpdate: update,
     };

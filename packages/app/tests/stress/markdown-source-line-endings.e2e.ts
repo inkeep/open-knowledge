@@ -17,14 +17,14 @@ const test = base.extend<{
 }>({
   createFile: async ({ api, workerServer }, use) => {
     await api.seedDocs([]);
-    const name = `source-${randomUUID()}`;
-    const path = join(workerServer.contentDir, `${name}.md`);
+    const name = `source-${randomUUID()}.md`;
+    const path = join(workerServer.contentDir, name);
     let created = false;
     try {
       await use(async (source) => {
         await writeFile(path, source, { flag: 'wx' });
         created = true;
-        return { name, path, url: `${workerServer.baseURL}/#/${name}.md` };
+        return { name, path, url: `${workerServer.baseURL}/#/${name}` };
       });
     } finally {
       if (created) await unlink(path);
@@ -190,7 +190,7 @@ test('promotes a preview when Enter completes a CRLF without adding a displayed 
   await page.goto(`${workerServer.baseURL}/#/test-doc.md`);
   if ((await mode(page).getAttribute('aria-pressed')) !== 'true') await mode(page).click();
   await expect(field(page)).toBeVisible();
-  await page.getByRole('treeitem', { name: `${file.name}.md`, exact: true }).click();
+  await page.getByRole('treeitem', { name: file.name, exact: true }).click();
   const tab = page.locator(`[data-editor-tab-id="${file.name}"]`);
   await expect(tab).toHaveAttribute('data-preview-tab', 'true');
   await expect.poll(() => raw(page, file)).toBe('a\rb');

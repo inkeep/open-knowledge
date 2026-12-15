@@ -56,8 +56,8 @@ function answerPeopleRequests(): void {
 }
 
 const fetchPages = vi.fn(async () => [
-  { docName: 'notes/plan', title: 'Plan', path: 'notes/plan.md', kind: 'page' },
-  { docName: 'notes', title: 'Notes', path: 'notes', kind: 'folder' },
+  { docName: 'notes/plan.md', title: 'Plan', kind: 'page' },
+  { docName: 'notes', title: 'Notes', kind: 'folder' },
 ]);
 vi.doMock('../editor/extensions/wiki-link-suggestion', () => ({
   fetchPages,
@@ -154,23 +154,21 @@ test('selecting a file keeps a typed reference through edits around its label', 
 
   expect(current).toEqual({
     body: 'See Plan',
-    mentions: [
-      { kind: 'file', target: 'notes/plan', extension: '.md', anchor: null, start: 4, end: 8 },
-    ],
+    mentions: [{ kind: 'file', target: 'notes/plan.md', anchor: null, start: 4, end: 8 }],
   });
   expect(field.querySelector('[data-comment-file]')?.textContent).toBe('Plan');
   paragraph(field).insertBefore(document.createTextNode('Please '), paragraph(field).firstChild);
   fireEvent.input(field);
   await waitFor(() =>
     expect(current.mentions).toEqual([
-      { kind: 'file', target: 'notes/plan', extension: '.md', anchor: null, start: 11, end: 15 },
+      { kind: 'file', target: 'notes/plan.md', anchor: null, start: 11, end: 15 },
     ]),
   );
   paragraph(field).appendChild(document.createTextNode('s'));
   fireEvent.input(field);
   await waitFor(() =>
     expect(current.mentions).toEqual([
-      { kind: 'file', target: 'notes/plan', extension: '.md', anchor: null, start: 11, end: 15 },
+      { kind: 'file', target: 'notes/plan.md', anchor: null, start: 11, end: 15 },
     ]),
   );
   paragraph(field).textContent = 'Please See Plon';
@@ -395,11 +393,11 @@ test('reads files from the project file list instead of fetching them per keystr
   const { setPageListCache } = await import('../editor/page-list-cache');
   setPageListCache({
     scope: currentMentionScope(),
-    pages: new Set(['notes/plan']),
+    pages: new Set(['notes/plan.md']),
     folderPaths: new Set(['notes']),
     pagesBySlug: new Map(),
-    pageTitles: new Map([['notes/plan', 'Plan']]),
-    pageExtensions: new Map([['notes/plan', '.md']]),
+    pageTitles: new Map([['notes/plan.md', 'Plan']]),
+    pageExtensions: new Map([['notes/plan.md', '.md']]),
   });
   render(<PeopleHarness CommentMentionInput={CommentMentionInput} />);
   for (const text of ['See @', 'See @n', 'See @no', 'See @notes/']) await typeQuery(text);

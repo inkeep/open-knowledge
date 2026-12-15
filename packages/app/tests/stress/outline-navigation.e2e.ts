@@ -250,7 +250,7 @@ test('browser-style anchor hash opens the doc and scrolls to the matching WYSIWY
     (expectedDocName) =>
       window.__activeProvider?.configuration.name === expectedDocName &&
       Boolean(window.__activeProvider?.isSynced),
-    docName,
+    `${docName}.md`,
     { timeout: 15_000 },
   );
   await page.waitForSelector('.ProseMirror h3');

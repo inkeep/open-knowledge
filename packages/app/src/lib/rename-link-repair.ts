@@ -35,7 +35,7 @@ export function recordRenameLinkRepair({
   toPath: string;
   result: RenamePathReceipt;
 }) {
-  const pages = (result.skippedDocs ?? []).map(({ docName }) => docName);
+  const pages = (result.skippedDocs ?? []).map(({ path }) => path);
   const unlisted = result.linksNotRewritten != null;
   if (pages.length === 0 && !unlisted) return;
   reports = [...reports, { id: nextId++, fromPath, toPath, pages, unlisted }];

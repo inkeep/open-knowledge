@@ -25,7 +25,6 @@ import {
   type TestServer,
   wait,
 } from '../../app/tests/integration/test-harness.ts';
-import { listedDocumentName } from './asset-http.ts';
 import { bindGuardedDoc, type GuardedDocConnection, ResidentLimitError } from './doc-connection.ts';
 import { FAILURE_FIXTURES } from './failure-classes.ts';
 import {
@@ -114,7 +113,7 @@ describe('document sockets the daemon holds against the real server', () => {
           ...page,
           items: page.items.map((entry) => {
             const docName =
-              entry.kind === 'document' ? listedDocumentName(entry.path, entry.documentType) : null;
+              entry.kind === 'document' && typeof entry.path === 'string' ? entry.path : null;
             const revision = docName === null ? undefined : revisions.get(docName);
             return revision === undefined ? entry : { ...entry, version: `rev-${revision}` };
           }),
@@ -128,7 +127,7 @@ describe('document sockets the daemon holds against the real server', () => {
     docName: string,
     body: string,
   ): Promise<void> {
-    writeFileSync(join(folder, `${docName}.md`), body, 'utf-8');
+    writeFileSync(join(folder, docName), body, 'utf-8');
     await pollUntil(async () => {
       if ((await serverText(docName)) === body) return true;
       await coordinator.rescan();
@@ -140,7 +139,7 @@ describe('document sockets the daemon holds against the real server', () => {
     const created = await fetch(`${server.baseUrl}/api/create-page`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ path: `${docName}.md` }),
+      body: JSON.stringify({ path: docName }),
     });
     expect(created.ok, await created.text()).toBe(true);
   }
@@ -185,7 +184,7 @@ describe('document sockets the daemon holds against the real server', () => {
 
   test('heartbeats preserve the default 20 second document release and discover once per brain', async () => {
     const prefix = `heartbeat-idle-${crypto.randomUUID().slice(0, 8)}`;
-    const docName = `${prefix}-doc`;
+    const docName = `${prefix}-doc.md`;
     await createServerDoc(docName);
     let configReads = 0;
     const heartbeats = vi.spyOn(HocuspocusProvider.prototype, 'forceSync');
@@ -201,7 +200,7 @@ describe('document sockets the daemon holds against the real server', () => {
     const boundAt = Date.now();
     let coordinatorNow = boundAt;
     vi.spyOn(Date, 'now').mockImplementation(() => coordinatorNow);
-    await coordinator.bindExisting(docName, `${docName}.md`);
+    await coordinator.bindExisting(docName, docName);
     expect(coordinator.residentBindingCount).toBe(1);
     expect(await serverText(docName)).toBe('');
 
@@ -247,9 +246,9 @@ describe('document sockets the daemon holds against the real server', () => {
 
   test('a first sync writes every cloud document to disk without opening a socket per document', async () => {
     const prefix = `first-${crypto.randomUUID().slice(0, 8)}`;
-    const docs = Array.from({ length: 12 }, (_, index) => `${prefix}-${index}`);
+    const docs = Array.from({ length: 12 }, (_, index) => `${prefix}-${index}.md`);
     for (const doc of docs) {
-      writeFileSync(join(server.contentDir, `${doc}.md`), `# ${doc}\n\nfrom the cloud\n`, 'utf-8');
+      writeFileSync(join(server.contentDir, doc), `# ${doc}\n\nfrom the cloud\n`, 'utf-8');
     }
     for (const doc of docs) await awaitFileWatcherIndexed(server, doc);
 
@@ -275,7 +274,7 @@ describe('document sockets the daemon holds against the real server', () => {
     });
     await coordinator.initialScanSettled;
     await initialScan.promise;
-    for (const doc of docs) expect(fileText(`${doc}.md`)).toBe(`# ${doc}\n\nfrom the cloud\n`);
+    for (const doc of docs) expect(fileText(doc)).toBe(`# ${doc}\n\nfrom the cloud\n`);
 
     expect({
       held: coordinator.residentBindingCount,
@@ -299,8 +298,8 @@ describe('document sockets the daemon holds against the real server', () => {
 
   test('a cloud document indexed after the first listing is recovered after feed subscription', async () => {
     const prefix = `late-${crypto.randomUUID().slice(0, 8)}`;
-    const first = `${prefix}-first`;
-    const late = `${prefix}-late`;
+    const first = `${prefix}-first.md`;
+    const late = `${prefix}-late.md`;
     const firstBody = `# ${first}\n`;
     const lateBody = `# ${late}\n`;
     const laterListing = Promise.withResolvers<void>();
@@ -312,11 +311,11 @@ describe('document sockets the daemon holds against the real server', () => {
     let feed: ServerChangeFeed | null = null;
     let holdLaterListings = false;
 
-    writeFileSync(join(server.contentDir, `${first}.md`), firstBody, 'utf-8');
+    writeFileSync(join(server.contentDir, first), firstBody, 'utf-8');
     await recheckLocalFiles(server);
     expect(
       (await listBrainEntries(server.baseUrl)).some(
-        (entry) => entry.kind === 'document' && entry.path === `${first}.md`,
+        (entry) => entry.kind === 'document' && entry.path === first,
       ),
     ).toBe(true);
 
@@ -359,11 +358,11 @@ describe('document sockets the daemon holds against the real server', () => {
 
     try {
       await initialScan.promise;
-      writeFileSync(join(server.contentDir, `${late}.md`), lateBody, 'utf-8');
+      writeFileSync(join(server.contentDir, late), lateBody, 'utf-8');
       await recheckLocalFiles(server);
       expect(
         (await listBrainEntries(server.baseUrl)).some(
-          (entry) => entry.kind === 'document' && entry.path === `${late}.md`,
+          (entry) => entry.kind === 'document' && entry.path === late,
         ),
       ).toBe(true);
       expect(releaseFeed).not.toBeNull();
@@ -372,7 +371,7 @@ describe('document sockets the daemon holds against the real server', () => {
       holdLaterListings = false;
       laterListing.resolve();
       await materialized.promise;
-      expect(fileText(`${late}.md`)).toBe(lateBody);
+      expect(fileText(late)).toBe(lateBody);
     } finally {
       await coordinator.stop();
     }
@@ -380,8 +379,8 @@ describe('document sockets the daemon holds against the real server', () => {
 
   test('documents nobody is editing give back their sockets, and later edits on either side still sync', async () => {
     const prefix = `idle-${crypto.randomUUID().slice(0, 8)}`;
-    const docs = ['a', 'b', 'c'].map((suffix) => `${prefix}-${suffix}`);
-    for (const doc of docs) writeFileSync(join(folder, `${doc}.md`), `# ${doc}\n`, 'utf-8');
+    const docs = ['a', 'b', 'c'].map((suffix) => `${prefix}-${suffix}.md`);
+    for (const doc of docs) writeFileSync(join(folder, doc), `# ${doc}\n`, 'utf-8');
 
     const revisions = new Map(docs.map((doc) => [doc, 1]));
     const coordinator = await startCoordinator(prefix, {
@@ -404,24 +403,24 @@ describe('document sockets the daemon holds against the real server', () => {
     const cloudBody = `# ${cloudSide}\n\nedited in the cloud while the daemon held no socket\n`;
     await cloudEdit(cloudSide, cloudBody);
     revisions.set(cloudSide, 2);
-    for (let attempt = 0; attempt < 10 && fileText(`${cloudSide}.md`) !== cloudBody; attempt++) {
+    for (let attempt = 0; attempt < 10 && fileText(cloudSide) !== cloudBody; attempt++) {
       await coordinator.reconcileServerIndex();
-      if (fileText(`${cloudSide}.md`) !== cloudBody) await wait(500);
+      if (fileText(cloudSide) !== cloudBody) await wait(500);
     }
-    expect(fileText(`${cloudSide}.md`)).toBe(cloudBody);
+    expect(fileText(cloudSide)).toBe(cloudBody);
 
     const localBody = `# ${localSide}\n\nedited on disk while the daemon held no socket\n`;
     await localEdit(coordinator, localSide, localBody);
 
     await pollUntil(() => coordinator.residentBindingCount === 0, 20_000);
-    expect(fileText(`${cloudSide}.md`)).toBe(cloudBody);
+    expect(fileText(cloudSide)).toBe(cloudBody);
     expect(await serverText(localSide)).toBe(localBody);
   }, 120_000);
 
   test('a document that keeps receiving cloud edits keeps its socket', async () => {
     const prefix = `busy-${crypto.randomUUID().slice(0, 8)}`;
-    const doc = `${prefix}-meeting`;
-    writeFileSync(join(folder, `${doc}.md`), '# Meeting\n', 'utf-8');
+    const doc = `${prefix}-meeting.md`;
+    writeFileSync(join(folder, doc), '# Meeting\n', 'utf-8');
 
     const coordinator = await startCoordinator(prefix, { bindingIdleMs: 5_000 });
     await coordinator.initialScanSettled;
@@ -442,13 +441,13 @@ describe('document sockets the daemon holds against the real server', () => {
       await wait(1_000);
       expect(coordinator.residentBindingCount).toBe(1);
     }
-    await pollUntil(() => fileText(`${doc}.md`) === body, 20_000);
+    await pollUntil(() => fileText(doc) === body, 20_000);
   }, 120_000);
 
   test('a resident-limit refusal gives back one least recently used idle socket however often it is retried', async () => {
     const prefix = `resident-${crypto.randomUUID().slice(0, 8)}`;
     const roles = ['busy', 'refused', 'oldest', 'middle', 'newest'] as const;
-    const doc = Object.fromEntries(roles.map((role) => [role, `${prefix}-${role}`])) as Record<
+    const doc = Object.fromEntries(roles.map((role) => [role, `${prefix}-${role}.md`])) as Record<
       (typeof roles)[number],
       string
     >;
@@ -479,7 +478,7 @@ describe('document sockets the daemon holds against the real server', () => {
     expect(coordinator.residentBindingCount).toBe(roles.length);
 
     denyingBusy = true;
-    writeFileSync(join(folder, `${doc.busy}.md`), '# busy\n\nedited\n', 'utf-8');
+    writeFileSync(join(folder, doc.busy), '# busy\n\nedited\n', 'utf-8');
     await coordinator.rescan();
     await pollUntil(() => coordinator.stuckDocs().length > 0, 20_000);
     expect(coordinator.stuckDocs()).toEqual([
@@ -487,7 +486,7 @@ describe('document sockets the daemon holds against the real server', () => {
     ]);
 
     refusing = true;
-    writeFileSync(join(folder, `${doc.refused}.md`), '# refused\n\nedited\n', 'utf-8');
+    writeFileSync(join(folder, doc.refused), '# refused\n\nedited\n', 'utf-8');
     await coordinator.rescan();
     await pollUntil(
       () =>
@@ -525,7 +524,7 @@ describe('document sockets the daemon holds against the real server', () => {
   }, 120_000);
 
   test('a bound document announces no presence to the other collaborators on it', async () => {
-    const doc = `presence-${crypto.randomUUID().slice(0, 8)}`;
+    const doc = `presence-${crypto.randomUUID().slice(0, 8)}.md`;
     await createServerDoc(doc);
     const sentAwareness = new Set<number>();
     server.hocuspocus.configuration.extensions.push({
@@ -540,7 +539,7 @@ describe('document sockets the daemon holds against the real server', () => {
       await bindGuardedDoc({
         serverUrl: server.baseUrl,
         docName: doc,
-        path: `${doc}.md`,
+        path: doc,
         doc: daemonDoc,
         ownsDoc: true,
       }),

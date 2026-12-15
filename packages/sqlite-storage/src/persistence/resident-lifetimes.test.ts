@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { LINEAGE_DOC_ID_KEY, LINEAGE_EPOCH_KEY } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type AgentWriteAuthorization,
   AgentWriteRefusedError,
@@ -66,9 +68,9 @@ async function openBrain(options: { readonly residentLifetimes?: true } = {}) {
   const lease = await storage.lease.acquire();
   opened.push({ db, storage, lease });
   const persistence = storage.collaborationPersistence;
-  const lifetimeOf = (name: string) => {
-    const docId = storage.docRegistry.idForName(name);
-    const epoch = storage.docRegistry.currentEpochForName(name);
+  const lifetimeOf = (name: DocumentPath) => {
+    const docId = storage.docRegistry.idForPath(name);
+    const epoch = storage.docRegistry.currentEpochForPath(name);
     if (docId === undefined || epoch === undefined) throw new Error(`${name} is not registered`);
     return { docId, epoch };
   };
@@ -77,20 +79,20 @@ async function openBrain(options: { readonly residentLifetimes?: true } = {}) {
     projectId: brainId,
     persistence,
     registry: storage.docRegistry,
-    async create(name: string) {
+    async create(name: DocumentPath) {
       const created = await storage.docRegistry.create(name);
       if (!created.ok) throw new Error(`could not create ${name}`);
       return lifetimeOf(name);
     },
-    async remove(name: string) {
+    async remove(name: DocumentPath) {
       const removed = await storage.docRegistry.delete({
         scope: 'doc',
-        name,
+        path: name,
         attribution: ATTRIBUTION,
       });
       if (!removed.ok) throw new Error(`could not delete ${name}`);
     },
-    async rename(from: string, to: string) {
+    async rename(from: DocumentPath, to: DocumentPath) {
       const renamed = await storage.docRegistry.rename({
         scope: 'doc',
         from,
@@ -99,7 +101,7 @@ async function openBrain(options: { readonly residentLifetimes?: true } = {}) {
       });
       if (!renamed.ok) throw new Error(`could not rename ${from}`);
     },
-    async load(name: string, context?: Record<string, true>) {
+    async load(name: DocumentPath, context?: Record<string, true>) {
       const document = new Y.Doc();
       documents.push(document);
       await persistence.extension.onLoadDocument?.({
@@ -109,7 +111,7 @@ async function openBrain(options: { readonly residentLifetimes?: true } = {}) {
       } as unknown as LoadPayload);
       return document;
     },
-    async send(document: Y.Doc, name: string, text: string) {
+    async send(document: Y.Doc, name: DocumentPath, text: string) {
       const typist = new Y.Doc();
       documents.push(typist);
       Y.applyUpdate(typist, Y.encodeStateAsUpdate(document));
@@ -123,10 +125,10 @@ async function openBrain(options: { readonly residentLifetimes?: true } = {}) {
         connection: { readOnly: false },
       } as unknown as SyncPayload);
     },
-    binding(document: Y.Doc, name: string) {
+    binding(document: Y.Doc, name: DocumentPath) {
       return persistence.residentLifetimes?.binding(document, name);
     },
-    agentWrite(document: Y.Doc, name: string, text: string, authorized = false) {
+    agentWrite(document: Y.Doc, name: DocumentPath, text: string, authorized = false) {
       const authorization: AgentWriteAuthorization = authorized
         ? { authority: CURRENT_AUTHORITY, createStage: () => new Y.Doc() }
         : {};
@@ -139,7 +141,7 @@ async function openBrain(options: { readonly residentLifetimes?: true } = {}) {
         ...authorization,
       });
     },
-    undo(document: Y.Doc, name: string, text: string, authorized = false) {
+    undo(document: Y.Doc, name: DocumentPath, text: string, authorized = false) {
       return persistence.captureUndoWrite?.({
         document,
         documentName: name,
@@ -152,7 +154,7 @@ async function openBrain(options: { readonly residentLifetimes?: true } = {}) {
       });
     },
     commitStaged(
-      name: string,
+      name: DocumentPath,
       resident: Y.Doc | undefined,
       text: string,
       lineage?: { docId: string; epoch: string },
@@ -234,57 +236,72 @@ test('without the opt-in the persistence exposes no resident lifetimes and keeps
   const brain = await openBrain();
   expect(brain.persistence.residentLifetimes).toBeUndefined();
 
-  await brain.create('notes');
-  const resident = await brain.load('notes');
-  await brain.remove('notes');
-  await brain.create('notes');
-  await expect(brain.send(resident, 'notes', 'typed into the deleted page')).rejects.toBeInstanceOf(
-    StaleLineageAppendError,
-  );
+  await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
+  await brain.remove(storedDocumentPath('notes.md'));
+  await brain.create(storedDocumentPath('notes.md'));
+  await expect(
+    brain.send(resident, storedDocumentPath('notes.md'), 'typed into the deleted page'),
+  ).rejects.toBeInstanceOf(StaleLineageAppendError);
 
-  const early = await brain.load('fresh');
-  const registered = await brain.create('fresh');
-  await brain.send(early, 'fresh', 'typed before the page existed');
+  const early = await brain.load(storedDocumentPath('fresh.md'));
+  const registered = await brain.create(storedDocumentPath('fresh.md'));
+  await brain.send(early, storedDocumentPath('fresh.md'), 'typed before the page existed');
 
   expect(await brain.appended()).toEqual([registered]);
 });
 
 test('a frame from a resident whose page was deleted and recreated is refused and lands in neither lifetime', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const original = await brain.create('notes');
-  const resident = await brain.load('notes');
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'current', lifetime: original });
+  const original = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'current',
+    lifetime: original,
+  });
 
-  await brain.remove('notes');
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'ended', lifetime: original });
-  await brain.create('notes');
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'ended', lifetime: original });
+  await brain.remove(storedDocumentPath('notes.md'));
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'ended',
+    lifetime: original,
+  });
+  await brain.create(storedDocumentPath('notes.md'));
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'ended',
+    lifetime: original,
+  });
 
-  await expect(brain.send(resident, 'notes', 'typed into the deleted page')).rejects.toEqual(
-    new StaleResidentEditError('notes'),
-  );
+  await expect(
+    brain.send(resident, storedDocumentPath('notes.md'), 'typed into the deleted page'),
+  ).rejects.toEqual(new StaleResidentEditError(storedDocumentPath('notes.md')));
   expect(await brain.appended()).toEqual([]);
 });
 
 test("a renamed page's resident is ended under its old name and never bound to its new one", async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const original = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const original = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
 
-  await brain.rename('notes', 'moved');
+  await brain.rename(storedDocumentPath('notes.md'), storedDocumentPath('moved.md'));
 
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'ended', lifetime: original });
-  expect(brain.binding(resident, 'moved')).toEqual({ kind: 'ended', lifetime: original });
-  await expect(brain.send(resident, 'notes', 'typed after the move')).rejects.toBeInstanceOf(
-    StaleResidentEditError,
-  );
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'ended',
+    lifetime: original,
+  });
+  expect(brain.binding(resident, storedDocumentPath('moved.md'))).toEqual({
+    kind: 'ended',
+    lifetime: original,
+  });
+  await expect(
+    brain.send(resident, storedDocumentPath('notes.md'), 'typed after the move'),
+  ).rejects.toBeInstanceOf(StaleResidentEditError);
   expect(await brain.appended()).toEqual([]);
 });
 
 test('a socket frame whose page is renamed away while its capture admission waits is refused and appends nothing', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   const reached = Promise.withResolvers<void>();
   const admitted = Promise.withResolvers<void>();
   brain.persistence.attachSettlement?.(
@@ -296,20 +313,30 @@ test('a socket frame whose page is renamed away while its capture admission wait
     }),
   );
 
-  const sending = brain.send(resident, 'notes', 'typed while the capture waited');
+  const sending = brain.send(
+    resident,
+    storedDocumentPath('notes.md'),
+    'typed while the capture waited',
+  );
   await reached.promise;
-  await brain.rename('notes', 'renamed-notes');
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'ended', lifetime });
+  await brain.rename(storedDocumentPath('notes.md'), storedDocumentPath('renamed-notes.md'));
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'ended',
+    lifetime,
+  });
   admitted.resolve();
 
-  await expect(sending).rejects.toEqual(new StaleResidentEditError('notes'));
-  expect(brain.binding(resident, 'renamed-notes')).toEqual({ kind: 'ended', lifetime });
+  await expect(sending).rejects.toEqual(new StaleResidentEditError(storedDocumentPath('notes.md')));
+  expect(brain.binding(resident, storedDocumentPath('renamed-notes.md'))).toEqual({
+    kind: 'ended',
+    lifetime,
+  });
   expect(await brain.appended()).toEqual([]);
 });
 
 test('a bridge-loss recovery raised on the resident of a page that moved to a new lifetime during its load reconciles only the lifetime that resident replayed', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const replayed = await brain.create('notes');
+  const replayed = await brain.create(storedDocumentPath('notes.md'));
   const { persistence } = brain;
   const reconcile = persistence.reconcileResident;
   if (reconcile === undefined) throw new Error('the persistence cannot reconcile a resident');
@@ -327,10 +354,10 @@ test('a bridge-loss recovery raised on the resident of a page that moved to a ne
   const detach = persistence.attachSettlement?.(admission);
   try {
     const replay = holdAfterNextTransaction(brain.db);
-    const loading = brain.load('notes');
+    const loading = brain.load(storedDocumentPath('notes.md'));
     await replay.reached;
-    await brain.remove('notes');
-    const successor = await brain.create('notes');
+    await brain.remove(storedDocumentPath('notes.md'));
+    const successor = await brain.create(storedDocumentPath('notes.md'));
     replay.release();
     const resident = await loading;
 
@@ -351,29 +378,32 @@ test('a bridge-loss recovery raised on the resident of a page that moved to a ne
 
 test('an ordinary load of an unregistered name is invalid', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const resident = await brain.load('fresh');
-  expect(brain.binding(resident, 'fresh')).toEqual({ kind: 'invalid' });
+  const resident = await brain.load(storedDocumentPath('fresh.md'));
+  expect(brain.binding(resident, storedDocumentPath('fresh.md'))).toEqual({ kind: 'invalid' });
 
-  await brain.create('fresh');
-  await expect(brain.send(resident, 'fresh', 'typed into a stale reload')).rejects.toEqual(
-    new StaleResidentEditError('fresh'),
-  );
-  expect(brain.binding(resident, 'fresh')).toEqual({ kind: 'invalid' });
+  await brain.create(storedDocumentPath('fresh.md'));
+  await expect(
+    brain.send(resident, storedDocumentPath('fresh.md'), 'typed into a stale reload'),
+  ).rejects.toEqual(new StaleResidentEditError(storedDocumentPath('fresh.md')));
+  expect(brain.binding(resident, storedDocumentPath('fresh.md'))).toEqual({ kind: 'invalid' });
   expect(await brain.appended()).toEqual([]);
 });
 
 test('an explicit first-edit view binds the lifetime its admission replayed', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const resident = await brain.load('fresh', firstEditViewContext());
-  expect(brain.binding(resident, 'fresh')).toEqual({ kind: 'first-edit' });
-  await expect(brain.send(resident, 'fresh', 'the first words')).rejects.toBeInstanceOf(
-    UnregisteredDocumentEditError,
-  );
+  const resident = await brain.load(storedDocumentPath('fresh.md'), firstEditViewContext());
+  expect(brain.binding(resident, storedDocumentPath('fresh.md'))).toEqual({ kind: 'first-edit' });
+  await expect(
+    brain.send(resident, storedDocumentPath('fresh.md'), 'the first words'),
+  ).rejects.toBeInstanceOf(UnregisteredDocumentEditError);
 
-  const created = await brain.create('fresh');
-  await brain.send(resident, 'fresh', 'the first words');
+  const created = await brain.create(storedDocumentPath('fresh.md'));
+  await brain.send(resident, storedDocumentPath('fresh.md'), 'the first words');
 
-  expect(brain.binding(resident, 'fresh')).toEqual({ kind: 'current', lifetime: created });
+  expect(brain.binding(resident, storedDocumentPath('fresh.md'))).toEqual({
+    kind: 'current',
+    lifetime: created,
+  });
   expect(resident.getMap('lifecycle').get(LINEAGE_DOC_ID_KEY)).toBe(created.docId);
   expect(resident.getMap('lifecycle').get(LINEAGE_EPOCH_KEY)).toBe(created.epoch);
   expect(await brain.appended()).toEqual([created]);
@@ -381,20 +411,20 @@ test('an explicit first-edit view binds the lifetime its admission replayed', as
 
 test('a clean refusal of an agent write or an authorized undo whose lineage ended in the store reports nothing unsettled', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   const failures: string[] = [];
   brain.persistence.attachSettlement?.(
     settlementSpy({ failed: (_document, _lineage, cause) => failures.push(cause) }),
   );
   await brain.endInStore(lifetime);
 
-  await expect(brain.agentWrite(resident, 'notes', 'agent words')).rejects.toEqual(
-    new DocumentClosingError('notes'),
-  );
-  await expect(brain.undo(resident, 'notes', 'undone words', true)).rejects.toEqual(
-    new DocumentClosingError('notes'),
-  );
+  await expect(
+    brain.agentWrite(resident, storedDocumentPath('notes.md'), 'agent words'),
+  ).rejects.toEqual(new DocumentClosingError('notes.md'));
+  await expect(
+    brain.undo(resident, storedDocumentPath('notes.md'), 'undone words', true),
+  ).rejects.toEqual(new DocumentClosingError('notes.md'));
 
   expect(resident.getText('source').toString()).toBe('');
   expect(failures).toEqual([]);
@@ -403,8 +433,8 @@ test('a clean refusal of an agent write or an authorized undo whose lineage ende
 
 test('an undo that changed the resident before its lineage was refused keeps the store failure and reports that exact lifetime unsettled', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   const failures: { readonly lineage: DocumentLineage; readonly cause: string }[] = [];
   brain.persistence.attachSettlement?.(
     settlementSpy({
@@ -413,9 +443,9 @@ test('an undo that changed the resident before its lineage was refused keeps the
   );
   await brain.endInStore(lifetime);
 
-  await expect(brain.undo(resident, 'notes', 'undone words')).rejects.toBeInstanceOf(
-    StaleLineageAppendError,
-  );
+  await expect(
+    brain.undo(resident, storedDocumentPath('notes.md'), 'undone words'),
+  ).rejects.toBeInstanceOf(StaleLineageAppendError);
 
   expect(resident.getText('source').toString()).toBe('undone words');
   expect(failures).toEqual([
@@ -426,13 +456,13 @@ test('an undo that changed the resident before its lineage was refused keeps the
 
 test('a staged commit whose lineage ended in the store before the replica caught up stays a stale staged write and replays nothing', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   await brain.endInStore(lifetime);
 
-  await expect(brain.commitStaged('notes', resident, 'staged words')).rejects.toBeInstanceOf(
-    StaleLineageAppendError,
-  );
+  await expect(
+    brain.commitStaged(storedDocumentPath('notes.md'), resident, 'staged words'),
+  ).rejects.toBeInstanceOf(StaleLineageAppendError);
 
   expect(resident.getText('source').toString()).toBe('');
   expect(await brain.appended()).toEqual([]);
@@ -440,20 +470,20 @@ test('a staged commit whose lineage ended in the store before the replica caught
 
 test('a default-composition undo refused before its transact runs reports nothing unsettled and starts no recovery', async () => {
   const brain = await openBrain();
-  const lifetime = await brain.create('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
   const admission = new DocumentAdmission({
     registry: brain.registry,
     timers: { setTimeout: () => undefined, clearTimeout: () => {} },
   });
   const detach = brain.persistence.attachSettlement?.(admission);
-  const resident = await brain.load('notes');
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   const failed = vi.spyOn(admission, 'failed');
   try {
     await brain.endInStore(lifetime);
 
-    await expect(brain.undo(resident, 'notes', 'never typed', true)).rejects.toBeInstanceOf(
-      StaleLineageAppendError,
-    );
+    await expect(
+      brain.undo(resident, storedDocumentPath('notes.md'), 'never typed', true),
+    ).rejects.toBeInstanceOf(StaleLineageAppendError);
 
     expect(resident.getText('source').toString()).toBe('');
     expect(await brain.appended()).toEqual([]);
@@ -467,20 +497,20 @@ test('a default-composition undo refused before its transact runs reports nothin
 
 test('a default-composition undo that ran its transact before the append was refused reports that exact lifetime unsettled', async () => {
   const brain = await openBrain();
-  const lifetime = await brain.create('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
   const admission = new DocumentAdmission({
     registry: brain.registry,
     timers: { setTimeout: () => undefined, clearTimeout: () => {} },
   });
   const detach = brain.persistence.attachSettlement?.(admission);
-  const resident = await brain.load('notes');
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   const failed = vi.spyOn(admission, 'failed');
   try {
     await brain.endInStore(lifetime);
 
-    await expect(brain.undo(resident, 'notes', 'undone words')).rejects.toBeInstanceOf(
-      StaleLineageAppendError,
-    );
+    await expect(
+      brain.undo(resident, storedDocumentPath('notes.md'), 'undone words'),
+    ).rejects.toBeInstanceOf(StaleLineageAppendError);
 
     expect(resident.getText('source').toString()).toBe('undone words');
     expect(await brain.appended()).toEqual([]);
@@ -499,33 +529,36 @@ test('a default-composition undo that ran its transact before the append was ref
 
 test('a load binds and reports the lifetime it replayed even when its name moves to a new lifetime before the load finishes', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const replayed = await brain.create('notes');
+  const replayed = await brain.create(storedDocumentPath('notes.md'));
   const loaded: DocumentLineage[] = [];
   brain.persistence.attachSettlement?.(
     settlementSpy({ loaded: (_document, lineage) => loaded.push({ ...lineage }) }),
   );
 
   const replay = holdAfterNextTransaction(brain.db);
-  const loading = brain.load('notes');
+  const loading = brain.load(storedDocumentPath('notes.md'));
   await replay.reached;
-  await brain.remove('notes');
-  const successor = await brain.create('notes');
+  await brain.remove(storedDocumentPath('notes.md'));
+  const successor = await brain.create(storedDocumentPath('notes.md'));
   replay.release();
   const resident = await loading;
 
   expect(successor).not.toEqual(replayed);
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'ended', lifetime: replayed });
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'ended',
+    lifetime: replayed,
+  });
   expect(loaded).toEqual([{ id: replayed.docId, epoch: replayed.epoch }]);
-  await expect(brain.send(resident, 'notes', 'typed into the replayed page')).rejects.toEqual(
-    new StaleResidentEditError('notes'),
-  );
+  await expect(
+    brain.send(resident, storedDocumentPath('notes.md'), 'typed into the replayed page'),
+  ).rejects.toEqual(new StaleResidentEditError(storedDocumentPath('notes.md')));
   expect(await brain.appended()).toEqual([]);
 });
 
 test('a failed admission never grants first-edit authority', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const resident = await brain.load('fresh', firstEditViewContext());
-  const created = await brain.create('fresh');
+  const resident = await brain.load(storedDocumentPath('fresh.md'), firstEditViewContext());
+  const created = await brain.create(storedDocumentPath('fresh.md'));
   await brain.db.transaction((tx) =>
     insertUpdateFixture(tx, {
       docId: created.docId,
@@ -539,103 +572,117 @@ test('a failed admission never grants first-edit authority', async () => {
     }),
   );
 
-  await expect(brain.send(resident, 'fresh', 'the first words')).rejects.toThrow(
-    'Stored update does not apply',
-  );
-  expect(brain.binding(resident, 'fresh')).toEqual({ kind: 'invalid' });
-  await expect(brain.send(resident, 'fresh', 'the first words again')).rejects.toEqual(
-    new StaleResidentEditError('fresh'),
-  );
+  await expect(
+    brain.send(resident, storedDocumentPath('fresh.md'), 'the first words'),
+  ).rejects.toThrow('Stored update does not apply');
+  expect(brain.binding(resident, storedDocumentPath('fresh.md'))).toEqual({ kind: 'invalid' });
+  await expect(
+    brain.send(resident, storedDocumentPath('fresh.md'), 'the first words again'),
+  ).rejects.toEqual(new StaleResidentEditError(storedDocumentPath('fresh.md')));
   expect(await brain.appended()).toEqual([created]);
 });
 
 test('a retired unbound document is invalid', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const resident = await brain.load('fresh', firstEditViewContext());
+  const resident = await brain.load(storedDocumentPath('fresh.md'), firstEditViewContext());
 
   brain.persistence.residentLifetimes?.retire(resident);
 
   expect(brain.persistence.residentLifetimes?.isRetired(resident)).toBe(true);
-  expect(brain.binding(resident, 'fresh')).toEqual({ kind: 'invalid' });
-  await brain.create('fresh');
-  await expect(brain.send(resident, 'fresh', 'typed after retirement')).rejects.toEqual(
-    new StaleResidentEditError('fresh'),
-  );
-  expect(brain.binding(resident, 'fresh')).toEqual({ kind: 'invalid' });
+  expect(brain.binding(resident, storedDocumentPath('fresh.md'))).toEqual({ kind: 'invalid' });
+  await brain.create(storedDocumentPath('fresh.md'));
+  await expect(
+    brain.send(resident, storedDocumentPath('fresh.md'), 'typed after retirement'),
+  ).rejects.toEqual(new StaleResidentEditError(storedDocumentPath('fresh.md')));
+  expect(brain.binding(resident, storedDocumentPath('fresh.md'))).toEqual({ kind: 'invalid' });
   expect(await brain.appended()).toEqual([]);
 });
 
 test('retiring a bound document ends its lifetime while the store still names it', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
 
   brain.persistence.residentLifetimes?.retire(resident);
 
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'ended', lifetime });
-  await expect(brain.send(resident, 'notes', 'typed after retirement')).rejects.toBeInstanceOf(
-    StaleResidentEditError,
-  );
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'ended',
+    lifetime,
+  });
+  await expect(
+    brain.send(resident, storedDocumentPath('notes.md'), 'typed after retirement'),
+  ).rejects.toBeInstanceOf(StaleResidentEditError);
   expect(await brain.appended()).toEqual([]);
 });
 
 test('deleting or overwriting lineage stamps never changes the trusted binding', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const original = await brain.create('notes');
-  const resident = await brain.load('notes');
-  const other = await brain.create('other');
+  const original = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
+  const other = await brain.create(storedDocumentPath('other.md'));
 
   overwriteStamps(resident, other);
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'current', lifetime: original });
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'current',
+    lifetime: original,
+  });
   overwriteStamps(resident, undefined);
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'current', lifetime: original });
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'current',
+    lifetime: original,
+  });
 
-  await brain.remove('notes');
-  const recreated = await brain.create('notes');
+  await brain.remove(storedDocumentPath('notes.md'));
+  const recreated = await brain.create(storedDocumentPath('notes.md'));
   overwriteStamps(resident, recreated);
 
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'ended', lifetime: original });
-  await expect(brain.send(resident, 'notes', 'typed under borrowed stamps')).rejects.toEqual(
-    new StaleResidentEditError('notes'),
-  );
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'ended',
+    lifetime: original,
+  });
+  await expect(
+    brain.send(resident, storedDocumentPath('notes.md'), 'typed under borrowed stamps'),
+  ).rejects.toEqual(new StaleResidentEditError(storedDocumentPath('notes.md')));
   expect(await brain.appended()).toEqual([]);
 });
 
 test('an agent write to a resident whose page was deleted and recreated is refused as closing and lands in neither lifetime', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  await brain.create('notes');
-  const resident = await brain.load('notes');
-  await brain.remove('notes');
-  await brain.create('notes');
+  await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
+  await brain.remove(storedDocumentPath('notes.md'));
+  await brain.create(storedDocumentPath('notes.md'));
 
-  await expect(brain.agentWrite(resident, 'notes', 'agent words')).rejects.toEqual(
-    new DocumentClosingError('notes'),
-  );
+  await expect(
+    brain.agentWrite(resident, storedDocumentPath('notes.md'), 'agent words'),
+  ).rejects.toEqual(new DocumentClosingError('notes.md'));
   expect(resident.getText('source').toString()).toBe('');
   expect(await brain.appended()).toEqual([]);
 });
 
 test('an undo on a resident whose page was deleted and recreated is refused as closing and lands in neither lifetime', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  await brain.create('notes');
-  const resident = await brain.load('notes');
-  await brain.remove('notes');
-  await brain.create('notes');
+  await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
+  await brain.remove(storedDocumentPath('notes.md'));
+  await brain.create(storedDocumentPath('notes.md'));
 
-  await expect(brain.undo(resident, 'notes', 'undone words')).rejects.toEqual(
-    new DocumentClosingError('notes'),
-  );
+  await expect(
+    brain.undo(resident, storedDocumentPath('notes.md'), 'undone words'),
+  ).rejects.toEqual(new DocumentClosingError('notes.md'));
   expect(resident.getText('source').toString()).toBe('');
   expect(await brain.appended()).toEqual([]);
 });
 
 test('an agent write to a resident whose page was deleted is refused as not registered', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  await brain.create('notes');
-  const resident = await brain.load('notes');
-  await brain.remove('notes');
+  await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
+  await brain.remove(storedDocumentPath('notes.md'));
 
-  await expect(brain.agentWrite(resident, 'notes', 'agent words')).rejects.toMatchObject({
+  await expect(
+    brain.agentWrite(resident, storedDocumentPath('notes.md'), 'agent words'),
+  ).rejects.toMatchObject({
     name: 'AgentWriteRefusedError',
     reason: 'document-not-registered',
   });
@@ -644,24 +691,27 @@ test('an agent write to a resident whose page was deleted is refused as not regi
 
 test('an agent write to an ordinary load of a name created afterwards is refused as closing', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const resident = await brain.load('fresh');
-  await brain.create('fresh');
+  const resident = await brain.load(storedDocumentPath('fresh.md'));
+  await brain.create(storedDocumentPath('fresh.md'));
 
-  await expect(brain.agentWrite(resident, 'fresh', 'agent words')).rejects.toEqual(
-    new DocumentClosingError('fresh'),
-  );
-  expect(brain.binding(resident, 'fresh')).toEqual({ kind: 'invalid' });
+  await expect(
+    brain.agentWrite(resident, storedDocumentPath('fresh.md'), 'agent words'),
+  ).rejects.toEqual(new DocumentClosingError('fresh.md'));
+  expect(brain.binding(resident, storedDocumentPath('fresh.md'))).toEqual({ kind: 'invalid' });
   expect(await brain.appended()).toEqual([]);
 });
 
 test('an agent write to an explicit first-edit view admits the created page before it writes', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const resident = await brain.load('fresh', firstEditViewContext());
-  const created = await brain.create('fresh');
+  const resident = await brain.load(storedDocumentPath('fresh.md'), firstEditViewContext());
+  const created = await brain.create(storedDocumentPath('fresh.md'));
 
-  await brain.agentWrite(resident, 'fresh', 'agent words');
+  await brain.agentWrite(resident, storedDocumentPath('fresh.md'), 'agent words');
 
-  expect(brain.binding(resident, 'fresh')).toEqual({ kind: 'current', lifetime: created });
+  expect(brain.binding(resident, storedDocumentPath('fresh.md'))).toEqual({
+    kind: 'current',
+    lifetime: created,
+  });
   expect(resident.getMap('lifecycle').get(LINEAGE_DOC_ID_KEY)).toBe(created.docId);
   expect(resident.getText('source').toString()).toBe('agent words');
   expect(await brain.appended()).toEqual([created]);
@@ -669,32 +719,34 @@ test('an agent write to an explicit first-edit view admits the created page befo
 
 test('retiring an explicit first-edit view after a rename onto its name refuses agent writes and socket frames', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const early = await brain.load('target', firstEditViewContext());
-  expect(brain.binding(early, 'target')).toEqual({ kind: 'first-edit' });
+  const early = await brain.load(storedDocumentPath('target.md'), firstEditViewContext());
+  expect(brain.binding(early, storedDocumentPath('target.md'))).toEqual({ kind: 'first-edit' });
 
-  await brain.create('source');
-  await brain.rename('source', 'target');
+  await brain.create(storedDocumentPath('source.md'));
+  await brain.rename(storedDocumentPath('source.md'), storedDocumentPath('target.md'));
   brain.persistence.residentLifetimes?.retire(early);
 
-  expect(brain.binding(early, 'target')).toEqual({ kind: 'invalid' });
-  await expect(brain.agentWrite(early, 'target', 'agent words')).rejects.toEqual(
-    new DocumentClosingError('target'),
-  );
-  await expect(brain.send(early, 'target', 'stale words')).rejects.toEqual(
-    new StaleResidentEditError('target'),
+  expect(brain.binding(early, storedDocumentPath('target.md'))).toEqual({ kind: 'invalid' });
+  await expect(
+    brain.agentWrite(early, storedDocumentPath('target.md'), 'agent words'),
+  ).rejects.toEqual(new DocumentClosingError('target.md'));
+  await expect(brain.send(early, storedDocumentPath('target.md'), 'stale words')).rejects.toEqual(
+    new StaleResidentEditError(storedDocumentPath('target.md')),
   );
   expect(await brain.appended()).toEqual([]);
 });
 
 test('an agent write and an undo on a current resident land in its lifetime', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
 
-  await brain.agentWrite(resident, 'notes', 'agent ');
-  expect(await brain.undo(resident, 'notes', 'undone ')).toBe(true);
-  await brain.agentWrite(resident, 'notes', 'authorized ', true);
-  expect(await brain.undo(resident, 'notes', 'authorized undo ', true)).toBe(true);
+  await brain.agentWrite(resident, storedDocumentPath('notes.md'), 'agent ');
+  expect(await brain.undo(resident, storedDocumentPath('notes.md'), 'undone ')).toBe(true);
+  await brain.agentWrite(resident, storedDocumentPath('notes.md'), 'authorized ', true);
+  expect(await brain.undo(resident, storedDocumentPath('notes.md'), 'authorized undo ', true)).toBe(
+    true,
+  );
 
   expect(resident.getText('source').toString()).toBe('authorized undo authorized undone agent ');
   expect(await brain.appended()).toEqual([lifetime, lifetime, lifetime, lifetime]);
@@ -702,12 +754,12 @@ test('an agent write and an undo on a current resident land in its lifetime', as
 
 test('an undo that waits for the document lock while its page is deleted is refused and leaves the document alone', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  await brain.create('notes');
-  const resident = await brain.load('notes');
+  await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   const release = await acquireDocumentMutation(resident);
 
-  const undoing = brain.undo(resident, 'notes', 'undone words');
-  await brain.remove('notes');
+  const undoing = brain.undo(resident, storedDocumentPath('notes.md'), 'undone words');
+  await brain.remove(storedDocumentPath('notes.md'));
   release();
 
   await expect(undoing).rejects.toBeInstanceOf(AgentWriteRefusedError);
@@ -717,90 +769,109 @@ test('an undo that waits for the document lock while its page is deleted is refu
 
 test('an authorized undo whose lineage ended in the store before the replica caught up is refused before it changes the document', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   await brain.endInStore(lifetime);
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'current', lifetime });
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'current',
+    lifetime,
+  });
 
-  await expect(brain.undo(resident, 'notes', 'undone words', true)).rejects.toEqual(
-    new DocumentClosingError('notes'),
-  );
+  await expect(
+    brain.undo(resident, storedDocumentPath('notes.md'), 'undone words', true),
+  ).rejects.toEqual(new DocumentClosingError('notes.md'));
   expect(resident.getText('source').toString()).toBe('');
   expect(await brain.appended()).toEqual([]);
 });
 
 test('an undo whose lineage ended in the store before the replica caught up appends nothing', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   await brain.endInStore(lifetime);
 
-  await expect(brain.undo(resident, 'notes', 'undone words')).rejects.toBeInstanceOf(
-    StaleLineageAppendError,
-  );
+  await expect(
+    brain.undo(resident, storedDocumentPath('notes.md'), 'undone words'),
+  ).rejects.toBeInstanceOf(StaleLineageAppendError);
   expect(resident.getText('source').toString()).toBe('undone words');
   expect(await brain.appended()).toEqual([]);
 });
 
 test('an authorized agent write whose lineage ended in the store before the replica caught up is refused and leaves the document alone', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   await brain.endInStore(lifetime);
 
-  await expect(brain.agentWrite(resident, 'notes', 'agent words', true)).rejects.toEqual(
-    new DocumentClosingError('notes'),
-  );
+  await expect(
+    brain.agentWrite(resident, storedDocumentPath('notes.md'), 'agent words', true),
+  ).rejects.toEqual(new DocumentClosingError('notes.md'));
   expect(resident.getText('source').toString()).toBe('');
   expect(await brain.appended()).toEqual([]);
 });
 
 test('a socket frame whose lineage ended in the store before the replica caught up is refused as stale', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   await brain.endInStore(lifetime);
 
-  await expect(brain.send(resident, 'notes', 'typed words')).rejects.toEqual(
-    new StaleResidentEditError('notes'),
+  await expect(brain.send(resident, storedDocumentPath('notes.md'), 'typed words')).rejects.toEqual(
+    new StaleResidentEditError(storedDocumentPath('notes.md')),
   );
   expect(await brain.appended()).toEqual([]);
 });
 
 test('a committed staged write is not replayed into a resident whose page was deleted and recreated', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  await brain.create('notes');
-  const resident = await brain.load('notes');
-  await brain.remove('notes');
-  const recreated = await brain.create('notes');
+  await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
+  await brain.remove(storedDocumentPath('notes.md'));
+  const recreated = await brain.create(storedDocumentPath('notes.md'));
 
-  const outcome = await brain.commitStaged('notes', resident, 'staged words');
+  const outcome = await brain.commitStaged(
+    storedDocumentPath('notes.md'),
+    resident,
+    'staged words',
+  );
 
   expect(resident.getText('source').toString()).toBe('');
-  expect(outcome).toMatchObject({ kind: 'committed', unsettled: [], notReplayed: ['notes'] });
+  expect(outcome).toMatchObject({ kind: 'committed', unsettled: [], notReplayed: ['notes.md'] });
   expect(await brain.appended()).toEqual([recreated]);
 });
 
 test('a committed staged write is not replayed into the current resident of the lifetime the commit moved the name away from', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const original = await brain.create('notes');
-  const resident = await brain.load('notes');
-  const moved = await brain.create('other');
+  const original = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
+  const moved = await brain.create(storedDocumentPath('other.md'));
 
-  const outcome = await brain.commitStaged('notes', resident, 'staged words', moved);
+  const outcome = await brain.commitStaged(
+    storedDocumentPath('notes.md'),
+    resident,
+    'staged words',
+    moved,
+  );
 
-  expect(brain.binding(resident, 'notes')).toEqual({ kind: 'current', lifetime: original });
+  expect(brain.binding(resident, storedDocumentPath('notes.md'))).toEqual({
+    kind: 'current',
+    lifetime: original,
+  });
   expect(resident.getText('source').toString()).toBe('');
-  expect(outcome).toMatchObject({ kind: 'committed', unsettled: [], notReplayed: ['notes'] });
+  expect(outcome).toMatchObject({ kind: 'committed', unsettled: [], notReplayed: ['notes.md'] });
   expect(await brain.appended()).toEqual([moved]);
 });
 
 test('a committed staged write replays into the resident bound to its lifetime', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
 
-  const outcome = await brain.commitStaged('notes', resident, 'staged words');
+  const outcome = await brain.commitStaged(
+    storedDocumentPath('notes.md'),
+    resident,
+    'staged words',
+  );
 
   expect(resident.getText('source').toString()).toBe('staged words');
   expect(outcome).toMatchObject({ kind: 'committed', unsettled: [] });
@@ -809,10 +880,15 @@ test('a committed staged write replays into the resident bound to its lifetime',
 
 test('a committed staged write replays into the resident of a page the same command moved', async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
 
-  const outcome = await brain.commitStaged('journal/notes', resident, 'staged words', lifetime);
+  const outcome = await brain.commitStaged(
+    storedDocumentPath('journal/notes.md'),
+    resident,
+    'staged words',
+    lifetime,
+  );
 
   expect(resident.getText('source').toString()).toBe('staged words');
   expect(outcome).toMatchObject({ kind: 'committed', unsettled: [] });
@@ -821,36 +897,40 @@ test('a committed staged write replays into the resident of a page the same comm
 
 test("a staged write whose own resident fails to settle reports that resident's exact lifetime", async () => {
   const brain = await openBrain({ residentLifetimes: true });
-  const lifetime = await brain.create('notes');
-  const resident = await brain.load('notes');
+  const lifetime = await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
   resident.on('update', () => {
     throw new Error('the resident refused the replay');
   });
 
-  const outcome = await brain.commitStaged('notes', resident, 'staged words');
+  const outcome = await brain.commitStaged(
+    storedDocumentPath('notes.md'),
+    resident,
+    'staged words',
+  );
 
   expect(outcome).toMatchObject({
     kind: 'committed',
-    committed: [{ documentName: 'notes', version: { epoch: lifetime.epoch } }],
-    unsettled: [{ name: 'notes', ...lifetime }],
+    committed: [{ documentName: 'notes.md', version: { epoch: lifetime.epoch } }],
+    unsettled: [{ name: 'notes.md', ...lifetime }],
     notReplayed: [],
   });
 });
 
 test('without the opt-in agent writes, undos and staged replays still resolve the resident by name', async () => {
   const brain = await openBrain();
-  await brain.create('notes');
-  const resident = await brain.load('notes');
-  await brain.remove('notes');
-  const recreated = await brain.create('notes');
+  await brain.create(storedDocumentPath('notes.md'));
+  const resident = await brain.load(storedDocumentPath('notes.md'));
+  await brain.remove(storedDocumentPath('notes.md'));
+  const recreated = await brain.create(storedDocumentPath('notes.md'));
 
-  await brain.agentWrite(resident, 'notes', 'agent ');
-  expect(await brain.undo(resident, 'notes', 'undone ')).toBe(true);
-  const outcome = await brain.commitStaged('notes', resident, 'staged ');
+  await brain.agentWrite(resident, storedDocumentPath('notes.md'), 'agent ');
+  expect(await brain.undo(resident, storedDocumentPath('notes.md'), 'undone ')).toBe(true);
+  const outcome = await brain.commitStaged(storedDocumentPath('notes.md'), resident, 'staged ');
 
   expect(outcome).toEqual({
     kind: 'committed',
-    committed: [expect.objectContaining({ documentName: 'notes' })],
+    committed: [expect.objectContaining({ documentName: 'notes.md' })],
     unsettled: [],
   });
   expect(resident.getText('source').toString()).toContain('staged ');

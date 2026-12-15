@@ -175,7 +175,7 @@ test('an acknowledged editor edit survives a close and reopen while its residual
   expect(created.status, await created.text()).toBe(201);
   held.hold();
 
-  const editor = connect(first.url, 'notes/residual');
+  const editor = connect(first.url, 'notes/residual.md');
   await expect.poll(() => editor.provider.isSynced, { timeout: 10_000 }).toBe(true);
   editor.document.getText('source').insert(0, '# Kept\n\nan acknowledged body\n');
   await expect.poll(() => editor.provider.unsyncedChanges, { timeout: 10_000 }).toBe(0);
@@ -189,7 +189,7 @@ test('an acknowledged editor edit survives a close and reopen while its residual
 
   const second = await open(path);
   try {
-    const reader = connect(second.url, 'notes/residual');
+    const reader = connect(second.url, 'notes/residual.md');
     try {
       await expect.poll(() => reader.provider.isSynced, { timeout: 10_000 }).toBe(true);
       expect(reader.document.getText('source').toString()).toBe('# Kept\n\nan acknowledged body\n');

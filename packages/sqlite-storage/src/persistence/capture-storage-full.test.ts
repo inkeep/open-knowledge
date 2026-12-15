@@ -68,7 +68,7 @@ function typed(text: string) {
   return {
     type: YJS_UPDATE,
     payload: Y.encodeStateAsUpdate(edit),
-    documentName: 'notes',
+    documentName: 'notes.md',
     context: SOCKET_EDITOR_CONTEXT,
     document: new Y.Doc(),
   };

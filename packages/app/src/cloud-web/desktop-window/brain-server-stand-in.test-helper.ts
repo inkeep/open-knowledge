@@ -2,6 +2,7 @@ import { publicApiRouteNotFound } from '@inkeep/openknowledge-server/public-api-
 import { onTestFinished } from 'vitest';
 import { getShownBrain } from '@/lib/brain-scope';
 import type { LocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
+import { pageExtensionOf } from '@/lib/listed-entry';
 import {
   BRAIN_SERVER_FACTS,
   brainServerReadAnswer,
@@ -47,9 +48,9 @@ function brainServerAnswer(url: URL, options: BrainServerStandInOptions): Respon
       return Response.json(
         filesListedAt(
           withAncestorFolders(
-            (options.documents ?? ['note']).map((docName) =>
-              documentItem(`${docName}.md`, {
-                title: docName,
+            (options.documents ?? ['note.md']).map((path) =>
+              documentItem(path, {
+                title: path.slice(0, path.length - pageExtensionOf(path).length),
                 size: 1,
                 updatedAt: '2026-11-01T00:00:00.000Z',
               }),

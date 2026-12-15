@@ -20,15 +20,15 @@ function editorForDoc(page: Page, docName: string): Locator {
 async function openDocFromSidebar(page: Page, docName: string): Promise<void> {
   await page
     .locator('[data-slot="sidebar-container"]')
-    .getByRole('treeitem', { name: `${docName}.md`, exact: true })
+    .getByRole('treeitem', { name: docName, exact: true })
     .click();
   await waitForActiveProviderSynced(page);
 }
 
 async function openSplitPanes(page: Page, api: ApiHelpers) {
   const suffix = randomUUID().slice(0, 8);
-  const left = `press-left-${suffix}`;
-  const right = `press-right-${suffix}`;
+  const left = `press-left-${suffix}.md`;
+  const right = `press-right-${suffix}.md`;
   await api.seedDocs([
     { name: left, markdown: 'The left pane paragraph.\n' },
     {
@@ -37,7 +37,7 @@ async function openSplitPanes(page: Page, api: ApiHelpers) {
     },
   ]);
   await page.setViewportSize({ width: 1800, height: 900 });
-  await page.goto(`/#/${left}.md`);
+  await page.goto(`/#/${left}`);
   await waitForActiveEditor(page, left);
   await page
     .locator('[data-editor-pane-focused] [data-editor-pane-tabs]')

@@ -307,7 +307,7 @@ describe('file-watcher-disk-to-crdt: disk writes', () => {
   test('file-watcher-disk-to-crdt→Y.Text: disk file change propagates to client Y.Text', async () => {
     await testReset(server.port);
     await wait(300);
-    const client = await createTestClient(server.port, 'test-doc');
+    const client = await createTestClient(server.port, 'test-doc.md');
     try {
       await wait(500);
       writeFileSync(
@@ -326,7 +326,7 @@ describe('file-watcher-disk-to-crdt: disk writes', () => {
   test('file-watcher-disk-to-crdt→XmlFragment: disk file change propagates to client XmlFragment', async () => {
     await testReset(server.port);
     await wait(300);
-    const client = await createTestClient(server.port, 'test-doc');
+    const client = await createTestClient(server.port, 'test-doc.md');
     try {
       await wait(500);
       writeFileSync(
@@ -354,7 +354,7 @@ describe('initial sync and test isolation', () => {
       'utf-8',
     );
 
-    const client = await createTestClient(server.port, 'test-doc');
+    const client = await createTestClient(server.port, 'test-doc.md');
     try {
       await pollUntil(() => client.ytext.toString().includes('Pre-existing'), 5000);
       expect(client.ytext.toString()).toContain('Already on disk');
@@ -365,9 +365,9 @@ describe('initial sync and test isolation', () => {
   });
 
   test('opening a file without edits does not rewrite disk in normalized form', async () => {
-    const docName = `no-op-store-${crypto.randomUUID()}`;
+    const docName = `no-op-store-${crypto.randomUUID()}.md`;
     const originalBytes = '# Title\n\n| A | B |\n| - | - |\n| 1 | 22 |\n';
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, originalBytes, 'utf-8');
     await wait(500);
 
@@ -384,10 +384,10 @@ describe('initial sync and test isolation', () => {
   });
 
   test('opening a file with frontmatter without edits does not rewrite disk', async () => {
-    const docName = `no-op-fm-${crypto.randomUUID()}`;
+    const docName = `no-op-fm-${crypto.randomUUID()}.md`;
     const originalBytes =
       '---\ntitle: Test\ntags: [a, b]\n---\n\n# Content\n\n| A | B |\n| - | - |\n| 1 | 22 |\n';
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, originalBytes, 'utf-8');
     await wait(500);
 
@@ -406,9 +406,9 @@ describe('initial sync and test isolation', () => {
   test('test-reset isolates state between tests', async () => {
     await testReset(server.port);
     await wait(300);
-    const client1 = await createTestClient(server.port, 'test-doc');
+    const client1 = await createTestClient(server.port, 'test-doc.md');
     await agentWriteMd(server.port, '# Stale Content\n\nShould be gone after reset.', {
-      docName: 'test-doc',
+      docName: 'test-doc.md',
     });
     await pollUntil(() => client1.ytext.toString().includes('Stale Content'), 5000);
     expect(client1.ytext.toString()).toContain('Stale Content');
@@ -417,7 +417,7 @@ describe('initial sync and test isolation', () => {
     await testReset(server.port);
     await wait(300);
 
-    const client2 = await createTestClient(server.port, 'test-doc');
+    const client2 = await createTestClient(server.port, 'test-doc.md');
     try {
       await wait(300);
       expect(client2.ytext.toString()).not.toContain('Stale Content');
@@ -434,8 +434,8 @@ describe('multi-client sync', () => {
   beforeEach(async () => {
     await testReset(server.port);
     await wait(600);
-    clientA = await createTestClient(server.port, 'test-doc', { skipInvariantWatcher: true });
-    clientB = await createTestClient(server.port, 'test-doc', { skipInvariantWatcher: true });
+    clientA = await createTestClient(server.port, 'test-doc.md', { skipInvariantWatcher: true });
+    clientB = await createTestClient(server.port, 'test-doc.md', { skipInvariantWatcher: true });
     await wait(200);
   });
 
@@ -471,7 +471,7 @@ describe('multi-client sync', () => {
   });
 
   test('agent write after two-client cross-mode edits propagate preserves all contributions', async () => {
-    await agentWriteMd(server.port, '# Shared Base\n\nSeed content.', { docName: 'test-doc' });
+    await agentWriteMd(server.port, '# Shared Base\n\nSeed content.', { docName: 'test-doc.md' });
     await pollUntil(() => clientA.ytext.toString().includes('Seed content.'), 5000);
     await pollUntil(() => clientB.ytext.toString().includes('Seed content.'), 5000);
 
@@ -486,7 +486,7 @@ describe('multi-client sync', () => {
     await wait(400);
 
     await agentWriteMd(server.port, '## Agent Contribution\n\nSERVER-AGENT-CONTENT', {
-      docName: 'test-doc',
+      docName: 'test-doc.md',
     });
 
     await pollUntil(() => clientA.ytext.toString().includes('SERVER-AGENT-CONTENT'), 5000);
@@ -681,7 +681,7 @@ describe('multi-client FR-4: agent-origin Items preserved through Observer A', (
 
 describe('FR-4: server-side per-agent UM under bridge-convergence fixes', () => {
   test('agent write + user concurrent XmlFragment typing → both preserved, UM captures agent Items', async () => {
-    const docName = `test-fr4-${crypto.randomUUID()}`;
+    const docName = `test-fr4-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName);
     try {
       await agentWriteMd(server.port, 'baseline paragraph.\n', { docName });

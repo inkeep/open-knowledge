@@ -10,8 +10,7 @@ interface CatalogFolder {
 }
 
 interface CatalogEntry {
-  readonly name: string;
-  readonly suffix: string;
+  readonly path: string;
 }
 
 export interface CatalogSource {
@@ -34,7 +33,7 @@ function catalogKeys(source: CatalogSource): Map<string, string> {
     }
   }
   for (const entry of source.catalogSnapshot()) {
-    keys.set(`doc\u0000${entry.name}\u0000${entry.suffix}`, entry.name);
+    keys.set(`doc\u0000${entry.path}`, entry.path);
   }
   return keys;
 }

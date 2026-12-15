@@ -79,7 +79,7 @@ async function readSlides(
 ): Promise<SlideRead> {
   const caller = { 'openknowledge-connection-type': 'cli', [BRAIN_ID_HEADER]: brainId };
   const documents = `${origin}/v1/brains/${brainId}/documents`;
-  const lookup = await fetch(`${documents}/lookup?path=${encodeURIComponent(`${docName}.md`)}`, {
+  const lookup = await fetch(`${documents}/lookup?path=${encodeURIComponent(docName)}`, {
     headers: caller,
     signal,
   });
@@ -135,11 +135,11 @@ async function folderBrain(
 test('a folder brain answers its deck and every referenced image to a caller with no Cloud account', async () => {
   const { url, brainId } = await folderBrain({ 'deck.md': DECK, 'images/logo.png': PNG });
 
-  const read = await readSlides(url, brainId, 'deck');
+  const read = await readSlides(url, brainId, 'deck.md');
 
   expect(read.status).toBe(200);
   const snapshot = SlideSourceSnapshotSchema.parse(read.body);
-  expect(snapshot.source).toMatchObject({ projectId: brainId, name: 'deck', content: DECK });
+  expect(snapshot.source).toMatchObject({ projectId: brainId, name: 'deck.md', content: DECK });
   expect(snapshot.source.assets).toHaveLength(1);
   expect(snapshot.source.assets[0]).toMatchObject({
     mediaType: 'image/png',
@@ -153,7 +153,7 @@ test('a folder brain answers a deck that references an AVIF image with the image
   const deck = deckWith('![Photo](./images/photo.avif)');
   const { url, brainId } = await folderBrain({ 'photo.md': deck, 'images/photo.avif': AVIF });
 
-  const read = await readSlides(url, brainId, 'photo');
+  const read = await readSlides(url, brainId, 'photo.md');
 
   expect({ status: read.status, body: read.body }).toMatchObject({ status: 200 });
   const snapshot = SlideSourceSnapshotSchema.parse(read.body);
@@ -189,11 +189,11 @@ async function settledSlides(
 
 test('a held validator answers not-modified until the deck text or an image changes', async () => {
   const { sandbox, url, brainId } = await folderBrain({ 'deck.md': DECK, 'images/logo.png': PNG });
-  const first = await readSlides(url, brainId, 'deck');
+  const first = await readSlides(url, brainId, 'deck.md');
   const firstSnapshot = SlideSourceSnapshotSchema.parse(first.body);
   if (first.etag === null) throw new Error('The first read carried no ETag');
 
-  const unchanged = await readSlides(url, brainId, 'deck', { 'if-none-match': first.etag });
+  const unchanged = await readSlides(url, brainId, 'deck.md', { 'if-none-match': first.etag });
   expect(unchanged).toEqual({ status: 304, etag: first.etag, body: null });
 
   const edited = `${DECK}\n---\n\n# Added later\n`;
@@ -201,7 +201,7 @@ test('a held validator answers not-modified until the deck text or an image chan
   const afterEdit = await settledSlides(
     url,
     brainId,
-    'deck',
+    'deck.md',
     (snapshot) => snapshot.source.content === edited,
   );
   expect([afterEdit.snapshot.source.epoch, afterEdit.snapshot.source.seq]).not.toEqual([
@@ -211,7 +211,7 @@ test('a held validator answers not-modified until the deck text or an image chan
   expect(afterEdit.read.etag).not.toBe(first.etag);
   expect(afterEdit.snapshot.assetTag).toBe(firstSnapshot.assetTag);
 
-  const reused = await readSlides(url, brainId, 'deck', {
+  const reused = await readSlides(url, brainId, 'deck.md', {
     [SLIDE_ASSET_TAG_HEADER]: firstSnapshot.assetTag ?? '',
   });
   expect(SlideSourceSnapshotSchema.parse(reused.body)).toMatchObject({
@@ -220,7 +220,7 @@ test('a held validator answers not-modified until the deck text or an image chan
   });
 
   await writeFile(join(sandbox.folder, 'images', 'logo.png'), OTHER_PNG);
-  const afterImage = await settledSlides(url, brainId, 'deck', (snapshot) =>
+  const afterImage = await settledSlides(url, brainId, 'deck.md', (snapshot) =>
     Buffer.from(snapshot.source.assets[0]?.base64 ?? '', 'base64').equals(OTHER_PNG),
   );
   expect(afterImage.snapshot.assetTag).not.toBe(firstSnapshot.assetTag);
@@ -254,11 +254,11 @@ test('a deck whose images are missing, outside the brain, unsupported, too large
   });
 
   for (const [docName, diagnostic] of [
-    ['missing', { code: 'asset', clearedBy: 'image' }],
-    ['outside', { code: 'asset' }],
-    ['vector', { code: 'asset' }],
-    ['oversized', { code: 'limit', clearedBy: 'image' }],
-    ['crowded', { code: 'limit' }],
+    ['missing.md', { code: 'asset', clearedBy: 'image' }],
+    ['outside.md', { code: 'asset' }],
+    ['vector.md', { code: 'asset' }],
+    ['oversized.md', { code: 'limit', clearedBy: 'image' }],
+    ['crowded.md', { code: 'limit' }],
   ] as const) {
     const read = await readSlides(url, brainId, docName);
     expect({ docName, status: read.status, body: read.body }).toEqual({
@@ -274,7 +274,7 @@ test('a deck whose images are missing, outside the brain, unsupported, too large
 
 test('an unknown document is not found', async () => {
   const { url, brainId } = await folderBrain({ 'deck.md': TEXT_DECK });
-  expect((await readSlides(url, brainId, 'deck')).status).toBe(200);
+  expect((await readSlides(url, brainId, 'deck.md')).status).toBe(200);
 
   const missing = await readSlidesOf(
     `${url}/v1/brains/${brainId}/documents/no-such-document/slide-source`,
@@ -288,10 +288,10 @@ test('an unknown document is not found', async () => {
 
 test('a browser page from another origin cannot read a deck', async () => {
   const { url, brainId } = await folderBrain({ 'deck.md': TEXT_DECK });
-  expect((await readSlides(url, brainId, 'deck')).status).toBe(200);
+  expect((await readSlides(url, brainId, 'deck.md')).status).toBe(200);
 
   expect(
-    await readSlides(url, brainId, 'deck', { origin: 'https://elsewhere.example' }),
+    await readSlides(url, brainId, 'deck.md', { origin: 'https://elsewhere.example' }),
   ).toMatchObject({ status: 403, etag: null, body: { code: 'INVALID_ORIGIN' } });
 });
 
@@ -319,10 +319,10 @@ async function sqliteBrain(): Promise<NodeBrain> {
   return brain;
 }
 
-async function writeDeck(brain: NodeBrain, docName: string, content: string): Promise<void> {
+async function writeDeck(brain: NodeBrain, path: string, content: string): Promise<void> {
   const response = await writeDocumentAt(
     `${brain.url}/v1/brains/${sqliteBrainId}`,
-    `${docName}.md`,
+    path,
     { content, mode: 'replace' },
     { headers: { origin: brain.url } },
   );
@@ -332,19 +332,19 @@ async function writeDeck(brain: NodeBrain, docName: string, content: string): Pr
 test('a SQLite brain answers the deck it stores, and refuses an image it cannot hold', async () => {
   const brain = await sqliteBrain();
   const deck = deckWith('# Stored in SQLite\n\n---\n\n# Second slide');
-  await writeDeck(brain, 'talk', deck);
+  await writeDeck(brain, 'talk.md', deck);
 
   const { snapshot } = await settledSlides(
     brain.url,
     sqliteBrainId,
-    'talk',
+    'talk.md',
     (candidate) => candidate.source.content === deck,
   );
-  expect(snapshot.source).toMatchObject({ projectId: sqliteBrainId, name: 'talk', assets: [] });
+  expect(snapshot.source).toMatchObject({ projectId: sqliteBrainId, name: 'talk.md', assets: [] });
 
-  await writeDeck(brain, 'pictured', deckWith('![Logo](./logo.png)'));
+  await writeDeck(brain, 'pictured.md', deckWith('![Logo](./logo.png)'));
   await expect
-    .poll(async () => (await readSlides(brain.url, sqliteBrainId, 'pictured')).body, {
+    .poll(async () => (await readSlides(brain.url, sqliteBrainId, 'pictured.md')).body, {
       timeout: SETTLE_MS,
       interval: 100,
     })

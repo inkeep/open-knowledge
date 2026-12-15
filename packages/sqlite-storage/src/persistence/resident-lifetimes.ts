@@ -1,7 +1,7 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   assertNeverResidentBinding,
   type DocLifetime,
-  type DocName,
   type ResidentBinding,
   type ResidentLifetimes,
   StaleResidentEditError,
@@ -10,17 +10,17 @@ import type * as Y from 'yjs';
 import type { DocLineageResolver } from './capture.ts';
 
 interface BoundLifetime {
-  readonly name: DocName;
+  readonly name: DocumentPath;
   readonly lifetime: DocLifetime;
 }
 
 export interface ResidentLifetimeLedger extends ResidentLifetimes {
-  bind(document: Y.Doc, name: DocName, lifetime: DocLifetime): void;
+  bind(document: Y.Doc, name: DocumentPath, lifetime: DocLifetime): void;
   markFirstEdit(document: Y.Doc): void;
   admitsFirstEdit(document: Y.Doc): boolean;
   endFirstEdit(document: Y.Doc): void;
-  writable(document: Y.Doc, name: DocName): DocLifetime | undefined;
-  boundName(document: Y.Doc): DocName | undefined;
+  writable(document: Y.Doc, name: DocumentPath): DocLifetime | undefined;
+  boundName(document: Y.Doc): DocumentPath | undefined;
 }
 
 export function createResidentLifetimeLedger(registry: DocLineageResolver): ResidentLifetimeLedger {
@@ -28,7 +28,7 @@ export function createResidentLifetimeLedger(registry: DocLineageResolver): Resi
   const firstEdits = new WeakSet<Y.Doc>();
   const retired = new WeakSet<Y.Doc>();
 
-  const binding = (document: Y.Doc, name: DocName): ResidentBinding => {
+  const binding = (document: Y.Doc, name: DocumentPath): ResidentBinding => {
     const record = bound.get(document);
     if (record === undefined)
       return firstEdits.has(document) && !retired.has(document)

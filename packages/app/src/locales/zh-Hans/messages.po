@@ -4759,6 +4759,9 @@ msgstr "无法打开 {fileName}。"
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "无法打开 {fileName}。请检查与 OpenKnowledge 的连接后重试。"
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "无法打开 {fileName}。有多个文件与此名称匹配。请在链接中加上扩展名。"
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "无法打开 {fileName}。请稍后重试。"
 
@@ -4851,9 +4854,6 @@ msgstr "无法读取 {fileName}。"
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "无法读取 {fileName}。它可能已被移动、删除，或尚未下载完成。请尝试重新添加。"
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "无法读取技能文件，请稍后重试。"
 
 msgid "Couldn't read the spelling languages."
 msgstr "无法读取拼写检查语言。"
@@ -4998,6 +4998,9 @@ msgstr "无法发送报告"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "无法发送你的提示词——请重试。"
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "无法搁置草稿。请重试。"
 
 msgid "Couldn't set up"
 msgstr "设置失败"
@@ -12802,6 +12805,9 @@ msgstr "服务"
 msgid "Sessions"
 msgstr "会话"
 
+msgid "Set draft aside"
+msgstr "搁置草稿"
+
 msgid "Set up a workspace"
 msgstr "设置工作区"
 
@@ -14746,6 +14752,9 @@ msgstr "页面与该版本不一致。如仍需要，请再次恢复。"
 msgid "The page link is still being prepared."
 msgstr "页面链接仍在准备中。"
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "添加此文件的页面已不存在。请重新打开页面并添加文件。"
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "此页面在此期间已重新发布，因此仍然在线。"
 
@@ -16072,6 +16081,9 @@ msgstr "此版本已无法读取。"
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "目前无法显示此版本：{reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "此版本无法读取已保存的草稿。请先将它搁置，再继续写作。草稿会保留在此设备上。"
 
 msgid "This version can't save to the cloud anymore"
 msgstr "此版本已无法保存到云端"

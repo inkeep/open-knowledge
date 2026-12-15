@@ -43,7 +43,7 @@ describe('C18: a rich-text edit on a recovered page keeps the bytes outside the 
       `---\ntitle: T\n---\n\n\nIntro\n\n${MISMATCHED}\n\nAnother\n`,
     ],
   ])('a page with %s', async (_name, page) => {
-    const docName = `c18-recovered-${crypto.randomUUID()}`;
+    const docName = `c18-recovered-${crypto.randomUUID()}.md`;
     const edited = page.replace('Another', 'ZZ Another');
     const clients = await createTestClients(server.port, { count: 2, docName });
     try {

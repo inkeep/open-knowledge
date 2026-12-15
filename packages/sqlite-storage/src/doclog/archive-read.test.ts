@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -25,7 +26,7 @@ let texts: string[];
 
 beforeEach(async () => {
   fixture = await openSealFixture();
-  doc = await createSealDoc(fixture, 'read');
+  doc = await createSealDoc(fixture, storedDocumentPath('read.md'));
   texts = [''];
 });
 

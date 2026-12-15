@@ -64,15 +64,15 @@ test('lists each person’s shared files newest first when share times differ in
 });
 
 test.each([
-  ['markdown', 'Plans/Q4.mdx', 'Plans/Q4', 'Q4'],
-  ['text', 'Data/quarter.csv', 'Data/quarter.csv', 'quarter.csv'],
+  ['markdown', 'Plans/Q4.mdx', 'Q4'],
+  ['text', 'Data/quarter.csv', 'quarter.csv'],
 ])(
-  'uses the path of a shared %s document for its link and label',
-  (documentType, path, link, name) => {
+  'links a shared %s document by its path and labels it by its file name',
+  (documentType, path, name) => {
     const row = share('one', '2026-12-04T19:00:44Z');
     const [person] = peopleWithSharedFiles([
       { ...row, document: { ...row.document, path, documentType } },
     ]);
-    expect(person?.files).toMatchObject([{ documentId: 'one', path: link, name }]);
+    expect(person?.files).toMatchObject([{ documentId: 'one', path, name }]);
   },
 );

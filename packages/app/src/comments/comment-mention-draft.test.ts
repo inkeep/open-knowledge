@@ -41,17 +41,16 @@ test('hydrates Markdown file ranges and preserves labels and anchors on save', a
     createdAt: new Date(1).toISOString(),
     updatedAt: null,
     body: 'Read [Next steps](/notes/plan.mdx#next) please',
-    resolvedDocuments: [{ target: 'notes/plan', path: 'notes/plan.mdx' }],
+    resolvedDocuments: [{ target: 'notes/plan.mdx', path: 'notes/plan.mdx' }],
   };
   const draft = draftFromCommentMessage(message);
   expect(draft.body).toBe('Read Next steps please');
   expect(draft.mentions).toEqual([
     {
       kind: 'file',
-      target: 'notes/plan',
+      target: 'notes/plan.mdx',
       anchor: 'next',
       alias: 'Next steps',
-      extension: '.mdx',
       start: 5,
       end: 15,
     },

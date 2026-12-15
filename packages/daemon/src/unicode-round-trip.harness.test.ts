@@ -109,8 +109,8 @@ describe('a document whose disk and record spellings differ only by Unicode norm
 
   function spellings(): { prefix: string; name: Record<Form, string> } {
     const prefix = `nfold-${crypto.randomUUID().slice(0, 8)}`;
-    const stem = `${prefix}-café-résumé`;
-    const name = { NFC: stem.normalize('NFC'), NFD: stem.normalize('NFD') };
+    const path = `${prefix}-café-résumé.md`;
+    const name = { NFC: path.normalize('NFC'), NFD: path.normalize('NFD') };
     expect(name.NFC).not.toBe(name.NFD);
     expect(name.NFC.normalize('NFC')).toBe(name.NFD.normalize('NFC'));
     return { prefix, name };
@@ -157,15 +157,13 @@ describe('a document whose disk and record spellings differ only by Unicode norm
     return existsSync(abs) ? readFileSync(abs, 'utf-8') : null;
   }
 
-  function diskEntriesFolding(stem: string): string[] {
-    return readdirSync(folder).filter(
-      (entry) => entry.normalize('NFC') === `${stem}.md`.normalize('NFC'),
-    );
+  function diskEntriesFolding(path: string): string[] {
+    return readdirSync(folder).filter((entry) => entry.normalize('NFC') === path.normalize('NFC'));
   }
 
-  async function serverDocsFolding(stem: string): Promise<string[]> {
+  async function serverDocsFolding(path: string): Promise<string[]> {
     return (await listCloudDocNames(server.baseUrl)).filter(
-      (name) => name.normalize('NFC') === stem.normalize('NFC'),
+      (name) => name.normalize('NFC') === path.normalize('NFC'),
     );
   }
 
@@ -204,8 +202,8 @@ describe('a document whose disk and record spellings differ only by Unicode norm
     async ({ strategy }) => {
       const { prefix, name } = spellings();
       const recordName = name.NFC;
-      const recordRel = `${recordName}.md`;
-      const diskRel = `${name.NFD}.md`;
+      const recordRel = recordName;
+      const diskRel = name.NFD;
       const seeded = '# Café\n\nseeded in the cloud\n';
       const edited = '# Café\n\nedited on disk\n';
       await seedServerDoc(recordName, seeded);
@@ -244,8 +242,8 @@ describe('a document whose disk and record spellings differ only by Unicode norm
     async () => {
       const { prefix, name } = spellings();
       const recordName = name.NFC;
-      const recordRel = `${recordName}.md`;
-      const diskRel = `${name.NFD}.md`;
+      const recordRel = recordName;
+      const diskRel = name.NFD;
       const seeded = '# Café\n\nseeded in the cloud\n';
       const edited = '# Café\n\nedited on disk\n';
       const merged = '# Café\n\nseeded in the cloud, then edited on disk\n';
@@ -289,8 +287,8 @@ describe('a document whose disk and record spellings differ only by Unicode norm
     async ({ record, disk }) => {
       const { prefix, name } = spellings();
       const recordName = name[record];
-      const recordRel = `${recordName}.md`;
-      const diskRel = `${name[disk]}.md`;
+      const recordRel = recordName;
+      const diskRel = name[disk];
       const initial = '# Caf\u00e9\n\nseeded in the cloud\n';
       await seedServerDoc(recordName, initial);
 

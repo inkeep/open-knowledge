@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type DocId,
   getMetrics,
@@ -110,12 +112,11 @@ afterEach(async () => {
   db.close();
 });
 
-async function createPage(name: string, text: string): Promise<DocId> {
+async function createPage(name: DocumentPath, text: string): Promise<DocId> {
   const source = new Y.Doc();
   source.getText('source').insert(0, text);
   const created = await storage.docRegistry.createSeeded(
     name,
-    '.md',
     attribution,
     Y.encodeStateAsUpdate(source),
   );
@@ -164,9 +165,12 @@ async function resolvedEdges(): Promise<
 
 async function seedLinkedPages(): Promise<DocId[]> {
   const ids = [
-    await createPage('notes/a', '# A\n\nTo [[notes/b]] and [[c]].\n'),
-    await createPage('notes/b', '# B\n\nBack to [[a]].\n'),
-    await createPage('c', '# C\n\nUp to [the b page](notes/b.md) and [[ghost]].\n'),
+    await createPage(storedDocumentPath('notes/a.md'), '# A\n\nTo [[notes/b]] and [[c]].\n'),
+    await createPage(storedDocumentPath('notes/b.md'), '# B\n\nBack to [[a]].\n'),
+    await createPage(
+      storedDocumentPath('c.md'),
+      '# C\n\nUp to [the b page](notes/b.md) and [[ghost]].\n',
+    ),
   ];
   await mirror();
   await backfillToEnd();
@@ -177,10 +181,9 @@ async function seedParkedBackfillPage() {
   const document = new Y.Doc();
   onTestFinished(() => document.destroy());
   document.getText('source').insert(0, '# Source\n\n[[target]]\n');
-  await createPage('target', '# Target\n');
+  await createPage(storedDocumentPath('target.md'), '# Target\n');
   const created = await storage.docRegistry.createSeeded(
-    'source',
-    '.md',
+    storedDocumentPath('source.md'),
     attribution,
     Y.encodeStateAsUpdate(document),
   );
@@ -213,9 +216,9 @@ async function runLinkMaintenancePass() {
   await runLinkTablesBackfill(db);
 }
 
-async function parkPageFromEarlierIndexVersion(name: string): Promise<string> {
-  const [page] = await rows<{ doc_id: string }>('SELECT doc_id FROM lg_doc WHERE name = ?', [name]);
-  if (page === undefined) throw new Error(`Expected ${name} in the link catalog`);
+async function parkPageFromEarlierIndexVersion(path: string): Promise<string> {
+  const [page] = await rows<{ doc_id: string }>('SELECT doc_id FROM lg_doc WHERE name = ?', [path]);
+  if (page === undefined) throw new Error(`Expected ${path} in the link catalog`);
   await db.transaction((tx) => {
     tx.query('INSERT INTO lg_backfill_retry (doc_id, attempts, available_at) VALUES (?, ?, ?)', [
       page.doc_id,
@@ -228,25 +231,25 @@ async function parkPageFromEarlierIndexVersion(name: string): Promise<string> {
 }
 
 const LINKED_EDGES = [
-  { source: 'c', target: 'ghost', resolved: null },
-  { source: 'c', target: 'notes/b', resolved: 'notes/b' },
-  { source: 'notes/a', target: 'c', resolved: 'c' },
-  { source: 'notes/a', target: 'notes/b', resolved: 'notes/b' },
-  { source: 'notes/b', target: 'notes/a', resolved: 'notes/a' },
+  { source: 'c.md', target: 'ghost', resolved: null },
+  { source: 'c.md', target: 'notes/b.md', resolved: 'notes/b.md' },
+  { source: 'notes/a.md', target: 'c.md', resolved: 'c.md' },
+  { source: 'notes/a.md', target: 'notes/b.md', resolved: 'notes/b.md' },
+  { source: 'notes/b.md', target: 'notes/a.md', resolved: 'notes/a.md' },
 ];
 
 test('opening cloud storage over an empty catalog marks the link tables built, so its first pages are ready without a backfill pass', async () => {
   expect(await rows('SELECT key, value FROM lg_state')).toEqual([
     { key: 'built_version', value: LINK_TABLES_VERSION },
   ]);
-  await createPage('first', '# First\n');
+  await createPage(storedDocumentPath('first.md'), '# First\n');
 
   expect(await readiness()).toEqual({ kind: 'ready' });
   expect(await backfillToEnd()).toEqual([]);
 });
 
 test('opening cloud storage over pages written before the link tables were built leaves them to the backfill', async () => {
-  await createPage('first', '# First\n');
+  await createPage(storedDocumentPath('first.md'), '# First\n');
   await db.query('DELETE FROM lg_state');
 
   const reopened = await createBrainStorageProviders({
@@ -271,8 +274,8 @@ test('opening cloud storage over pages written before the link tables were built
 });
 
 test('the backfill derives the head of a page the mirror has not written yet, so the built tables hold its links', async () => {
-  await createPage('notes/a', '# A\n\nTo [[notes/b]].\n');
-  await createPage('notes/b', '# B\n');
+  await createPage(storedDocumentPath('notes/a.md'), '# A\n\nTo [[notes/b]].\n');
+  await createPage(storedDocumentPath('notes/b.md'), '# B\n');
   await db.query('DELETE FROM lg_state');
   expect(await rows('SELECT doc_id FROM doc_md_heads')).toEqual([]);
 
@@ -282,15 +285,15 @@ test('the backfill derives the head of a page the mirror has not written yet, so
   ]);
 
   expect(await resolvedEdges()).toEqual([
-    { source: 'notes/a', target: 'notes/b', resolved: 'notes/b' },
+    { source: 'notes/a.md', target: 'notes/b.md', resolved: 'notes/b.md' },
   ]);
   expect(await rows('SELECT count(*) AS n FROM doc_md_heads')).toEqual([{ n: 2 }]);
   expect(await readiness()).toEqual({ kind: 'ready' });
 });
 
 test('a lagging page whose log cannot be replayed is left to the mirror and does not hold the backfill', async () => {
-  await createPage('notes/a', '# A\n\nTo [[notes/b]].\n');
-  const corrupt = await createPage('notes/b', '# B\n');
+  await createPage(storedDocumentPath('notes/a.md'), '# A\n\nTo [[notes/b]].\n');
+  const corrupt = await createPage(storedDocumentPath('notes/b.md'), '# B\n');
   await db.query(
     'UPDATE doc_updates SET bytes0 = ? WHERE doc_id = ? AND seq = (SELECT max(seq) FROM doc_updates WHERE doc_id = ?)',
     [new Uint8Array([0xff, 0xff, 0xff, 0xff]), corrupt, corrupt],
@@ -300,7 +303,7 @@ test('a lagging page whose log cannot be replayed is left to the mirror and does
   await backfillToEnd();
 
   expect(await resolvedEdges()).toEqual([
-    { source: 'notes/a', target: 'notes/b', resolved: 'notes/b' },
+    { source: 'notes/a.md', target: 'notes/b.md', resolved: 'notes/b.md' },
   ]);
   expect(await rows('SELECT doc_id FROM doc_md_heads')).toHaveLength(1);
   expect(await rows('SELECT doc_id FROM lg_backfill_retry')).toEqual([]);
@@ -325,8 +328,8 @@ test('a rebuild regenerates the link and dependency rows a page lost, even when 
 });
 
 test('a read that finds the tables unbuilt warms them before answering, and refuses when the warm leaves them unbuilt', async () => {
-  await createPage('notes/a', '# A\n\nTo [[notes/b]].\n');
-  await createPage('notes/b', '# B\n');
+  await createPage(storedDocumentPath('notes/a.md'), '# A\n\nTo [[notes/b]].\n');
+  await createPage(storedDocumentPath('notes/b.md'), '# B\n');
   await db.query('DELETE FROM lg_state');
   const targets = (tx: BrainTransaction) =>
     tx.query<{ target: string }>('SELECT target FROM lg_edge').rows.map((row) => row.target);
@@ -340,7 +343,7 @@ test('a read that finds the tables unbuilt warms them before answering, and refu
     await backfillToEnd();
   });
 
-  expect(await warmed).toEqual(['notes/b']);
+  expect(await warmed).toEqual(['notes/b.md']);
   expect(readinessLogs).toHaveLength(1);
   expect(await readiness()).toEqual({ kind: 'ready' });
 });
@@ -376,20 +379,23 @@ test('after a version bump the backfill catalogs every page before it resolves a
 test('the backfill rewrites a page whose rows a past index version left wrong', async () => {
   await seedLinkedPages();
   await db.transaction((tx) => {
-    tx.query("UPDATE lg_edge SET target_id = NULL WHERE target = 'notes/b'");
-    tx.query("UPDATE lg_doc SET id_key = 'stale', path_slug = NULL WHERE name = 'notes/b'");
+    tx.query("UPDATE lg_edge SET target_id = NULL WHERE target = 'notes/b.md'");
+    tx.query("UPDATE lg_doc SET id_key = 'stale', path_slug = NULL WHERE name = 'notes/b.md'");
     tx.query("UPDATE lg_state SET value = '0' WHERE key = 'built_version'");
   });
   await backfillToEnd();
   expect(await resolvedEdges()).toEqual(LINKED_EDGES);
-  expect(await rows("SELECT id_key, path_slug FROM lg_doc WHERE name = 'notes/b'")).toEqual([
+  expect(await rows("SELECT id_key, path_slug FROM lg_doc WHERE name = 'notes/b.md'")).toEqual([
     { id_key: 'notes/b', path_slug: 'notes-b' },
   ]);
 });
 
 test('rebuilds a version 5.3 link index without the false footnote edge', async () => {
-  await createPage('notes/source', '# Source\n');
-  await createPage('notes/page', 'See the source.[^note]\n\n[^note]: [source](source.md)\n');
+  await createPage(storedDocumentPath('notes/source.md'), '# Source\n');
+  await createPage(
+    storedDocumentPath('notes/page.md'),
+    'See the source.[^note]\n\n[^note]: [source](source.md)\n',
+  );
   await mirror();
   await backfillToEnd();
 
@@ -397,7 +403,7 @@ test('rebuilds a version 5.3 link index without the false footnote edge', async 
   const staleTarget = 'notes/[source](source.md)';
   await db.transaction((tx) => {
     tx.query("UPDATE lg_state SET value = '5.3' WHERE key = 'built_version'");
-    tx.query("UPDATE lg_doc SET links = ? WHERE name = 'notes/page'", [
+    tx.query("UPDATE lg_doc SET links = ? WHERE name = 'notes/page.md'", [
       JSON.stringify([
         [2, 'source.md'],
         [2, staleHref],
@@ -405,14 +411,18 @@ test('rebuilds a version 5.3 link index without the false footnote edge', async 
     ]);
     tx.query(
       `INSERT OR REPLACE INTO lg_edge (source_id, target, target_id, anchor, form)
-       SELECT id, ?, NULL, NULL, 'markdown' FROM lg_doc WHERE name = 'notes/page'`,
+       SELECT id, ?, NULL, NULL, 'markdown' FROM lg_doc WHERE name = 'notes/page.md'`,
       [staleTarget],
     );
   });
 
-  const realEdge = { source: 'notes/page', target: 'notes/source', resolved: 'notes/source' };
+  const realEdge = {
+    source: 'notes/page.md',
+    target: 'notes/source.md',
+    resolved: 'notes/source.md',
+  };
   expect(await resolvedEdges()).toEqual([
-    { source: 'notes/page', target: staleTarget, resolved: null },
+    { source: 'notes/page.md', target: staleTarget, resolved: null },
     realEdge,
   ]);
 
@@ -423,8 +433,8 @@ test('rebuilds a version 5.3 link index without the false footnote edge', async 
 });
 
 test('a version 6.3 brain resolves balanced inline destinations on its next link read', async () => {
-  const source = 'notes/index';
-  const target = 'notes/Shelf (Blue)/Guide';
+  const source = storedDocumentPath('notes/index.md');
+  const target = storedDocumentPath('notes/Shelf (Blue)/Guide.md');
   const staleTarget = 'notes/Shelf (Blue';
   await createPage(target, '# Guide\n');
   await createPage(source, '[guide](Shelf%20(Blue)/Guide.md)\n');
@@ -456,8 +466,8 @@ test('a version 6.3 brain resolves balanced inline destinations on its next link
 });
 
 test('a version 9.3 brain gets the backlink of an angle destination with an escaped bracket on its next link read', async () => {
-  const source = 'notes/index';
-  const target = 'notes/Odd Name>)/Guide';
+  const source = storedDocumentPath('notes/index.md');
+  const target = storedDocumentPath('notes/Odd Name>)/Guide.md');
   await createPage(target, '# Guide\n');
   await createPage(source, `${String.raw`[guide](<./Odd Name\>)/Guide.md>)`}\n`);
   await mirror();
@@ -488,13 +498,15 @@ test('a stored head that fails manifest validation during a backfill keeps reads
     tx.query('DELETE FROM lg_edge');
     tx.query("UPDATE lg_state SET value = '0' WHERE key = 'built_version'");
     tx.query(
-      "UPDATE doc_md_heads SET total_bytes = total_bytes + 1 WHERE doc_id = (SELECT doc_id FROM lg_doc WHERE name = 'notes/b')",
+      "UPDATE doc_md_heads SET total_bytes = total_bytes + 1 WHERE doc_id = (SELECT doc_id FROM lg_doc WHERE name = 'notes/b.md')",
     );
   });
   await backfillToEnd();
   expect(await rows('SELECT cause FROM lg_mirror_wait')).toEqual([{ cause: 'backfill' }]);
   expect(await readiness()).toEqual({ kind: 'not-ready', condition: 'backfill' });
-  expect(await resolvedEdges()).toEqual(LINKED_EDGES.filter((edge) => edge.source !== 'notes/b'));
+  expect(await resolvedEdges()).toEqual(
+    LINKED_EDGES.filter((edge) => edge.source !== 'notes/b.md'),
+  );
 
   await mirror();
   expect(await settleMirrorWaits(db)).toEqual({ settled: 1, remaining: 0 });
@@ -504,7 +516,9 @@ test('a stored head that fails manifest validation during a backfill keeps reads
 
 test('a replayed head whose mirror job is quarantined stops the wait and names the page in a warning', async () => {
   await seedLinkedPages();
-  const [page] = await rows<{ doc_id: string }>("SELECT doc_id FROM lg_doc WHERE name = 'notes/b'");
+  const [page] = await rows<{ doc_id: string }>(
+    "SELECT doc_id FROM lg_doc WHERE name = 'notes/b.md'",
+  );
   await db.transaction((tx) => {
     tx.query("UPDATE lg_state SET value = '0' WHERE key = 'built_version'");
     tx.query('UPDATE doc_md_heads SET total_bytes = total_bytes + 1 WHERE doc_id = ?', [
@@ -565,7 +579,7 @@ test('the mirror wait alarm is due once no mirror job is still active, and not w
   ).toEqual([]);
   expect(await dueAt(mirrorWaitDueQuery())).toBeLessThanOrEqual(Date.now());
 
-  await createPage('notes/d', '# D\n');
+  await createPage(storedDocumentPath('notes/d.md'), '# D\n');
   expect(await dueAt(mirrorWaitDueQuery())).toBeNull();
   await db.query('UPDATE search_jobs SET attempts = ?', [SEARCH_JOB_MAX_ATTEMPTS + 1]);
   expect(await dueAt(mirrorWaitDueQuery())).toBeLessThanOrEqual(Date.now());
@@ -621,10 +635,12 @@ test('a rename wait arms the mirror wait alarm once its page job gives up, never
 
 test('a page that fails every rebuild backs off, is quarantined, lets reads answer with its last links, and rebuilds once fixed', async () => {
   await seedLinkedPages();
-  const [healthy] = await rows<{ deps: string }>("SELECT deps FROM lg_doc WHERE name = 'notes/b'");
+  const [healthy] = await rows<{ deps: string }>(
+    "SELECT deps FROM lg_doc WHERE name = 'notes/b.md'",
+  );
   await db.transaction((tx) => {
     tx.query("UPDATE lg_state SET value = '0' WHERE key = 'built_version'");
-    tx.query("UPDATE lg_doc SET deps = 'not json' WHERE name = 'notes/b'");
+    tx.query("UPDATE lg_doc SET deps = 'not json' WHERE name = 'notes/b.md'");
   });
   const started = clock;
   const failuresBefore = getMetrics().linkTablesBackfillPageFailures;
@@ -675,14 +691,14 @@ test('a page that fails every rebuild backs off, is quarantined, lets reads answ
   expect(await readiness()).toEqual({ kind: 'ready' });
   expect(await resolvedEdges()).toEqual(LINKED_EDGES);
 
-  await db.query("UPDATE lg_doc SET deps = ? WHERE name = 'notes/b'", [healthy?.deps]);
+  await db.query("UPDATE lg_doc SET deps = ? WHERE name = 'notes/b.md'", [healthy?.deps]);
   clock += 24 * 3_600_000;
   expect(await runLinkTablesBackfill(db, { budgetMs: 0 })).toEqual({ steps: [], settled: true });
   expect(await rows('SELECT attempts FROM lg_backfill_retry')).toEqual([
     { attempts: LINK_TABLES_BACKFILL_MAX_ATTEMPTS },
   ]);
 
-  await db.query("UPDATE lg_doc SET deps = 'not json' WHERE name = 'notes/b'");
+  await db.query("UPDATE lg_doc SET deps = 'not json' WHERE name = 'notes/b.md'");
   expect(await db.transaction((tx) => rearmParkedBackfillPages(tx, clock))).toBe(1);
   await runLinkTablesBackfill(db, { budgetMs: 0 });
   expect(backfillWarnings.at(-1)).toMatchObject({
@@ -694,7 +710,7 @@ test('a page that fails every rebuild backs off, is quarantined, lets reads answ
       .filter((warning) => warning.event === 'link-tables.backfill.quarantined')
       .map((warning) => warning.attempts),
   ).toEqual([LINK_TABLES_BACKFILL_MAX_ATTEMPTS]);
-  await db.query("UPDATE lg_doc SET deps = ? WHERE name = 'notes/b'", [healthy?.deps]);
+  await db.query("UPDATE lg_doc SET deps = ? WHERE name = 'notes/b.md'", [healthy?.deps]);
 
   expect(await db.transaction((tx) => rearmParkedBackfillPages(tx, clock))).toBe(1);
   await runLinkTablesBackfill(db, { budgetMs: 0 });
@@ -710,7 +726,7 @@ test('link reads answer after one maintenance pass when a parked page is edited'
   const replacement = '# Source\n\nThe link was removed.\n';
   await captureAgentWrite({
     document,
-    documentName: 'source',
+    documentName: storedDocumentPath('source.md'),
     origin: Object.freeze({}),
     attribution,
     mutate(doc, write) {
@@ -731,8 +747,12 @@ test('link reads answer after one maintenance pass when a parked page is edited'
 test('link reads answer after one maintenance pass when a parked page is deleted', async () => {
   const { backlinkCounts, unindexed } = await seedParkedBackfillPage();
   expect(
-    await storage.docRegistry.delete({ scope: 'doc', name: 'source', attribution }),
-  ).toMatchObject({ ok: true, deleted: [{ name: 'source' }] });
+    await storage.docRegistry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('source.md'),
+      attribution,
+    }),
+  ).toMatchObject({ ok: true, deleted: [{ path: 'source.md' }] });
   await runLinkMaintenancePass();
 
   expect(await rows('SELECT doc_id FROM lg_backfill_retry')).toEqual([]);
@@ -743,8 +763,8 @@ test('link reads answer after one maintenance pass when a parked page is deleted
 
 test('a version bump gives a page parked under the earlier version a fresh set of attempts', async () => {
   await seedLinkedPages();
-  const docId = await parkPageFromEarlierIndexVersion('notes/b');
-  await db.query("UPDATE lg_doc SET deps = 'not json' WHERE name = 'notes/b'");
+  const docId = await parkPageFromEarlierIndexVersion('notes/b.md');
+  await db.query("UPDATE lg_doc SET deps = 'not json' WHERE name = 'notes/b.md'");
 
   await backfillToEnd();
 
@@ -756,7 +776,7 @@ test('a version bump gives a page parked under the earlier version a fresh set o
 
 test('a page parked under an earlier index version stops refusing reads once the new version rebuilds it', async () => {
   await seedLinkedPages();
-  await parkPageFromEarlierIndexVersion('notes/b');
+  await parkPageFromEarlierIndexVersion('notes/b.md');
 
   await backfillToEnd();
 
@@ -771,7 +791,8 @@ test('more parked pages than a read names are counted, and the first ones by nam
     (_, index) => `parked-${String(index).padStart(2, '0')}`,
   );
   const ids: DocId[] = [];
-  for (const name of names) ids.push(await createPage(name, `# ${name}\n`));
+  for (const name of names)
+    ids.push(await createPage(storedDocumentPath(`${name}.md`), `# ${name}\n`));
   await mirror();
   await backfillToEnd();
   await db.query(
@@ -789,7 +810,7 @@ test('more parked pages than a read names are counted, and the first ones by nam
 });
 
 test('a parked page that never reached the link catalog is named by its live name', async () => {
-  const docId = await createPage('folder/uncataloged', '# Uncataloged\n');
+  const docId = await createPage(storedDocumentPath('folder/uncataloged.md'), '# Uncataloged\n');
   await mirror();
   await backfillToEnd();
   await db.transaction((tx) => {
@@ -881,7 +902,7 @@ test('a quarantined source lets reads answer with its last links, while a source
     await rows<{ doc_id: string; name: string }>(
       'SELECT doc_id, name FROM lg_doc WHERE id IN (1, 2) ORDER BY name',
     )
-  ).map((row) => ({ docId: row.doc_id, path: `${row.name}.md` }));
+  ).map((row) => ({ docId: row.doc_id, path: row.name }));
   await expect(
     storedLinkReads(db, brainId).read((links) => links.unindexedDocuments(20)),
   ).resolves.toEqual({ pages: quarantined, total: 2 });
@@ -1006,9 +1027,12 @@ test('a refused read throws the index_building refusal with its delay and logs t
 
 test('an import window catalogs every imported page, keeps an unmirrored page queued while a mirrored one clears its own row, and closes once each is mirrored or its job is quarantined', async () => {
   const [, , c] = [
-    await createPage('notes/a', '# A\n\nTo [[notes/b]] and [[c]].\n'),
-    await createPage('notes/b', '# B\n\nBack to [[a]].\n'),
-    await createPage('c', '# C\n\nUp to [the b page](notes/b.md) and [[ghost]].\n'),
+    await createPage(storedDocumentPath('notes/a.md'), '# A\n\nTo [[notes/b]] and [[c]].\n'),
+    await createPage(storedDocumentPath('notes/b.md'), '# B\n\nBack to [[a]].\n'),
+    await createPage(
+      storedDocumentPath('c.md'),
+      '# C\n\nUp to [the b page](notes/b.md) and [[ghost]].\n',
+    ),
   ];
   await backfillToEnd();
   await db.transaction((tx) => {
@@ -1017,9 +1041,9 @@ test('an import window catalogs every imported page, keeps an unmirrored page qu
   });
   expect(await db.transaction((tx) => openImportWindow(tx))).toBe(3);
   expect(await rows('SELECT name FROM lg_doc ORDER BY name')).toEqual([
-    { name: 'c' },
-    { name: 'notes/a' },
-    { name: 'notes/b' },
+    { name: 'c.md' },
+    { name: 'notes/a.md' },
+    { name: 'notes/b.md' },
   ]);
   expect(await readiness()).toEqual({ kind: 'not-ready', condition: 'import-window' });
   expect(await settleMirrorWaits(db)).toEqual({ settled: 0, remaining: 3 });
@@ -1031,7 +1055,7 @@ test('an import window catalogs every imported page, keeps an unmirrored page qu
   ]);
   await db.query(
     `INSERT INTO link_resolve_queue (source_id, enqueued_at, available_at)
-       SELECT id, 0, ? FROM lg_doc WHERE name IN ('notes/a', 'c')`,
+       SELECT id, 0, ? FROM lg_doc WHERE name IN ('notes/a.md', 'c.md')`,
     [clock + 3_600_000],
   );
   await mirror();
@@ -1039,21 +1063,21 @@ test('an import window catalogs every imported page, keeps an unmirrored page qu
     await rows(
       'SELECT d.name FROM link_resolve_queue q JOIN lg_doc d ON d.id = q.source_id ORDER BY d.name',
     ),
-  ).toEqual([{ name: 'c' }]);
+  ).toEqual([{ name: 'c.md' }]);
   await db.query('DELETE FROM link_resolve_queue');
   expect(await settleMirrorWaits(db)).toEqual({ settled: 3, remaining: 0 });
   expect(await settleMirrorWaits(db)).toBeUndefined();
   expect(await readiness()).toEqual({ kind: 'ready' });
   expect(await resolvedEdges()).toEqual([
-    { source: 'notes/a', target: 'c', resolved: 'c' },
-    { source: 'notes/a', target: 'notes/b', resolved: 'notes/b' },
-    { source: 'notes/b', target: 'notes/a', resolved: 'notes/a' },
+    { source: 'notes/a.md', target: 'c.md', resolved: 'c.md' },
+    { source: 'notes/a.md', target: 'notes/b.md', resolved: 'notes/b.md' },
+    { source: 'notes/b.md', target: 'notes/a.md', resolved: 'notes/a.md' },
   ]);
 });
 
 test('a quarantined lagging page is refused before it is read and does not hold the backfill', async () => {
-  await createPage('notes/a', '# A\n\nTo [[notes/b]].\n');
-  const heavy = await createPage('notes/b', '# B\n');
+  await createPage(storedDocumentPath('notes/a.md'), '# A\n\nTo [[notes/b]].\n');
+  const heavy = await createPage(storedDocumentPath('notes/b.md'), '# B\n');
   await db.query('DELETE FROM lg_state');
   const rebuild = createTestRebuildGuard();
   const [{ epoch } = { epoch: '' }] = await rows<{ epoch: string }>(
@@ -1078,7 +1102,12 @@ test('a quarantined lagging page is refused before it is read and does not hold 
 async function openWindowOver(count: number): Promise<DocId[]> {
   const ids: DocId[] = [];
   for (let index = 0; index < count; index++)
-    ids.push(await createPage(`notes/p${index}`, `# P${index}\n\nTo [[notes/p0]].\n`));
+    ids.push(
+      await createPage(
+        storedDocumentPath(`notes/p${index}.md`),
+        `# P${index}\n\nTo [[notes/p0]].\n`,
+      ),
+    );
   expect(await db.transaction((tx) => openImportWindow(tx))).toBe(count);
   return ids;
 }
@@ -1145,7 +1174,7 @@ test('link reads that arrive while a mirroring pass runs join that pass instead 
 test('a link read does not mirror a waiting page that search does not admit', async () => {
   const [page] = await openWindowOver(1);
   const skill = await createPage(
-    '.claude/skills/research/SKILL',
+    storedDocumentPath('.claude/skills/research/SKILL.md'),
     '# Research\n\nTo [[notes/p0]].\n',
   );
   await db.query(
@@ -1234,7 +1263,7 @@ test('an import wipe empties every link table and marker and leaves the tables b
 
 test('a store built at link index version 3 re-derives the title, icon, tags and cover key of a page whose frontmatter follows a byte-order mark', async () => {
   const id = await createPage(
-    'bom',
+    storedDocumentPath('bom.md'),
     '\uFEFF---\ntitle: Declared\nicon: "📘"\ntags: [alpha]\ncover: /img/a.png\n---\n\n# Heading\n',
   );
   await mirror();

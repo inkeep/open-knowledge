@@ -9,7 +9,6 @@ import {
   attachAcpThreadSocket,
   getLogger,
 } from '@inkeep/openknowledge-server';
-import { createDocExtensions } from '@inkeep/openknowledge-server/doc-extensions';
 import { vi } from 'vitest';
 import { AgentThreadClient } from './thread-client';
 
@@ -242,7 +241,6 @@ export async function startRealAgentHost(options: {
 }): Promise<RealAgentHost> {
   if (boundManager !== null) throw new Error('an agent host is already running');
   const hostLog = options.log ?? log;
-  const docExtensions = createDocExtensions();
   const dirs = [0, 1].map(() => mkdtempSync(join(tmpdir(), 'real-agent-host-')));
   const [contentDir, localDir] = dirs as [string, string];
   for (const agent of options.agents) {
@@ -278,7 +276,6 @@ export async function startRealAgentHost(options: {
         }) as typeof fetch,
       }),
       sessionManager: fakeSessionManager,
-      docExtensions,
       isExcludedPath: () => false,
       isIgnoredPath: () => false,
       log: hostLog,

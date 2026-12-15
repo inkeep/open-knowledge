@@ -20,7 +20,7 @@ const SEARCH_NAME = /^Search(\s|$)/;
 
 type DocTarget = { kind: 'doc'; target: string; docName: string };
 
-const activeTarget: DocTarget = { kind: 'doc', target: 'page-a', docName: 'page-a' };
+const activeTarget: DocTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
 const openTargetTransitionMock = vi.fn(
   (_target: DocTarget, _options: { deliberate?: boolean }) => {},
 );
@@ -62,7 +62,7 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
   const actual = await importOriginal<object>();
   const listedFiles = () =>
     pageListDouble({
-      pages: new Set(['page-a', 'page-b']),
+      pages: new Set(['page-a.md', 'page-b.md']),
       assetPaths: new Set(['copperkite.png']),
     });
   return {

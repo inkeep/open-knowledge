@@ -119,12 +119,12 @@ test('after a failed check, Import again copies every file again on the same por
   expect(host.localBrain.project.generation).not.toBe(failed.generation);
   expect(await configBrain()).toBe(failed.projectId);
   expect(await brainCopies(brains)).toEqual([failed.projectId]);
-  const welcome = await contentRead(host, 'welcome');
+  const welcome = await contentRead(host, 'welcome.md');
   expect(await welcome.json()).toMatchObject({
     document: { path: 'welcome.md' },
     content: '# Welcome\n',
   });
-  const write = await v1Create(host, 'after-import', '# After\n');
+  const write = await v1Create(host, 'after-import.md', '# After\n');
   expect(write.status, await write.clone().text()).toBe(201);
   expect(await host.settleProjection(10_000)).toBe(true);
   expect(await onDisk(folder, 'after-import.md')).toBe('# After\n');
@@ -220,8 +220,8 @@ test('a write and a read sent while Import again copies the files wait, and the 
 
   const reached = arrivals(host, 2);
   const settled: string[] = [];
-  const write = v1Create(host, 'during-copy', '# During\n').finally(() => settled.push('write'));
-  const read = contentRead(host, 'welcome').finally(() => settled.push('read'));
+  const write = v1Create(host, 'during-copy.md', '# During\n').finally(() => settled.push('write'));
+  const read = contentRead(host, 'welcome.md').finally(() => settled.push('read'));
   await reached;
   expect(
     (await fetch(`${host.url}/healthz`, { headers: { 'openknowledge-connection-type': 'cli' } }))
@@ -309,7 +309,7 @@ test('after the server closes while Import again copies the files, starting the 
   expect(reopened.localBrain.project.projectId).toBe(failed.projectId);
   expect(reopened.localBrain.project.generation).not.toBe(failed.generation);
   expect(await brainCopies(brains)).toEqual([failed.projectId]);
-  const write = await v1Create(reopened, 'after-reopen', '# After\n');
+  const write = await v1Create(reopened, 'after-reopen.md', '# After\n');
   expect(write.status, await write.clone().text()).toBe(201);
   expect(await reopened.settleProjection(10_000)).toBe(true);
   expect(await onDisk(folder, 'after-reopen.md')).toBe('# After\n');
@@ -322,7 +322,7 @@ test('a retire request sent while Import again copies the files is accepted at o
   expect(await retried(host)).toEqual({ started: true });
   await copy.copying;
   const reached = arrivals(host, 1);
-  const write = v1Create(host, 'held-page', '# Held\n');
+  const write = v1Create(host, 'held-page.md', '# Held\n');
   await reached;
 
   const accepted = await fetch(`${host.url}${LOCAL_SERVER_RETIRE_PATH}`, {
@@ -359,7 +359,7 @@ test('a write whose caller hangs up while Import again copies the files leaves t
     );
   const arrived = arrivals(host, 1);
   const caller = new AbortController();
-  const write = v1Create(host, 'hung-up', '# Gone\n', caller.signal).catch(
+  const write = v1Create(host, 'hung-up.md', '# Gone\n', caller.signal).catch(
     (error: unknown) => error,
   );
   await arrived;
@@ -368,7 +368,7 @@ test('a write whose caller hangs up while Import again copies the files leaves t
   expect(await write).toMatchObject({ name: 'AbortError' });
   await expect.poll(connections).toBeLessThan(whileHeld);
   const keptArrived = arrivals(host, 1);
-  const kept = v1Create(host, 'kept', '# Kept\n');
+  const kept = v1Create(host, 'kept.md', '# Kept\n');
   await keptArrived;
   const logged = vi.spyOn(getLogger('node-brain-shell'), 'info');
 
@@ -459,14 +459,14 @@ test.each(['terminal', 'managed'] as const)(
     const passing = nextOpening(host);
     expect(await retried(host)).toEqual({ started: true });
     await (await passing).opening;
-    expect((await contentRead(host, 'welcome')).status).toBe(200);
+    expect((await contentRead(host, 'welcome.md')).status).toBe(200);
     expect(advertised(host)).toEqual({ port: host.port, url: host.url, draining: false });
     const pending = 'A recovered edit';
-    const connection = await host.runtime.hocuspocus.openDirectConnection('welcome');
+    const connection = await host.runtime.hocuspocus.openDirectConnection('welcome.md');
     try {
       const report = (id: string) =>
         host.runtime.deriveLossReporter?.(
-          'welcome',
+          'welcome.md',
           {
             pendingBody: pending,
             baselineBody: '',
@@ -480,7 +480,7 @@ test.each(['terminal', 'managed'] as const)(
       const ids = () =>
         existsSync(file)
           ? parseLossCaptureLines(readFileSync(file, 'utf8'))
-              .filter((event) => event.docName === 'welcome' && event.event === 'detector-trip')
+              .filter((event) => event.docName === 'welcome.md' && event.event === 'detector-trip')
               .map((event) => event.writerId)
           : [];
       await expect.poll(ids).toContain('recovery-test');
@@ -684,7 +684,9 @@ test('a CORS preflight sent while Import again copies the files is answered at o
   await copy.copying;
   const reached = arrivals(host, 1);
   const settled: string[] = [];
-  const write = v1Create(host, 'after-preflight', '# After\n').finally(() => settled.push('write'));
+  const write = v1Create(host, 'after-preflight.md', '# After\n').finally(() =>
+    settled.push('write'),
+  );
   await reached;
 
   expect(await preflights(host)).toEqual(steady);

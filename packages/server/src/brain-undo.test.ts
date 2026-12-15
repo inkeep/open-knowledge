@@ -6,10 +6,7 @@ import { type AgentDirectConnection, AgentSessionManager } from './agent-session
 import { withBrainActionScope } from './brain-action-authority.ts';
 import { admitResidentDocument } from './brain-admission.ts';
 import { undoBrainDocument, undoRefusedBeforeStarting } from './brain-undo.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { type AdmissionOwner, DocumentAdmission } from './document-admission.ts';
-
-const docExtensions = createDocExtensions();
 
 test('a bound undo without authority is refused on a provider without undo capture', async () => {
   const hocuspocus = new Hocuspocus({ quiet: true });
@@ -28,7 +25,7 @@ test('a bound undo without authority is refused on a provider without undo captu
   await expect(
     withBrainActionScope({ require: async () => ({ assertCurrent() {} }) }, () =>
       undoBrainDocument(
-        { docExtensions, sessionManager, persistence: {} },
+        { sessionManager, persistence: {} },
         { docName: 'notes', sessionId: 'agent-1', steps: 1 },
         { actor: 'viewer', session: 'session' },
       ),
@@ -63,7 +60,6 @@ test('undo retains its session through persistence and releases it after complet
   session.dc.document.transact(() => source.insert(source.length, ' edited'), session.origin);
   undo = undoBrainDocument(
     {
-      docExtensions,
       sessionManager,
       persistence: {
         captureUndoWrite: async ({ transact }) => {
@@ -122,10 +118,10 @@ test('a text document undo that would take it past 512 KiB is refused through do
 
   const admission = new DocumentAdmission({
     registry: {
-      idForName: () => undefined,
-      nameForId: () => undefined,
+      idForPath: () => undefined,
+      pathForId: () => undefined,
       list: () => [],
-      currentEpochForName: () => undefined,
+      currentEpochForPath: () => undefined,
     },
     timers: { setTimeout: () => undefined, clearTimeout: () => {} },
   });
@@ -133,7 +129,6 @@ test('a text document undo that would take it past 512 KiB is refused through do
   const owners: AdmissionOwner[] = [];
   const refusal = await undoBrainDocument(
     {
-      docExtensions,
       sessionManager,
       persistence: { pageGrowthLimit: DOCUMENT_OPEN_BYTE_LIMIT },
       admitDocument: async (admitted, resident) => {
@@ -178,7 +173,6 @@ test('a refusal before the undo starts is marked as leaving the session untouche
   const undo = (sessionId: string, admitDocument?: () => Promise<AdmissionOwner>) =>
     undoBrainDocument(
       {
-        docExtensions,
         sessionManager,
         persistence: {},
         ...(admitDocument === undefined ? {} : { admitDocument }),

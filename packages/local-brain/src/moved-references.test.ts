@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
 import { type LocalMoves, UnrewrittenMoves } from './moved-references.ts';
 
@@ -9,53 +10,57 @@ function byOrigin(folders: LocalMoves['folders']): LocalMoves['folders'] {
 
 test('a page moved twice before a rewrite reaches it once, from its first name to its last', () => {
   const moves = new UnrewrittenMoves();
-  moves.doc('trip/notes', 'journey/notes', 'rebase');
-  moves.doc('journey/notes', 'journey/plan', 'rebase');
+  moves.doc(storedDocumentPath('trip/notes.md'), storedDocumentPath('journey/notes.md'), 'rebase');
+  moves.doc(
+    storedDocumentPath('journey/notes.md'),
+    storedDocumentPath('journey/plan.md'),
+    'rebase',
+  );
 
   expect(moves.take()).toEqual({
     ...NONE,
-    docs: [{ from: 'trip/notes', to: 'journey/plan' }],
+    docs: [{ from: 'trip/notes.md', to: 'journey/plan.md' }],
   });
 });
 
 test('a page moved back to its first name before a rewrite produces no move', () => {
   const moves = new UnrewrittenMoves();
-  moves.doc('page', 'next', 'rebase');
-  moves.doc('next', 'page', 'rebase');
+  moves.doc(storedDocumentPath('page.md'), storedDocumentPath('next.md'), 'rebase');
+  moves.doc(storedDocumentPath('next.md'), storedDocumentPath('page.md'), 'rebase');
 
   expect(moves.take()).toEqual(NONE);
 });
 
 test('a page whose whole folder moved keeps its own links on its only move', () => {
   const moves = new UnrewrittenMoves();
-  moves.doc('notes/a', 'archive/a', 'keep');
+  moves.doc(storedDocumentPath('notes/a.md'), storedDocumentPath('archive/a.md'), 'keep');
 
   expect(moves.take()).toEqual({
     ...NONE,
-    docs: [{ from: 'notes/a', to: 'archive/a' }],
-    keepOwnLinks: ['archive/a'],
+    docs: [{ from: 'notes/a.md', to: 'archive/a.md' }],
+    keepOwnLinks: ['archive/a.md'],
   });
 });
 
 test('a page moved again after a move that kept its own links has them rebased from its first name', () => {
   const moves = new UnrewrittenMoves();
-  moves.doc('notes/a', 'archive/a', 'keep');
-  moves.doc('archive/a', 'archive/x/a', 'rebase');
+  moves.doc(storedDocumentPath('notes/a.md'), storedDocumentPath('archive/a.md'), 'keep');
+  moves.doc(storedDocumentPath('archive/a.md'), storedDocumentPath('archive/x/a.md'), 'rebase');
 
   expect(moves.take()).toEqual({
     ...NONE,
-    docs: [{ from: 'notes/a', to: 'archive/x/a' }],
+    docs: [{ from: 'notes/a.md', to: 'archive/x/a.md' }],
   });
 });
 
 test('a page carried with its folder and then moved on its own has its own links rebased', () => {
   const moves = new UnrewrittenMoves();
-  moves.doc('trip/sub/a', 'journey/sub/a', 'rebase');
-  moves.doc('journey/sub/a', 'journey/x/y/a', 'keep');
+  moves.doc(storedDocumentPath('trip/sub/a.md'), storedDocumentPath('journey/sub/a.md'), 'rebase');
+  moves.doc(storedDocumentPath('journey/sub/a.md'), storedDocumentPath('journey/x/y/a.md'), 'keep');
 
   expect(moves.take()).toEqual({
     ...NONE,
-    docs: [{ from: 'trip/sub/a', to: 'journey/x/y/a' }],
+    docs: [{ from: 'trip/sub/a.md', to: 'journey/x/y/a.md' }],
   });
 });
 
@@ -135,13 +140,13 @@ test('a folder that moves after a folder inside it moved takes that inner move t
 
 test('taking the moves empties every kind, so the next rewrite starts from the names links now use', () => {
   const moves = new UnrewrittenMoves();
-  moves.doc('notes/a', 'archive/a', 'keep');
+  moves.doc(storedDocumentPath('notes/a.md'), storedDocumentPath('archive/a.md'), 'keep');
   moves.asset({ fromPath: 'pic.png', toPath: 'pic2.png' });
   moves.folder({ fromFolder: 'trip', toFolder: 'journey' });
   moves.take();
 
   expect(moves.take()).toEqual(NONE);
 
-  moves.doc('archive/a', 'archive/b', 'rebase');
-  expect(moves.take()).toEqual({ ...NONE, docs: [{ from: 'archive/a', to: 'archive/b' }] });
+  moves.doc(storedDocumentPath('archive/a.md'), storedDocumentPath('archive/b.md'), 'rebase');
+  expect(moves.take()).toEqual({ ...NONE, docs: [{ from: 'archive/a.md', to: 'archive/b.md' }] });
 });

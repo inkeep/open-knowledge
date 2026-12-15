@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { CC1DerivedViewPayloadSchema, SYSTEM_DOC_NAME } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
@@ -80,8 +82,8 @@ async function listenForComments(url: string): Promise<number[]> {
   return seqs;
 }
 
-function docIdFor(name: string): string {
-  const id = host?.localBrain.storage.docRegistry.idForName(name);
+function docIdFor(name: DocumentPath): string {
+  const id = host?.localBrain.storage.docRegistry.idForPath(name);
   if (id === undefined) throw new Error(`no document named ${name}`);
   return id;
 }
@@ -89,7 +91,7 @@ function docIdFor(name: string): string {
 test('a comment on a local page is stored in the brain database and survives a rename and a restart', async () => {
   await writeFile(join(folder, 'alpha.md'), '# Alpha\n\nThe quick brown fox.\n');
   const booted = await boot();
-  const docId = docIdFor('alpha');
+  const docId = docIdFor(storedDocumentPath('alpha.md'));
   const created = await comments().create({
     brainId: 'local',
     idempotencyKey: crypto.randomUUID(),
@@ -123,7 +125,7 @@ test('a comment on a local page is stored in the brain database and survives a r
 test('a comment stays with a page renamed outside the app, live and after a restart', async () => {
   await writeFile(join(folder, 'alpha.md'), '# Alpha\n\nThe quick brown fox.\n');
   const booted = await boot();
-  const docId = docIdFor('alpha');
+  const docId = docIdFor(storedDocumentPath('alpha.md'));
   const signals = await listenForComments(booted.url);
   const created = await comments().create({
     brainId: 'local',
@@ -138,7 +140,10 @@ test('a comment stays with a page renamed outside the app, live and after a rest
 
   await rename(join(folder, 'alpha.md'), join(folder, 'alpha-renamed.md'));
   await expect
-    .poll(() => booted.localBrain.storage.docRegistry.idForName('alpha-renamed'), POLL)
+    .poll(
+      () => booted.localBrain.storage.docRegistry.idForPath(storedDocumentPath('alpha-renamed.md')),
+      POLL,
+    )
     .toBe(docId);
   await expect.poll(() => signals.some((seq) => seq > beforeRename), POLL).toBe(true);
   const threadsOf = async () =>
@@ -150,7 +155,7 @@ test('a comment stays with a page renamed outside the app, live and after a rest
   expect(await threadsOf()).toEqual(expected);
 
   await restart();
-  expect(docIdFor('alpha-renamed')).toBe(docId);
+  expect(docIdFor(storedDocumentPath('alpha-renamed.md'))).toBe(docId);
   expect(await threadsOf()).toEqual(expected);
 }, 60_000);
 
@@ -188,7 +193,7 @@ test('a local comment reports the passage it discusses as the saved page reads n
   const created = await comments().create({
     brainId: 'local',
     idempotencyKey: crypto.randomUUID(),
-    documentId: docIdFor('alpha'),
+    documentId: docIdFor(storedDocumentPath('alpha.md')),
     target: { kind: 'text', quote: 'quick brown fox' },
     visibility: 'shared',
     body: 'Which fox?',

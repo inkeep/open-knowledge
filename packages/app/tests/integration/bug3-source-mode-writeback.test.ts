@@ -1,4 +1,3 @@
-
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -73,7 +72,7 @@ describe('bug #3 — source-mode write-back guard (re-indent facet closed by #19
   });
 
   test('V1 baseline: an isolated source keystroke stays byte-verbatim (no Observer-A write-back)', async () => {
-    const docName = `bug3-v1-${crypto.randomUUID()}`;
+    const docName = `bug3-v1-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, STEPS, { docName, position: 'replace' });
     await wait(300);
     const client = await createTestClient(server.port, docName);
@@ -92,7 +91,7 @@ describe('bug #3 — source-mode write-back guard (re-indent facet closed by #19
   });
 
   test('a concurrent WYSIWYG fragment commit does NOT re-indent the <Steps> in Y.Text', async () => {
-    const docName = `bug3-writeback-${crypto.randomUUID()}`;
+    const docName = `bug3-writeback-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, STEPS, { docName, position: 'replace' });
     await wait(300);
     const client = await createTestClient(server.port, docName);
@@ -158,7 +157,7 @@ describe('QA canary — Steps live-edit fidelity (Observer-A altitude)', () => {
       '',
     ].join('\n');
     const edited = seed.replace('Content two.', 'Content two, edited.');
-    const after = await seedAndEdit(`canary-fence-${crypto.randomUUID()}`, seed, edited);
+    const after = await seedAndEdit(`canary-fence-${crypto.randomUUID()}.md`, seed, edited);
 
     expect(after).toContain('Content two, edited.');
     expect(after).toContain('\n    deepIndented();');
@@ -189,7 +188,7 @@ describe('QA canary — Steps live-edit fidelity (Observer-A altitude)', () => {
       '',
     ].join('\n');
     const edited = seed.replace('Plain intro.', 'Plain intro, edited.');
-    const after = await seedAndEdit(`canary-marks-${crypto.randomUUID()}`, seed, edited);
+    const after = await seedAndEdit(`canary-marks-${crypto.randomUUID()}.md`, seed, edited);
 
     expect(after).toContain('Plain intro, edited.');
     expect(after).toContain('~~struck~~');
@@ -221,7 +220,7 @@ describe('QA canary — Steps live-edit fidelity (Observer-A altitude)', () => {
       '',
     ].join('\n');
     const edited = seed.replace('After.', 'After, edited.');
-    const after = await seedAndEdit(`canary-list-${crypto.randomUUID()}`, seed, edited);
+    const after = await seedAndEdit(`canary-list-${crypto.randomUUID()}.md`, seed, edited);
 
     expect(after).toContain('After, edited.');
     expect(after).toContain('first');
@@ -278,7 +277,7 @@ describe('QA canary — Steps live-edit fidelity (Observer-A altitude)', () => {
       'Choose a branch and a folder to sync.',
     );
     const before = mdManager.serialize(mdManager.parse(seed));
-    const after = await seedAndEdit(`canary-gh-${crypto.randomUUID()}`, before, edited);
+    const after = await seedAndEdit(`canary-gh-${crypto.randomUUID()}.md`, before, edited);
 
     expect(after).toContain('Choose a branch and a folder to sync.');
     expect((after.match(/<Steps>/g) ?? []).length).toBe(1);
@@ -290,7 +289,7 @@ describe('QA canary — Steps live-edit fidelity (Observer-A altitude)', () => {
 
 describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A altitude)', () => {
   test('cold reopen: 4-Step github-sync shape edited via WYSIWYG, disk bytes uncorrupted + match memory', async () => {
-    const docName = `canary-cold-${crypto.randomUUID()}`;
+    const docName = `canary-cold-${crypto.randomUUID()}.md`;
     const seed = mdManager.serialize(
       mdManager.parse(
         [
@@ -333,7 +332,7 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
       applyWysiwygEdit(client, seed.replace('Choose a branch.', 'Choose a branch and folder.'));
       await awaitDocQuiescence(client.doc);
 
-      const diskPath = join(server.contentDir, `${docName}.md`);
+      const diskPath = join(server.contentDir, docName);
       const disk = await pollDiskContentStable(diskPath, (c) =>
         c.includes('Choose a branch and folder.'),
       );
@@ -351,7 +350,7 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
   });
 
   test('concurrent peers typing into different Steps converge with both edits, no dup', async () => {
-    const docName = `canary-concurrent-${crypto.randomUUID()}`;
+    const docName = `canary-concurrent-${crypto.randomUUID()}.md`;
     const seed = [
       '<Steps>',
       '',
@@ -398,7 +397,7 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
   });
 
   test('repeated identical WYSIWYG drain on a <Steps> doc is idempotent (no growth/drift)', async () => {
-    const docName = `canary-idem-${crypto.randomUUID()}`;
+    const docName = `canary-idem-${crypto.randomUUID()}.md`;
     const seed = [
       '<Steps>',
       '',
@@ -493,7 +492,7 @@ describe('QA canary — repo docs with <Steps>', () => {
     expect(md).toMatch(/\n {4}### /);
     expect(md).not.toMatch(INDENTED_STEP);
 
-    const docName = `real-gh-load-${crypto.randomUUID()}`;
+    const docName = `real-gh-load-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, md, { docName, position: 'replace' });
     await wait(300);
     const client = await createTestClient(server.port, docName);
@@ -514,7 +513,7 @@ describe('QA canary — repo docs with <Steps>', () => {
 
   test('live source edit inside a captured doc Step fires no Observer-A re-indent; disk cold-reopen clean', async () => {
     const md = INDENTED_STEPS_DOC;
-    const docName = `real-gh-edit-${crypto.randomUUID()}`;
+    const docName = `real-gh-edit-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, md, { docName, position: 'replace' });
     await wait(300);
     const client = await createTestClient(server.port, docName);
@@ -534,7 +533,7 @@ describe('QA canary — repo docs with <Steps>', () => {
       expect(memory).toMatch(/^title: GitHub$/m);
       expect(memory.length).toBeLessThan(md.length + 32);
 
-      const disk = await pollDiskContentStable(join(server.contentDir, `${docName}.md`), (c) =>
+      const disk = await pollDiskContentStable(join(server.contentDir, docName), (c) =>
         c.includes('Paste a repository URL (edited)'),
       );
       expect(disk).not.toMatch(INDENTED_STEP);
@@ -547,7 +546,7 @@ describe('QA canary — repo docs with <Steps>', () => {
 
   test('quickstart.mdx (Steps + Tabs) loads byte-clean through the bridge', async () => {
     const md = readFileSync(QUICKSTART, 'utf-8');
-    const docName = `real-qs-${crypto.randomUUID()}`;
+    const docName = `real-qs-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, md, { docName, position: 'replace' });
     await wait(300);
     const client = await createTestClient(server.port, docName);

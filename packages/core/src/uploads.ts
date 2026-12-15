@@ -139,6 +139,7 @@ export {
   UploadStateSchema,
   type UploadTarget,
   UploadTargetSchema,
+  uploadParentNotFoundMessage,
   withPublishedNameReason,
 } from './schemas/api/uploads.ts';
 export {

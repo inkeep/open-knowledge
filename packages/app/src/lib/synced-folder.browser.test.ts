@@ -336,9 +336,9 @@ describe('synced folder signal follows the live folder and agent state', () => {
 describe('revealing and opening a synced item', () => {
   test('reveal asks main for exactly the chosen item and reports success quietly', async () => {
     const cloud = install({ bound: true, agent: 'running' });
-    const result = await revealSyncedItem({ kind: 'document', docName: 'notes/plan' });
+    const result = await revealSyncedItem({ kind: 'document', docName: 'notes/plan.md' });
     expect(result).toEqual({ ok: true });
-    expect(cloud.syncedReveals).toEqual([{ kind: 'document', docName: 'notes/plan' }]);
+    expect(cloud.syncedReveals).toEqual([{ kind: 'document', docName: 'notes/plan.md' }]);
     expect(infoNotices).not.toHaveBeenCalled();
     expect(errorNotices).not.toHaveBeenCalled();
   });
@@ -429,7 +429,10 @@ describe('revealing and opening a synced item', () => {
       { kind: 'asset', relPath: 'docs/brief.docx' },
       'Could not open brief.docx. Try opening it manually.',
     ],
-    [{ kind: 'document', docName: 'notes/plan' }, 'Could not open plan. Try opening it manually.'],
+    [
+      { kind: 'document', docName: 'notes/plan.md' },
+      'Could not open plan.md. Try opening it manually.',
+    ],
   ] as const)(
     'an open the OS could not hand off names the file instead of blaming cloud sync',
     async (item, message) => {
@@ -472,7 +475,7 @@ describe('revealing and opening a synced item', () => {
 
   test.each([
     ['reveal', () => revealSyncedItem({ kind: 'folder', relPath: 'notes' })],
-    ['open', () => openSyncedFile({ kind: 'document', docName: 'notes/plan' })],
+    ['open', () => openSyncedFile({ kind: 'document', docName: 'notes/plan.md' })],
   ] as const)(
     'a %s whose call to main fails shows the generic message and does not throw',
     async (_action, choose) => {

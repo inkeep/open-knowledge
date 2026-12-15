@@ -66,7 +66,7 @@ test('the server confirming an edit reports the page as committed, and a folder 
     const live = new ProviderPool(3, `${server.wsUrl}/collab`);
     pool = live;
     await seedPoolServerInstanceId(server, live);
-    const docName = `committed-${randomUUID()}`;
+    const docName = `committed-${randomUUID()}.md`;
     live.open(docName);
     live.setActive(docName);
     await pollUntil(() => live.getActive()?.provider.isSynced === true, 10_000, 50);

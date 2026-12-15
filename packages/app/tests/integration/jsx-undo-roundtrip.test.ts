@@ -58,7 +58,7 @@ const MULTI_STEP_SEED = [
 
 describe('O4 — undo round-trip on an indented multi-Step doc', () => {
   test('undo returns the source within tolerance, with no re-dirty after settle', async () => {
-    const docName = `o4-jsx-${crypto.randomUUID()}`;
+    const docName = `o4-jsx-${crypto.randomUUID()}.md`;
     const agentSuffix = `o4-${crypto.randomUUID().slice(0, 8)}`;
     await agentWriteMdSession(server, MULTI_STEP_SEED, {
       docName,
@@ -96,7 +96,7 @@ describe('O4 — undo round-trip on an indented multi-Step doc', () => {
   }, 30_000);
 
   test('a concurrent peer edit survives the agent undo', async () => {
-    const docName = `o4-peer-${crypto.randomUUID()}`;
+    const docName = `o4-peer-${crypto.randomUUID()}.md`;
     const agentSuffix = `o4p-${crypto.randomUUID().slice(0, 8)}`;
     await agentWriteMdSession(server, MULTI_STEP_SEED, {
       docName,

@@ -54,7 +54,7 @@ function leafHasStrong(client: TestClient, typeName: string): boolean {
 
 describe('marked inline leaf nodes through multi-client collaboration', () => {
   test('a strong-marked wikilink syncs to a second peer and survives its edit', async () => {
-    const docName = `marked-leaf-collab-${crypto.randomUUID()}`;
+    const docName = `marked-leaf-collab-${crypto.randomUUID()}.md`;
     const [clientA, clientB] = await createTestClients(server.port, {
       count: 2,
       docName,
@@ -89,7 +89,7 @@ describe('marked inline leaf nodes through multi-client collaboration', () => {
   ];
   for (const c of LEAF_CASES) {
     test(`a strong-marked ${c.name} syncs to a second peer`, async () => {
-      const docName = `marked-leaf-collab-${c.type}-${crypto.randomUUID()}`;
+      const docName = `marked-leaf-collab-${c.type}-${crypto.randomUUID()}.md`;
       const [clientA, clientB] = await createTestClients(server.port, {
         count: 2,
         docName,

@@ -110,7 +110,7 @@ test("a write held while Import again copies the files starts the new copy's lim
   await copy.copying;
 
   const reached = arrivals(host, 1);
-  const write = v1Create(host, 'carried', '# Carried\n');
+  const write = v1Create(host, 'carried.md', '# Carried\n');
   await reached;
   const arrivedBy = performance.now();
   expect(

@@ -382,7 +382,7 @@ describe('change-driven reconcile against the real server', () => {
   test('an unchanged listing answers 304 to its ETag and the remembered listing is reused, and a changed one lists again', async () => {
     const prefix = `tagged-${crypto.randomUUID()}`;
     writeFileSync(join(server.contentDir, `${prefix}-seed.md`), '# Seed\n', 'utf-8');
-    await awaitFileWatcherIndexed(server, `${prefix}-seed`);
+    await awaitFileWatcherIndexed(server, `${prefix}-seed.md`);
     const { transport, listings } = listingTransport({ tagged: true });
     await startCoordinator(prefix, { reconcileIntervalMs: 200, changeDriven: false, transport });
     await pollUntil(() => fileText(`${prefix}-seed.md`) === '# Seed\n', 15_000);
@@ -416,8 +416,8 @@ describe('change-driven reconcile against the real server', () => {
     writeFileSync(join(server.contentDir, `${prefix}-a.md`), '# A\n', 'utf-8');
     writeFileSync(join(server.contentDir, `${prefix}-b.md`), '# B\n', 'utf-8');
     await Promise.all([
-      awaitFileWatcherIndexed(server, `${prefix}-a`),
-      awaitFileWatcherIndexed(server, `${prefix}-b`),
+      awaitFileWatcherIndexed(server, `${prefix}-a.md`),
+      awaitFileWatcherIndexed(server, `${prefix}-b.md`),
     ]);
     const etag = `"${prefix}"`;
     let refusing = true;
@@ -473,8 +473,8 @@ describe('change-driven reconcile against the real server', () => {
     writeFileSync(join(server.contentDir, `${prefix}-a.md`), '# A\n', 'utf-8');
     writeFileSync(join(server.contentDir, `${prefix}-b.md`), '# B\n', 'utf-8');
     await Promise.all([
-      awaitFileWatcherIndexed(server, `${prefix}-a`),
-      awaitFileWatcherIndexed(server, `${prefix}-b`),
+      awaitFileWatcherIndexed(server, `${prefix}-a.md`),
+      awaitFileWatcherIndexed(server, `${prefix}-b.md`),
     ]);
     const pages: Array<'first' | 'next' | 'refused'> = [];
     let armed = false;

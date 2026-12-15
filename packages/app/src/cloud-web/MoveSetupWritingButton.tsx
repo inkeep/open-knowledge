@@ -1,4 +1,4 @@
-import { newPagePath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { Trans } from '@lingui/react/macro';
 import { useRouter } from '@tanstack/react-router';
 import { type RefObject, useState } from 'react';
@@ -45,7 +45,7 @@ export function MoveSetupWritingButton({
       name,
       refreshBrains,
       focus: 'heading',
-      ...(first === undefined ? {} : { hash: hashFromDocPath(newPagePath(first)) }),
+      ...(first === undefined ? {} : { hash: hashFromDocPath(storedDocumentPath(first)) }),
     });
   };
   return (

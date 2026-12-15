@@ -88,7 +88,7 @@ const reasonCases = [
 test.each(reasonCases)('explains %s, including legacy reason-less records', (reason, why) => {
   notice.showRecoveredEdit(scope, {
     id: 'legacy',
-    docName: 'notes',
+    docName: 'notes.md',
     branch: 'main',
     markdown: 'draft',
     savedAt: 1,
@@ -105,7 +105,7 @@ test.each(reasonCases)('explains %s, including legacy reason-less records', (rea
 test('explains a stored copy whose reason this version no longer has as one that could not be merged', async () => {
   const { reason } = JSON.parse('{"reason":"branch-changed"}') as Pick<RecoveredEdit, 'reason'>;
   const saved = await saveRecoveredEdit(scope, {
-    docName: 'notes',
+    docName: 'notes.md',
     branch: 'main',
     markdown: 'draft',
     reason,
@@ -222,7 +222,7 @@ test('a refused edit is offered through the sync status instead of a toast', asy
   recoveries.hostSyncStatus(scope.namespace);
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'notes/plan',
+    docName: 'notes/plan.md',
     branch: 'main',
     markdown: 'refused text',
     reason: 'edit-refused',
@@ -232,10 +232,10 @@ test('a refused edit is offered through the sync status instead of a toast', asy
   expect(noticeToast.show).not.toHaveBeenCalled();
   const [offered] = recoveries.recoveryCopyOffers();
   expect(offered).toEqual(
-    expect.objectContaining({ id: edit.id, docName: 'notes/plan', namespace: scope.namespace }),
+    expect.objectContaining({ id: edit.id, docName: 'notes/plan.md', namespace: scope.namespace }),
   );
   offered?.onDownload();
-  expect(downloadMarkdown).toHaveBeenCalledWith('notes/plan', 'refused text', 'recovery');
+  expect(downloadMarkdown).toHaveBeenCalledWith('notes/plan.md', 'refused text', 'recovery');
   expect(recoveries.recoveryCopyOffers()).toHaveLength(1);
 });
 
@@ -243,7 +243,7 @@ test('discarding a refused edit in the sync status deletes its copy and clears i
   recoveries.hostSyncStatus(scope.namespace);
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'notes/plan',
+    docName: 'notes/plan.md',
     branch: 'main',
     markdown: 'refused text',
     reason: 'edit-refused',
@@ -259,13 +259,12 @@ test('opening a refused edit saves it as a new document, opens it and clears it'
   recoveries.hostSyncStatus(scope.namespace);
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'notes/plan',
+    docName: 'notes/plan.md',
     branch: 'main',
     markdown: 'refused text',
     reason: 'edit-refused',
   });
   vi.mocked(saveRecoveredEditAsDocument).mockResolvedValueOnce({
-    docName: 'notes/plan (recovered)',
     path: storedDocumentPath('notes/plan (recovered).md'),
   });
   notice.showRecoveredEdit(scope, edit);
@@ -283,7 +282,7 @@ test('opening a refused edit saves it as a new document, opens it and clears it'
 test('a refused edit keeps its toast while no sync status is shown for its brain, and moves to one once it is shown', async () => {
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'notes/plan',
+    docName: 'notes/plan.md',
     branch: 'main',
     markdown: 'refused text',
     reason: 'edit-refused',
@@ -309,7 +308,7 @@ test('a refused edit keeps its toast while no sync status is shown for its brain
 test('with no sync status dot, a recovered edit that is not a refusal keeps its own toast and stays out of the sync status', async () => {
   notice.showRecoveredEdit(scope, {
     id: 'changed',
-    docName: 'notes',
+    docName: 'notes.md',
     branch: 'main',
     markdown: 'draft',
     savedAt: 1,
@@ -322,7 +321,7 @@ test('with no sync status dot, a recovered edit that is not a refusal keeps its 
 test('save keeps the backup until acknowledged, then removes it and opens the document', async () => {
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'folder/draft',
+    docName: 'folder/draft.md',
     branch: 'main',
     markdown: '# Offline\n',
   });
@@ -337,10 +336,7 @@ test('save keeps the backup until acknowledged, then removes it and opens the do
   action();
   expect(saveRecoveredEditAsDocument).toHaveBeenCalledExactlyOnceWith(scope, edit);
   expect(await readRecoveredEdits(scope)).toEqual([edit]);
-  acknowledge({
-    docName: 'folder/draft (recovered)',
-    path: storedDocumentPath('folder/draft (recovered).md'),
-  });
+  acknowledge({ path: storedDocumentPath('folder/draft (recovered).md') });
   await vi.waitFor(async () => expect(await readRecoveredEdits(scope)).toEqual([]));
   const { navigateToHash } = await import('../lib/doc-hash');
   await vi.waitFor(() =>
@@ -360,7 +356,7 @@ test('save keeps the backup until acknowledged, then removes it and opens the do
 test('a failed save retains the copy, restores its actions and lets the user retry', async () => {
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'notes',
+    docName: 'notes.md',
     branch: 'main',
     markdown: 'offline',
   });
@@ -385,7 +381,6 @@ test('a failed save retains the copy, restores its actions and lets the user ret
     { label: msg`Save as new document`, busy: false },
   ]);
   vi.mocked(saveRecoveredEditAsDocument).mockResolvedValueOnce({
-    docName: 'notes (recovered)',
     path: storedDocumentPath('notes (recovered).md'),
   });
   action();
@@ -395,13 +390,13 @@ test('a failed save retains the copy, restores its actions and lets the user ret
 test('discard deletes only the saved copy and does not show it on the next start', async () => {
   const first = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'notes',
+    docName: 'notes.md',
     branch: 'main',
     markdown: 'first',
   });
   const second = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'notes',
+    docName: 'notes.md',
     branch: 'main',
     markdown: 'second',
   });
@@ -426,7 +421,7 @@ test('discard deletes only the saved copy and does not show it on the next start
 test('an unresolved copy is shown once per session, including pool recreation', async () => {
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'notes',
+    docName: 'notes.md',
     branch: 'main',
     markdown: 'draft',
   });
@@ -482,7 +477,7 @@ test.each([
   async (status, code, reason, message, detail) => {
     const edit = await saveRecoveredEdit(scope, {
       editorKind: undefined,
-      docName: 'limit',
+      docName: 'limit.md',
       branch: 'main',
       markdown: 'retained',
     });
@@ -516,7 +511,7 @@ test.each([
 test('a changed destination explains the refusal and retains the recovery action', async () => {
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'destination',
+    docName: 'destination.md',
     branch: 'main',
     markdown: 'retained',
   });
@@ -537,19 +532,19 @@ test('a changed destination explains the refusal and retains the recovery action
 test('an already committed recovery save does not navigate once its brain is no longer shown', async () => {
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'left',
+    docName: 'left.md',
     branch: 'main',
     markdown: 'retained',
   });
   vi.mocked(saveRecoveredEditAsDocument).mockImplementation(async () => {
     vi.mocked(ownsRecoveryBrain).mockReturnValue(false);
-    return { docName: 'left (recovered)', path: storedDocumentPath('left (recovered).md') };
+    return { path: storedDocumentPath('left (recovered).md') };
   });
   notice.showRecoveredEdit(scope, edit);
   action();
   await vi.waitFor(async () =>
     expect(await readRecoveredEdits(scope)).toEqual([
-      { ...edit, savedDocName: 'left (recovered)' },
+      { ...edit, savedDocName: 'left (recovered).md' },
     ]),
   );
   const { navigateToHash } = await import('../lib/doc-hash');
@@ -560,14 +555,13 @@ test('an already committed recovery save does not navigate once its brain is no 
 test('backup cleanup failure after a committed save reports success separately and retains the copy', async () => {
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'cleanup',
+    docName: 'cleanup.md',
     branch: 'main',
     markdown: 'retained',
   });
   const store = await import('./recovered-edits');
   vi.spyOn(store, 'removeRecoveredEdit').mockRejectedValue(new Error('quota'));
   vi.mocked(saveRecoveredEditAsDocument).mockResolvedValue({
-    docName: 'cleanup (recovered)',
     path: storedDocumentPath('cleanup (recovered).md'),
   });
   notice.showRecoveredEdit(scope, edit);
@@ -579,7 +573,7 @@ test('backup cleanup failure after a committed save reports success separately a
     }),
   );
   expect(await readRecoveredEdits(scope)).toEqual([
-    { ...edit, savedDocName: 'cleanup (recovered)' },
+    { ...edit, savedDocName: 'cleanup (recovered).md' },
   ]);
   expect(lastToast().onSave).toBeUndefined();
 });
@@ -590,12 +584,11 @@ test('a saved page above the advertised open limit keeps its exact device copy a
   });
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'large',
+    docName: 'large.md',
     branch: 'main',
     markdown: '😀😀',
   });
   vi.mocked(saveRecoveredEditAsDocument).mockResolvedValue({
-    docName: 'large (recovered)',
     path: storedDocumentPath('large (recovered).md'),
   });
   notice.showRecoveredEdit(scope, edit);
@@ -606,7 +599,7 @@ test('a saved page above the advertised open limit keeps its exact device copy a
     ),
   );
   const copies = await readRecoveredEdits(scope);
-  expect(copies).toEqual([{ ...edit, savedDocName: 'large (recovered)' }]);
+  expect(copies).toEqual([{ ...edit, savedDocName: 'large (recovered).md' }]);
   expect(lastToast().onSave).toBeUndefined();
   const { navigateToHash } = await import('../lib/doc-hash');
   expect(navigateToHash).not.toHaveBeenCalled();
@@ -620,14 +613,13 @@ test('a saved page above the advertised open limit keeps its exact device copy a
 test('a missing receipt warns that saving after reload can duplicate the acknowledged document', async () => {
   const edit = await saveRecoveredEdit(scope, {
     editorKind: undefined,
-    docName: 'receipt',
+    docName: 'receipt.md',
     branch: 'main',
     markdown: 'kept',
   });
   const store = await import('./recovered-edits');
   vi.spyOn(store, 'recordRecoveredEditSaved').mockRejectedValue(new Error('quota'));
   vi.mocked(saveRecoveredEditAsDocument).mockResolvedValue({
-    docName: 'receipt (recovered)',
     path: storedDocumentPath('receipt (recovered).md'),
   });
   notice.showRecoveredEdit(scope, edit);
@@ -652,7 +644,7 @@ test.each([null, 3])(
     });
     const edit = await saveRecoveredEdit(scope, {
       editorKind: undefined,
-      docName: 'discarded',
+      docName: 'discarded.md',
       branch: 'main',
       markdown: 'kept',
     });
@@ -662,10 +654,7 @@ test.each([null, 3])(
     action();
     const store = await import('./recovered-edits');
     await store.removeRecoveredEdit(scope, edit.id);
-    answer.resolve({
-      docName: 'discarded (recovered)',
-      path: storedDocumentPath('discarded (recovered).md'),
-    });
+    answer.resolve({ path: storedDocumentPath('discarded (recovered).md') });
     await vi.waitFor(() =>
       expect(shownMessages()).toContainEqual({ title: 'Saved', tone: 'success' }),
     );

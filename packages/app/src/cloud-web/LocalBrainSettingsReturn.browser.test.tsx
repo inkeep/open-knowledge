@@ -45,7 +45,7 @@ async function openLocalDocument(
 ) {
   await page.viewport(1280, 800);
   const brain = {
-    documents: ['Meeting notes'],
+    documents: ['Meeting notes.md'],
     WebSocket: brainDocumentSocket(NOTE),
     trashRetentionDays: 30,
     ...options,
@@ -160,7 +160,7 @@ test.each([
     const entries = [
       {
         kind: 'document' as const,
-        docName: 'Meeting notes',
+        docName: 'Meeting notes.md',
         docExt: '.md',
         path: 'Meeting notes.md',
         size: 1,

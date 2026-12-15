@@ -99,9 +99,9 @@ for (const operation of [
       boundFolder: folder,
       custody: store,
       server: {
-        renamePath: async (fromDocName, toDocName) => {
+        renamePath: async (fromPath, toPath) => {
           calls.push('rename cloud');
-          return { renamed: [{ fromDocName, toDocName }] };
+          return { renamed: [{ fromPath, toPath }] };
         },
       },
     });

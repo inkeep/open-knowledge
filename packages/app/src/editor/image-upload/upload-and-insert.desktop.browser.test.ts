@@ -60,7 +60,7 @@ function mountUploadEditor(): Editor {
     extensions: [...sharedExtensions, uploadDecoration],
     content: '<p>body</p>',
   });
-  setEditorDocName(editor, 'docs/note');
+  setEditorDocName(editor, 'docs/note.md');
   editors.push(editor);
   return editor;
 }
@@ -116,7 +116,7 @@ function showCloudBrainWithSyncedFolder(): DesktopCloudHost {
 
 beforeEach(() => {
   vi.spyOn(toast, 'show');
-  window.history.replaceState(null, '', '/#/docs/note');
+  window.history.replaceState(null, '', '/#/docs/note.md');
   installTestCloudUploadQueue();
   vi.stubGlobal('fetch', () => {
     throw new Error('the Desktop drop reached the network instead of the synced folder');

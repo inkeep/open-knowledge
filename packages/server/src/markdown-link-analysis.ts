@@ -9,7 +9,7 @@ import {
   isTextDocumentName,
   type JsxSrcRefTagSpec,
   resolveAssetBrainPath,
-  resolveInternalHref,
+  resolveInternalHrefPath,
   resolveSkillBundleWikiTarget,
   resolveWikiLinkTarget,
   resolveWikiLinkTargetDocName,
@@ -337,7 +337,7 @@ function extractExternalWikiLinksFromLine(line: string): {
 }
 
 export function resolveMarkdownHref(href: string, sourceDocName: string): string | null {
-  return resolveInternalHref(href, sourceDocName)?.docName ?? null;
+  return resolveInternalHrefPath(href, sourceDocName)?.docName ?? null;
 }
 
 function extractMarkdownHrefsFromLine(

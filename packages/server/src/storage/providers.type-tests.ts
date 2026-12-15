@@ -1,3 +1,4 @@
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { FileIndexEntry } from '../file-watcher.ts';
 import { type DocId, parseDocId } from './doc-id.ts';
 import type {
@@ -14,7 +15,6 @@ import type {
   DocFolderCreateResult,
   DocMutationAttribution,
   DocMutationScope,
-  DocName,
   DocRegistry,
   DocRenameMapping,
   DocRenameRefusal,
@@ -35,13 +35,14 @@ import type {
 } from './providers.ts';
 
 const id: DocId = parseDocId('notes/index');
+const indexPath = storedDocumentPath('notes/index.md');
+const renamedPath = storedDocumentPath('notes/renamed.md');
 
 const _registry: DocRegistry = {
   capabilities: { symlinkInodeAliasing: true },
-  resolvePath: () => ({ ok: true, id, name: 'notes/index' }),
+  resolvePath: () => ({ ok: true, id, path: indexPath }),
   pathForId: () => undefined,
-  nameForId: () => undefined,
-  idForName: () => undefined,
+  idForPath: () => undefined,
   list: () => [],
   enumerate: () => Promise.resolve([]),
   admittedNames: () => Promise.resolve([]),
@@ -142,7 +143,7 @@ void _sirvShapedAsset;
 const _change: ChangeSignal = {
   getGeneration: () => 0,
   getContentGeneration: () => 0,
-  getIndex: () => new Map<DocName, FileIndexEntry>(),
+  getIndex: () => new Map<DocumentPath, FileIndexEntry>(),
   subscribe: () => () => {},
 };
 void _change;
@@ -150,7 +151,7 @@ void _change;
 // @ts-expect-error -- ChangeSignal requires getContentGeneration; omitting it fails.
 const _noContentGeneration: ChangeSignal = {
   getGeneration: () => 0,
-  getIndex: () => new Map<DocName, FileIndexEntry>(),
+  getIndex: () => new Map<DocumentPath, FileIndexEntry>(),
   subscribe: () => () => {},
 };
 void _noContentGeneration;
@@ -217,8 +218,8 @@ void _rawDoc;
 
 declare const reg: DocRegistry;
 
-// @ts-expect-error -- nameForId takes a DocId; a raw string is not an identity.
-reg.nameForId('notes/index');
+// @ts-expect-error -- pathForId takes a DocId; a raw string is not an identity.
+reg.pathForId('notes/index');
 
 // @ts-expect-error -- CollaborationPersistence requires the extension.
 const _noExtension: CollaborationPersistence = { seedStrategy: 'file-is-truth' };
@@ -250,7 +251,7 @@ const _noStoredHeads: CollaborationPersistence = {
 void _noStoredHeads;
 
 const _headMissingChangeKey: StoredHeadEntry = {
-  name: 'notes/index',
+  name: indexPath,
   content: '# hi',
   // @ts-expect-error -- StoredHeadEntry requires changeKey.
   changeKey: undefined,
@@ -275,7 +276,7 @@ const _badCapability: HistoryCapability = 'git-log';
 void _badCapability;
 
 const _versionReadNoRenameParam: VersionContentRequest = {
-  doc: 'notes/index',
+  doc: indexPath,
   version: 'v1',
   // @ts-expect-error -- reading content at a version carries no rename-chain parameter.
   renameChain: [],
@@ -300,8 +301,7 @@ void _bufferedAssetGet;
 const _noCaps: DocRegistry = {
   resolvePath: () => ({ ok: false, reason: 'not-found' }),
   pathForId: () => undefined,
-  nameForId: () => undefined,
-  idForName: () => undefined,
+  idForPath: () => undefined,
   list: () => [],
   enumerate: () => Promise.resolve([]),
   admittedNames: () => Promise.resolve([]),
@@ -327,10 +327,9 @@ if (result.ok) {
 
 const _mutatingRegistry: DocRegistry = {
   capabilities: { symlinkInodeAliasing: false },
-  resolvePath: () => ({ ok: true, id, name: 'notes/index' }),
+  resolvePath: () => ({ ok: true, id, path: indexPath }),
   pathForId: () => undefined,
-  nameForId: () => undefined,
-  idForName: () => undefined,
+  idForPath: () => undefined,
   list: () => [],
   enumerate: () => Promise.resolve([]),
   admittedNames: () => Promise.resolve([]),
@@ -348,10 +347,14 @@ const _mutatingRegistry: DocRegistry = {
         : { ok: false, reason: 'duplicate' },
     ),
   delete: (request): Promise<DocDeleteResult> =>
-    Promise.resolve({ ok: true, deleted: [{ id, name: request.name }] }),
+    Promise.resolve(
+      request.scope === 'doc'
+        ? { ok: true, deleted: [{ id, path: request.path }] }
+        : { ok: false, reason: 'not-found' },
+    ),
   createFolder: (request): Promise<DocFolderCreateResult> =>
     Promise.resolve(
-      request.name === 'occupied' ? { ok: false, reason: 'duplicate' } : { ok: true },
+      request.path === 'occupied' ? { ok: false, reason: 'duplicate' } : { ok: true },
     ),
 };
 void _mutatingRegistry;
@@ -364,9 +367,24 @@ const _attribution: DocMutationAttribution = {
 void _attribution;
 
 declare const maybeMutating: DocRegistry;
+void maybeMutating.rename?.({
+  scope: 'doc',
+  from: indexPath,
+  to: renamedPath,
+  attribution: _attribution,
+});
+void maybeMutating.rename?.({
+  scope: 'subtree',
+  from: 'notes',
+  to: 'archive',
+  attribution: _attribution,
+});
+// @ts-expect-error -- a single-document rename names both ends by DocumentPath, not a raw string.
 void maybeMutating.rename?.({ scope: 'doc', from: 'a', to: 'b', attribution: _attribution });
-void maybeMutating.delete?.({ scope: 'subtree', name: 'notes', attribution: _attribution });
-void maybeMutating.createFolder?.({ name: 'notes', attribution: _attribution });
+// @ts-expect-error -- a single-document delete names its target by DocumentPath, not a raw string.
+void maybeMutating.delete?.({ scope: 'doc', path: 'notes/index.md', attribution: _attribution });
+void maybeMutating.delete?.({ scope: 'subtree', path: 'notes', attribution: _attribution });
+void maybeMutating.createFolder?.({ path: 'notes', attribution: _attribution });
 
 // @ts-expect-error -- DocMutationAttribution.summary is a required key (nullable value).
 const _attributionNoSummary: DocMutationAttribution = {
@@ -457,8 +475,8 @@ void _exhaustiveRenameRefusal;
 const _rawIdMapping: DocRenameMapping = {
   // @ts-expect-error -- a mapping's id is the branded DocId, not a raw string.
   id: 'notes/index',
-  from: 'notes/index',
-  to: 'notes/renamed',
+  from: indexPath,
+  to: renamedPath,
 };
 void _rawIdMapping;
 

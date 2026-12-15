@@ -11,7 +11,6 @@ import {
 import {
   type ReconcileOutcome as FidelityOutcome,
   type KeptBlockPair,
-  localDocExtensions,
   reconcile as reconcileWithFidelityCheck,
 } from '@inkeep/openknowledge-server';
 import {
@@ -115,7 +114,7 @@ function mergeBodiesKeepingBoth(input: ReconcileInput): BodyMerge {
   if (ours === base) return { kind: 'merged', text: theirs, kept: [] };
   return withMarkerLinesShielded(input, BODY_REFUSED_FOR_MARKERS, (shielded, unshield) =>
     bodyMergeOf(
-      reconcileWithFidelityCheck(localDocExtensions, shielded, { withoutBase: 'combine' }),
+      reconcileWithFidelityCheck(shielded, { withoutBase: 'combine' }),
       shielded.ours,
       unshield,
     ),

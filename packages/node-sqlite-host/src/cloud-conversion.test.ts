@@ -4,6 +4,8 @@ import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_INTAKE_MAX_ASSET_BYTES, DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { MAX_DOCUMENT_STATE_BYTES } from '@inkeep/openknowledge-server/storage-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
@@ -67,20 +69,20 @@ async function seed(): Promise<void> {
   });
   const lease = await storage.lease.acquire();
   try {
-    const notes = await storage.docRegistry.create('notes');
-    const guide = await storage.docRegistry.create('guides/setup', '.mdx');
+    const notes = await storage.docRegistry.create(storedDocumentPath('notes.md'));
+    const guide = await storage.docRegistry.create(storedDocumentPath('guides/setup.mdx'));
     if (!notes.ok || !guide.ok) throw new Error('fixture create failed');
     const doc = new Y.Doc();
     const write = async (
       docId: string,
-      name: string,
+      name: DocumentPath,
       seq: number,
       text: string,
       principal: string,
     ) => {
       const before = Y.encodeStateVector(doc);
       doc.getText('source').insert(doc.getText('source').length, text);
-      const epoch = storage.docRegistry.currentEpochForName(name);
+      const epoch = storage.docRegistry.currentEpochForPath(name);
       if (!epoch) throw new Error('fixture epoch missing');
       await storage.transactCanonical((tx) => {
         insertUpdateFixture(tx, {
@@ -100,11 +102,11 @@ async function seed(): Promise<void> {
         );
       });
     };
-    await write(notes.id, 'notes', 1, '# Notes\n', brain.principal.id);
-    await write(notes.id, 'notes', 2, 'From a teammate.\n', OTHER);
+    await write(notes.id, storedDocumentPath('notes.md'), 1, '# Notes\n', brain.principal.id);
+    await write(notes.id, storedDocumentPath('notes.md'), 2, 'From a teammate.\n', OTHER);
     const guideDoc = new Y.Doc();
     guideDoc.getText('source').insert(0, '# Setup\n');
-    const epoch = storage.docRegistry.currentEpochForName('guides/setup');
+    const epoch = storage.docRegistry.currentEpochForPath(storedDocumentPath('guides/setup.mdx'));
     if (!epoch) throw new Error('fixture epoch missing');
     await storage.transactCanonical((tx) =>
       insertUpdateFixture(tx, {
@@ -334,7 +336,7 @@ test('conversion markers gate opening an app-only brain and the way back restore
 });
 
 async function writeDocument(
-  name: string,
+  name: DocumentPath,
   edits: readonly ((doc: Y.Doc) => void)[],
 ): Promise<string> {
   const db = openNodeSqliteDb(brain.databasePath, { fileMustExist: true });
@@ -348,7 +350,7 @@ async function writeDocument(
   const doc = new Y.Doc();
   try {
     const created = await storage.docRegistry.create(name);
-    const epoch = storage.docRegistry.currentEpochForName(name);
+    const epoch = storage.docRegistry.currentEpochForPath(name);
     if (!created.ok || !epoch) throw new Error('fixture create failed');
     for (const [index, edit] of edits.entries()) {
       const before = Y.encodeStateVector(doc);
@@ -398,7 +400,7 @@ test.each([
   'an app-only page whose UTF-8 source is $position the page line exports as a page only when it fits',
   async ({ extra, readOnly }) => {
     const source = `${'é'.repeat(DOCUMENT_OPEN_BYTE_LIMIT / 2)}${extra}`;
-    const docId = await writeDocument('boundary', [
+    const docId = await writeDocument(storedDocumentPath('boundary.md'), [
       (doc) => doc.getText('source').insert(0, source),
     ]);
 
@@ -434,7 +436,7 @@ test.each([
 );
 
 test('an app-only page whose encoded history is over the state limit exports its current text as a fresh page', async () => {
-  const docId = await writeDocument('heavy', [
+  const docId = await writeDocument(storedDocumentPath('heavy.md'), [
     (doc) => {
       doc.getText('source').insert(0, '# Heavy\n');
       doc.getMap('metadata').set('payload', 'x'.repeat(MAX_DOCUMENT_STATE_BYTES));
@@ -475,7 +477,7 @@ test('an app-only page whose encoded history is over the state limit exports its
 });
 
 test('an app-only page over the page line and too large to move as a file stays on this computer', async () => {
-  const docId = await writeDocument('huge', [
+  const docId = await writeDocument(storedDocumentPath('huge.md'), [
     (doc) => doc.getText('source').insert(0, 'x'.repeat(CLOUD_INTAKE_MAX_ASSET_BYTES + 1)),
   ]);
 

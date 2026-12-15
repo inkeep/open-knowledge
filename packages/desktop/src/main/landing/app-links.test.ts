@@ -77,10 +77,10 @@ function linkRig(options: LinkRigOptions = {}) {
       starts.push({ window, brain, folder, atEvent: r.events.length });
     },
     signedIn: async () => options.signedIn ?? 'signed-in',
-    locateSyncedDocument: async (brainUrl, doc) => {
+    locateSyncedDocument: async (brainUrl, path) => {
       if (options.syncRefusal !== undefined)
         return { kind: 'refused', reason: options.syncRefusal };
-      const relPath = options.synced?.[brainUrl]?.[doc];
+      const relPath = options.synced?.[brainUrl]?.[path];
       return relPath === undefined
         ? { kind: 'refused', reason: 'not-in-folder' }
         : { kind: 'synced', folder: '', relPath, entry: 'file' };
@@ -426,22 +426,21 @@ describe('a file handed to the app', () => {
   });
 
   test.each([
-    ['at the root of the synced folder', 'sync/wiki/q3.md', 'sync/wiki', 'q3', 'q3.md'],
+    ['at the root of the synced folder', 'sync/wiki/q3.md', 'sync/wiki', 'q3.md'],
     [
       'in a subfolder of the synced folder',
       'sync/wiki/plans/q3.md',
       'sync/wiki/plans',
-      'plans/q3',
       'plans/q3.md',
     ],
   ])(
     'in a folder synced with a Cloud brain (%s), lands on that brain at the document, named from the synced folder',
-    async (_name, relative, asked, doc, kept) => {
+    async (_name, relative, asked, kept) => {
       makeRoot();
       const handed = file(relative);
       const r = linkRig({
         owners: { [join(root, asked)]: syncedWith(wiki, asked) },
-        synced: { [wiki]: { [doc]: kept } },
+        synced: { [wiki]: { [kept]: kept } },
       });
       await r.route({ kind: 'file', path: handed });
       expect(r.opened.map(({ target }) => target)).toEqual([
@@ -463,7 +462,7 @@ describe('a file handed to the app', () => {
     ctx.skip(!existsSync(handed), 'this volume is case-sensitive, so the other case names no file');
     const r = linkRig({
       owners: { [join(root, 'sync/wiki/plans')]: syncedWith(wiki, 'sync/wiki/plans') },
-      synced: { [wiki]: { 'plans/q3': 'plans/q3.md' } },
+      synced: { [wiki]: { 'plans/q3.md': 'plans/q3.md' } },
     });
     await r.route({ kind: 'file', path: handed });
     expect(r.opened.map(({ target }) => target)).toEqual([
@@ -504,7 +503,7 @@ describe('a file handed to the app', () => {
     const r = linkRig({
       signedIn: 'signed-out',
       owners: { [join(root, 'sync/wiki/plans')]: syncedWith(wiki, 'sync/wiki/plans') },
-      synced: { [wiki]: { 'plans/q3': 'plans/q3.md' } },
+      synced: { [wiki]: { 'plans/q3.md': 'plans/q3.md' } },
     });
     await r.route({ kind: 'file', path: handed });
     expect(r.opened.map(({ target }) => target)).toEqual([
@@ -528,7 +527,7 @@ describe('a file handed to the app', () => {
       'whose page folder sync keeps in another file',
       'sync/wiki/plans/q3.mdx',
       'sync/wiki/plans',
-      { 'plans/q3': 'plans/q3.md' },
+      { 'plans/q3.md': 'plans/q3.md' },
     ],
   ])(
     'in a folder synced with a Cloud brain, a file %s opens alone in its own window and lands no brain',
@@ -1194,7 +1193,7 @@ describe('a Markdown file opened for a link reports whether anything opened', ()
           asked: join(root, 'sync/wiki/plans'),
         },
       },
-      synced: { [`${CLOUD_SERVER}/brains/${brainId(2)}`]: { 'plans/q3': 'plans/q3.md' } },
+      synced: { [`${CLOUD_SERVER}/brains/${brainId(2)}`]: { 'plans/q3.md': 'plans/q3.md' } },
     });
     expect(await r.openMarkdownFile(linked)).toEqual({ kind: 'opened' });
     expect(r.opened.map(({ target }) => target)).toEqual([

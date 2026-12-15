@@ -273,7 +273,7 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
       if (scope === 'project') {
         deps.attributeOkArtifactWrite(
           actor,
-          `${AGENTS_SKILLS_ROOT}/${targetName}/SKILL`,
+          `${AGENTS_SKILLS_ROOT}/${targetName}/SKILL.md`,
           `skill-import: ${sourceLabel} -> ${AGENTS_SKILLS_ROOT}/${targetName}/SKILL.md`,
         );
         await deps.commitOkArtifactWrite('skill-import');

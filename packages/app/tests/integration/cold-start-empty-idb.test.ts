@@ -43,10 +43,10 @@ describe('T13: cold start with empty IDB after server restart', () => {
     cleanups.push(() => pool.dispose());
     const serverInstanceId = await seedPoolServerInstanceId(server, pool);
 
-    await assertIDBEmpty('test-doc', serverInstanceId);
+    await assertIDBEmpty('test-doc.md', serverInstanceId);
 
-    pool.open('test-doc');
-    pool.setActive('test-doc');
+    pool.open('test-doc.md');
+    pool.setActive('test-doc.md');
 
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);

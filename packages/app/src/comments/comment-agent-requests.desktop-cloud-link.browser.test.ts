@@ -192,7 +192,7 @@ test('in a desktop window showing a Cloud brain, each agent a posted comment ask
   ]);
   const [codex] = host.created;
   expect(codex?.commentThreadId).toBe(thread.id);
-  expect(codex?.docName).toBe('pricing/plans');
+  expect(codex?.docName).toBe('pricing/plans.md');
   expect(codex?.prompt).toBe(
     [
       'Sheila asked you in a comment on "plans" (https://cloud.example/acme/docs/~/pricing/plans.md):',
@@ -219,7 +219,7 @@ test('in a desktop window showing a Cloud brain, each agent a posted comment ask
       mimeType: 'text/markdown',
       name: 'plans',
       source: {
-        docName: 'pricing/plans',
+        docName: 'pricing/plans.md',
         selection: { kind: 'anchor', markdown: 'Ten dollars a month' },
       },
     },

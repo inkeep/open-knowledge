@@ -8,7 +8,6 @@ import {
 } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger, type PinoLogger } from '../logger.ts';
 import { AcpRegistry } from './registry.ts';
 import { AcpThreadManager, type AcpThreadManagerOptions } from './thread-manager.ts';
@@ -66,7 +65,6 @@ function makeManager(extra?: Partial<AcpThreadManagerOptions>): {
 
   const manager = new AcpThreadManager({
     attachmentSources: 'project',
-    docExtensions: localDocExtensions,
     contentDir: tmp(),
     localDir,
     testAgentsFile: join(localDir, 'acp-agents.json'),

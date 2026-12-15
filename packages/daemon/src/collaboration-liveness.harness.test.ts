@@ -27,8 +27,8 @@ afterEach(() => {
 });
 
 async function seedDoc(): Promise<string> {
-  const docName = `heartbeat-${crypto.randomUUID()}`;
-  writeFileSync(join(server.contentDir, `${docName}.md`), '# Quiet\n');
+  const docName = `heartbeat-${crypto.randomUUID()}.md`;
+  writeFileSync(join(server.contentDir, docName), '# Quiet\n');
   await awaitFileWatcherIndexed(server, docName);
   return docName;
 }
@@ -49,7 +49,7 @@ test('a quiet direct daemon binding stays on one real socket past two timeout wi
   const connection = await bindGuardedDoc({
     serverUrl: server.baseUrl,
     docName,
-    path: `${docName}.md`,
+    path: docName,
     liveness,
     transport: { fetch, WebSocketPolyfill: Socket },
   });
@@ -80,7 +80,7 @@ test('a fallback acknowledgement cannot clear a source write still awaiting its 
   const connection = await bindGuardedDoc({
     serverUrl: server.baseUrl,
     docName,
-    path: `${docName}.md`,
+    path: docName,
     liveness,
   });
   const provider = tracked.mock.calls[0]?.[0];
@@ -150,7 +150,7 @@ test('an unanswered fallback still reconnects a broken socket and sends later wr
   const connection = await bindGuardedDoc({
     serverUrl: server.baseUrl,
     docName,
-    path: `${docName}.md`,
+    path: docName,
     liveness,
     transport: { fetch, WebSocketPolyfill: Socket },
   });

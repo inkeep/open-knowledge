@@ -20,6 +20,7 @@ import {
   waitForGraphSimulationSettled,
   writeBrainSkillFile,
 } from './_helpers';
+import { testDocumentPath } from './_helpers/test-document-path.ts';
 
 type GraphHarness = {
   clickDoc: (docName: string) => boolean;
@@ -48,11 +49,15 @@ interface GraphFixtures {
   beta: string;
   gamma: string;
   zeta: string;
+  alphaPath: string;
+  betaPath: string;
+  gammaPath: string;
+  zetaPath: string;
 }
 
 async function seedGraphFixtures(api: ApiHelpers, baseURL: string): Promise<GraphFixtures> {
   const suffix = randomUUID().slice(0, 8);
-  const fixtures: GraphFixtures = {
+  const names = {
     suffix,
     alpha: `alpha-${suffix}`,
     beta: `beta-${suffix}`,
@@ -60,14 +65,22 @@ async function seedGraphFixtures(api: ApiHelpers, baseURL: string): Promise<Grap
     zeta: `zeta-${suffix}`,
   };
 
+  const fixtures: GraphFixtures = {
+    ...names,
+    alphaPath: testDocumentPath(names.alpha),
+    betaPath: testDocumentPath(names.beta),
+    gammaPath: testDocumentPath(names.gamma),
+    zetaPath: testDocumentPath(names.zeta),
+  };
+
   await api.seedDocs([
     {
-      name: fixtures.alpha,
+      name: fixtures.alphaPath,
       markdown: `# Alpha\n\n[[${fixtures.beta}#deep-link]]\n\n[Example Docs](https://example.com/docs)`,
     },
-    { name: fixtures.beta, markdown: '# Beta' },
-    { name: fixtures.gamma, markdown: '# Gamma' },
-    { name: fixtures.zeta, markdown: `# Zeta\n\n[[${fixtures.beta}]]` },
+    { name: fixtures.betaPath, markdown: '# Beta' },
+    { name: fixtures.gammaPath, markdown: '# Gamma' },
+    { name: fixtures.zetaPath, markdown: `# Zeta\n\n[[${fixtures.beta}]]` },
   ]);
 
   await expect
@@ -81,10 +94,10 @@ async function seedGraphFixtures(api: ApiHelpers, baseURL: string): Promise<Grap
         };
         const orphans = data.items?.map((entry) => entry.path) ?? [];
         return (
-          orphans.includes(`${fixtures.gamma}.md`) &&
-          !orphans.includes(`${fixtures.alpha}.md`) &&
-          !orphans.includes(`${fixtures.beta}.md`) &&
-          !orphans.includes(`${fixtures.zeta}.md`)
+          orphans.includes(fixtures.gammaPath) &&
+          !orphans.includes(fixtures.alphaPath) &&
+          !orphans.includes(fixtures.betaPath) &&
+          !orphans.includes(fixtures.zetaPath)
         );
       },
       { timeout: 10_000, intervals: [200, 500, 1000] },
@@ -101,13 +114,13 @@ async function seedGraphFixtures(api: ApiHelpers, baseURL: string): Promise<Grap
           items?: Array<{ kind: string; target: string; count: number }>;
         };
         const betaHub = data.items?.find(
-          (h) => h.kind === 'document' && h.target === `${fixtures.beta}.md`,
+          (h) => h.kind === 'document' && h.target === fixtures.betaPath,
         );
         return betaHub ? `${betaHub.target}:${betaHub.count}` : '';
       },
       { timeout: 10_000, intervals: [200, 500, 1000] },
     )
-    .toBe(`${fixtures.beta}.md:2`);
+    .toBe(`${fixtures.betaPath}:2`);
 
   return fixtures;
 }
@@ -363,18 +376,18 @@ test('fullscreen graph selects a document before explicitly opening it', async (
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha, fullscreen: true });
-  await waitForGraphNode(page, fixtures.alpha);
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.alphaPath);
+  await waitForGraphNode(page, fixtures.betaPath);
 
-  expect(await clickGraphDoc(page, fixtures.beta)).toBe(true);
+  expect(await clickGraphDoc(page, fixtures.betaPath)).toBe(true);
   await expect(page).toHaveURL(new RegExp(`#/${escapeRegExp(fixtures.alpha)}\\.md$`));
 
   const selectedDoc = page.getByLabel('Selected graph item', { exact: true });
   await expect(selectedDoc).toBeVisible();
   await expect(selectedDoc).toContainText('Beta');
   await expect(selectedDoc).toContainText(fixtures.beta);
-  expect(await getGraphNodeVisualState(page, fixtures.alpha)).toBe('active');
-  expect(await getGraphNodeVisualState(page, fixtures.beta)).toBe('selected');
+  expect(await getGraphNodeVisualState(page, fixtures.alphaPath)).toBe('active');
+  expect(await getGraphNodeVisualState(page, fixtures.betaPath)).toBe('selected');
 
   await selectedDoc.getByRole('button', { name: 'Open' }).click();
   await expect(getExpandedGraphIndicator(page)).toHaveCount(0);
@@ -388,15 +401,15 @@ test('fullscreen graph selecting the active document shows the already-open stat
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha, fullscreen: true });
-  await waitForGraphNode(page, fixtures.alpha);
+  await waitForGraphNode(page, fixtures.alphaPath);
 
-  expect(await clickGraphDoc(page, fixtures.alpha)).toBe(true);
+  expect(await clickGraphDoc(page, fixtures.alphaPath)).toBe(true);
 
   const selectedDoc = page.getByLabel('Selected graph item', { exact: true });
   await expect(selectedDoc).toBeVisible();
   await expect(selectedDoc).toContainText('Already open');
   await expect(selectedDoc).toContainText('Alpha');
-  expect(await getGraphNodeVisualState(page, fixtures.alpha)).toBe('active-selected');
+  expect(await getGraphNodeVisualState(page, fixtures.alphaPath)).toBe('active-selected');
 
   const returnToDocument = selectedDoc.getByRole('button', {
     name: 'Back to document view',
@@ -414,9 +427,9 @@ test('fullscreen graph selecting the active document shows the already-open stat
 test('fullscreen graph background click clears selection', async ({ page, api, baseURL }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha, fullscreen: true });
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
 
-  expect(await clickGraphDoc(page, fixtures.beta)).toBe(true);
+  expect(await clickGraphDoc(page, fixtures.betaPath)).toBe(true);
   const selectedDoc = page.getByLabel('Selected graph item', { exact: true });
   await expect(selectedDoc).toBeVisible();
 
@@ -431,12 +444,12 @@ test('graph canvas fills the available height in docked and fullscreen modes', a
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha });
-  await waitForGraphNode(page, fixtures.alpha);
+  await waitForGraphNode(page, fixtures.alphaPath);
   await expectGraphToFillAvailableHeight(page);
 
   await page.getByLabel('Expand graph').click();
   await expect(getExpandedGraphIndicator(page)).toBeVisible();
-  await waitForGraphNode(page, fixtures.alpha);
+  await waitForGraphNode(page, fixtures.alphaPath);
   await expectGraphToFillAvailableHeight(page);
 });
 
@@ -447,14 +460,14 @@ test('fullscreen graph edge clicks clear selection on the first try', async ({
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha, fullscreen: true });
-  await waitForGraphNode(page, fixtures.beta);
-  await waitForGraphNodeClickPoint(page, fixtures.beta);
-  await waitForGraphLinkClickPoint(page, fixtures.alpha, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
+  await waitForGraphNodeClickPoint(page, fixtures.betaPath);
+  await waitForGraphLinkClickPoint(page, fixtures.alphaPath, fixtures.betaPath);
   await waitForGraphSimulationSettled(page);
 
-  const betaPoint = await hoverGraphNodeWithTooltip(page, fixtures.beta, 'Beta');
+  const betaPoint = await hoverGraphNodeWithTooltip(page, fixtures.betaPath, 'Beta');
 
-  const linkPoint = await getGraphLinkClickPoint(page, fixtures.alpha, fixtures.beta);
+  const linkPoint = await getGraphLinkClickPoint(page, fixtures.alphaPath, fixtures.betaPath);
   expect(linkPoint).not.toBeNull();
   if (!linkPoint) {
     throw new Error('Expected an edge click point to be available');
@@ -485,11 +498,11 @@ test('fullscreen graph clicking the selected node toggles selection off', async 
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha, fullscreen: true });
-  await waitForGraphNode(page, fixtures.beta);
-  await waitForGraphNodeClickPoint(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
+  await waitForGraphNodeClickPoint(page, fixtures.betaPath);
   await waitForGraphSimulationSettled(page);
 
-  const betaPoint = await getGraphNodeClickPoint(page, fixtures.beta);
+  const betaPoint = await getGraphNodeClickPoint(page, fixtures.betaPath);
   expect(betaPoint).not.toBeNull();
   if (!betaPoint) {
     throw new Error('Expected beta click point to be available');
@@ -537,9 +550,9 @@ test('fullscreen graph external nodes use the same selection affordance', async 
 test('fullscreen graph selection clears when switching modes', async ({ page, api, baseURL }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha, fullscreen: true });
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
 
-  expect(await clickGraphDoc(page, fixtures.beta)).toBe(true);
+  expect(await clickGraphDoc(page, fixtures.betaPath)).toBe(true);
   const selectedDoc = page.getByLabel('Selected graph item', { exact: true });
   await expect(selectedDoc).toBeVisible();
 
@@ -547,7 +560,7 @@ test('fullscreen graph selection clears when switching modes', async ({ page, ap
   await expect(selectedDoc).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Explore', exact: true }).click();
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
   await expect(selectedDoc).toHaveCount(0);
 });
 
@@ -558,9 +571,9 @@ test('fullscreen graph selection clears after exiting fullscreen', async ({
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha, fullscreen: true });
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
 
-  expect(await clickGraphDoc(page, fixtures.beta)).toBe(true);
+  expect(await clickGraphDoc(page, fixtures.betaPath)).toBe(true);
   const selectedDoc = page.getByLabel('Selected graph item', { exact: true });
   await expect(selectedDoc).toBeVisible();
 
@@ -579,9 +592,9 @@ test('docked graph clicks still navigate immediately with anchor-preserving hash
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha });
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
   await waitForGraphSimulationSettled(page);
-  const point = await hoverGraphNodeWithTooltip(page, fixtures.beta, 'Beta');
+  const point = await hoverGraphNodeWithTooltip(page, fixtures.betaPath, 'Beta');
   await getGraphSurface(page).click({ position: point });
   await waitForGraphClickDispatch(page);
   await expect(page).toHaveURL(new RegExp(`#/${escapeRegExp(fixtures.beta)}\\.md#deep-link$`));
@@ -679,10 +692,10 @@ test('graph node tooltips show a markup document title as text', async ({
     .toBe(title);
 
   await openGraph(page, { docName: fixtures.alpha, fullscreen: true });
-  await waitForGraphNode(page, fixtures.zeta);
+  await waitForGraphNode(page, fixtures.zetaPath);
   await waitForGraphSimulationSettled(page);
 
-  await expectGraphNodeTooltipText(page, fixtures.zeta, title);
+  await expectGraphNodeTooltipText(page, fixtures.zetaPath, title);
 });
 
 test('graph external node tooltips show a markup URL as text', async ({
@@ -719,10 +732,12 @@ test('open graph refreshes document metadata without moving its nodes', async ({
 }) => {
   const alpha = 'graph-metadata-alpha';
   const beta = 'graph-metadata-beta';
+  const alphaPath = testDocumentPath(alpha);
+  const betaPath = testDocumentPath(beta);
   await api.seedDocs([
-    { name: alpha, markdown: '# Alpha\n\n[[graph-metadata-beta]]\n' },
+    { name: alphaPath, markdown: '# Alpha\n\n[[graph-metadata-beta]]\n' },
     {
-      name: beta,
+      name: betaPath,
       markdown:
         '---\ncluster: retrieval\ncategory: concept\ntags: [search, vectors]\n---\n\n# Beta\n',
     },
@@ -754,11 +769,11 @@ test('open graph refreshes document metadata without moving its nodes', async ({
     origin: workerServer.baseURL,
     validation: 'except-outputs',
   }).brains.documents;
-  const { id: betaId } = await documents.lookup({ brainId: LOCAL_BRAIN_ALIAS, path: `${beta}.md` });
+  const { id: betaId } = await documents.lookup({ brainId: LOCAL_BRAIN_ALIAS, path: betaPath });
   const properties = documents.content.frontmatter;
-  await waitForGraphNode(page, beta);
+  await waitForGraphNode(page, betaPath);
   await waitForGraphSimulationSettled(page);
-  expect(await getGraphNodeVisualState(page, beta)).toBe('default');
+  expect(await getGraphNodeVisualState(page, betaPath)).toBe('default');
   const canvas = getGraphSurface(page).locator('canvas:visible');
   const originalCanvas = await canvas.elementHandle();
 
@@ -766,10 +781,10 @@ test('open graph refreshes document metadata without moving its nodes', async ({
   const legend = page.getByText('Clusters', { exact: true }).locator('..');
   const inspectNode = async (expectedText: string) => {
     await expect(async () => {
-      await hoverGraphNode(page, beta);
+      await hoverGraphNode(page, betaPath);
       await expect(tooltip).toContainText(expectedText, { timeout: 1_000 });
     }).toPass({ timeout: 15_000 });
-    const point = await getGraphNodeClickPoint(page, beta);
+    const point = await getGraphNodeClickPoint(page, betaPath);
     if (!point) throw new Error('Expected the linked document on the graph canvas');
     const fill = await canvas.evaluate((element, point) => {
       if (!(element instanceof HTMLCanvasElement)) throw new Error('Expected a graph canvas');
@@ -788,7 +803,7 @@ test('open graph refreshes document metadata without moving its nodes', async ({
   };
 
   const before = await inspectNode('cluster: retrieval');
-  const activeNodePosition = await getGraphNodeClickPoint(page, alpha);
+  const activeNodePosition = await getGraphNodeClickPoint(page, alphaPath);
   expect(activeNodePosition).not.toBeNull();
   await expect(tooltip).toContainText('category: concept');
   await expect(tooltip).toContainText('tags: search, vectors');
@@ -834,7 +849,7 @@ test('open graph refreshes document metadata without moving its nodes', async ({
       else expect(actual.fill).toEqual(lastFill);
       lastFill = actual.fill;
       expect(actual.point).toEqual(before.point);
-      expect(await getGraphNodeClickPoint(page, alpha)).toEqual(activeNodePosition);
+      expect(await getGraphNodeClickPoint(page, alphaPath)).toEqual(activeNodePosition);
       expect(await originalCanvas.evaluate((element) => element.isConnected)).toBe(true);
     });
   }
@@ -900,10 +915,14 @@ for (const mode of ['docked', 'fullscreen', 'after-hubs', 'hidden-skills'] as co
         if (mode === 'after-hubs') {
           await page.getByRole('button', { name: 'Hubs', exact: true }).click();
         } else {
-          await waitForGraphNodeClickPoint(page, `.agents/skills/${skillName}/SKILL`);
+          await waitForGraphNodeClickPoint(page, `.agents/skills/${skillName}/SKILL.md`);
           await page.getByLabel('Hide skill nodes', { exact: true }).click();
           await waitForGraphSimulationSettled(page);
-          const sourcePoint = await hoverGraphNodeWithTooltip(page, source, 'Source');
+          const sourcePoint = await hoverGraphNodeWithTooltip(
+            page,
+            testDocumentPath(source),
+            'Source',
+          );
           const stopWatching = await watchGraphSimulation(page);
           await getGraphSurface(page).click({ position: sourcePoint });
           await expect(page.getByLabel('Selected graph item', { exact: true })).toBeVisible();
@@ -969,7 +988,7 @@ for (const mode of ['docked', 'fullscreen', 'after-hubs', 'hidden-skills'] as co
           '# Created reference',
         );
         await expect(selected.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
-        await waitForGraphNodeClickPoint(page, missing);
+        await waitForGraphNodeClickPoint(page, testDocumentPath(missing));
         await expect(page).toHaveURL(new RegExp(`#/${escapeRegExp(source)}\\.md$`));
         await test.step('Create and open a revealed skill reference', async () => {
           await page.getByLabel('Collapse graph', { exact: true }).click();
@@ -995,8 +1014,8 @@ for (const mode of ['docked', 'fullscreen', 'after-hubs', 'hidden-skills'] as co
         await page.reload();
         await openGraph(page, { docName: source, fullscreen: true });
         await expect(page.getByLabel('Show skill nodes', { exact: true })).toBeVisible();
-        await waitForGraphNodeClickPoint(page, source);
-        await expect.poll(() => getGraphNodeClickPoint(page, missing)).toBeNull();
+        await waitForGraphNodeClickPoint(page, testDocumentPath(source));
+        await expect.poll(() => getGraphNodeClickPoint(page, testDocumentPath(missing))).toBeNull();
         return;
       }
       await selected.getByRole('button', { name: 'Create page', exact: true }).click();
@@ -1294,7 +1313,7 @@ test('Enter on a page chosen from the keyboard of the docked graph goes to that 
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha });
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
 
   await tabIntoGraph(page);
   await expect(chosenGraphItem(page)).toHaveCount(1);
@@ -1317,12 +1336,12 @@ test('Tab alone brings the first item of the docked graph to the middle of the g
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.zeta });
-  await waitForGraphNode(page, fixtures.alpha);
+  await waitForGraphNode(page, fixtures.alphaPath);
   await waitForGraphSimulationSettled(page);
   const surface = getGraphSurface(page);
   const fromMiddle = async (docName: string) => {
     const box = await surface.boundingBox();
-    const point = await getGraphNodeClickPoint(page, docName);
+    const point = await getGraphNodeClickPoint(page, testDocumentPath(docName));
     if (box === null || point === null) return Number.POSITIVE_INFINITY;
     return Math.hypot(point.x - box.width / 2, point.y - box.height / 2);
   };
@@ -1365,7 +1384,7 @@ test('a pointer press on a docked graph that still loads ends the wait of Tab fo
   const surface = await tabIntoGraph(page);
   await surface.click({ position: { x: 5, y: 5 } });
   held.resolve();
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
   await settleFrames(page);
 
   await expect(surface).toBeFocused();
@@ -1381,7 +1400,7 @@ test('focus that a pointer press gives the docked graph chooses no item for the 
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha });
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
   const surface = getGraphSurface(page);
 
   await surface.click({ position: { x: 5, y: 5 } });
@@ -1397,9 +1416,9 @@ test('a middle click on another page of the docked graph leaves the open page wh
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha });
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
   await waitForGraphSimulationSettled(page);
-  const point = await hoverGraphNodeWithTooltip(page, fixtures.beta, 'Beta');
+  const point = await hoverGraphNodeWithTooltip(page, fixtures.betaPath, 'Beta');
 
   await getGraphSurface(page).click({ position: point, button: 'middle' });
   await waitForGraphClickDispatch(page);
@@ -1415,19 +1434,19 @@ test('in the expanded graph Tab selects the first item, the arrow keys select th
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha, fullscreen: true });
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
 
   await expect(page.getByLabel('Selected graph item', { exact: true })).toHaveCount(0);
-  expect(await getGraphNodeVisualState(page, fixtures.alpha)).toBe('active');
+  expect(await getGraphNodeVisualState(page, fixtures.alphaPath)).toBe('active');
   await tabIntoGraph(page, page.getByRole('button', { name: 'Explore', exact: true }));
   const selected = page.getByLabel('Selected graph item', { exact: true });
   await expect(chosenGraphItem(page)).toHaveText('Alpha');
   await expect(selected).toContainText(fixtures.alpha);
-  expect(await getGraphNodeVisualState(page, fixtures.alpha)).toBe('active-selected');
+  expect(await getGraphNodeVisualState(page, fixtures.alphaPath)).toBe('active-selected');
 
   await chooseGraphItem(page, 'Beta');
   await expect(selected).toContainText(fixtures.beta);
-  expect(await getGraphNodeVisualState(page, fixtures.beta)).toBe('selected');
+  expect(await getGraphNodeVisualState(page, fixtures.betaPath)).toBe('selected');
 
   await page.keyboard.press('Enter');
 
@@ -1442,8 +1461,8 @@ test('an item of the expanded graph whose card closes is no longer the item that
 }) => {
   const fixtures = await seedGraphFixtures(api, baseURL ?? '');
   await openGraph(page, { docName: fixtures.alpha, fullscreen: true });
-  await waitForGraphNode(page, fixtures.beta);
-  expect(await clickGraphDoc(page, fixtures.beta)).toBe(true);
+  await waitForGraphNode(page, fixtures.betaPath);
+  expect(await clickGraphDoc(page, fixtures.betaPath)).toBe(true);
   await getGraphSurface(page).focus();
   await expect(chosenGraphItem(page)).toHaveText('Beta');
 
@@ -1534,7 +1553,7 @@ test('a choice that waits for the items of a docked graph ends when an index reb
   first.resolve();
   await expect(page.getByText('Preparing graph')).toBeVisible();
   rebuilt = true;
-  await waitForGraphNode(page, fixtures.beta);
+  await waitForGraphNode(page, fixtures.betaPath);
   await settleFrames(page);
 
   await expect(page.getByRole('option')).toHaveCount(0);

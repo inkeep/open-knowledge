@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import * as Y from 'yjs';
 import type { BrainDb, BrainTransaction } from '../db/contract.ts';
@@ -100,7 +101,7 @@ interface SettledDiskAckRow {
 function settledDiskAck(row: SettledDiskAckRow) {
   return {
     docId: row.doc_id,
-    docName: row.rel_path.replace(/\.mdx?$/, ''),
+    path: storedDocumentPath(row.rel_path),
     stateVector: Y.encodeStateVectorFromUpdate(row.update_bytes),
   };
 }

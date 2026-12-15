@@ -21,49 +21,42 @@ const CREATIONS = [
     from: 'New file',
     typed: 'test.py',
     path: 'notes/test.py',
-    docName: 'notes/test.py',
     editor: 'text',
   },
   {
     from: 'New file',
     typed: 'flow.mmd',
     path: 'notes/flow.mmd',
-    docName: 'notes/flow.mmd',
     editor: 'mermaid',
   },
   {
     from: 'New file',
     typed: 'board.excalidraw',
     path: 'notes/board.excalidraw',
-    docName: 'notes/board.excalidraw',
     editor: 'excalidraw',
   },
   {
     from: 'New file',
     typed: 'Release v1.2',
     path: 'notes/Release v1.2.md',
-    docName: 'notes/Release v1.2',
     editor: 'markdown',
   },
   {
     from: 'New file',
     typed: 'v2.final',
     path: 'notes/v2.final.md',
-    docName: 'notes/v2.final',
     editor: 'markdown',
   },
   {
     from: 'a link',
     typed: 'helper.py',
     path: 'notes/helper.py',
-    docName: 'notes/helper.py',
     editor: 'text',
   },
   {
     from: 'a link',
     typed: 'Dr. Smith',
     path: 'notes/Dr. Smith.md',
-    docName: 'notes/Dr. Smith',
     editor: 'markdown',
   },
 ] as const;
@@ -74,9 +67,9 @@ function requestedPath(creation: (typeof CREATIONS)[number]): string {
     : createPagePathFromSeed({ initialDir: 'notes', suggestedName: creation.typed });
 }
 
-function pathOfName(probe: LocalHostProbe, name: string): string | undefined {
+function registeredPath(probe: LocalHostProbe, path: string): string | undefined {
   const registry = probe.server.localBrain.storage.docRegistry;
-  const id = registry.idForName(name);
+  const id = registry.idForPath(path);
   return id === undefined ? undefined : registry.pathForId(id);
 }
 
@@ -92,8 +85,8 @@ test.each(CREATIONS)(
       });
       const body = await response.text();
       expect(response.status, body).toBe(200);
-      expect(JSON.parse(body)).toMatchObject({ docName: creation.docName });
-      expect(pathOfName(probe, creation.docName)).toBe(creation.path);
+      expect(JSON.parse(body)).toMatchObject({ docName: creation.path });
+      expect(registeredPath(probe, creation.path)).toBe(creation.path);
 
       await probe.server.localBrain.files.reconcile();
       const folder = probe.server.localBrain.project.folder;
@@ -107,7 +100,7 @@ test.each(CREATIONS)(
         await expect(access(join(folder, `${creation.path}.md`))).rejects.toThrow();
       expect(await fileTreeOpening(probe.port, creation.path)).toEqual({
         kind: 'document',
-        docName: creation.docName,
+        docName: creation.path,
         editor: creation.editor,
       });
     });
@@ -115,11 +108,10 @@ test.each(CREATIONS)(
 );
 
 const INLINE_NAMINGS = [
-  { typed: 'test.py', path: 'notes/test.py', docName: 'notes/test.py', editor: 'text' },
+  { typed: 'test.py', path: 'notes/test.py', editor: 'text' },
   {
     typed: 'Release v1.2',
     path: 'notes/Release v1.2.md',
-    docName: 'notes/Release v1.2',
     editor: 'markdown',
   },
 ] as const;
@@ -144,7 +136,7 @@ test.each(INLINE_NAMINGS)(
       expect(named).toBe(naming.path);
 
       expect(await postJson(probe.port, '/api/create-page', { path: named })).toMatchObject({
-        docName: naming.docName,
+        docName: naming.path,
       });
 
       await probe.server.localBrain.files.reconcile();
@@ -155,10 +147,10 @@ test.each(INLINE_NAMINGS)(
           interval: 100,
         })
         .toBe('');
-      expect(pathOfName(probe, naming.docName)).toBe(naming.path);
+      expect(registeredPath(probe, naming.path)).toBe(naming.path);
       expect(await fileTreeOpening(probe.port, naming.path)).toEqual({
         kind: 'document',
-        docName: naming.docName,
+        docName: naming.path,
         editor: naming.editor,
       });
     });
@@ -187,6 +179,6 @@ test('undoing a sidebar new file named test.py on the local host removes test.py
         { timeout: 15_000, interval: 100 },
       )
       .toBe('absent');
-    expect(pathOfName(probe, 'notes/test.py')).toBeUndefined();
+    expect(registeredPath(probe, 'notes/test.py')).toBeUndefined();
   });
 });

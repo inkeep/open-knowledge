@@ -10,6 +10,7 @@ import {
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
@@ -22,20 +23,20 @@ import {
 import type { LocalFolderHost } from './local-folder.ts';
 import { writeDocumentAt } from './write-document.test-helper.ts';
 
-async function appendAsAgent(host: LocalFolderHost, docName: string, content: string) {
+async function appendAsAgent(host: LocalFolderHost, path: string, content: string) {
   const response = await writeDocumentAt(
     `${host.url}/v1/brains/local`,
-    `${docName}.md`,
+    path,
     { content, mode: 'append' },
     { create: false },
   );
   await response.body?.cancel();
 }
 
-async function answerAsAgent(host: LocalFolderHost, docName: string, content: string) {
+async function answerAsAgent(host: LocalFolderHost, path: string, content: string) {
   const response = await writeDocumentAt(
     `${host.url}/v1/brains/local`,
-    `${docName}.md`,
+    path,
     { content, mode: 'append' },
     { create: false },
   );
@@ -52,9 +53,9 @@ async function openConflicts(host: LocalFolderHost): Promise<string[]> {
   return rows.map(({ reason }) => reason);
 }
 
-async function documentContent(host: LocalFolderHost, docName: string): Promise<string> {
+async function documentContent(host: LocalFolderHost, path: string): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status).toBe(200);
@@ -106,12 +107,12 @@ test('a file put where a folder stood holds the folder while a page in it has an
   const { host, folder } = rig;
   const files = host.localBrain.files;
   await files.reconcile();
-  const inside = host.localBrain.storage.docRegistry.idForName('sub/inside');
+  const inside = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/inside.md'));
   if (inside === undefined) throw new Error('sub/inside.md was not taken in');
 
   heldSaves.add('sub/inside.md');
-  await appendAsAgent(host, 'sub/inside', 'Agent line.\n');
-  expect(await documentContent(host, 'sub/inside')).toContain('Agent line.');
+  await appendAsAgent(host, 'sub/inside.md', 'Agent line.\n');
+  expect(await documentContent(host, 'sub/inside.md')).toContain('Agent line.');
   expect(await readFile(join(folder, 'sub', 'inside.md'), 'utf8')).toBe('# Inside\n');
 
   rmSync(join(folder, 'sub'), { recursive: true });
@@ -123,14 +124,16 @@ test('a file put where a folder stood holds the folder while a page in it has an
   expect(held.projection.heldFolders).toEqual([
     { folderId: expect.any(String), relPath: 'sub', reason: 'folder-replaced' },
   ]);
-  expect(host.localBrain.storage.docRegistry.idForName('sub/inside')).toBe(inside);
-  expect(await documentContent(host, 'outside')).toBe('# Outside, changed on disk\n');
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/inside.md'))).toBe(
+    inside,
+  );
+  expect(await documentContent(host, 'outside.md')).toBe('# Outside, changed on disk\n');
   await expect(files.flushDocuments([inside])).rejects.toThrow(
     'Local document sub/inside.md is held',
   );
   await expect(files.withFilesSettled(async () => 'ran')).rejects.toThrow('replaced folders: sub');
 
-  const editor = await openEditor(host, 'typed');
+  const editor = await openEditor(host, 'typed.md');
   try {
     typeParagraph(editor, 'Typed in the app');
     await vi.waitFor(
@@ -148,8 +151,10 @@ test('a file put where a folder stood holds the folder while a page in it has an
   expect(released.projection.heldFolders).toBeUndefined();
   const saved = await readFile(join(folder, 'sub', 'inside.md'), 'utf8');
   expect(saved).toContain('Agent line.');
-  expect(saved).toBe(await documentContent(host, 'sub/inside'));
-  expect(host.localBrain.storage.docRegistry.idForName('sub/inside')).toBe(inside);
+  expect(saved).toBe(await documentContent(host, 'sub/inside.md'));
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/inside.md'))).toBe(
+    inside,
+  );
   expect(await files.withFilesSettled(async () => 'ran')).toBe('ran');
 });
 
@@ -171,12 +176,12 @@ async function bootWithEditWaitingWhereFolderBecameFile() {
   const { host, folder } = rig;
   const files = host.localBrain.files;
   await files.reconcile();
-  const inside = host.localBrain.storage.docRegistry.idForName('sub/inside');
+  const inside = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/inside.md'));
   if (inside === undefined) throw new Error('sub/inside.md was not taken in');
 
   heldSaves.add('sub/inside.md');
-  await appendAsAgent(host, 'sub/inside', 'Agent line.\n');
-  expect(await documentContent(host, 'sub/inside')).toContain('Agent line.');
+  await appendAsAgent(host, 'sub/inside.md', 'Agent line.\n');
+  expect(await documentContent(host, 'sub/inside.md')).toContain('Agent line.');
   rmSync(join(folder, 'sub'), { recursive: true });
   writeFileSync(join(folder, 'sub'), 'plain file\n');
   heldSaves.clear();
@@ -188,7 +193,7 @@ async function bootWithEditWaitingWhereFolderBecameFile() {
 test('a second agent edit to a page whose folder became a file waits with the first, and once the file goes the page is saved once with both', async () => {
   const { host, folder, files } = await bootWithEditWaitingWhereFolderBecameFile();
 
-  await appendAsAgent(host, 'sub/inside', 'Second line.\n');
+  await appendAsAgent(host, 'sub/inside.md', 'Second line.\n');
   await files.reconcile();
   expect(fileText(join(folder, 'sub'))).toBe('plain file\n');
 
@@ -201,7 +206,7 @@ test('a second agent edit to a page whose folder became a file waits with the fi
   expect({
     saved,
     settled: await files.withFilesSettled(async () => 'ran'),
-  }).toEqual({ saved: await documentContent(host, 'sub/inside'), settled: 'ran' });
+  }).toEqual({ saved: await documentContent(host, 'sub/inside.md'), settled: 'ran' });
 });
 
 test('a page whose folder became a file while an agent edit waits to save, deleted in the app, stays deleted, leaves the file alone, and is not written once the file goes', async () => {
@@ -211,7 +216,7 @@ test('a page whose folder became a file while an agent edit waits to save, delet
   for (let pass = 0; pass < 2; pass += 1) await files.reconcile();
 
   expect({
-    page: host.localBrain.storage.docRegistry.idForName('sub/inside'),
+    page: host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/inside.md')),
     sub: fileText(join(folder, 'sub')),
   }).toEqual({ page: undefined, sub: 'plain file\n' });
 
@@ -219,7 +224,7 @@ test('a page whose folder became a file while an agent edit waits to save, delet
   for (let pass = 0; pass < 2; pass += 1) await files.reconcile();
 
   expect({
-    page: host.localBrain.storage.docRegistry.idForName('sub/inside'),
+    page: host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/inside.md')),
     inside: fileText(join(folder, 'sub', 'inside.md')),
     settled: await files.withFilesSettled(async () => 'ran'),
   }).toEqual({ page: undefined, inside: 'absent', settled: 'ran' });
@@ -235,10 +240,10 @@ test('a page whose folder became a file while an agent edit waits to save, renam
   expect(landed).toContain('Agent line.');
   expect({
     landed,
-    page: host.localBrain.storage.docRegistry.idForName('free'),
+    page: host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('free.md')),
     sub: fileText(join(folder, 'sub')),
   }).toEqual({
-    landed: await documentContent(host, 'free'),
+    landed: await documentContent(host, 'free.md'),
     page: inside,
     sub: 'plain file\n',
   });
@@ -250,7 +255,7 @@ test('a page whose folder became a file while an agent edit waits to save, renam
     landed: fileText(join(folder, 'free.md')),
     files: filesIn(folder),
     sub: filesIn(join(folder, 'sub')),
-    oldPage: host.localBrain.storage.docRegistry.idForName('sub/inside'),
+    oldPage: host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/inside.md')),
     settled: await files.withFilesSettled(async () => 'ran'),
   }).toEqual({
     landed,
@@ -279,13 +284,15 @@ test('a file put where a renamed folder stood, before the rename reached disk, h
   const { host, folder } = rig;
   const files = host.localBrain.files;
   await files.reconcile();
-  const inside = host.localBrain.storage.docRegistry.idForName('sub/inside');
+  const inside = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/inside.md'));
   if (inside === undefined) throw new Error('sub/inside.md was not taken in');
 
   holdingRename = true;
   const moved = await fileActions(host).move({ kind: 'folder', fromPath: 'sub', toPath: 'sub2' });
   expect(moved.status, JSON.stringify(moved.body)).toBe(200);
-  expect(host.localBrain.storage.docRegistry.idForName('sub2/inside')).toBe(inside);
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub2/inside.md'))).toBe(
+    inside,
+  );
   expect(await readFile(join(folder, 'sub', 'inside.md'), 'utf8')).toBe('# Inside\n');
 
   rmSync(join(folder, 'sub'), { recursive: true });
@@ -299,12 +306,12 @@ test('a file put where a renamed folder stood, before the rename reached disk, h
     { folderId, relPath: 'sub', reason: 'folder-replaced' },
     { folderId, relPath: 'sub2', reason: 'folder-replaced' },
   ]);
-  expect(await documentContent(host, 'outside')).toBe('# Outside, changed on disk\n');
+  expect(await documentContent(host, 'outside.md')).toBe('# Outside, changed on disk\n');
   await expect(files.withFilesSettled(async () => 'ran')).rejects.toThrow(
     'replaced folders: sub, sub2',
   );
 
-  const editor = await openEditor(host, 'typed');
+  const editor = await openEditor(host, 'typed.md');
   try {
     typeParagraph(editor, 'Typed in the app');
     await vi.waitFor(
@@ -317,7 +324,9 @@ test('a file put where a renamed folder stood, before the rename reached disk, h
   }
   expect(readFileSync(join(folder, 'sub'), 'utf8')).toBe('plain file\n');
   expect(existsSync(join(folder, 'sub2'))).toBe(false);
-  expect(host.localBrain.storage.docRegistry.idForName('sub2/inside')).toBe(inside);
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub2/inside.md'))).toBe(
+    inside,
+  );
 });
 
 const QUIET = '# Quiet\n';
@@ -346,16 +355,16 @@ async function bootWithWaitingFolderRename(extraFiles: Readonly<Record<string, s
   const { host, folder } = rig;
   const files = host.localBrain.files;
   await files.reconcile();
-  const inside = host.localBrain.storage.docRegistry.idForName('sub/inside');
+  const inside = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/inside.md'));
   if (inside === undefined) throw new Error('sub/inside.md was not taken in');
-  const quiet = host.localBrain.storage.docRegistry.idForName('sub/quiet');
+  const quiet = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/quiet.md'));
   if (quiet === undefined) throw new Error('sub/quiet.md was not taken in');
 
   holdingRename = true;
   const moved = await fileActions(host).move({ kind: 'folder', fromPath: 'sub', toPath: 'sub2' });
   expect(moved.status, JSON.stringify(moved.body)).toBe(200);
-  await appendAsAgent(host, 'sub2/inside', 'Agent line.\n');
-  expect(await documentContent(host, 'sub2/inside')).toContain('Agent line.');
+  await appendAsAgent(host, 'sub2/inside.md', 'Agent line.\n');
+  expect(await documentContent(host, 'sub2/inside.md')).toContain('Agent line.');
   expect(await readFile(join(folder, 'sub', 'inside.md'), 'utf8')).toBe('# Inside\n');
   return {
     host,
@@ -369,7 +378,7 @@ async function bootWithWaitingFolderRename(extraFiles: Readonly<Record<string, s
 }
 
 async function expectTypedEditOnDisk(host: LocalFolderHost, folder: string): Promise<void> {
-  const editor = await openEditor(host, 'typed');
+  const editor = await openEditor(host, 'typed.md');
   try {
     typeParagraph(editor, 'Typed in the app');
     await vi.waitFor(
@@ -395,12 +404,18 @@ async function expectFolderAtNewPath(
   expect(landed.projection.heldFolders).toBeUndefined();
   const saved = await readFile(join(folder, 'sub2', 'inside.md'), 'utf8');
   expect(saved).toContain('Agent line.');
-  expect(saved).toBe(await documentContent(host, 'sub2/inside'));
+  expect(saved).toBe(await documentContent(host, 'sub2/inside.md'));
   expect(existsSync(join(folder, 'sub'))).toBe(false);
-  expect(host.localBrain.storage.docRegistry.idForName('sub2/inside')).toBe(inside);
-  expect(host.localBrain.storage.docRegistry.idForName('sub/inside')).toBeUndefined();
-  expect(host.localBrain.storage.docRegistry.idForName('sub2/quiet')).toBe(quiet);
-  expect(await documentContent(host, 'sub2/quiet')).toBe(QUIET);
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub2/inside.md'))).toBe(
+    inside,
+  );
+  expect(
+    host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub/inside.md')),
+  ).toBeUndefined();
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub2/quiet.md'))).toBe(
+    quiet,
+  );
+  expect(await documentContent(host, 'sub2/quiet.md')).toBe(QUIET);
   expect(await readFile(join(folder, 'sub2', 'quiet.md'), 'utf8')).toBe(QUIET);
   expect(await files.withFilesSettled(async () => 'ran')).toBe('ran');
 }
@@ -418,7 +433,7 @@ test('a renamed folder whose old directory is deleted and then replaced by an em
   const { host, folder, pages, releaseRename } = await bootWithWaitingFolderRename({
     'sub/other.md': '# Other\n',
   });
-  const other = host.localBrain.storage.docRegistry.idForName('sub2/other');
+  const other = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub2/other.md'));
   if (other === undefined) throw new Error('sub/other.md was not taken in');
 
   rmSync(join(folder, 'sub'), { recursive: true });
@@ -426,8 +441,10 @@ test('a renamed folder whose old directory is deleted and then replaced by an em
   releaseRename();
 
   await expectFolderAtNewPath(host, folder, pages);
-  expect(host.localBrain.storage.docRegistry.idForName('sub2/other')).toBe(other);
-  expect(await documentContent(host, 'sub2/other')).toBe('# Other\n');
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('sub2/other.md'))).toBe(
+    other,
+  );
+  expect(await documentContent(host, 'sub2/other.md')).toBe('# Other\n');
   expect(readFileSync(join(folder, 'sub2', 'other.md'), 'utf8')).toBe('# Other\n');
 });
 
@@ -479,7 +496,7 @@ test('a renamed folder whose old directory is gone is published into a directory
 
   await expectFolderAtNewPath(host, folder, pages);
   expect(readFileSync(join(folder, 'sub2', 'other.md'), 'utf8')).toBe('# Other\n');
-  expect(await documentContent(host, 'sub2/other')).toBe('# Other\n');
+  expect(await documentContent(host, 'sub2/other.md')).toBe('# Other\n');
 });
 
 test('a file with its own text at the new path of a renamed page holds that page until the file is removed, and the folder then lands there', async () => {
@@ -496,7 +513,7 @@ test('a file with its own text at the new path of a renamed page holds that page
   await expect(files.withFilesSettled(async () => 'ran')).rejects.toThrow(
     'conflicting docs: sub2/inside.md',
   );
-  expect(await answerAsAgent(host, 'sub2/inside', 'Held line.\n')).toEqual({
+  expect(await answerAsAgent(host, 'sub2/inside.md', 'Held line.\n')).toEqual({
     outcome: 'refused',
     saved: false,
     nextStep: 'none',

@@ -44,10 +44,11 @@ for (const boundary of boundaries) {
   test(`recovery completes a published move after ${boundary}`, async () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-restart-folder-')));
     const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-restart-state-')));
-    const docName = `absence-restart-${crypto.randomUUID()}`;
-    const relPath = `${docName}.md`;
-    const movedName = `${docName}-moved`;
-    const movedRelPath = `${movedName}.md`;
+    const stem = `absence-restart-${crypto.randomUUID()}`;
+    const docName = `${stem}.md`;
+    const relPath = docName;
+    const movedName = `${stem}-moved.md`;
+    const movedRelPath = movedName;
     const target = join(folder, relPath);
     const movedPath = join(folder, movedRelPath);
     const key = { workspaceId: docName, docId: docName };
@@ -175,7 +176,7 @@ for (const boundary of boundaries) {
         workspaceId: docName,
         serverUrl: server.baseUrl,
         changeDriven: false,
-        docFilter: (name) => name.startsWith(docName),
+        docFilter: (name) => name.startsWith(stem),
         logger: createDaemonLogger('absence-restart-test', { level: 'silent' }),
         failureInjector: (site) => {
           return blocked && site === 'batch-op' ? interruption : null;
@@ -209,7 +210,7 @@ for (const boundary of boundaries) {
     expect.soft(current.hasPublicationAbsence(key)).toBe(false);
     expect.soft(await coordinator.conflictContent(docName)).toBeNull();
     expect.soft(await readServerText(server.baseUrl, movedRelPath)).toBe(incoming);
-    expect.soft(await readServerText(server.baseUrl, `${docName}.md`)).toBeNull();
+    expect.soft(await readServerText(server.baseUrl, docName)).toBeNull();
     expect.soft(coordinator.stuckDocs()).toEqual([]);
     closeStore(current);
   });

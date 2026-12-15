@@ -41,7 +41,7 @@ function countBlankLineNodes(fragment: Y.XmlFragment): number {
 
 describe('interior blank runs on the CRDT path', () => {
   test('a blank run written by one peer reaches the other as blank lines, byte for byte', async () => {
-    const docName = `blank-run-peers-${crypto.randomUUID()}`;
+    const docName = `blank-run-peers-${crypto.randomUUID()}.md`;
     const raw = 'First block.\n\n\n\n\nSecond block.\n';
     const clients = await createTestClients(server.port, {
       count: 2,
@@ -64,7 +64,7 @@ describe('interior blank runs on the CRDT path', () => {
   });
 
   test('a WYSIWYG edit beside a blank run converges on both peers without disturbing it', async () => {
-    const docName = `blank-run-edit-${crypto.randomUUID()}`;
+    const docName = `blank-run-edit-${crypto.randomUUID()}.md`;
     const raw = 'Alpha.\n\n\n\nOmega.\n';
     const clients = await createTestClients(server.port, {
       count: 2,
@@ -101,7 +101,7 @@ describe('interior blank runs on the CRDT path', () => {
   });
 
   test('blank lines created in the WYSIWYG reach the source bytes', async () => {
-    const docName = `blank-run-authored-${crypto.randomUUID()}`;
+    const docName = `blank-run-authored-${crypto.randomUUID()}.md`;
     const raw = 'Above.\n\nBelow.\n';
     const clients = await createTestClients(server.port, {
       count: 2,
@@ -132,7 +132,7 @@ describe('interior blank runs on the CRDT path', () => {
   });
 
   test('a trailing blank run in the file does not hide a new interior one', async () => {
-    const docName = `blank-run-edge-${crypto.randomUUID()}`;
+    const docName = `blank-run-edge-${crypto.randomUUID()}.md`;
     const raw = 'Above.\n\nBelow.\n\n\n';
     const clients = await createTestClients(server.port, {
       count: 2,
@@ -169,9 +169,9 @@ describe('interior blank runs on the CRDT path', () => {
   });
 
   test('a document already on disk gains its blank lines on first open, with no migration step', async () => {
-    const docName = `blank-run-disk-${crypto.randomUUID()}`;
+    const docName = `blank-run-disk-${crypto.randomUUID()}.md`;
     const raw = 'On disk before the upgrade.\n\n\n\n\n\nStill here.\n';
-    writeFileSync(join(server.contentDir, `${docName}.md`), raw, 'utf8');
+    writeFileSync(join(server.contentDir, docName), raw, 'utf8');
 
     const clients = await createTestClients(server.port, {
       count: 1,

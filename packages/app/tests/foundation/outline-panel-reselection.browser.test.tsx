@@ -10,7 +10,7 @@ import { documentItem, filePage } from '@/test-utils/file-items.test-helper';
 import { stubApiRoutes } from './api-routes.test-helper';
 import { renderWithI18n } from './render-with-i18n.test-helper';
 
-type DocName = 'alpha' | 'beta';
+type TestDocumentPath = 'alpha.md' | 'beta.md';
 
 const FIRST_RENDER_TIMEOUT_MS = 5_000;
 
@@ -21,8 +21,8 @@ const FRESH_HEADINGS: HeadingEntry[] = [
 
 type FakeProvider = { document: Y.Doc; isSynced: true; on: () => void; off: () => void };
 
-let providers: Record<DocName, FakeProvider>;
-let selection: { activeDocName: DocName; activeProvider: FakeProvider };
+let providers: Record<TestDocumentPath, FakeProvider>;
+let selection: { activeDocName: TestDocumentPath; activeProvider: FakeProvider };
 
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => selection,
@@ -33,10 +33,10 @@ function syncedProvider(): FakeProvider {
   return { document: new Y.Doc(), isSynced: true, on: () => {}, off: () => {} };
 }
 
-function outlineTree(docName: DocName) {
+function outlineTree(path: TestDocumentPath) {
   return (
     <PageListProvider>
-      <OutlinePanel docName={docName} isSourceMode={false} />
+      <OutlinePanel docName={path} isSourceMode={false} />
     </PageListProvider>
   );
 }
@@ -55,13 +55,13 @@ function outlineResult(view: RenderResult) {
   };
 }
 
-function selectDocument(view: RenderResult, docName: DocName): void {
-  selection = { activeDocName: docName, activeProvider: providers[docName] };
-  view.rerender(outlineTree(docName));
+function selectDocument(view: RenderResult, path: TestDocumentPath): void {
+  selection = { activeDocName: path, activeProvider: providers[path] };
+  view.rerender(outlineTree(path));
 }
 
 async function replaceHeadings(headings: HeadingEntry[]): Promise<void> {
-  const doc = providers.alpha.document;
+  const doc = providers['alpha.md'].document;
   const source = doc.getText('source');
   await act(async () => {
     doc.transact(() => {
@@ -76,7 +76,7 @@ async function replaceHeadings(headings: HeadingEntry[]): Promise<void> {
 }
 
 async function renderThenSelectOtherDocument(): Promise<RenderResult> {
-  const view = renderWithI18n(outlineTree('alpha'));
+  const view = renderWithI18n(outlineTree('alpha.md'));
   await expect
     .poll(() => outlineResult(view), { timeout: FIRST_RENDER_TIMEOUT_MS })
     .toEqual({
@@ -84,7 +84,7 @@ async function renderThenSelectOtherDocument(): Promise<RenderResult> {
       count: '3',
       empty: false,
     });
-  selectDocument(view, 'beta');
+  selectDocument(view, 'beta.md');
   await expect
     .poll(() => outlineResult(view))
     .toEqual({
@@ -98,18 +98,18 @@ async function renderThenSelectOtherDocument(): Promise<RenderResult> {
 describe('OutlinePanel document freshness', () => {
   beforeEach(() => {
     __resetPageListCacheForTests();
-    providers = { alpha: syncedProvider(), beta: syncedProvider() };
-    providers.alpha.document
+    providers = { 'alpha.md': syncedProvider(), 'beta.md': syncedProvider() };
+    providers['alpha.md'].document
       .getText('source')
       .insert(0, '# Alpha launch\n\n## Beta section\n\n### Gamma detail');
-    providers.beta.document.getText('source').insert(0, '# Other document');
-    selection = { activeDocName: 'alpha', activeProvider: providers.alpha };
+    providers['beta.md'].document.getText('source').insert(0, '# Other document');
+    selection = { activeDocName: 'alpha.md', activeProvider: providers['alpha.md'] };
     stubApiRoutes({
       '/v1/brains/local/files': () =>
         Response.json(
           filePage(
-            ['alpha', 'beta'].map((docName) =>
-              documentItem(`${docName}.md`, {
+            ['alpha.md', 'beta.md'].map((path) =>
+              documentItem(path, {
                 size: 1,
                 updatedAt: '2026-10-11T00:00:00.000Z',
               }),
@@ -122,15 +122,15 @@ describe('OutlinePanel document freshness', () => {
   afterEach(() => {
     cleanup();
     queryClient.clear();
-    providers.alpha.document.destroy();
-    providers.beta.document.destroy();
+    providers['alpha.md'].document.destroy();
+    providers['beta.md'].document.destroy();
     vi.unstubAllGlobals();
   });
 
   test('refreshes headings and count after an inactive document is selected again', async () => {
     const view = await renderThenSelectOtherDocument();
     await replaceHeadings(FRESH_HEADINGS);
-    selectDocument(view, 'alpha');
+    selectDocument(view, 'alpha.md');
 
     await expect
       .poll(() => outlineResult(view))
@@ -144,7 +144,7 @@ describe('OutlinePanel document freshness', () => {
   test('shows the empty state after all headings are removed from an inactive document', async () => {
     const view = await renderThenSelectOtherDocument();
     await replaceHeadings([]);
-    selectDocument(view, 'alpha');
+    selectDocument(view, 'alpha.md');
 
     await expect
       .poll(() => outlineResult(view))
@@ -156,7 +156,7 @@ describe('OutlinePanel document freshness', () => {
   });
 
   test('refreshes headings and count when the active document is edited', async () => {
-    const view = renderWithI18n(outlineTree('alpha'));
+    const view = renderWithI18n(outlineTree('alpha.md'));
     await expect
       .poll(() => outlineResult(view))
       .toEqual({
@@ -176,7 +176,7 @@ describe('OutlinePanel document freshness', () => {
   });
 
   test('refreshes headings when the outline is reopened for the same document', async () => {
-    const view = renderWithI18n(outlineTree('alpha'));
+    const view = renderWithI18n(outlineTree('alpha.md'));
     await expect
       .poll(() => outlineResult(view))
       .toEqual({
@@ -186,7 +186,7 @@ describe('OutlinePanel document freshness', () => {
       });
     view.unmount();
     await replaceHeadings(FRESH_HEADINGS);
-    const reopenedView = renderWithI18n(outlineTree('alpha'));
+    const reopenedView = renderWithI18n(outlineTree('alpha.md'));
 
     await expect
       .poll(() => outlineResult(reopenedView))

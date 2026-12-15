@@ -36,7 +36,7 @@ const folderListings = serveFolderListings(async (dir, signal) => {
   const override = listingByKey.get(key);
   if (override) return (await override(signal)).entries;
   if (key === ROOT_KEY) return (await rootListing(signal)).entries;
-  return [docEntry('notes/a')];
+  return [docEntry('notes/a.md')];
 });
 
 function recursiveListings() {
@@ -50,10 +50,10 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function docEntry(docName: string) {
+function docEntry(path: string) {
   return {
     kind: 'document',
-    docName,
+    docName: path,
     docExt: '.md',
     size: 1,
     modified: '2026-06-12T00:00:00.000Z',
@@ -241,7 +241,7 @@ vi.mock('@/components/PageListContext', async (importOriginal) => {
     usePageList: () =>
       listedPages ??
       pageListDouble({
-        pages: new Set(['LICENSE', 'README']),
+        pages: new Set(['LICENSE', 'README.md']),
         pageExtensions: new Map([['LICENSE', '']]),
         addPage: vi.fn(() => {}),
       }),
@@ -414,7 +414,7 @@ describe('FileTree showAll lazy root seed', () => {
 
   test('Show All ON seeds the tree from one depth-1 root fetch, never the recursive walk (QA-001)', async () => {
     rootListing = () =>
-      listingOf([folderEntry('team', true), folderEntry('empty', false), docEntry('README')]);
+      listingOf([folderEntry('team', true), folderEntry('empty', false), docEntry('README.md')]);
     renderWithQueryClient(treeWithI18n());
 
     await screen.findByTestId('fake-pierre-tree');
@@ -427,7 +427,7 @@ describe('FileTree showAll lazy root seed', () => {
 
   test('Show hidden files alone gates dot-segment entries in the disk-walk listing', async () => {
     const { Wrapper, reader, endpoint } = filesSettingsFixture();
-    rootListing = () => listingOf([docEntry('README'), docEntry('.secret-note')]);
+    rootListing = () => listingOf([docEntry('README.md'), docEntry('.secret-note.md')]);
     render(<Wrapper>{treeWithI18n()}</Wrapper>);
 
     await screen.findByTestId('fake-pierre-tree');
@@ -445,7 +445,7 @@ describe('FileTree showAll lazy root seed', () => {
 
   test('seeded folders are directory items for both hasChildren values; documents are files', async () => {
     rootListing = () =>
-      listingOf([folderEntry('team', true), folderEntry('empty', false), docEntry('README')]);
+      listingOf([folderEntry('team', true), folderEntry('empty', false), docEntry('README.md')]);
     renderWithQueryClient(treeWithI18n());
 
     await screen.findByTestId('fake-pierre-tree');
@@ -463,7 +463,7 @@ describe('FileTree showAll lazy root seed', () => {
         ['plan.mdx', ''],
       ]),
     });
-    rootListing = () => listingOf([docEntry('plan')]);
+    rootListing = () => listingOf([docEntry('plan.md')]);
     const view = renderWithQueryClient(treeWithI18n());
     await waitFor(() => expect(model.items.has('plan.md')).toBe(true));
     view.rerender(treeWithI18n());
@@ -550,7 +550,7 @@ describe('FileTree showAll lazy root seed', () => {
   });
 
   test('first click from one document row to README opens README', async () => {
-    rootListing = () => listingOf([docEntry('foo'), docEntry('README')]);
+    rootListing = () => listingOf([docEntry('foo.md'), docEntry('README.md')]);
     const view = renderWithQueryClient(treeWithI18n());
 
     await waitFor(() => expect(model.items.has('README.md')).toBe(true));
@@ -563,8 +563,8 @@ describe('FileTree showAll lazy root seed', () => {
       expect(openTargetMock).toHaveBeenCalledWith(
         {
           kind: 'doc',
-          target: 'README',
-          docName: 'README',
+          target: 'README.md',
+          docName: 'README.md',
         },
         {
           itemId: fixtureId('document', 'README.md'),
@@ -577,7 +577,7 @@ describe('FileTree showAll lazy root seed', () => {
   });
 
   test('with preview tabs disabled, a document click appends a tab', async () => {
-    rootListing = () => listingOf([docEntry('foo'), docEntry('README')]);
+    rootListing = () => listingOf([docEntry('foo.md'), docEntry('README.md')]);
     const settings = { 'editor.previewTabs': false };
     const tree = () => (
       <PersonalSettingsTestProvider settings={settings}>
@@ -595,8 +595,8 @@ describe('FileTree showAll lazy root seed', () => {
       expect(openTargetMock).toHaveBeenCalledWith(
         {
           kind: 'doc',
-          target: 'README',
-          docName: 'README',
+          target: 'README.md',
+          docName: 'README.md',
         },
         {
           itemId: fixtureId('document', 'README.md'),
@@ -610,7 +610,7 @@ describe('FileTree showAll lazy root seed', () => {
 
   test('first click from a document row to a folder opens the folder', async () => {
     rootListing = () =>
-      listingOf([docEntry('foo'), folderEntry('docs', true), docEntry('docs/nested')]);
+      listingOf([docEntry('foo.md'), folderEntry('docs', true), docEntry('docs/nested.md')]);
     const view = renderWithQueryClient(treeWithI18n());
 
     await waitFor(() => expect(model.items.has('docs/')).toBe(true));
@@ -635,7 +635,7 @@ describe('FileTree showAll lazy root seed', () => {
   });
 
   test('an expanded folder collapses on one click even when a child row holds the selection', async () => {
-    rootListing = () => listingOf([folderEntry('docs', true), docEntry('docs/nested')]);
+    rootListing = () => listingOf([folderEntry('docs', true), docEntry('docs/nested.md')]);
     const view = renderWithQueryClient(treeWithI18n());
 
     await waitFor(() => expect(model.items.has('docs/')).toBe(true));
@@ -664,7 +664,7 @@ describe('FileTree showAll lazy folder expansion', () => {
 
   beforeEach(() => {
     rootListing = () =>
-      listingOf([folderEntry('team', true), folderEntry('empty', false), docEntry('README')]);
+      listingOf([folderEntry('team', true), folderEntry('empty', false), docEntry('README.md')]);
     listingByKey = new Map();
     listingRequests.length = 0;
     model.items.clear();
@@ -688,7 +688,7 @@ describe('FileTree showAll lazy folder expansion', () => {
 
   test('expanding an unloaded folder fetches one level and splices the children in (QA-004)', async () => {
     listingByKey.set(folderKey('team'), () =>
-      listingOf([folderEntry('team/sub', true), docEntry('team/notes')]),
+      listingOf([folderEntry('team/sub', true), docEntry('team/notes.md')]),
     );
     await renderSeededTree();
 
@@ -708,7 +708,7 @@ describe('FileTree showAll lazy folder expansion', () => {
   });
 
   test('collapse and re-expand serves the already-loaded children without refetching (QA-005)', async () => {
-    listingByKey.set(folderKey('team'), () => listingOf([docEntry('team/notes')]));
+    listingByKey.set(folderKey('team'), () => listingOf([docEntry('team/notes.md')]));
     await renderSeededTree();
 
     model.getItem('team/')?.expand();
@@ -728,7 +728,7 @@ describe('FileTree showAll lazy folder expansion', () => {
       folderKey('team'),
       () =>
         new Promise<BrainListing>((resolve) => {
-          releaseChildren = () => resolve(listingOf([docEntry('team/notes')]));
+          releaseChildren = () => resolve(listingOf([docEntry('team/notes.md')]));
         }),
     );
     await renderSeededTree();
@@ -746,7 +746,7 @@ describe('FileTree showAll lazy folder expansion', () => {
 
   test('nested expansion lazily loads three levels, one fetch per folder', async () => {
     listingByKey.set(folderKey('team'), () => listingOf([folderEntry('team/sub', true)]));
-    listingByKey.set(folderKey('team/sub'), () => listingOf([docEntry('team/sub/deep')]));
+    listingByKey.set(folderKey('team/sub'), () => listingOf([docEntry('team/sub/deep.md')]));
     await renderSeededTree();
 
     model.getItem('team/')?.expand();
@@ -769,10 +769,10 @@ describe('FileTree showAll lazy folder expansion', () => {
       teamRequestCount += 1;
       if (teamRequestCount === 1) {
         return new Promise<BrainListing>((resolve) => {
-          releaseStaleChildren = () => resolve(listingOf([docEntry('team/stale')]));
+          releaseStaleChildren = () => resolve(listingOf([docEntry('team/stale.md')]));
         });
       }
-      return listingOf([docEntry('team/fresh')]);
+      return listingOf([docEntry('team/fresh.md')]);
     });
     await renderSeededTree();
 
@@ -813,7 +813,7 @@ describe('FileTree showAll lazy folder expansion', () => {
     listingByKey.set(folderKey('team'), () => {
       teamRequestCount += 1;
       if (teamRequestCount === 1) throw listingRefused('Folder walk failed', 500);
-      return listingOf([docEntry('team/notes')]);
+      return listingOf([docEntry('team/notes.md')]);
     });
     await renderSeededTree();
 
@@ -836,7 +836,7 @@ describe('FileTree showAll lazy folder expansion', () => {
     listingByKey.set(folderKey('team'), () => {
       teamRequestCount += 1;
       if (teamRequestCount === 1) throw listingUnreachable();
-      return listingOf([docEntry('team/notes')]);
+      return listingOf([docEntry('team/notes.md')]);
     });
     await renderSeededTree();
 
@@ -860,7 +860,7 @@ describe('FileTree showAll scoped refresh', () => {
 
   beforeEach(() => {
     rootListing = () =>
-      listingOf([folderEntry('team', true), folderEntry('empty', false), docEntry('README')]);
+      listingOf([folderEntry('team', true), folderEntry('empty', false), docEntry('README.md')]);
     listingByKey = new Map();
     listingRequests.length = 0;
     model.items.clear();
@@ -878,7 +878,7 @@ describe('FileTree showAll scoped refresh', () => {
   });
 
   async function renderTreeWithTeamLoaded() {
-    listingByKey.set(folderKey('team'), () => listingOf([docEntry('team/notes')]));
+    listingByKey.set(folderKey('team'), () => listingOf([docEntry('team/notes.md')]));
     const view = renderWithQueryClient(treeWithI18n());
     await waitFor(() => expect(model.items.size).toBe(3));
     model.getItem('team/')?.expand();
@@ -888,7 +888,7 @@ describe('FileTree showAll scoped refresh', () => {
 
   test('a files signal revalidates the root level plus expanded folders only (QA-006 scope)', async () => {
     rootListing = () =>
-      listingOf([folderEntry('team', true), folderEntry('empty', false), docEntry('README')]);
+      listingOf([folderEntry('team', true), folderEntry('empty', false), docEntry('README.md')]);
     await renderTreeWithTeamLoaded();
     const before = listingRequests.length;
 
@@ -904,9 +904,9 @@ describe('FileTree showAll scoped refresh', () => {
 
   test('external create and delete inside an expanded folder land after the next files signal', async () => {
     listingByKey.set(folderKey('team'), () =>
-      listingOf([docEntry('team/notes'), folderEntry('team/sub', true)]),
+      listingOf([docEntry('team/notes.md'), folderEntry('team/sub', true)]),
     );
-    listingByKey.set(folderKey('team/sub'), () => listingOf([docEntry('team/sub/deep')]));
+    listingByKey.set(folderKey('team/sub'), () => listingOf([docEntry('team/sub/deep.md')]));
     renderWithQueryClient(treeWithI18n());
     await waitFor(() => expect(model.items.size).toBe(3));
     model.getItem('team/')?.expand();
@@ -915,7 +915,7 @@ describe('FileTree showAll scoped refresh', () => {
     await waitFor(() => expect(model.items.has('team/sub/deep.md')).toBe(true));
 
     listingByKey.set(folderKey('team'), () =>
-      listingOf([docEntry('team/notes'), docEntry('team/created')]),
+      listingOf([docEntry('team/notes.md'), docEntry('team/created.md')]),
     );
     listingByKey.set(folderKey('team/sub'), () => listingOf([]));
 
@@ -967,7 +967,7 @@ describe('FileTree showAll scoped refresh', () => {
   test('a collapsed folder is not revalidated by the signal and refetches on its next expand', async () => {
     await renderTreeWithTeamLoaded();
     model.getItem('team/')?.collapse();
-    listingByKey.set(folderKey('team'), () => listingOf([docEntry('team/renamed')]));
+    listingByKey.set(folderKey('team'), () => listingOf([docEntry('team/renamed.md')]));
     const before = listingRequests.length;
 
     folderListings.changed();
@@ -991,7 +991,7 @@ describe('FileTree showAll scoped refresh', () => {
       folderKey('team'),
       () =>
         new Promise<BrainListing>((resolve) => {
-          releaseChildren = () => resolve(listingOf([docEntry('team/renamed')]));
+          releaseChildren = () => resolve(listingOf([docEntry('team/renamed.md')]));
         }),
     );
     const before = listingRequests.length;
@@ -1020,7 +1020,7 @@ describe('FileTree relaunch-aware reconnect (desktop auto-update)', () => {
   let detachRelaunch: () => void;
 
   beforeEach(() => {
-    rootListing = () => listingOf([docEntry('README')]);
+    rootListing = () => listingOf([docEntry('README.md')]);
     listingByKey = new Map();
     listingRequests.length = 0;
     model.items.clear();
@@ -1080,7 +1080,7 @@ describe('FileTree relaunch-aware reconnect (desktop auto-update)', () => {
       ),
     );
 
-    rootListing = () => listingOf([docEntry('README'), docEntry('AFTER')]);
+    rootListing = () => listingOf([docEntry('README.md'), docEntry('AFTER.md')]);
     folderListings.changed();
     folderListings.setReachable(true);
     fireRelaunchFailed();
@@ -1108,7 +1108,7 @@ describe('FileTree relaunch-aware reconnect (desktop auto-update)', () => {
 
   test('a lazy folder-children fetch failure during a relaunch shows the calm notice', async () => {
     fireRelaunching();
-    rootListing = () => listingOf([folderEntry('team', true), docEntry('README')]);
+    rootListing = () => listingOf([folderEntry('team', true), docEntry('README.md')]);
     listingByKey.set(folderKey('team'), () => {
       throw listingUnreachable();
     });
@@ -1149,7 +1149,7 @@ describe('FileTree empty state', () => {
   });
 
   test('a dot-only brain at defaults keeps the pre-feature empty state', async () => {
-    rootListing = () => listingOf([folderEntry('.scratch', true), docEntry('.draft')]);
+    rootListing = () => listingOf([folderEntry('.scratch', true), docEntry('.draft.md')]);
     renderWithQueryClient(treeWithI18n());
 
     await waitFor(() => expect(screen.queryByText('No files yet.')).toBeTruthy());
@@ -1182,7 +1182,7 @@ describe('FileTree config folders', () => {
     await reader.change({ set: { 'files.showHidden': true } }, false);
     rootListing = () =>
       listingOf([
-        docEntry('README'),
+        docEntry('README.md'),
         folderEntry('.scratch', true),
         folderEntry('.openknowledge', true),
       ]);

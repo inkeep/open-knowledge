@@ -251,7 +251,15 @@ describe('a stored file whose class is not listed yet carries the same kind in t
         showHiddenFiles: true,
       }).documents;
       const renamed = applyRenameToDocuments(
-        [{ kind: 'document', docName: 'drafts/note', docExt: '.md', size: SIZE, modified: 'now' }],
+        [
+          {
+            kind: 'document',
+            docName: 'drafts/note.md',
+            docExt: '.md',
+            size: SIZE,
+            modified: 'now',
+          },
+        ],
         [],
         [],
         [{ fromPath: 'drafts/note.md', toPath: path }],

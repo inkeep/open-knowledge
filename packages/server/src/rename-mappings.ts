@@ -1,3 +1,4 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 export interface RenamedAssetMapping {
   fromPath: string;
   toPath: string;
@@ -9,6 +10,6 @@ export interface RenamedFolderMapping {
 }
 
 export interface ManagedRenameRewrittenDoc {
-  docName: string;
+  docName: DocumentPath;
   rewrites: number;
 }

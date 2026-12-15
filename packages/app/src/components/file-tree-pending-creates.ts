@@ -1,11 +1,7 @@
-import {
-  fileEntryToTreePath,
-  treeDirectoryPathToFolderPath,
-  treeFilePathToDocName,
-} from './file-tree-adapter';
+import { pageExtensionOf } from '@/lib/listed-entry';
+import { fileEntryToTreePath, treeDirectoryPathToFolderPath } from './file-tree-adapter';
 import { heldTreeRows } from './file-tree-held-rows';
 import { entryParentPath } from './file-tree-merge';
-import { getFileExtension, hasSupportedDocumentExtension } from './file-tree-rename-validation';
 import type { FileEntry } from './file-tree-utils';
 
 export interface PendingTreeCreate {
@@ -68,11 +64,10 @@ export async function releaseAfterFolderReread(
 function pendingEntry({ kind, treePath }: PendingTreeCreate): FileEntry {
   if (kind === 'folder')
     return { kind: 'folder', path: treeDirectoryPathToFolderPath(treePath), size: 0, modified: '' };
-  const page = hasSupportedDocumentExtension(treePath);
   return {
     kind: 'document',
-    docName: page ? treeFilePathToDocName(treePath) : treePath,
-    docExt: page ? getFileExtension(treePath).toLowerCase() : '',
+    docName: treePath,
+    docExt: pageExtensionOf(treePath),
     size: 0,
     modified: '',
   };

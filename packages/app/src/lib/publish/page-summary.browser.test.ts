@@ -1,6 +1,6 @@
 import { MarkdownManager } from '@inkeep/openknowledge-core';
 import { Editor } from '@tiptap/core';
-import { afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { sharedExtensions } from '../../editor/extensions/shared.ts';
 import { pageSummaryOf } from './page-summary.ts';
@@ -10,11 +10,6 @@ const NAMES: ReadonlyMap<string, string> = new Map([[DIMA_ID, 'Dima']]);
 const BOARD_NOTE = '<!--\nDraft for the board only. Layoffs planned for March.\n-->';
 
 const editors: Editor[] = [];
-
-beforeAll(async () => {
-  const { installDomGlobals } = await import('../../editor/walk-currency-test-harness.ts');
-  installDomGlobals();
-});
 
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
@@ -34,7 +29,7 @@ function summaryOf(frontmatter: string, body: string) {
   return pageSummaryOf(
     { document, on() {}, off() {} },
     editor,
-    'roadmap',
+    'notes/roadmap.md',
     'Untitled',
     (userId) => NAMES.get(userId) ?? 'Unknown',
   );
@@ -63,5 +58,11 @@ describe('the link preview card summary', () => {
     );
 
     expect(summary).toEqual({ title: 'Launch plan', description: 'Owner Unknown' });
+  });
+
+  test('a page with no title or heading is titled by its file name without the page extension', () => {
+    const summary = summaryOf('', 'Visible lead.\n');
+
+    expect(summary).toEqual({ title: 'roadmap', description: 'Visible lead.' });
   });
 });

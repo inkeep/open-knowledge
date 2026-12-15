@@ -20,9 +20,10 @@ const NAME_TAKEN = 'Something with that name already exists.';
 const PAGE_MAY_EXIST = 'Your page may already be created. Check Files before trying again.';
 const NO_NEW_PAGES = 'You cannot add pages to this brain.';
 
-type ListedItem =
-  | { readonly kind: 'document'; readonly docName: string }
-  | { readonly kind: 'folder'; readonly path: string };
+interface ListedItem {
+  readonly kind: 'document' | 'folder';
+  readonly path: string;
+}
 
 type Answer = (body: Record<string, unknown>, listed: ListedItem[]) => Response | Promise<Response>;
 
@@ -39,10 +40,9 @@ function listingItem(item: ListedItem) {
   return item.kind === 'document'
     ? {
         kind: 'document',
-        docName: item.docName,
+        docName: item.path,
         docExt: '.md',
-        path: `${item.docName}.md`,
-        title: item.docName,
+        path: item.path,
         size: 1,
         modified: MODIFIED,
       }
@@ -99,7 +99,7 @@ async function openChangeWindow({
   duplicate = notAsked,
   move = notAsked,
   create = notAsked,
-  documents = ['source'],
+  documents = ['source.md'],
 }: {
   readonly duplicate?: Answer;
   readonly move?: Answer;
@@ -107,7 +107,7 @@ async function openChangeWindow({
   readonly documents?: readonly string[];
 }): Promise<ChangeServer> {
   const listed: ListedItem[] = [
-    ...documents.map((docName): ListedItem => ({ kind: 'document', docName })),
+    ...documents.map((path): ListedItem => ({ kind: 'document', path })),
     { kind: 'folder', path: 'notes' },
   ];
   let listingHold: Promise<void> | null = null;
@@ -139,23 +139,19 @@ async function openChangeWindow({
     { revisionOf: () => JSON.stringify(listed) },
   );
   await openPaneWindow({
-    documents,
+    documents: ['source.md'],
     answerRequest: (url, init) => {
       const method = init?.method ?? 'GET';
       const listedFiles = files.answer(url.href, init);
       if (listedFiles !== undefined) return listedFiles;
       const lookup = fixtureLookupAnswer(url.href, init, (kind, path) =>
-        listed.some((item) =>
-          item.kind === 'folder'
-            ? kind === 'folder' && item.path === path
-            : kind === 'document' && `${item.docName}.md` === path,
-        ),
+        listed.some((item) => item.kind === kind && item.path === path),
       );
       if (lookup !== undefined) return lookup;
       if (method === 'GET' && url.pathname.includes('/documents/')) {
         for (const item of listed) {
           if (item.kind !== 'document') continue;
-          const document = listedDocument(`${item.docName}.md`);
+          const document = listedDocument(item.path);
           if (url.pathname.endsWith(`/documents/${document.id}`)) return Response.json(document);
         }
       }
@@ -180,13 +176,13 @@ async function openChangeWindow({
 }
 
 function duplicated(listed: ListedItem[]): Response {
-  listed.push({ kind: 'document', docName: 'source copy' });
+  listed.push({ kind: 'document', path: 'source copy.md' });
   return fileDuplicatedAnswer('document', 'source copy.md');
 }
 
 function moved(listed: ListedItem[]): Response {
-  const at = listed.findIndex((item) => item.kind === 'document' && item.docName === 'source');
-  listed.splice(at, 1, { kind: 'document', docName: 'renamed' });
+  const at = listed.findIndex((item) => item.kind === 'document' && item.path === 'source.md');
+  listed.splice(at, 1, { kind: 'document', path: 'renamed.md' });
   return fileMovedAnswer(
     { kind: 'document', id: fixtureId('document', 'source.md') },
     'renamed.md',
@@ -198,8 +194,7 @@ function listedDocument(path: string) {
 }
 
 function createdAt(path: string, listed: ListedItem[]): Response {
-  const docName = path.replace(/\.md$/, '');
-  listed.push({ kind: 'document', docName });
+  listed.push({ kind: 'document', path });
   return Response.json({ document: listedDocument(path) }, { status: 201 });
 }
 
@@ -208,7 +203,7 @@ function createdUntitled(listed: ListedItem[]): Response {
 }
 
 async function readFilesAgain(server: ChangeServer): Promise<void> {
-  server.list({ kind: 'document', docName: 'listed-again' });
+  server.list({ kind: 'document', path: 'listed-again.md' });
   emitDocumentsChanged(['files']);
   await expect.element(row('listed-again.md')).toBeVisible();
 }
@@ -404,11 +399,11 @@ test('a folder cannot be moved to the trash while a new tab is still creating a 
   const pending = held();
   const server = await openChangeWindow({
     create: pending.answer,
-    documents: ['source', 'notes/intro'],
+    documents: ['source.md', 'notes/intro.md'],
   });
   await row('notes').click();
   await row('intro.md').click();
-  await expect.poll(() => decodeURIComponent(location.href)).toContain('notes/intro');
+  await expect.poll(() => decodeURIComponent(location.href)).toContain('notes/intro.md');
 
   emitCreateUntitledFile({ paneId: 'no-such-pane' });
   await expect.poll(() => server.creates).toHaveLength(1);
@@ -421,9 +416,7 @@ test('a folder cannot be moved to the trash while a new tab is still creating a 
   await userEvent.keyboard('{Escape}');
 
   pending.release((listed) => createdAt(created, listed));
-  await expect
-    .poll(() => decodeURIComponent(location.href))
-    .toContain(created.replace(/\.md$/, ''));
+  await expect.poll(() => decodeURIComponent(location.href)).toContain(created);
   await readFilesAgain(server);
 
   await row('notes').click({ button: 'right' });

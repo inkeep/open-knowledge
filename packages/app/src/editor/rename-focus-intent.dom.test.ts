@@ -101,7 +101,7 @@ describe('rename focus handoff', () => {
     const mount = {};
     publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
     beginExplicitRenameFocus('old');
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
     expect(getRenameFocusTarget()).toBe('new');
     expect(
@@ -125,7 +125,7 @@ describe('rename focus handoff', () => {
     const mount = {};
     publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
     beginExplicitRenameFocus('old');
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
     expect(
       claimRenameFocus('new', 'wysiwyg', true, mount, destination, true, () => destination.focus()),
@@ -150,7 +150,7 @@ describe('rename focus handoff', () => {
     const mount = {};
     publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
     beginExplicitRenameFocus('old');
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
     claimRenameFocus('new', 'wysiwyg', true, mount, destination, true, () => destination.focus());
     host.style.display = 'none';
@@ -186,7 +186,7 @@ describe('rename focus handoff', () => {
     publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
     control.focus();
     beginExplicitRenameFocus('old');
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     control.blur();
     publishRenameFocusIdentity({ docName: 'new', mode: 'source' });
     expect(document.activeElement).toBe(document.body);
@@ -194,7 +194,7 @@ describe('rename focus handoff', () => {
     expect(claimRenameFocus('new', 'source', true, {}, document.body, true, () => {})).toBe(false);
     publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     control.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     publishRenameFocusIdentity({ docName: 'new', mode: 'source' });
     expect(claimRenameFocus('new', 'source', true, {}, document.body, true, () => {})).toBe(false);
@@ -210,7 +210,7 @@ describe('rename focus handoff', () => {
     control.focus();
     beginExplicitRenameFocus('old');
     tree.focus();
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
     expect(
       claimRenameFocus('new', 'wysiwyg', true, {}, destination, true, () => destination.focus()),
@@ -222,7 +222,7 @@ describe('rename focus handoff', () => {
     const destination = editorDom();
     publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
     beginExplicitRenameFocus('old');
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']) {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
       expect(getRenameFocusTarget()).toBe('new');
@@ -263,7 +263,7 @@ describe('rename focus handoff', () => {
     document.body.append(host);
     publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
     beginExplicitRenameFocus('old');
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     scroll.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(getRenameFocusTarget()).toBe('new');
     control.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -276,13 +276,13 @@ describe('rename focus handoff', () => {
     publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
     control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     publishRenameFocusIdentity({ docName: 'new', mode: 'source' });
     expect(claimRenameFocus('new', 'source', true, {}, control, true, () => {})).toBe(false);
 
     publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     window.history.replaceState({}, '', '#/other');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     publishRenameFocusIdentity({ docName: 'new', mode: 'source' });
@@ -293,7 +293,7 @@ describe('rename focus handoff', () => {
   test('navigation, mode switch, supersession, and unmatched response dispose stale requests', () => {
     publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
-    resolveExplicitRenameFocus([{ fromDocName: 'old', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'old', toPath: 'new' }]);
     publishRenameFocusIdentity({ docName: 'other', mode: 'source' });
     publishRenameFocusIdentity({ docName: 'new', mode: 'source' });
     expect(claimRenameFocus('new', 'source', true, {}, document.body, true, () => {})).toBe(false);
@@ -303,7 +303,7 @@ describe('rename focus handoff', () => {
     expect(claimRenameFocus('new', 'source', true, {}, document.body, true, () => {})).toBe(false);
     publishRenameFocusIdentity({ docName: 'old', mode: 'source' });
     beginExplicitRenameFocus('old');
-    resolveExplicitRenameFocus([{ fromDocName: 'unrelated', toDocName: 'new' }]);
+    resolveExplicitRenameFocus([{ fromPath: 'unrelated', toPath: 'new' }]);
     expect(claimRenameFocus('new', 'source', true, {}, document.body, true, () => {})).toBe(false);
   });
 });

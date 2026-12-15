@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
@@ -10,7 +11,7 @@ import {
   forgetNativeSubscriptions,
   type parcelWatcherModule,
 } from '../../server/src/parcel-watcher-double.test-helper.ts';
-import { fetchBrainListing, listedNameOf } from './files-listing.test-helper.ts';
+import { fetchBrainListing } from './files-listing.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
 
 type SubscribeCallback = Parameters<typeof parcelWatcherModule.subscribe>[1];
@@ -42,7 +43,7 @@ async function searchReady(url: string): Promise<boolean> {
 }
 
 function listedEntries(items: readonly FileEntry[]) {
-  return items.map((item) => `${item.kind}:${listedNameOf(item)}`);
+  return items.map((item) => `${item.kind}:${item.path}`);
 }
 
 test('local combined inventory and default listing preserve a document beside its namesake file', async () => {
@@ -69,11 +70,13 @@ test('local combined inventory and default listing preserve a document beside it
     });
     const url = server.url;
     await expect.poll(() => searchReady(url), { timeout: 20_000, interval: 50 }).toBe(true);
-    const canonical = server.localBrain.storage.docRegistry.lookupForLoad('real.csv');
+    const canonical = server.localBrain.storage.docRegistry.lookupForLoad(
+      storedDocumentPath('real.csv.md'),
+    );
     expect(canonical).toBeDefined();
     expect(
       [...server.localBrain.storage.changeSignal.getIndex()].find(
-        ([name]) => name === 'real.csv',
+        ([name]) => name === 'real.csv.md',
       )?.[1].kind,
     ).toBe('markdown');
     const registry = server.localBrain.storage.docRegistry;
@@ -89,9 +92,11 @@ test('local combined inventory and default listing preserve a document beside it
     expect(await documentResponse.json()).toMatchObject({ content: '# Canonical ambertext\n' });
     const { items: listed } = await fetchBrainListing(base);
     expect(listedEntries(listed)).toEqual(
-      expect.arrayContaining(['document:real.csv', 'asset:real.csv']),
+      expect.arrayContaining(['document:real.csv.md', 'asset:real.csv']),
     );
-    expect(server.localBrain.storage.docRegistry.lookupForLoad('real.csv')?.id).toBe(canonical?.id);
+    expect(
+      server.localBrain.storage.docRegistry.lookupForLoad(storedDocumentPath('real.csv.md'))?.id,
+    ).toBe(canonical?.id);
   } finally {
     await server?.close();
     const key = createHash('sha1').update(folder).digest('hex').slice(0, 12);
@@ -140,7 +145,7 @@ async function withLocalFixture(
 test('the local files listing retains an asset beside a document with equal logical spelling', async () => {
   await withLocalFixture(async (server) => {
     const { items: documents } = await fetchBrainListing(server.url, { recursive: false });
-    expect(listedEntries(documents)).toContain('document:real.csv');
+    expect(listedEntries(documents)).toContain('document:real.csv.md');
     expect(
       listedEntries(documents).filter((entry) => entry.endsWith(':separate-quartz.csv')),
     ).toEqual(['document:separate-quartz.csv']);
@@ -153,12 +158,14 @@ test('the local files listing retains an asset beside a document with equal logi
 test('a text-only document keeps its suffix collision policy and follows its file', async () => {
   await withLocalFixture(async (server, folder) => {
     const storage = server.localBrain.storage;
-    const identity = storage.docRegistry.idForName('raw.txt');
+    const identity = storage.docRegistry.idForPath(storedDocumentPath('raw.txt'));
     assert(identity !== undefined);
     expect(
-      storage.docRegistry.catalogSnapshot().find((entry) => entry.name === 'raw.txt'),
-    ).toMatchObject({ id: identity, suffix: '' });
-    expect(await storage.collaborationPersistence.readStoredHead('raw.txt')).toMatchObject({
+      storage.docRegistry.catalogSnapshot().find((entry) => entry.path === 'raw.txt'),
+    ).toMatchObject({ id: identity });
+    expect(
+      await storage.collaborationPersistence.readStoredHead(storedDocumentPath('raw.txt')),
+    ).toMatchObject({
       ok: true,
       content: 'local raw file\n',
     });
@@ -177,7 +184,7 @@ test('a text-only document keeps its suffix collision policy and follows its fil
     ).toEqual(['document:raw.txt:text']);
 
     expect(
-      await storage.docRegistry.create('raw.txt', '.md', {
+      await storage.docRegistry.create(storedDocumentPath('raw.txt.md'), {
         actor: 'file-system',
         session: 'raw-control',
         summary: undefined,
@@ -192,7 +199,7 @@ test('a text-only document keeps its suffix collision policy and follows its fil
     for (const callback of deliveries ?? [])
       await callback(new Error('Too many events. File system must be re-scanned.'), []);
     await server.localBrain.files.close();
-    expect(storage.docRegistry.idForName('raw.txt')).toBeUndefined();
+    expect(storage.docRegistry.idForPath(storedDocumentPath('raw.txt'))).toBeUndefined();
     const deleted = await storage.transactCanonical(
       (tx) =>
         tx.query<{ deleted_at: number | null }>('SELECT deleted_at FROM docs WHERE doc_id = ?', [
@@ -206,16 +213,16 @@ test('a text-only document keeps its suffix collision policy and follows its fil
 test('notice recovery keeps a canonical revision when its projected file is missing', async () => {
   await withLocalFixture(async (server, folder) => {
     const storage = server.localBrain.storage;
-    const identity = storage.docRegistry.idForName('real.csv');
+    const identity = storage.docRegistry.idForPath(storedDocumentPath('real.csv.md'));
     assert(identity !== undefined);
-    const connection = await server.runtime.hocuspocus.openDirectConnection('real.csv');
+    const connection = await server.runtime.hocuspocus.openDirectConnection('real.csv.md');
     try {
       const document = connection.document;
       assert(document !== null);
       await storage.collaborationPersistence.captureAgentWrite?.({
         document,
         origin: { source: 'agent', agentId: 'projection-control' },
-        documentName: 'real.csv',
+        documentName: storedDocumentPath('real.csv.md'),
         attribution: {
           actor: 'agent-projection-control',
           session: 'projection-control',
@@ -233,9 +240,11 @@ test('notice recovery keeps a canonical revision when its projected file is miss
       for (const callback of deliveries ?? [])
         await callback(new Error('Too many events. File system must be re-scanned.'), []);
       await server.localBrain.files.close();
-      expect(storage.docRegistry.idForName('real.csv')).toBe(identity);
-      expect(storage.docRegistry.nameForId(identity)).toBe('real.csv');
-      expect(await storage.collaborationPersistence.readStoredHead('real.csv')).toMatchObject({
+      expect(storage.docRegistry.idForPath(storedDocumentPath('real.csv.md'))).toBe(identity);
+      expect(storage.docRegistry.pathForId(identity)).toBe('real.csv.md');
+      expect(
+        await storage.collaborationPersistence.readStoredHead(storedDocumentPath('real.csv.md')),
+      ).toMatchObject({
         ok: true,
         content: '# Canonical pending projection\n',
       });
@@ -299,8 +308,9 @@ test('local search updates file membership after notice recovery with unchanged 
       expect(response.status).toBe(200);
       return (await response.json()).items;
     };
-    const before =
-      await server.localBrain.storage.collaborationPersistence.readStoredHead('real.csv');
+    const before = await server.localBrain.storage.collaborationPersistence.readStoredHead(
+      storedDocumentPath('real.csv.md'),
+    );
     const beforeNames = await server.localBrain.storage.docRegistry.enumerate();
     expect(await search()).toEqual([]);
     await writeFile(join(folder, 'futurequartz.bin'), Uint8Array.of(0, 255, 1));
@@ -327,7 +337,9 @@ test('local search updates file membership after notice recovery with unchanged 
     expect(await search()).toEqual([]);
     await server.localBrain.files.close();
     expect(
-      await server.localBrain.storage.collaborationPersistence.readStoredHead('real.csv'),
+      await server.localBrain.storage.collaborationPersistence.readStoredHead(
+        storedDocumentPath('real.csv.md'),
+      ),
     ).toEqual(before);
   });
 });

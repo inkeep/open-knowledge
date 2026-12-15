@@ -23,7 +23,7 @@ const treeRow = (files: Locator, path: string) =>
 async function openDoc(page: Page, docName: string): Promise<void> {
   await page.goto(`/#/${docName}.md`);
   await expect(
-    page.locator(`[data-editor-tab-id="${docName}"][data-active-tab="true"]`),
+    page.locator(`[data-editor-tab-id="${docName}.md"][data-active-tab="true"]`),
   ).toBeAttached();
   await waitForActiveProviderSynced(page);
 }
@@ -253,7 +253,7 @@ const TAB_STRIP_FADE_PX = 64;
 
 async function expectTabInStrip(page: Page, name: string, clearance: number): Promise<void> {
   const strip = page.locator('[data-editor-tab-scroll]');
-  const tab = strip.locator(`[data-editor-tab-id="${name}"]`);
+  const tab = strip.locator(`[data-editor-tab-id="${name}.md"]`);
   await expect
     .poll(async () => {
       const [shown, clip] = await Promise.all([horizontalEdges(tab), horizontalEdges(strip)]);
@@ -586,7 +586,7 @@ test('on a skill page a tap on a property grip moves the property and name keeps
     skillFile,
     '---\ndescription: Checks a tap move.\nname: tapped-order-skill\nlicense: MIT\nowner: Dima\n---\n\n# Tapped order skill\n',
   );
-  await page.goto('/#/__skills__/.agents/skills/tapped-order-skill/SKILL');
+  await page.goto('/#/__skills__/.agents/skills/tapped-order-skill/SKILL.md');
   const order = () => propertyOrder(page, ['description', 'license', 'owner']);
   await expect.poll(order).toEqual(['description', 'license', 'owner']);
 
@@ -640,7 +640,7 @@ test('on a skill page the values line up', async ({ page, api, workerServer }) =
       join(folder, 'SKILL.md'),
       '---\nname: lined-up-skill\ndescription: Checks the value column.\nlicense: MIT\nowner: Dima\n---\n\n# Lined up skill\n',
     );
-    await page.goto('/#/__skills__/.agents/skills/lined-up-skill/SKILL');
+    await page.goto('/#/__skills__/.agents/skills/lined-up-skill/SKILL.md');
     const panel = page.getByTestId('property-panel');
     const values = [
       panel.getByRole('textbox', { name: 'name', exact: true }),

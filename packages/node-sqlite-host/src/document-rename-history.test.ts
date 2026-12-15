@@ -241,7 +241,7 @@ test('a rename is an entry of its own in the page history, carrying its summary 
   const listed = await entries(host, id);
   const [renamed, ...others] = renameEntries(listed);
   expect(others).toEqual([]);
-  expect(renamed?.rename).toEqual({ from: 'draft', to: 'essay' });
+  expect(renamed?.rename).toEqual({ from: 'draft.md', to: 'essay.md' });
   expect(renamed?.summaries).toEqual(['Retitled for review']);
   const at = listed.indexOf(renamed as Entry);
   expect(listed.slice(0, at).some((entry) => entry.rename === null)).toBe(true);
@@ -311,7 +311,7 @@ test('a folder rename gives each moved page one rename entry of its own', async 
   for (const leaf of ['plan', 'notes']) {
     const renamed = renameEntries(await entries(host, await documentId(host, `published/${leaf}`)));
     expect(renamed.map((entry) => entry.rename)).toEqual([
-      { from: `drafts/${leaf}`, to: `published/${leaf}` },
+      { from: `drafts/${leaf}.md`, to: `published/${leaf}.md` },
     ]);
     expect(renamed.flatMap((entry) => entry.summaries)).toEqual(['Ready to share']);
   }

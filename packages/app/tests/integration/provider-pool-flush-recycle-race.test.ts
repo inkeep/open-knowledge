@@ -24,8 +24,8 @@ describe('flush-on-hide racing a mismatch recycle', () => {
   it('does not double-apply the unsynced delta (buffer-replay stays exactly-once)', async () => {
     let server = await createInspectableServer();
     cleanups.push(() => server.shutdown());
-    const docName = `flush-race-${crypto.randomUUID()}`;
-    const response = await createPageRequest(server.port, { path: `${docName}.md` });
+    const docName = `flush-race-${crypto.randomUUID()}.md`;
+    const response = await createPageRequest(server.port, { path: docName });
     expect(response.ok).toBe(true);
     await agentWriteMd(server.port, FIXTURE, { docName, position: 'replace' });
 
@@ -71,7 +71,7 @@ describe('flush-on-hide racing a mismatch recycle', () => {
     );
 
     const disk = await pollDiskContentStable(
-      join(server.contentDir, `${docName}.md`),
+      join(server.contentDir, docName),
       (content) => content.includes(MARKER),
       { timeoutMs: 8_000, settleMs: 400 },
     );

@@ -14,6 +14,7 @@ import { splitPayloadFrontmatter } from './payload-frontmatter.ts';
 
 export { colorFromSeed } from '@inkeep/openknowledge-core';
 
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import * as Y from 'yjs';
 import type { YjsStackItemShape } from './agent-activity.ts';
 import { type RawWriterId, UNIDENTIFIED_WRITER_ID } from './agent-id.ts';
@@ -30,14 +31,13 @@ import {
   type DeriveLossDetectOptions,
 } from './bridge-loss-detector.ts';
 import { shouldRunPairedIntakeDetection } from './bridge-loss-suppression.ts';
-import { type DocumentKindFacts, isSystemDoc, isTextOnlyDoc } from './cc1-broadcast.ts';
+import { isSystemDoc, isTextOnlyDoc } from './cc1-broadcast.ts';
 import { ConcurrentOverwriteRefusedError } from './concurrent-overwrite-refused-error.ts';
 import { ConnectionKeyLedger } from './connection-keys.ts';
 import {
   type AgentWriteContentDivergence,
   evaluateContentDivergence,
 } from './content-divergence-gate.ts';
-import { type DocExtensions, stripDocExtension } from './doc-extensions.ts';
 import { FrontmatterMalformedError } from './frontmatter-malformed-error.ts';
 import { recordFrontmatterEditSurface } from './frontmatter-telemetry.ts';
 import type { MarkdownParseEmbedResolver, PrepareMarkdownParse } from './markdown-parse.ts';
@@ -84,29 +84,20 @@ export const AGENT_WRITE_ORIGIN = {
 
 export { iconFromClientName } from '@inkeep/openknowledge-core';
 
-export type AgentDocumentKinds = Pick<DocExtensions, 'getDocExtension'> & DocumentKindFacts;
-
-function docNameToFile(docExtensions: AgentDocumentKinds, docName: string): string {
-  if (docName.endsWith('.md') || docName.endsWith('.mdx')) return docName;
-  return `${stripDocExtension(docName)}${docExtensions.getDocExtension(docName)}`;
-}
-
 /**
  * Y.Text-is-truth agent write composition (precedent #ytext-is-truth): compose the delta against current
  * Y.Text bytes, then route through the sibling primitive matching the caller's intent. The caller
  * must wrap this in `session.dc.document.transact(fn, session.origin)` (precedent #per-session-actor-identity).
  */
 export async function prepareAgentMarkdownParse(
-  docExtensions: AgentDocumentKinds,
   document: Document,
   markdown: string,
   position: 'append' | 'prepend' | 'replace' | 'patch',
   embedResolver?: MarkdownParseEmbedResolver,
   prepareParse?: PrepareMarkdownParse,
 ): Promise<PrecomputedParse | undefined> {
-  if (isTextOnlyDoc(docExtensions, document.name)) return undefined;
+  if (isTextOnlyDoc(document.name)) return undefined;
   const composed = composeAgentWrite(
-    docExtensions,
     document.name,
     document.getText('source').toString(),
     markdown,
@@ -177,7 +168,6 @@ function isRecent(timestampMs: number | undefined, nowMs: number): boolean {
 }
 
 function assertConcurrentReplaceAllowed(
-  docExtensions: AgentDocumentKinds,
   document: Document,
   position: 'append' | 'prepend' | 'replace' | 'patch',
   suppliedWriterId: RawWriterId | undefined,
@@ -190,7 +180,7 @@ function assertConcurrentReplaceAllowed(
     nowMs,
   );
   if (!recentAgentWrite && !recentEditorWrite) return;
-  throw new ConcurrentOverwriteRefusedError(docNameToFile(docExtensions, document.name));
+  throw new ConcurrentOverwriteRefusedError(document.name);
 }
 
 export function agentWriteLossDetect(session: {
@@ -209,7 +199,6 @@ function intakeLossDetect(
 }
 
 export function agentWriteLiveRoute(
-  docExtensions: AgentDocumentKinds,
   liveDocument: Document,
   markdown: string,
   position: 'append' | 'prepend' | 'replace' | 'patch',
@@ -218,20 +207,19 @@ export function agentWriteLiveRoute(
 ): AgentLiveRoute | undefined {
   if (
     position !== 'append' ||
-    isTextOnlyDoc(docExtensions, liveDocument.name) ||
+    isTextOnlyDoc(liveDocument.name) ||
     precomputed !== undefined ||
     intakeLossDetect(lossDetect) !== undefined
   )
     return undefined;
   const current = liveDocument.getText('source').toString();
-  const composed = composeAgentWrite(docExtensions, liveDocument.name, current, markdown, position);
+  const composed = composeAgentWrite(liveDocument.name, current, markdown, position);
   return composed === undefined || mayDeriveAppendedTail(liveDocument, current, composed.newContent)
     ? 'now'
     : 'next';
 }
 
 export function agentWritePreDrain(
-  docExtensions: AgentDocumentKinds,
   document: Document,
   markdown: string,
   position: 'append' | 'prepend' | 'replace' | 'patch',
@@ -239,8 +227,7 @@ export function agentWritePreDrain(
   const controller = getPreDrainController(document as unknown as Y.Doc);
   if (!controller) return;
   const source = document.getText('source').toString();
-  if (composeAgentWrite(docExtensions, document.name, source, markdown, position) === undefined)
-    return;
+  if (composeAgentWrite(document.name, source, markdown, position) === undefined) return;
   controller.preDrain({ kind: 'agent-write', writeKind: position });
 }
 
@@ -278,7 +265,6 @@ export function stagedAgentWrite(): {
 }
 
 export function applyAgentMarkdownWrite(
-  docExtensions: AgentDocumentKinds,
   target: Document | StagedAgentWriteContext,
   markdown: string,
   position: 'append' | 'prepend' | 'replace' | 'patch',
@@ -307,7 +293,6 @@ export function applyAgentMarkdownWrite(
     },
     () => {
       const divergence = applyAgentMarkdownWriteInner(
-        docExtensions,
         document,
         liveDocument,
         markdown,
@@ -346,13 +331,12 @@ type ComposedAgentWrite =
   | { kind: 'markdown'; existingFm: string; finalFm: string; newContent: string };
 
 function composeAgentWrite(
-  docExtensions: DocumentKindFacts,
   docName: string,
   currentYText: string,
   markdown: string,
   position: 'append' | 'prepend' | 'replace' | 'patch',
 ): ComposedAgentWrite | undefined {
-  return isTextOnlyDoc(docExtensions, docName)
+  return isTextOnlyDoc(docName)
     ? composeTextWrite(currentYText, markdown, position)
     : composeMarkdownWrite(currentYText, markdown, position);
 }
@@ -430,7 +414,6 @@ function withoutTrailingNewlines(text: string): string {
 }
 
 function assertComposedFrontmatter(
-  docExtensions: AgentDocumentKinds,
   docName: string,
   { existingFm, finalFm, newContent }: Extract<ComposedAgentWrite, { kind: 'markdown' }>,
 ): boolean {
@@ -438,7 +421,7 @@ function assertComposedFrontmatter(
     const parsed = parseFrontmatterYaml(unwrapFrontmatterFences(finalFm));
     if (parsed.map === null) {
       throw new FrontmatterMalformedError({
-        file: docNameToFile(docExtensions, docName),
+        file: docName,
         parseError: parsed.parseError ?? 'unknown YAML parse error',
       });
     }
@@ -446,7 +429,7 @@ function assertComposedFrontmatter(
   }
   if (finalFm === '' && stripFrontmatter(newContent).frontmatter !== '') {
     throw new FrontmatterMalformedError({
-      file: docNameToFile(docExtensions, docName),
+      file: docName,
       parseError:
         "the payload's leading `---` fence pair would land at byte 0, where the composed document re-reads it as the frontmatter region instead of body",
       refusalClass: 'byte-0-promotion',
@@ -457,7 +440,6 @@ function assertComposedFrontmatter(
 }
 
 function applyAgentMarkdownWriteInner(
-  docExtensions: AgentDocumentKinds,
   document: NamedDocument,
   liveDocument: Document,
   markdown: string,
@@ -475,13 +457,7 @@ function applyAgentMarkdownWriteInner(
   try {
     const ytext = document.getText('source');
     const currentYText = ytext.toString();
-    const composed = composeAgentWrite(
-      docExtensions,
-      document.name,
-      currentYText,
-      markdown,
-      position,
-    );
+    const composed = composeAgentWrite(document.name, currentYText, markdown, position);
     if (composed === undefined) {
       return;
     }
@@ -502,16 +478,9 @@ function applyAgentMarkdownWriteInner(
       : undefined;
 
     const frontmatterEdited =
-      composed.kind === 'markdown' &&
-      assertComposedFrontmatter(docExtensions, document.name, composed);
+      composed.kind === 'markdown' && assertComposedFrontmatter(document.name, composed);
 
-    assertConcurrentReplaceAllowed(
-      docExtensions,
-      liveDocument,
-      position,
-      suppliedWriterId,
-      Date.now(),
-    );
+    assertConcurrentReplaceAllowed(liveDocument, position, suppliedWriterId, Date.now());
     if (composed.kind === 'text') {
       write?.admit(newContent, 'unbounded');
       writeTextOnlyContent(document, newContent);
@@ -577,7 +546,6 @@ export interface AgentUndoResult {
  * derive XmlFragment from the post-undo Y.Text and text-only documents leave it empty (precedent #ytext-is-truth).
  */
 export function applyAgentUndo(
-  docExtensions: AgentDocumentKinds,
   session: SessionRecord,
   steps: AgentUndoSteps,
   embedResolver?: {
@@ -595,7 +563,7 @@ export function applyAgentUndo(
       },
     },
     () => {
-      const result = applyAgentUndoInner(docExtensions, session, steps, embedResolver, growthLine);
+      const result = applyAgentUndoInner(session, steps, embedResolver, growthLine);
       setActiveSpanAttributes({
         'agent.undo_effective': result.undone,
         'agent.undo_steps_applied': result.undoneSteps,
@@ -681,7 +649,6 @@ function popUndoFrames(um: Y.UndoManager, frames: number): number {
 }
 
 function applyAgentUndoInner(
-  docExtensions: DocumentKindFacts,
   session: SessionRecord,
   steps: AgentUndoSteps,
   embedResolver?: {
@@ -722,8 +689,7 @@ function applyAgentUndoInner(
     undone = changed.has(document.getText('source'));
     if (undone) {
       um.stopCapturing();
-      if (!isTextOnlyDoc(docExtensions, session.docName))
-        deriveFragmentFromYtext(document, embedResolver, detect);
+      if (!isTextOnlyDoc(session.docName)) deriveFragmentFromYtext(document, embedResolver, detect);
     }
   }, undoOrigin);
 
@@ -1242,7 +1208,7 @@ export class AgentSessionManager {
   }
 
   bindStagedWriter(
-    docName: string,
+    docName: DocumentPath,
     epoch: string,
     agentId: string,
     identity: AgentSessionIdentity | undefined,

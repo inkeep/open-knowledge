@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { brainSkillTabParts, tabParts } from '@/editor/editor-tabs';
 import { parseBrainSkillContentDocName } from '@/lib/managed-artifact-doc-name';
 
-const skillDoc = '.claude/skills/release-notes/SKILL';
+const skillDoc = '.claude/skills/release-notes/SKILL.md';
 
 describe('project skill files', () => {
   test('a skill document labels as the skill in Studio and as the file otherwise', () => {

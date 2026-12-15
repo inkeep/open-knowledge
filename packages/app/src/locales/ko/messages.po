@@ -4759,6 +4759,9 @@ msgstr "{fileName}을(를) 열 수 없습니다."
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "{fileName}을(를) 열 수 없습니다. OpenKnowledge 연결 상태를 확인하고 다시 시도하세요."
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "{fileName} 파일을 열 수 없습니다. 이름이 같은 파일이 여러 개 있습니다. 링크에 확장자를 포함하세요."
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "{fileName}을(를) 열 수 없습니다. 잠시 후 다시 시도하세요."
 
@@ -4851,9 +4854,6 @@ msgstr "{fileName} 읽기 실패."
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "{fileName} 파일을 읽을 수 없습니다. 이동되었거나 삭제되었거나 다운로드가 아직 끝나지 않았을 수 있습니다. 다시 추가해 보세요."
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "스킬 파일을 읽지 못했습니다. 잠시 후 다시 시도해 주세요."
 
 msgid "Couldn't read the spelling languages."
 msgstr "맞춤법 검사 언어를 읽지 못했습니다."
@@ -4998,6 +4998,9 @@ msgstr "보고서를 보내지 못했습니다"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "프롬프트 전송 실패. 다시 시도하세요."
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "초안을 따로 보관할 수 없습니다. 다시 시도하세요."
 
 msgid "Couldn't set up"
 msgstr "설정하지 못함"
@@ -12802,6 +12805,9 @@ msgstr "서비스"
 msgid "Sessions"
 msgstr "세션"
 
+msgid "Set draft aside"
+msgstr "초안 따로 보관"
+
 msgid "Set up a workspace"
 msgstr "워크스페이스 설정"
 
@@ -14746,6 +14752,9 @@ msgstr "페이지가 해당 버전과 일치하지 않습니다. 아직 필요�
 msgid "The page link is still being prepared."
 msgstr "페이지 링크를 아직 준비하고 있어요."
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "이 파일을 추가한 페이지가 더 이상 없습니다. 페이지를 다시 열고 파일을 추가하세요."
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "그사이에 페이지가 다시 게시되어 아직 게시 중입니다."
 
@@ -16072,6 +16081,9 @@ msgstr "이 버전은 더 이상 읽을 수 없습니다."
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "지금은 이 버전을 표시할 수 없습니다: {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "이 버전에서는 저장된 초안을 읽을 수 없습니다. 초안을 따로 보관하면 계속 작성할 수 있습니다. 초안은 이 기기에 남아 있습니다."
 
 msgid "This version can't save to the cloud anymore"
 msgstr "이 버전은 더 이상 클라우드에 저장할 수 없습니다"

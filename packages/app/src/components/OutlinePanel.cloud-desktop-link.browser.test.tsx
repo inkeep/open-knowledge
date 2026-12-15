@@ -21,7 +21,7 @@ import { publishListedDocuments } from '@/test-utils/listed-documents.test-helpe
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { OutlinePanel } from './OutlinePanel';
 
-const DOC_NAME = 'notes/outline-dispatch';
+const DOC_PATH = 'notes/outline-dispatch.md';
 const BRAIN_ID = '11111111-1111-4111-8111-111111111111';
 const HEADINGS = [
   { level: 1, text: 'Alpha', slug: 'alpha' },
@@ -31,12 +31,12 @@ const HEADINGS = [
 
 vi.mock('@/components/PageListContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/PageListContext')>()),
-  usePageList: () => pageListDouble({ pages: new Set<string>([DOC_NAME]) }),
+  usePageList: () => pageListDouble({ pages: new Set<string>([DOC_PATH]) }),
 }));
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_NAME }),
-  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_NAME }),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
+  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
 }));
 vi.mock('@/hooks/useActiveHeading', () => ({ useActiveHeading: () => null }));
 
@@ -73,7 +73,7 @@ test('a desktop window showing a Cloud brain copies the hosted section URL witho
     (request) => documentMetadataAnswer(request.url) ?? Response.json({}, { status: 400 }),
   );
   endpoint.answerCloud('brains.documents.headings.list', () =>
-    documentHeadingsAnswer(DOC_NAME, HEADINGS),
+    documentHeadingsAnswer(DOC_PATH, HEADINGS),
   );
   endpoint.answerCloud('brains.get', () =>
     Response.json(cloudBrainAnswer({ brainId: BRAIN_ID, workspaceId: 'workspace', alias: 'docs' })),
@@ -91,10 +91,10 @@ test('a desktop window showing a Cloud brain copies the hosted section URL witho
     name: 'Docs',
   });
   setBrowserBrainId(BRAIN_ID);
-  publishListedDocuments({ [DOC_NAME]: 'notes/outline-dispatch.md' });
+  publishListedDocuments([DOC_PATH]);
 
   await act(async () => {
-    renderWithI18n(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+    renderWithI18n(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
   });
   await userEvent.click(await screen.findByRole('button', { name: 'Copy link to Beta' }));
   await waitFor(() =>

@@ -57,6 +57,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { TextLinkButton } from '@/components/ui/text-link';
 import { shownRole } from '@/lib/data/raised-access';
 import { showNotEmailedToast } from '@/lib/invitation-email-toast';
+import { pageTitleOf } from '@/lib/listed-entry';
 import {
   clientOutdatedGuidance,
   unknownGeneralAccessGuidance,
@@ -99,10 +100,6 @@ import type { ShareDocumentModel } from './use-share-document';
 const SHOWN_ROWS = 5;
 
 const NotEmailedLinksContext = createContext<ReadonlyMap<string, string>>(new Map());
-
-function docTitleOf(docName: string): string {
-  return docName.split('/').at(-1) ?? docName;
-}
 
 function rowKey(row: ShareRow): string {
   return row.kind === 'invited' ? `invited:${row.invitationId}` : `${row.kind}:${row.userId}`;
@@ -235,7 +232,7 @@ function ShareDialogViews({
   const [peopleSearch, setPeopleSearch] = useState('');
   const seeAllRef = useRef<HTMLButtonElement>(null);
   const returningFromAllPeople = useRef(false);
-  const docTitle = docTitleOf(docName);
+  const docTitle = pageTitleOf(docName);
   const rolesKnown = model.brainRolesState === 'not-needed' || model.brainRolesState === 'ready';
   const rows =
     model.access.data !== undefined && model.invitations.data !== undefined && rolesKnown

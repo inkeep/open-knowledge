@@ -103,7 +103,7 @@ async function drain(source: DirectoryListingSource, path: string, limit = 50) {
 describe('with hidden files shown', () => {
   test('a path spelled like a folder ID cannot change the disk rows hidden in the folder', async () => {
     const cloud = cloudSource({
-      docs: [cloudPage([doc('docs/readme')], null)],
+      docs: [cloudPage([doc('docs/readme.md')], null)],
       same: [cloudPage([], null)],
     });
     const local = disk({ docs: [{ name: 'readme.md', kind: 'file' }] });

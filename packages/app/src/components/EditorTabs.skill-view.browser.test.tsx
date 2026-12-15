@@ -9,8 +9,8 @@ import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
 import { publishStudioDocNames } from '@/lib/studio-doc-views';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-const SKILL_DOC = '.agents/skills/ask-matt/SKILL';
-const REFERENCE_DOC = '.agents/skills/ask-matt/references/notes';
+const SKILL_DOC = '.agents/skills/ask-matt/SKILL.md';
+const REFERENCE_DOC = '.agents/skills/ask-matt/references/notes.md';
 const SKILL = {
   scope: 'project',
   name: 'ask-matt',

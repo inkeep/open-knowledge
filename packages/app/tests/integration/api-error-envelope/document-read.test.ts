@@ -60,7 +60,7 @@ describe('lookupDocumentContent envelope', () => {
   });
 
   test('a reserved system path is refused with BAD_REQUEST', async () => {
-    const res = await fetchDocumentContent(server.port, '__system__.md');
+    const res = await fetchDocumentContent(server.port, '__system__');
     expect(res.status).toBe(400);
     expect(((await res.json()) as PublicApiErrorBody).code).toBe('RESERVED_DOC_NAME');
   });

@@ -47,25 +47,20 @@ async function importedDatabase(): Promise<string> {
   return brainDatabasePath(stateRoot, projectId);
 }
 
-async function documentPaths(file: string): Promise<{ docName: string; path: string }[]> {
+async function documentPaths(file: string): Promise<string[]> {
   const db = openNodeSqliteDb(file);
   try {
     return (await liveDocuments(db))
-      .map(({ docName, path }) => ({ docName, path }))
-      .sort((left, right) => left.path.localeCompare(right.path));
+      .map(({ path }) => path)
+      .sort((left, right) => left.localeCompare(right));
   } finally {
     db.close();
   }
 }
 
-const EXPECTED = [
-  { docName: 'beta.md', path: 'beta.md.md' },
-  { docName: 'guides/setup', path: 'guides/setup.mdx' },
-  { docName: 'note', path: 'note.md' },
-  { docName: 'readme.txt', path: 'readme.txt' },
-];
+const EXPECTED = ['beta.md.md', 'guides/setup.mdx', 'note.md', 'readme.txt'];
 
-test('live documents keep their file names and paths', async () => {
+test('live documents keep their paths on a database an earlier version wrote, read without upgrading it', async () => {
   const file = await importedDatabase();
   expect(await documentPaths(file)).toEqual(EXPECTED);
 });

@@ -260,7 +260,7 @@ describe('Skills Studio on the Cloud web app', () => {
       name: 'new-skill',
       path: '.agents/skills/new-skill/SKILL.md',
     };
-    activeDocName = '.agents/skills/new-skill/SKILL';
+    activeDocName = '.agents/skills/new-skill/SKILL.md';
     const openRow = 'Brain/new-skill/SKILL.md';
     const bulkRows = ['Brain/consolidate-notes/', 'Brain/release-notes/'];
     const menuRow = 'Brain/release-notes/';
@@ -342,7 +342,7 @@ describe('Skills Studio on the Cloud web app', () => {
     await userEvent.click(claudeRow);
 
     await waitFor(() =>
-      expect(window.location.hash).toBe('#/__skills__/.claude/skills/tidy-notes/SKILL'),
+      expect(window.location.hash).toBe('#/__skills__/.claude/skills/tidy-notes/SKILL.md'),
     );
   });
 

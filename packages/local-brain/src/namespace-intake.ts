@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core';
 import { pathHasSecretBearingDirSegment } from '@inkeep/openknowledge-core/secret-paths';
 import { CustodyStore, type DocMapping, resolveDeleteVsEdit } from '@inkeep/openknowledge-daemon';
 import { stageFileContent } from '@inkeep/openknowledge-server';
@@ -17,11 +18,7 @@ import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/app
 import { readLogHead } from '@inkeep/openknowledge-sqlite-storage/doclog/log-state';
 import { replayDocStateInTransaction } from '@inkeep/openknowledge-sqlite-storage/persistence/replay';
 import * as Y from 'yjs';
-import {
-  importedDocClassForFile,
-  importedDocNameForFile,
-  importedSuffixForFile,
-} from './document-class.ts';
+import { documentPathOfFile, importedDocClassForFile } from './document-class.ts';
 import {
   type BaselinePredicate,
   embedResolverFor,
@@ -281,13 +278,13 @@ export async function createLocalFile(
   embeds: LocalEmbeds | undefined,
   obligationsSeen: number,
 ): Promise<boolean | LocalFileCreateClaim> {
-  const name = importedDocNameForFile(file.relPath);
+  const path = documentPathOfFile(file.relPath);
   const docClass = importedDocClassForFile(file.relPath, file.bytes.length);
   if (docClass === undefined) throw new Error('Local file creation refuses a non-document file');
   return storage.docRegistry.runExecCommit(
     async (plan) => {
       if (!plan.ok) return false;
-      const lineage = plan.docIds.get(name);
+      const lineage = plan.docIds.get(path);
       if (!lineage) throw new Error('Local file creation has no catalog identity');
       const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(file.bytes);
       const update =
@@ -344,7 +341,7 @@ export async function createLocalFile(
     },
     {
       ...request(binding),
-      createdDocs: [{ name, suffix: importedSuffixForFile(file.relPath) }],
+      createdDocs: [path],
     },
   );
 }
@@ -508,8 +505,8 @@ export async function deleteEmptyLocalFolder(
 
 export interface LocalFolderRename {
   readonly docs: readonly {
-    readonly from: string;
-    readonly to: string;
+    readonly from: DocumentPath;
+    readonly to: DocumentPath;
     readonly moved: DocLifetime;
   }[];
   readonly assets: readonly { readonly fromPath: string; readonly toPath: string }[];
@@ -655,10 +652,9 @@ export async function deleteLocalFile(
 ): Promise<LocalFileDeletion> {
   const { rendersAsBaseline } = removal;
   const docId = parseDocId(mapping.doc_id);
-  const name = storage.docRegistry.nameForId(docId);
-  if (name === undefined) return false;
-  if (name !== importedDocNameForFile(mapping.rel_path))
-    return keepLocalDocument(storage, binding, mapping.doc_id);
+  const path = storage.docRegistry.pathForId(docId);
+  if (path === undefined) return false;
+  if (path !== mapping.rel_path) return keepLocalDocument(storage, binding, mapping.doc_id);
   return storage.docRegistry.runExecCommit<LocalFileDeletion>(
     async (plan) => {
       if (!plan.ok) return false;
@@ -692,7 +688,7 @@ export async function deleteLocalFile(
       if (outcome !== 'kept' && outcome !== false) plan.settle();
       return outcome;
     },
-    { ...request(binding), deletes: removal.deletes, deletedDocs: [name] },
+    { ...request(binding), deletes: removal.deletes, deletedDocs: [path] },
   );
 }
 
@@ -713,8 +709,8 @@ export async function releaseLocalTextDocument(
   mapping: { readonly doc_id: string; readonly rel_path: string },
 ): Promise<DocLifetime | false> {
   const docId = parseDocId(mapping.doc_id);
-  const name = storage.docRegistry.nameForId(docId);
-  if (name === undefined || name !== mapping.rel_path) return false;
+  const path = storage.docRegistry.pathForId(docId);
+  if (path === undefined || path !== mapping.rel_path) return false;
   return storage.docRegistry.runExecCommit<DocLifetime | false>(
     async (plan) => {
       if (!plan.ok) return false;
@@ -732,7 +728,7 @@ export async function releaseLocalTextDocument(
       if (released) plan.settle();
       return released;
     },
-    { ...request(binding), deletes: 'none', deletedDocs: [name] },
+    { ...request(binding), deletes: 'none', deletedDocs: [path] },
   );
 }
 
@@ -855,10 +851,10 @@ export async function renameLocalFile(
   content: RenamedFileContent,
 ): Promise<LocalFileRename | 'diverged' | false> {
   const docId = parseDocId(mapping.doc_id);
-  const from = storage.docRegistry.nameForId(docId);
+  const from = storage.docRegistry.pathForId(docId);
   if (from === undefined) return false;
-  if (from !== importedDocNameForFile(mapping.rel_path))
-    return storage.docRegistry.pathForId(docId) === file.relPath
+  if (from !== mapping.rel_path)
+    return from === file.relPath
       ? adoptLocalRename(storage, binding, mapping, file, content)
       : 'diverged';
   return storage.docRegistry.runExecCommit(
@@ -901,13 +897,7 @@ export async function renameLocalFile(
     },
     {
       ...request(binding),
-      renamedDocs: [
-        {
-          from,
-          to: importedDocNameForFile(file.relPath),
-          suffix: importedSuffixForFile(file.relPath),
-        },
-      ],
+      renamedDocs: [{ from, to: documentPathOfFile(file.relPath) }],
     },
   );
 }

@@ -338,7 +338,7 @@ test('a folder delete while a Git merge is in progress is refused and deletes no
   expect(await readFile(join(folder, 'trip/notes.md'), 'utf8')).toBe(NOTES);
   expect(await readFile(join(folder, 'trip/map.png'))).toEqual(map);
   expect(await readFile(join(folder, 'trip/photos/beach.jpg'))).toEqual(beach);
-  expect(await livePageNames(brain.host)).toEqual(['clash', 'notes', 'page']);
+  expect(await livePageNames(brain.host)).toEqual(['clash.md', 'notes.md', 'page.md']);
   expect(attachments(brain.host)).toEqual(ALL_ATTACHMENTS);
   expect(await trashed(brain.host)).toEqual([]);
   expect(await brain.journal()).toEqual([]);

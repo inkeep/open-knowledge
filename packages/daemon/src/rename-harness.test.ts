@@ -47,10 +47,11 @@ describe('disk rename against the real server', () => {
     rmSync(dbDir, { recursive: true, force: true });
   });
 
-  function seedServerDoc(body: string): string {
-    const docName = `daemon-${crypto.randomUUID()}`;
-    writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
-    return docName;
+  function seedServerDoc(body: string): { stem: string; path: string } {
+    const stem = `daemon-${crypto.randomUUID()}`;
+    const path = `${stem}.md`;
+    writeFileSync(join(server.contentDir, path), body, 'utf-8');
+    return { stem, path };
   }
 
   function bindLocalFileThenRename(
@@ -74,16 +75,16 @@ describe('disk rename against the real server', () => {
 
   test('preserves server document identity and history under a disk rename', async () => {
     const workspaceId = 'ws-identity';
-    const docName = seedServerDoc('# Original\n\nbody\n');
-    const client = await createTestClient(server.port, docName);
+    const { stem, path } = seedServerDoc('# Original\n\nbody\n');
+    const client = await createTestClient(server.port, path);
     clients.push(client);
     client.ytext.insert(client.ytext.length, '\nEXTRA-HISTORY\n');
     await pollUntil(
-      () => getServerState(server, docName)?.ytext.toString().includes('EXTRA-HISTORY') ?? false,
+      () => getServerState(server, path)?.ytext.toString().includes('EXTRA-HISTORY') ?? false,
     );
 
-    const newRel = `${docName}-renamed.md`;
-    bindLocalFileThenRename(workspaceId, docName, `${docName}.md`, newRel, '# Original\n\nbody\n');
+    const newRel = `${stem}-renamed.md`;
+    bindLocalFileThenRename(workspaceId, path, path, newRel, '# Original\n\nbody\n');
     const sync = new RenameSync({
       workspaceId,
       boundFolder: folder,
@@ -93,41 +94,40 @@ describe('disk rename against the real server', () => {
 
     const result = await sync.propagateDiskRename(
       {
-        docId: docName,
-        fromPath: `${docName}.md`,
+        docId: path,
+        fromPath: path,
         toPath: newRel,
         contentHash: contentHash('# Original\n\nbody\n'),
       },
       2,
     );
     expect(result.renamed).toContainEqual({
-      fromDocName: docName,
-      toDocName: `${docName}-renamed`,
+      fromPath: path,
+      toPath: newRel,
     });
 
-    const newDocName = `${docName}-renamed`;
-    const reader = await createTestClient(server.port, newDocName);
+    const reader = await createTestClient(server.port, newRel);
     clients.push(reader);
     await pollUntil(() => {
-      const text = getServerState(server, newDocName)?.ytext.toString() ?? '';
+      const text = getServerState(server, newRel)?.ytext.toString() ?? '';
       return text.includes('Original') && text.includes('EXTRA-HISTORY');
     });
-    expect(custody.findMappingByPath(workspaceId, newRel)?.docId).toBe(docName);
-    expect(custody.findMappingByPath(workspaceId, `${docName}.md`)).toBeNull();
+    expect(custody.findMappingByPath(workspaceId, newRel)?.docId).toBe(path);
+    expect(custody.findMappingByPath(workspaceId, path)).toBeNull();
   });
 
   test('composes a disk rename with a concurrent remote edit rather than losing one', async () => {
     const workspaceId = 'ws-compose';
-    const docName = seedServerDoc('# Doc\n\nbase line\n');
-    const remote = await createTestClient(server.port, docName);
+    const { stem, path } = seedServerDoc('# Doc\n\nbase line\n');
+    const remote = await createTestClient(server.port, path);
     clients.push(remote);
     remote.ytext.insert(remote.ytext.length, '\nREMOTE-EDIT\n');
     await pollUntil(
-      () => getServerState(server, docName)?.ytext.toString().includes('REMOTE-EDIT') ?? false,
+      () => getServerState(server, path)?.ytext.toString().includes('REMOTE-EDIT') ?? false,
     );
 
-    const newRel = `${docName}-moved.md`;
-    bindLocalFileThenRename(workspaceId, docName, `${docName}.md`, newRel, '# Doc\n\nbase line\n');
+    const newRel = `${stem}-moved.md`;
+    bindLocalFileThenRename(workspaceId, path, path, newRel, '# Doc\n\nbase line\n');
     const sync = new RenameSync({
       workspaceId,
       boundFolder: folder,
@@ -137,21 +137,20 @@ describe('disk rename against the real server', () => {
 
     await sync.propagateDiskRename(
       {
-        docId: docName,
-        fromPath: `${docName}.md`,
+        docId: path,
+        fromPath: path,
         toPath: newRel,
         contentHash: contentHash('# Doc\n\nbase line\n'),
       },
       2,
     );
 
-    const newDocName = `${docName}-moved`;
-    const reader = await createTestClient(server.port, newDocName);
+    const reader = await createTestClient(server.port, newRel);
     clients.push(reader);
     await pollUntil(() => {
-      const text = getServerState(server, newDocName)?.ytext.toString() ?? '';
+      const text = getServerState(server, newRel)?.ytext.toString() ?? '';
       return text.includes('base line') && text.includes('REMOTE-EDIT');
     });
-    expect(custody.findMappingByPath(workspaceId, newRel)?.docId).toBe(docName);
+    expect(custody.findMappingByPath(workspaceId, newRel)?.docId).toBe(path);
   });
 });

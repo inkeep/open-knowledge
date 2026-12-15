@@ -13,7 +13,10 @@ import {
   runDocLineageGuard,
 } from './doc-lineage-guard.ts';
 import { getMetrics, resetMetrics } from './metrics.ts';
+import { parseRoomName } from './room-name.ts';
 
+const NOTES_ROOM = parseRoomName('notes/a.md');
+const SYSTEM_ROOM = parseRoomName('__system__');
 const docs: Y.Doc[] = [];
 
 function liveDoc(epoch?: unknown): Y.Doc {
@@ -53,8 +56,8 @@ afterEach(() => {
 
 describe('runDocLineageGuard', () => {
   test('admits absent and empty claims unconditionally, even for unloaded docs', () => {
-    expect(() => runDocLineageGuard('notes/a', undefined, depsFor(undefined))).not.toThrow();
-    expect(() => runDocLineageGuard('notes/a', '', depsFor(undefined))).not.toThrow();
+    expect(() => runDocLineageGuard(NOTES_ROOM, undefined, depsFor(undefined))).not.toThrow();
+    expect(() => runDocLineageGuard(NOTES_ROOM, '', depsFor(undefined))).not.toThrow();
   });
 
   test('short-circuits the system document before any document lookup', () => {
@@ -63,43 +66,47 @@ describe('runDocLineageGuard', () => {
         throw new Error('must not be consulted for synthetic docs');
       },
     };
-    expect(() => runDocLineageGuard('__system__', 'epoch-1', deps)).not.toThrow();
+    expect(() => runDocLineageGuard(SYSTEM_ROOM, 'epoch-1', deps)).not.toThrow();
   });
 
   test('rejects a claim against an unloaded doc (stale by construction)', () => {
-    const err = expectRejection(() => runDocLineageGuard('notes/a', 'epoch-1', depsFor(undefined)));
+    const err = expectRejection(() =>
+      runDocLineageGuard(NOTES_ROOM, 'epoch-1', depsFor(undefined)),
+    );
     expect(err.kind).toBe('doc-lineage-mismatch');
     expect(err.payload).toBeUndefined();
     expect(err.reason).toBe('doc-lineage-mismatch');
   });
 
   test('rejects when the live doc carries no epoch', () => {
-    const err = expectRejection(() => runDocLineageGuard('notes/a', 'epoch-1', depsFor(liveDoc())));
+    const err = expectRejection(() =>
+      runDocLineageGuard(NOTES_ROOM, 'epoch-1', depsFor(liveDoc())),
+    );
     expect(err.kind).toBe('doc-lineage-mismatch');
   });
 
   test('rejects when the live epoch is the empty string and a claim is present', () => {
     const err = expectRejection(() =>
-      runDocLineageGuard('notes/a', 'epoch-1', depsFor(liveDoc(''))),
+      runDocLineageGuard(NOTES_ROOM, 'epoch-1', depsFor(liveDoc(''))),
     );
     expect(err.kind).toBe('doc-lineage-mismatch');
   });
 
   test('rejects when the live epoch differs from the claim', () => {
     const err = expectRejection(() =>
-      runDocLineageGuard('notes/a', 'epoch-old', depsFor(liveDoc('epoch-new'))),
+      runDocLineageGuard(NOTES_ROOM, 'epoch-old', depsFor(liveDoc('epoch-new'))),
     );
     expect(err.kind).toBe('doc-lineage-mismatch');
   });
 
   test('rejects when the live epoch is present but not a string', () => {
-    const err = expectRejection(() => runDocLineageGuard('notes/a', '42', depsFor(liveDoc(42))));
+    const err = expectRejection(() => runDocLineageGuard(NOTES_ROOM, '42', depsFor(liveDoc(42))));
     expect(err.kind).toBe('doc-lineage-mismatch');
   });
 
   test('admits when the claim matches the live epoch exactly', () => {
     expect(() =>
-      runDocLineageGuard('notes/a', 'epoch-1', depsFor(liveDoc('epoch-1'))),
+      runDocLineageGuard(NOTES_ROOM, 'epoch-1', depsFor(liveDoc('epoch-1'))),
     ).not.toThrow();
   });
 
@@ -108,7 +115,7 @@ describe('runDocLineageGuard', () => {
       getLoadedDoc: () => undefined,
       getDurableEpoch: () => 'epoch-durable',
     };
-    expect(() => runDocLineageGuard('notes/a', 'epoch-durable', deps)).not.toThrow();
+    expect(() => runDocLineageGuard(NOTES_ROOM, 'epoch-durable', deps)).not.toThrow();
     expect(getMetrics().authDocLineageMismatchCount).toBe(0);
   });
 
@@ -117,7 +124,7 @@ describe('runDocLineageGuard', () => {
       getLoadedDoc: () => undefined,
       getDurableEpoch: () => 'epoch-durable',
     };
-    const err = expectRejection(() => runDocLineageGuard('notes/a', 'epoch-stale', deps));
+    const err = expectRejection(() => runDocLineageGuard(NOTES_ROOM, 'epoch-stale', deps));
     expect(err.kind).toBe('doc-lineage-mismatch');
     expect(getMetrics().authDocLineageMismatchCount).toBe(1);
   });
@@ -127,7 +134,7 @@ describe('runDocLineageGuard', () => {
       getLoadedDoc: () => undefined,
       getDurableEpoch: () => undefined,
     };
-    const err = expectRejection(() => runDocLineageGuard('notes/a', 'epoch-1', deps));
+    const err = expectRejection(() => runDocLineageGuard(NOTES_ROOM, 'epoch-1', deps));
     expect(err.kind).toBe('doc-lineage-mismatch');
   });
 
@@ -136,7 +143,7 @@ describe('runDocLineageGuard', () => {
       getLoadedDoc: () => undefined,
       getDurableEpoch: () => '',
     };
-    expectRejection(() => runDocLineageGuard('notes/a', 'epoch-1', deps));
+    expectRejection(() => runDocLineageGuard(NOTES_ROOM, 'epoch-1', deps));
   });
 
   test('consults the live epoch, not the oracle, once a doc is loaded', () => {
@@ -144,7 +151,7 @@ describe('runDocLineageGuard', () => {
       getLoadedDoc: () => liveDoc('epoch-live'),
       getDurableEpoch: () => 'epoch-claim',
     };
-    expectRejection(() => runDocLineageGuard('notes/a', 'epoch-claim', deps));
+    expectRejection(() => runDocLineageGuard(NOTES_ROOM, 'epoch-claim', deps));
   });
 
   test('admits (fail-open) when the dependency throws unexpectedly', () => {
@@ -153,23 +160,23 @@ describe('runDocLineageGuard', () => {
         throw new Error('synthetic registry failure');
       },
     };
-    expect(() => runDocLineageGuard('notes/a', 'epoch-1', deps)).not.toThrow();
+    expect(() => runDocLineageGuard(NOTES_ROOM, 'epoch-1', deps)).not.toThrow();
   });
 
   test('increments the mismatch counter on each rejection arm', () => {
-    expectRejection(() => runDocLineageGuard('notes/a', 'epoch-1', depsFor(undefined)));
+    expectRejection(() => runDocLineageGuard(NOTES_ROOM, 'epoch-1', depsFor(undefined)));
     expect(getMetrics().authDocLineageMismatchCount).toBe(1);
     expectRejection(() =>
-      runDocLineageGuard('notes/a', 'epoch-old', depsFor(liveDoc('epoch-new'))),
+      runDocLineageGuard(NOTES_ROOM, 'epoch-old', depsFor(liveDoc('epoch-new'))),
     );
     expect(getMetrics().authDocLineageMismatchCount).toBe(2);
     expect(getMetrics().authDocLineageGuardErrors).toBe(0);
   });
 
   test('does not increment any counter on admits (absent claim, synthetic doc, exact match)', () => {
-    runDocLineageGuard('notes/a', undefined, depsFor(undefined));
-    runDocLineageGuard('__system__', 'epoch-1', depsFor(undefined));
-    runDocLineageGuard('notes/a', 'epoch-1', depsFor(liveDoc('epoch-1')));
+    runDocLineageGuard(NOTES_ROOM, undefined, depsFor(undefined));
+    runDocLineageGuard(SYSTEM_ROOM, 'epoch-1', depsFor(undefined));
+    runDocLineageGuard(NOTES_ROOM, 'epoch-1', depsFor(liveDoc('epoch-1')));
     expect(getMetrics().authDocLineageMismatchCount).toBe(0);
     expect(getMetrics().authDocLineageGuardErrors).toBe(0);
   });
@@ -180,13 +187,13 @@ describe('runDocLineageGuard', () => {
         throw new Error('synthetic registry failure');
       },
     };
-    runDocLineageGuard('notes/a', 'epoch-1', deps);
+    runDocLineageGuard(NOTES_ROOM, 'epoch-1', deps);
     expect(getMetrics().authDocLineageGuardErrors).toBe(1);
     expect(getMetrics().authDocLineageMismatchCount).toBe(0);
   });
 
   test('HocuspocusAuthRejection rethrow path does NOT increment the guard-error counter', () => {
-    expectRejection(() => runDocLineageGuard('notes/a', 'epoch-1', depsFor(undefined)));
+    expectRejection(() => runDocLineageGuard(NOTES_ROOM, 'epoch-1', depsFor(undefined)));
     expect(getMetrics().authDocLineageGuardErrors).toBe(0);
   });
 });

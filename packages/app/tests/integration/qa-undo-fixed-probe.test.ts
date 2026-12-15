@@ -40,7 +40,7 @@ async function settle(predicate: () => boolean, timeoutMs: number): Promise<bool
 
 describe('W5 agent undo across an edge-run write (corrected timing)', () => {
   test('FWD-04b: undo restores pre-write bytes and fragments on every peer', async () => {
-    const docName = `qa-undo-${crypto.randomUUID()}`;
+    const docName = `qa-undo-${crypto.randomUUID()}.md`;
     const rawId = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
     const original = 'Original.\n';
     const withRuns = '\n\nHead.\n\nTail.\n\n\n';

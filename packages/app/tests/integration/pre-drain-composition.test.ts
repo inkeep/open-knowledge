@@ -77,7 +77,7 @@ describe('R9 pre-drain composition (H15 × H9)', () => {
   });
 
   test('cross-block keystroke survives a paired derive while a client reconnects and resyncs', async () => {
-    const docName = `r9-${crypto.randomUUID().slice(0, 8)}`;
+    const docName = `r9-${crypto.randomUUID().slice(0, 8)}.md`;
     await agentWriteMd(server.port, GEN1, { docName, position: 'replace' });
 
     let client: TestClient | undefined;

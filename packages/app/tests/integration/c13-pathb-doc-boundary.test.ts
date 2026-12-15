@@ -42,7 +42,7 @@ function findTextNodeContaining(
 
 describe('C13: Path B doc-boundary alignment across clients', () => {
   test('concurrent source + WYSIWYG edits on an FM doc — no duplication, boundary blank line survives on every client', async () => {
-    const docName = `c13-boundary-${crypto.randomUUID()}`;
+    const docName = `c13-boundary-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,

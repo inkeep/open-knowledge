@@ -81,7 +81,7 @@ describe('the daemon CLI entry path against the real server', () => {
   }
 
   function newDocName(prefix: string): string {
-    return `${prefix}-${crypto.randomUUID()}`;
+    return `${prefix}-${crypto.randomUUID()}.md`;
   }
 
   test('a folder bound through the CLI syncs disk changes to the server and back', async () => {
@@ -89,7 +89,7 @@ describe('the daemon CLI entry path against the real server', () => {
 
     const doc = newDocName('cli-create');
     const created = '# CLI\n\nminted through the CLI entry path\n';
-    writeFileSync(join(folder, `${doc}.md`), created, 'utf-8');
+    writeFileSync(join(folder, doc), created, 'utf-8');
     await pollUntil(() => serverText(doc) === created, 15_000);
 
     const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
@@ -99,12 +99,12 @@ describe('the daemon CLI entry path against the real server', () => {
       client.ytext.delete(0, client.ytext.length);
       client.ytext.insert(0, fromServer);
     });
-    await pollUntil(() => fileText(`${doc}.md`) === fromServer, 15_000);
-    expect(fileText(`${doc}.md`)).toBe(serverText(doc));
+    await pollUntil(() => fileText(doc) === fromServer, 15_000);
+    expect(fileText(doc)).toBe(serverText(doc));
 
     const fromDisk = '# CLI\n\nedited again on disk\n';
-    writeFileSync(join(folder, `${doc}.md`), fromDisk, 'utf-8');
+    writeFileSync(join(folder, doc), fromDisk, 'utf-8');
     await pollUntil(() => serverText(doc) === fromDisk, 15_000);
-    expect(fileText(`${doc}.md`)).toBe(serverText(doc));
+    expect(fileText(doc)).toBe(serverText(doc));
   }, 60_000);
 });

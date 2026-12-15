@@ -51,7 +51,7 @@ async function settle(predicate: () => boolean, timeoutMs: number): Promise<bool
 }
 
 async function seedDocument(raw: string, fragmentBody = raw): Promise<TestClient[]> {
-  const docName = `qa-fwd-${crypto.randomUUID()}`;
+  const docName = `qa-fwd-${crypto.randomUUID()}.md`;
   const clients = await createTestClients(server.port, {
     count: 2,
     docName,
@@ -104,7 +104,7 @@ describe('#3132 forward verification + regression checks', () => {
 
   test('FWD-03: an agent write carrying head AND tail runs lands verbatim on every surface', async () => {
     const raw = '\n\nHead.\n\nTail.\n\n\n';
-    const docName = `qa-fwd-w3-${crypto.randomUUID()}`;
+    const docName = `qa-fwd-w3-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,
@@ -197,7 +197,7 @@ describe('#3132 forward verification + regression checks', () => {
   }, 40_000);
 
   test('FWD-06: floor hazards guarded — heading-final mount mints nothing; a 2-empties doc does not creep', async () => {
-    const headingDoc = `qa-fwd-floor-a-${crypto.randomUUID()}`;
+    const headingDoc = `qa-fwd-floor-a-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, '## Head\n', { docName: headingDoc, position: 'replace' });
     const c1 = await createTestClient(server.port, headingDoc, { skipInvariantWatcher: true });
     await pollUntil(() => c1.ytext.toString() === '## Head\n', 10_000);
@@ -213,7 +213,7 @@ describe('#3132 forward verification + regression checks', () => {
     expect(headingDisk).toBe('## Head\n');
     await c1.cleanup();
 
-    const twoEmpties = `qa-fwd-floor-b-${crypto.randomUUID()}`;
+    const twoEmpties = `qa-fwd-floor-b-${crypto.randomUUID()}.md`;
     const raw = 'Body.\n\n\n';
     await agentWriteMd(server.port, raw, { docName: twoEmpties, position: 'replace' });
     const c2 = await createTestClient(server.port, twoEmpties, { skipInvariantWatcher: true });
@@ -229,7 +229,7 @@ describe('#3132 forward verification + regression checks', () => {
 
   test('FWD-08: degenerate docs (empty, single newline, all-blank) are stable', async () => {
     for (const raw of ['', '\n', '\n\n\n']) {
-      const docName = `qa-fwd-degen-${crypto.randomUUID()}`;
+      const docName = `qa-fwd-degen-${crypto.randomUUID()}.md`;
       const clients = await createTestClients(server.port, {
         count: 2,
         docName,

@@ -1,4 +1,3 @@
-import { stripMdExt } from '../constants/cc1.ts';
 import { SUPPORTED_DOC_EXTENSIONS } from '../constants/doc-extensions.ts';
 
 export interface ResolvedInternalHref {
@@ -50,7 +49,7 @@ export function decodeHrefPath(path: string): string {
   return path.split('/').map(decodeHrefPathSegment).join('/');
 }
 
-export function resolveInternalHref(
+export function resolveInternalHrefPath(
   href: string,
   sourceDocName: string,
 ): ResolvedInternalHref | null {
@@ -83,10 +82,8 @@ export function resolveInternalHref(
       : [];
 
   const segments = effectivePath.split('/');
-  const lastSegmentIndex = segments.length - 1;
   for (let i = 0; i < segments.length; i++) {
-    let seg = decodeHrefPathSegment(segments[i] ?? '');
-    if (i === lastSegmentIndex) seg = stripMdExt(seg);
+    const seg = decodeHrefPathSegment(segments[i] ?? '');
     if (seg === '..') {
       if (dirParts.length === 0) return null;
       dirParts.pop();

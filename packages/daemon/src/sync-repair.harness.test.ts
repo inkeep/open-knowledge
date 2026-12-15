@@ -193,7 +193,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   }
 
   function seedServerDoc(docName: string, body: string): void {
-    writeFileSync(join(server.contentDir, `${docName}.md`), body, 'utf-8');
+    writeFileSync(join(server.contentDir, docName), body, 'utf-8');
   }
 
   function eventsOfKind<K extends DaemonEvent['kind']>(
@@ -402,12 +402,25 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
     return { transport: intercepted.transport, hold: intercepted.setOutbound };
   }
 
+  async function startWithLocalDoc(
+    prefix: string,
+    docName: string,
+    body: string,
+    overrides: Overrides,
+  ): Promise<SyncCoordinator> {
+    writeFileSync(join(folder, docName), body, 'utf-8');
+    const coordinator = await startCoordinator(prefix, overrides);
+    await settleFolder(coordinator);
+    await pollUntil(async () => (await serverText(docName)) === body, 30_000);
+    return coordinator;
+  }
+
   async function mintLocalDoc(
     coordinator: SyncCoordinator,
     docName: string,
     body: string,
   ): Promise<void> {
-    writeFileSync(join(folder, `${docName}.md`), body, 'utf-8');
+    writeFileSync(join(folder, docName), body, 'utf-8');
     await settleFolder(coordinator);
     expect(await coordinator.repairDoc(docName)).toEqual({ ok: true });
     await pollUntil(async () => (await serverText(docName)) === body, 30_000);
@@ -420,7 +433,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
     breakCustody: boolean,
   ): Promise<void> {
     const prefix = newPrefix('live-refusal');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const seed = '# Seed\n\naccepted content\n';
     const local = '# Local\n\nrefused content\n';
     let blockReads = false;
@@ -485,7 +498,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
     const extensions = server.hocuspocus.configuration.extensions;
     extensions.unshift(extension);
     try {
-      writeFileSync(join(folder, `${doc}.md`), local);
+      writeFileSync(join(folder, doc), local);
       await first.rescan();
       await pollUntil(() => refused > 0, 10_000);
       await pollUntil(() => first.stuckDocs().some((entry) => entry.reason === stuckReason), 3_000);
@@ -510,7 +523,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         failingDb = undefined;
       }
       expect(eventsOfKind('acked')).toHaveLength(priorAcks);
-      expect(fileText(`${doc}.md`)).toBe(local);
+      expect(fileText(doc)).toBe(local);
       expect(await serverText(doc)).toBe(seed);
       if (blockSnapshot) await pollUntil(() => blockedReads > 0, 3_000);
       const refusalCount = refused;
@@ -535,14 +548,14 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(second.stuckDocs()).toEqual(
         expect.arrayContaining([expect.objectContaining({ reason: stuckReason })]),
       );
-      expect(fileText(`${doc}.md`)).toBe(local);
+      expect(fileText(doc)).toBe(local);
       expect(await serverText(doc)).toBe(seed);
       enforce = false;
       const smaller = '# Fixed\n\nsmaller local content\n';
-      writeFileSync(join(folder, `${doc}.md`), smaller);
+      writeFileSync(join(folder, doc), smaller);
       await second.rescan();
       await pollUntil(async () => (await serverText(doc)) === smaller, 10_000);
-      expect(fileText(`${doc}.md`)).toBe(smaller);
+      expect(fileText(doc)).toBe(smaller);
     } finally {
       if (failingDb !== undefined) {
         failingDb.exec('DROP TRIGGER IF EXISTS refuse_replica');
@@ -566,7 +579,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
   test('a capacity retry restored at restart lands an edit made before it is due', async () => {
     const prefix = newPrefix('capacity-restored-retry');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const seed = '# Seed\n\naccepted content\n';
     const smaller = '# Fixed\n\nsmaller local content\n';
     const first = await startCoordinator(prefix, { retryBackoffMs: [6_000] });
@@ -586,7 +599,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
     const extensions = server.hocuspocus.configuration.extensions;
     extensions.unshift(extension);
     try {
-      writeFileSync(join(folder, `${doc}.md`), '# Local\n\nrefused content\n');
+      writeFileSync(join(folder, doc), '# Local\n\nrefused content\n');
       await first.rescan();
       await pollUntil(
         () => first.stuckDocs().some((entry) => entry.reason === 'cloud-edit-capacity'),
@@ -598,7 +611,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
     }
 
     const second = await startCoordinator(prefix);
-    writeFileSync(join(folder, `${doc}.md`), smaller);
+    writeFileSync(join(folder, doc), smaller);
     const restored = second.stuckDocs();
     expect(restored).toEqual([
       expect.objectContaining({ docName: doc, reason: 'cloud-edit-capacity' }),
@@ -608,12 +621,12 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     await expect.poll(() => serverText(doc), { timeout: 15_000, interval: 100 }).toBe(smaller);
     await expect.poll(() => second.stuckDocs(), { timeout: 5_000, interval: 100 }).toEqual([]);
-    expect(fileText(`${doc}.md`)).toBe(smaller);
+    expect(fileText(doc)).toBe(smaller);
   }, 45_000);
 
   test('a local edit does not re-admit a live capacity refusal before it is due when only its own connection was released', async () => {
     const prefix = newPrefix('capacity-own-teardown');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const seed = '# Seed\n\naccepted content\n';
     const refused = '# Local\n\nrefused content\n';
     const first = await startCoordinator(prefix, { retryBackoffMs: [600_000] });
@@ -633,7 +646,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
     const extensions = server.hocuspocus.configuration.extensions;
     extensions.unshift(extension);
     try {
-      writeFileSync(join(folder, `${doc}.md`), refused);
+      writeFileSync(join(folder, doc), refused);
       await first.rescan();
       await pollUntil(
         () => first.stuckDocs().some((entry) => entry.reason === 'cloud-edit-capacity'),
@@ -646,12 +659,12 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(waiting?.nextRetryAt).toBeGreaterThan(Date.now());
 
       const edited = '# Local\n\nedit made while waiting\n';
-      writeFileSync(join(folder, `${doc}.md`), edited);
+      writeFileSync(join(folder, doc), edited);
       await first.rescan();
       await first.settled;
 
       expect(first.stuckDocs()).toEqual([waiting]);
-      expect(fileText(`${doc}.md`)).toBe(edited);
+      expect(fileText(doc)).toBe(edited);
     } finally {
       extensions.splice(extensions.indexOf(extension), 1);
     }
@@ -659,7 +672,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
   async function refusalRebind(mode: 'live-size' | 'live-capacity'): Promise<() => Promise<void>> {
     const prefix = newPrefix('refusal-base');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     const seed = '# Shared\n\nfirst paragraph\n\nlast paragraph\n';
     const cloud = seed.replace('last paragraph', 'cloud change must survive');
     const local = seed.replace('first paragraph', 'local change must survive');
@@ -681,7 +694,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
     const extensions = server.hocuspocus.configuration.extensions;
     extensions.unshift(extension);
     try {
-      writeFileSync(join(folder, `${doc}.md`), `${seed}refused change\n`);
+      writeFileSync(join(folder, doc), `${seed}refused change\n`);
       await first.rescan();
       await pollUntil(() => first.stuckDocs().length > 0, 10_000);
       await first.stop();
@@ -695,7 +708,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       client.ytext.insert(0, cloud);
     });
     await pollUntil(async () => (await serverText(doc)) === cloud, 10_000);
-    writeFileSync(join(folder, `${doc}.md`), local);
+    writeFileSync(join(folder, doc), local);
     const second = await startCoordinator(prefix);
     return async () => {
       await expect
@@ -713,7 +726,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         .toBe('uploaded or conflicted');
       expect(await serverText(doc)).toContain('cloud change must survive');
       await expect
-        .poll(() => fileText(`${doc}.md`), { timeout: 10_000, interval: 100 })
+        .poll(() => fileText(doc), { timeout: 10_000, interval: 100 })
         .toContain('local change must survive');
     };
   }
@@ -730,11 +743,11 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('R7 repair this file', () => {
     test('a local file the cloud has never seen is minted', async () => {
       const prefix = newPrefix('repair-local-only');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Local only\n\nnever reached the cloud\n';
       const coordinator = await startCoordinator(prefix);
 
-      writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+      writeFileSync(join(folder, doc), body, 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
 
       await pollUntil(async () => (await serverText(doc)) === body, 20_000);
@@ -747,7 +760,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a cloud document with no local file is downloaded', async () => {
       const prefix = newPrefix('repair-cloud-only');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Cloud only\n\nnever reached the folder\n';
       seedServerDoc(doc, body);
       await pollUntil(async () => (await listServerDocs()).includes(doc), 30_000);
@@ -755,13 +768,13 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       const coordinator = await startCoordinator(prefix);
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
 
-      expect(fileText(`${doc}.md`)).toBe(body);
+      expect(fileText(doc)).toBe(body);
       expect(eventsOfKind('repair').at(-1)).toMatchObject({ outcome: 'downloaded' });
     }, 60_000);
 
     test('identical sides adopt, and a second run is a no-op', async () => {
       const prefix = newPrefix('repair-identical');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Identical\n\nboth sides agree\n';
       const coordinator = await startCoordinator(prefix);
       await mintLocalDoc(coordinator, doc, body);
@@ -769,30 +782,30 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       events = [];
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
       expect(eventsOfKind('repair').at(-1)).toMatchObject({ outcome: 'bound' });
-      expect(fileText(`${doc}.md`)).toBe(body);
+      expect(fileText(doc)).toBe(body);
       expect(await serverText(doc)).toBe(body);
       expect(eventsOfKind('doc-stuck')).toEqual([]);
     }, 60_000);
 
     test('diverged sides raise a conflict and preserve the local bytes', async () => {
       const prefix = newPrefix('repair-diverged');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Diverged\n\nthe version the cloud kept\n';
       const localBody = '# Diverged\n\nthe version only this computer has\n';
       const coordinator = await startCoordinator(prefix, { reconcileIntervalMs: 200 });
-      writeFileSync(join(folder, `${doc}.md`), cloudBody, 'utf-8');
+      writeFileSync(join(folder, doc), cloudBody, 'utf-8');
       await coordinator.rescan();
       await settleFolder(coordinator);
       expect(coordinator.settlingDetail()).toMatchObject({
         outboundOpen: true,
         pendingRelevance: 0,
       });
-      expect(fileText(`${doc}.md`)).toBe(cloudBody);
+      expect(fileText(doc)).toBe(cloudBody);
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
       await pollUntil(async () => (await serverText(doc)) === cloudBody, 30_000);
 
       events = [];
-      writeFileSync(join(folder, `${doc}.md`), localBody, 'utf-8');
+      writeFileSync(join(folder, doc), localBody, 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
 
       expect(eventsOfKind('repair').at(-1)).toMatchObject({ outcome: 'conflict' });
@@ -802,14 +815,14 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         owner: 'user',
         shape: 'both-modified',
       });
-      expect(fileText(`${doc}.md`)).toBe(localBody);
+      expect(fileText(doc)).toBe(localBody);
       expect(await serverText(doc)).toBe(cloudBody);
       expect(trashFiles().map((entry) => entry.content)).toContain(localBody);
 
       const content = await coordinator.conflictContent(doc);
       expect(content).toMatchObject({
         docName: doc,
-        relPath: `${doc}.md`,
+        relPath: doc,
         base: cloudBody,
         ours: localBody,
         theirs: cloudBody,
@@ -818,7 +831,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
       events = [];
       await wait(1_500);
-      expect(fileText(`${doc}.md`)).toBe(localBody);
+      expect(fileText(doc)).toBe(localBody);
       expect(await serverText(doc)).toBe(cloudBody);
       expect(coordinator.stuckDocs()).toHaveLength(1);
       expect(eventsOfKind('materialized').filter((event) => event.docName === doc)).toEqual([]);
@@ -827,7 +840,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('the trash keeps local bytes that are not valid UTF-8 exactly, through Repair and Use the cloud version', async () => {
       const prefix = newPrefix('repair-bytes');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Bytes\n\nthe version the cloud kept\n';
       const localBytes = Buffer.concat([
         Buffer.from('# Bytes\n\nlatin-1 caf'),
@@ -837,24 +850,24 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       await coordinator.rescan();
       await mintLocalDoc(coordinator, doc, cloudBody);
 
-      writeFileSync(join(folder, `${doc}.md`), localBytes);
+      writeFileSync(join(folder, doc), localBytes);
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
       expect(coordinator.stuckDocs()).toMatchObject([{ docName: doc, reason: 'conflict' }]);
       expect(trashBytes().filter((bytes) => bytes.equals(localBytes))).toHaveLength(1);
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'cloud' })).toEqual({ ok: true });
-      expect(fileText(`${doc}.md`)).toBe(cloudBody);
+      expect(fileText(doc)).toBe(cloudBody);
       expect(trashBytes().filter((bytes) => bytes.equals(localBytes))).toHaveLength(2);
     }, 60_000);
 
     test('a document that is gone on both sides repairs to nothing', async () => {
       const prefix = newPrefix('repair-nothing');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const coordinator = await startCoordinator(prefix);
       await mintLocalDoc(coordinator, doc, '# Gone\n\nbody\n');
 
-      rmSync(join(folder, `${doc}.md`));
-      await deleteCloudDoc(`${doc}.md`);
+      rmSync(join(folder, doc));
+      await deleteCloudDoc(doc);
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
 
       events = [];
@@ -864,7 +877,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a document gone on both sides repairs to nothing while the cloud metadata still finds it', async () => {
       const prefix = newPrefix('repair-removing');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       let metadataLags = false;
       let laggedMetadataAnswers = 0;
       const transport: DaemonTransport = {
@@ -879,8 +892,8 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       const coordinator = await startCoordinator(prefix, { transport });
       await mintLocalDoc(coordinator, doc, '# Gone\n\nbody\n');
 
-      rmSync(join(folder, `${doc}.md`));
-      await deleteCloudDoc(`${doc}.md`);
+      rmSync(join(folder, doc));
+      await deleteCloudDoc(doc);
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
 
       metadataLags = true;
@@ -969,7 +982,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
   test('legacy folder Repair does not dispatch a manual Retry for a scheduled create', async () => {
     const prefix = newPrefix('legacy-repair');
-    const doc = `${prefix}-note`;
+    const doc = `${prefix}-note.md`;
     let failCreate = true;
     let manualRetries = 0;
     const coordinator = await startCoordinator(prefix, {
@@ -983,7 +996,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       },
     });
 
-    writeFileSync(join(folder, `${doc}.md`), '# Stuck\n\nbody\n', 'utf-8');
+    writeFileSync(join(folder, doc), '# Stuck\n\nbody\n', 'utf-8');
     await coordinator.rescan();
     await pollUntil(() => coordinator.stuckDocs().length === 1, 20_000);
     expect(coordinator.stuckDocs()).toMatchObject([
@@ -1009,7 +1022,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       });
       await coordinator.rescan();
       await mintLocalDoc(coordinator, doc, cloudBody);
-      writeFileSync(join(folder, `${doc}.md`), localBody, 'utf-8');
+      writeFileSync(join(folder, doc), localBody, 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
       expect(coordinator.stuckDocs()).toHaveLength(1);
       return { coordinator, cloudBody, localBody };
@@ -1017,13 +1030,13 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('keep my version pushes the local bytes to the cloud', async () => {
       const prefix = newPrefix('resolve-mine');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const { coordinator, localBody } = await divergedDoc(prefix, doc);
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'mine' })).toEqual({ ok: true });
       await pollUntil(async () => (await serverText(doc)) === localBody, 20_000);
 
-      expect(fileText(`${doc}.md`)).toBe(localBody);
+      expect(fileText(doc)).toBe(localBody);
       expect(coordinator.stuckDocs()).toEqual([]);
       expect(eventsOfKind('doc-unstuck').at(-1)).toMatchObject({ docName: doc, how: 'resolve' });
       expect(await coordinator.conflictContent(doc)).toBeNull();
@@ -1031,25 +1044,25 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('keep my version of a file grown past the page line is refused with the line, and the conflict and the cloud text stay', async () => {
       const prefix = newPrefix('resolve-mine-oversize');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const { coordinator, cloudBody, localBody } = await divergedDoc(prefix, doc);
       const grown = `# Diverged\n\n${'a'.repeat(512 * 1024)}\n`;
-      writeFileSync(join(folder, `${doc}.md`), grown, 'utf-8');
+      writeFileSync(join(folder, doc), grown, 'utf-8');
 
       const result = await coordinator.resolveDoc(doc, { strategy: 'mine' });
 
       expect(result).toMatchObject({ ok: false, reason: 'too-large', limitBytes: 524288 });
-      expect(result.ok === false && result.message).toContain(`'${doc}.md'`);
+      expect(result.ok === false && result.message).toContain(`'${doc}'`);
       expect(result.ok === false && result.message).toContain('512 KiB page limit');
       expect(await coordinator.conflictContent(doc)).toMatchObject({ ours: localBody });
       expect(await serverText(doc)).toBe(cloudBody);
-      expect(fileText(`${doc}.md`)).toBe(grown);
+      expect(fileText(doc)).toBe(grown);
       expect(coordinator.stuckDocs()).toMatchObject([{ docName: doc, reason: 'conflict' }]);
     }, 60_000);
 
     test('a page the server cannot open while resolving keeps the conflict, its shape and its Resolve, and reports the failure', async () => {
       const prefix = newPrefix('resolve-open-refused');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       let refuseOpen = false;
       const { coordinator, cloudBody, localBody } = await divergedDoc(prefix, doc, {
         failureInjector: (site, context) =>
@@ -1074,18 +1087,18 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       ]);
       expect(await coordinator.conflictContent(doc)).toMatchObject({ ours: localBody });
       expect(await coordinator.resolveDoc(doc, { strategy: 'cloud' })).toEqual({ ok: true });
-      expect(fileText(`${doc}.md`)).toBe(cloudBody);
+      expect(fileText(doc)).toBe(cloudBody);
       expect(coordinator.stuckDocs()).toEqual([]);
     }, 60_000);
 
     test('use the cloud version trashes the local copy and materialises the cloud text', async () => {
       const prefix = newPrefix('resolve-cloud');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const { coordinator, cloudBody, localBody } = await divergedDoc(prefix, doc);
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'cloud' })).toEqual({ ok: true });
 
-      expect(fileText(`${doc}.md`)).toBe(cloudBody);
+      expect(fileText(doc)).toBe(cloudBody);
       expect(await serverText(doc)).toBe(cloudBody);
       expect(trashFiles().map((entry) => entry.content)).toContain(localBody);
       expect(coordinator.stuckDocs()).toEqual([]);
@@ -1093,13 +1106,13 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('keep both writes the local version to a conflict copy that stays a file, and keeps the cloud text in place', async () => {
       const prefix = newPrefix('resolve-both');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const { coordinator, cloudBody, localBody } = await divergedDoc(prefix, doc);
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'both' })).toEqual({ ok: true });
 
-      expect(fileText(`${doc}.md`)).toBe(cloudBody);
-      const copies = conflictCopiesOf(`${doc}.md`);
+      expect(fileText(doc)).toBe(cloudBody);
+      const copies = conflictCopiesOf(doc);
       expect(copies).toHaveLength(1);
       const [copy = ''] = copies;
       expect(fileText(copy)).toBe(localBody);
@@ -1113,24 +1126,24 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       "keep both gives the conflict copy the file's own mode and the rewritten file keeps it",
       async () => {
         const prefix = newPrefix('resolve-both-mode');
-        const doc = `${prefix}-note`;
+        const doc = `${prefix}-note.md`;
         const { coordinator, cloudBody, localBody } = await divergedDoc(prefix, doc);
-        chmodSync(join(folder, `${doc}.md`), 0o750);
+        chmodSync(join(folder, doc), 0o750);
 
         expect(await coordinator.resolveDoc(doc, { strategy: 'both' })).toEqual({ ok: true });
 
-        expect(fileText(`${doc}.md`)).toBe(cloudBody);
-        const [copy = ''] = conflictCopiesOf(`${doc}.md`);
+        expect(fileText(doc)).toBe(cloudBody);
+        const [copy = ''] = conflictCopiesOf(doc);
         expect(fileText(copy)).toBe(localBody);
         expect(statSync(join(folder, copy)).mode & 0o7777).toBe(0o750);
-        expect(statSync(join(folder, `${doc}.md`)).mode & 0o7777).toBe(0o750);
+        expect(statSync(join(folder, doc)).mode & 0o7777).toBe(0o750);
       },
       60_000,
     );
 
     test('a merged text is written to disk and pushed to the cloud', async () => {
       const prefix = newPrefix('resolve-content');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const { coordinator } = await divergedDoc(prefix, doc);
       const merged = '# Diverged\n\nthe cloud version\n\nthe local version\n';
 
@@ -1145,18 +1158,18 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         ok: true,
       });
       await pollUntil(async () => (await serverText(doc)) === merged, 20_000);
-      expect(fileText(`${doc}.md`)).toBe(merged);
+      expect(fileText(doc)).toBe(merged);
       expect(coordinator.stuckDocs()).toEqual([]);
     }, 60_000);
 
     test('resolving a document with no conflict answers not-stuck', async () => {
       const prefix = newPrefix('resolve-not-stuck');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const coordinator = await startCoordinator(prefix, {
         failureInjector: (site, context) =>
           site === 'batch-op' && context.docName === doc ? FAILURE_FIXTURES.permission() : null,
       });
-      writeFileSync(join(folder, `${doc}.md`), '# Not stuck\n\nbody\n', 'utf-8');
+      writeFileSync(join(folder, doc), '# Not stuck\n\nbody\n', 'utf-8');
       await coordinator.rescan();
       await pollUntil(() => coordinator.stuckDocs().length === 1, 20_000);
 
@@ -1170,7 +1183,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       timeout: 90_000,
     }, async () => {
       const prefix = newPrefix('modify-delete');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Modify delete\n\nthe synced body\n';
       const edited = '# Modify delete\n\nedited here after the cloud deleted it\n';
       const first = await startCoordinator(prefix);
@@ -1178,9 +1191,9 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
 
-      await deleteCloudDoc(`${doc}.md`);
+      await deleteCloudDoc(doc);
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
-      writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+      writeFileSync(join(folder, doc), edited, 'utf-8');
 
       events = [];
       const second = await startCoordinator(prefix, { reconcileIntervalMs: 200 });
@@ -1196,7 +1209,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(content).toMatchObject({ ours: edited, theirs: '', shape: 'modify-delete' });
 
       await wait(1_500);
-      expect(fileText(`${doc}.md`)).toBe(edited);
+      expect(fileText(doc)).toBe(edited);
       expect(second.stuckDocs()).toHaveLength(1);
       expect(
         eventsOfKind('notice').filter((event) => event.reason === 'delete-lost-to-edit').length,
@@ -1209,24 +1222,24 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a cloud delete of an untouched local file is propagated, not raised as a conflict', async () => {
       const prefix = newPrefix('delete-untouched');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Untouched\n\nnever edited locally\n';
       const first = await startCoordinator(prefix);
       await mintLocalDoc(first, doc, body);
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
 
-      await deleteCloudDoc(`${doc}.md`);
+      await deleteCloudDoc(doc);
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
 
       const second = await startCoordinator(prefix, { reconcileIntervalMs: 200 });
-      await pollUntil(() => !existsSync(join(folder, `${doc}.md`)), 20_000);
+      await pollUntil(() => !existsSync(join(folder, doc)), 20_000);
       expect(second.stuckDocs()).toEqual([]);
     }, 90_000);
 
     test('use the cloud version on a modify-delete trashes the local file', async () => {
       const prefix = newPrefix('modify-delete-cloud');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Modify delete\n\nthe synced body\n';
       const edited = '# Modify delete\n\nedited here after the cloud deleted it\n';
       const first = await startCoordinator(prefix);
@@ -1234,15 +1247,15 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
 
-      await deleteCloudDoc(`${doc}.md`);
+      await deleteCloudDoc(doc);
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
-      writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+      writeFileSync(join(folder, doc), edited, 'utf-8');
 
       const second = await startCoordinator(prefix, { reconcileIntervalMs: 200 });
       await pollUntil(() => second.stuckDocs().length === 1, 20_000);
 
       expect(await second.resolveDoc(doc, { strategy: 'cloud' })).toEqual({ ok: true });
-      expect(existsSync(join(folder, `${doc}.md`))).toBe(false);
+      expect(existsSync(join(folder, doc))).toBe(false);
       expect(trashFiles().map((entry) => entry.content)).toContain(edited);
       expect(second.stuckDocs()).toEqual([]);
     }, 90_000);
@@ -1251,14 +1264,14 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('R10 quarantine is enforced and self-clearing', () => {
     test('cloud conflict markers are never written to disk and clear themselves', async () => {
       const prefix = newPrefix('quarantine');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const clean = '# Quarantine\n\nthe clean body\n';
       seedServerDoc(doc, clean);
       await pollUntil(async () => (await listServerDocs()).includes(doc), 30_000);
 
       const coordinator = await startCoordinator(prefix);
-      await coordinator.bindExisting(doc, `${doc}.md`);
-      await pollUntil(() => fileText(`${doc}.md`) === clean, 20_000);
+      await coordinator.bindExisting(doc, doc);
+      await pollUntil(() => fileText(doc) === clean, 20_000);
 
       const client = await createTestClient(server.port, doc, { skipInvariantWatcher: true });
       clients.push(client);
@@ -1275,7 +1288,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         owner: 'user',
       });
       await wait(400);
-      expect(fileText(`${doc}.md`)).toBe(clean);
+      expect(fileText(doc)).toBe(clean);
 
       const repaired = '# Quarantine\n\nfixed in the cloud editor\n';
       client.doc.transact(() => {
@@ -1283,7 +1296,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         client.ytext.insert(0, repaired);
       });
 
-      await pollUntil(() => fileText(`${doc}.md`) === repaired, 20_000);
+      await pollUntil(() => fileText(doc) === repaired, 20_000);
       expect(coordinator.stuckDocs()).toEqual([]);
       expect(eventsOfKind('doc-unstuck').at(-1)).toMatchObject({ docName: doc, how: 'server' });
     }, 90_000);
@@ -1292,7 +1305,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('N1 repair never discards bytes the cloud has not acknowledged', () => {
     test('repair preserves an unacknowledged replica that the disk has since overwritten', async () => {
       const prefix = newPrefix('repair-unsent');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const settled = '# Unsent\n\nthe version both sides agreed on\n';
       const unsent = '# Unsent\n\nthe push the cloud never received\n';
       const typed = '# Unsent\n\nthe version typed after that push\n';
@@ -1301,12 +1314,12 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       await mintLocalDoc(coordinator, doc, settled);
 
       dropping.drop(true);
-      writeFileSync(join(folder, `${doc}.md`), unsent, 'utf-8');
+      writeFileSync(join(folder, doc), unsent, 'utf-8');
       await coordinator.rescan();
       await settleFolder(coordinator);
       expect(await serverText(doc)).toBe(settled);
 
-      writeFileSync(join(folder, `${doc}.md`), typed, 'utf-8');
+      writeFileSync(join(folder, doc), typed, 'utf-8');
       dropping.drop(false);
       events = [];
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
@@ -1314,18 +1327,18 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       const trashed = trashFiles();
       expect(trashed.map((entry) => entry.content)).toContain(typed);
       expect(trashed.map((entry) => entry.content)).toContain(unsent);
-      expect(trashed.some((entry) => entry.relPath.endsWith(`${doc}.md.unsent`))).toBe(true);
+      expect(trashed.some((entry) => entry.relPath.endsWith(`${doc}.unsent`))).toBe(true);
       expect(eventsOfKind('push-dropped').at(-1)).toMatchObject({
         docName: doc,
-        relPath: `${doc}.md`,
+        relPath: doc,
       });
-      expect(fileText(`${doc}.md`)).toBe(typed);
+      expect(fileText(doc)).toBe(typed);
       expect(await serverText(doc)).toBe(settled);
     }, 90_000);
 
     test('an unacknowledged replica equal to the local file is not duplicated into the trash', async () => {
       const prefix = newPrefix('repair-unsent-equal');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const settled = '# Settled\n\nthe version both sides agreed on\n';
       const unsent = '# Settled\n\nthe push the cloud never received\n';
       const dropping = droppingTransport();
@@ -1333,7 +1346,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       await mintLocalDoc(coordinator, doc, settled);
 
       dropping.drop(true);
-      writeFileSync(join(folder, `${doc}.md`), unsent, 'utf-8');
+      writeFileSync(join(folder, doc), unsent, 'utf-8');
       await coordinator.rescan();
       await settleFolder(coordinator);
       expect(await serverText(doc)).toBe(settled);
@@ -1347,13 +1360,13 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(trashed.filter((entry) => entry.content === unsent)).toHaveLength(1);
       expect(eventsOfKind('push-dropped').at(-1)).toMatchObject({ docName: doc });
       expect(eventsOfKind('repair').at(-1)).toMatchObject({ outcome: 'conflict' });
-      expect(fileText(`${doc}.md`)).toBe(unsent);
+      expect(fileText(doc)).toBe(unsent);
       expect(await serverText(doc)).toBe(settled);
     }, 90_000);
 
     test('a cloud document created during the mint is adopted or raised, never overwritten', async () => {
       const prefix = newPrefix('mint-race');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const localBody = '# Race\n\nthe version this computer minted\n';
       const cloudBody = '# Race\n\nthe version another writer created first\n';
       let raced = false;
@@ -1370,12 +1383,12 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         },
       });
 
-      writeFileSync(join(folder, `${doc}.md`), localBody, 'utf-8');
+      writeFileSync(join(folder, doc), localBody, 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
 
       expect(raced).toBe(true);
       expect(await serverText(doc)).toBe(cloudBody);
-      expect(fileText(`${doc}.md`)).toBe(localBody);
+      expect(fileText(doc)).toBe(localBody);
       expect(eventsOfKind('repair').at(-1)).toMatchObject({ outcome: 'conflict' });
       expect(coordinator.stuckDocs()[0]).toMatchObject({
         docName: doc,
@@ -1393,12 +1406,12 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('R7 a repair conflict survives a restart', () => {
     test('a restart re-announces the conflict instead of clearing it', async () => {
       const prefix = newPrefix('repair-restart');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Restart\n\nthe cloud version\n';
       const localBody = '# Restart\n\nthe local version\n';
       const first = await startCoordinator(prefix);
       await mintLocalDoc(first, doc, cloudBody);
-      writeFileSync(join(folder, `${doc}.md`), localBody, 'utf-8');
+      writeFileSync(join(folder, doc), localBody, 'utf-8');
       expect(await first.repairDoc(doc)).toEqual({ ok: true });
       expect(first.stuckDocs()).toHaveLength(1);
       await first.stop();
@@ -1415,7 +1428,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       });
       expect(eventsOfKind('doc-stuck').at(-1)).toMatchObject({ docName: doc, reason: 'conflict' });
       expect(eventsOfKind('doc-unstuck')).toEqual([]);
-      expect(fileText(`${doc}.md`)).toBe(localBody);
+      expect(fileText(doc)).toBe(localBody);
       expect(await serverText(doc)).toBe(cloudBody);
     }, 90_000);
   });
@@ -1429,7 +1442,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
     ): Promise<SyncCoordinator> {
       const coordinator = await startCoordinator(prefix);
       await mintLocalDoc(coordinator, doc, cloudBody);
-      writeFileSync(join(folder, `${doc}.md`), localBody, 'utf-8');
+      writeFileSync(join(folder, doc), localBody, 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
       expect(await coordinator.conflictContent(doc)).toMatchObject({ ours: localBody });
       return coordinator;
@@ -1437,7 +1450,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('the revision that was shown is refused until the renderer reloads the sides', async () => {
       const prefix = newPrefix('resolve-revision');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Diverged\n\nthe cloud version\n';
       const localBody = '# Diverged\n\nthe local version\n';
       const coordinator = await divergedConflict(prefix, doc, cloudBody, localBody);
@@ -1445,7 +1458,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       const shown = await coordinator.conflictContent(doc);
       expect(shown?.revision).toBeTruthy();
       const typed = '# Diverged\n\nthe version typed while the diff view was open\n';
-      writeFileSync(join(folder, `${doc}.md`), typed, 'utf-8');
+      writeFileSync(join(folder, doc), typed, 'utf-8');
       const merged = `${cloudBody}\n${localBody}`;
 
       expect(
@@ -1457,9 +1470,9 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       ).toEqual({
         ok: false,
         reason: 'stale',
-        message: expect.stringContaining(`${doc}.md`),
+        message: expect.stringContaining(doc),
       });
-      expect(fileText(`${doc}.md`)).toBe(typed);
+      expect(fileText(doc)).toBe(typed);
       expect(trashFiles().map((entry) => entry.content)).toContain(typed);
       expect(coordinator.stuckDocs()).toHaveLength(1);
 
@@ -1485,34 +1498,34 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         ),
       ).toEqual({ ok: true });
       await pollUntil(async () => (await serverText(doc)) === merged, 20_000);
-      expect(fileText(`${doc}.md`)).toBe(merged);
+      expect(fileText(doc)).toBe(merged);
       expect(coordinator.stuckDocs()).toEqual([]);
       expect(trashFiles().filter((entry) => entry.content === typed)).toHaveLength(1);
     }, 120_000);
 
     test('a merged Apply needs the revision it was built from, and a shortcut rechecks the sides', async () => {
       const prefix = newPrefix('resolve-stale');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Diverged\n\nthe cloud version\n';
       const localBody = '# Diverged\n\nthe local version\n';
       const coordinator = await divergedConflict(prefix, doc, cloudBody, localBody);
 
       const typed = '# Diverged\n\nthe version typed while the diff view was open\n';
-      writeFileSync(join(folder, `${doc}.md`), typed, 'utf-8');
+      writeFileSync(join(folder, doc), typed, 'utf-8');
       const merged = `${cloudBody}\n${localBody}`;
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'content', content: merged })).toEqual({
         ok: false,
         reason: 'error',
-        message: expect.stringContaining(`${doc}.md`),
+        message: expect.stringContaining(doc),
       });
-      expect(fileText(`${doc}.md`)).toBe(typed);
+      expect(fileText(doc)).toBe(typed);
       expect(await serverText(doc)).toBe(cloudBody);
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'content', content: merged })).toEqual({
         ok: false,
         reason: 'error',
-        message: expect.stringContaining(`${doc}.md`),
+        message: expect.stringContaining(doc),
       });
       expect(await serverText(doc)).toBe(cloudBody);
       expect(coordinator.stuckDocs()).toHaveLength(1);
@@ -1520,7 +1533,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(await coordinator.resolveDoc(doc, { strategy: 'mine' })).toEqual({
         ok: false,
         reason: 'stale',
-        message: expect.stringContaining(`${doc}.md`),
+        message: expect.stringContaining(doc),
       });
       expect(trashFiles().map((entry) => entry.content)).toContain(typed);
       expect(await coordinator.conflictContent(doc)).toMatchObject({
@@ -1531,18 +1544,18 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'mine' })).toEqual({ ok: true });
       await pollUntil(async () => (await serverText(doc)) === typed, 20_000);
-      expect(fileText(`${doc}.md`)).toBe(typed);
+      expect(fileText(doc)).toBe(typed);
       expect(coordinator.stuckDocs()).toEqual([]);
     }, 90_000);
 
     test('keep my version keeps the text on disk after the file is edited back to the base', async () => {
       const prefix = newPrefix('resolve-mine-base');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Diverged\n\nthe cloud version\n';
       const localBody = '# Diverged\n\nthe local version\n';
       const coordinator = await divergedConflict(prefix, doc, cloudBody, localBody);
 
-      writeFileSync(join(folder, `${doc}.md`), cloudBody, 'utf-8');
+      writeFileSync(join(folder, doc), cloudBody, 'utf-8');
       const shown = await coordinator.conflictContent(doc);
       expect(shown).toMatchObject({ base: cloudBody, ours: localBody, theirs: cloudBody });
 
@@ -1550,7 +1563,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(await coordinator.resolveDoc(doc, { strategy: 'mine' }, shown?.revision)).toEqual({
         ok: true,
       });
-      expect(fileText(`${doc}.md`)).toBe(cloudBody);
+      expect(fileText(doc)).toBe(cloudBody);
       await pollUntil(
         () =>
           !eventsOfKind('pushed').some((event) => event.docName === doc) ||
@@ -1565,7 +1578,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('R10 quarantine is enforced at the materialisation boundary', () => {
     test('repair refuses to download a cloud copy that carries conflict markers', async () => {
       const prefix = newPrefix('quarantine-repair');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const marked = '# Quarantine\n\n<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n';
       seedServerDoc(doc, marked);
       await pollUntil(async () => (await listServerDocs()).includes(doc), 30_000);
@@ -1573,7 +1586,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       const coordinator = await startCoordinator(prefix);
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
 
-      expect(fileText(`${doc}.md`)).toBeNull();
+      expect(fileText(doc)).toBeNull();
       expect(eventsOfKind('repair').at(-1)).toMatchObject({ scope: 'file', outcome: 'conflict' });
       expect(coordinator.stuckDocs()).toMatchObject([
         { docName: doc, reason: 'cloud-conflict-markers', owner: 'user' },
@@ -1593,10 +1606,10 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
 
-      await deleteCloudDoc(`${doc}.md`);
+      await deleteCloudDoc(doc);
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
       await pollUntil(async () => (await serverText(doc)) === null, 20_000);
-      writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+      writeFileSync(join(folder, doc), edited, 'utf-8');
 
       const second = await startCoordinator(prefix, { reconcileIntervalMs: 200 });
       await second.initialScanSettled;
@@ -1616,7 +1629,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
 
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
       await wait(200);
       const custody = CustodyStore.open(join(stateDir, 'custody.db'));
       const workspaceId = `ws-${prefix}`;
@@ -1629,7 +1642,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         custody.upsertDocStatus(workspaceId, {
           docId: doc,
           incidentId: crypto.randomUUID(),
-          relPath: `${doc}.md`,
+          relPath: doc,
           reason: 'conflict',
           owner: 'user',
           shape: 'delete-modify',
@@ -1654,14 +1667,14 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       timeout: 120_000,
     }, async () => {
       const prefix = newPrefix('md-both');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const edited = '# Modify delete\n\nedited here after the cloud deleted it\n';
       const coordinator = await modifyDeleteDoc(prefix, doc, '# Modify delete\n\nbody\n', edited);
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'both' })).toEqual({ ok: true });
       await pollUntil(async () => (await serverText(doc)) === edited, 20_000);
-      expect(fileText(`${doc}.md`)).toBe(edited);
-      expect(conflictCopiesOf(`${doc}.md`)).toEqual([]);
+      expect(fileText(doc)).toBe(edited);
+      expect(conflictCopiesOf(doc)).toEqual([]);
       expect(coordinator.stuckDocs()).toEqual([]);
     });
 
@@ -1675,7 +1688,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       timeout: 120_000,
     }, async () => {
       const prefix = newPrefix('md-content');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const edited = '# Modify delete\n\nedited here after the cloud deleted it\n';
       const merged = '# Modify delete\n\nthe text the user settled on\n';
       const coordinator = await modifyDeleteDoc(prefix, doc, '# Modify delete\n\nbody\n', edited);
@@ -1694,7 +1707,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
             ok: true,
           });
           await pollUntil(async () => (await serverText(doc)) === merged, 20_000);
-          expect(fileText(`${doc}.md`)).toBe(merged);
+          expect(fileText(doc)).toBe(merged);
           expect(coordinator.stuckDocs()).toEqual([]);
         },
       );
@@ -1702,23 +1715,23 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('keep my version on a delete-modify confirms the deletion in the cloud', async () => {
       const prefix = newPrefix('dm-mine');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Delete modify\n\nthe cloud version\n';
       const coordinator = await deleteModifyDoc(prefix, doc, body);
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'mine' })).toEqual({ ok: true });
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
-      expect(fileText(`${doc}.md`)).toBeNull();
+      expect(fileText(doc)).toBeNull();
       expect(coordinator.stuckDocs()).toEqual([]);
       expect(eventsOfKind('deleted').at(-1)).toMatchObject({
-        relPath: `${doc}.md`,
+        relPath: doc,
         direction: 'local',
       });
     }, 120_000);
 
     test('a cloud edit after the preview refuses the deletion until the sides are reloaded', async () => {
       const prefix = newPrefix('dm-mine-stale');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Delete modify\n\nthe cloud version\n';
       const edited = '# Delete modify\n\nthe cloud version, edited again\n';
       const coordinator = await deleteModifyDoc(prefix, doc, body);
@@ -1741,38 +1754,38 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'mine' })).toEqual({ ok: true });
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
-      expect(fileText(`${doc}.md`)).toBeNull();
+      expect(fileText(doc)).toBeNull();
       expect(coordinator.stuckDocs()).toEqual([]);
     }, 120_000);
 
     test('use the cloud version on a delete-modify brings the cloud text back to disk', async () => {
       const prefix = newPrefix('dm-cloud');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Delete modify\n\nthe cloud version\n';
       const coordinator = await deleteModifyDoc(prefix, doc, body);
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'cloud' })).toEqual({ ok: true });
-      expect(fileText(`${doc}.md`)).toBe(body);
+      expect(fileText(doc)).toBe(body);
       expect(await serverText(doc)).toBe(body);
       expect(coordinator.stuckDocs()).toEqual([]);
     }, 120_000);
 
     test('keep both on a delete-modify brings the cloud text back, since nothing local survives', async () => {
       const prefix = newPrefix('dm-both');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Delete modify\n\nthe cloud version\n';
       const coordinator = await deleteModifyDoc(prefix, doc, body);
 
       expect(await coordinator.resolveDoc(doc, { strategy: 'both' })).toEqual({ ok: true });
-      expect(fileText(`${doc}.md`)).toBe(body);
-      expect(conflictCopiesOf(`${doc}.md`)).toEqual([]);
+      expect(fileText(doc)).toBe(body);
+      expect(conflictCopiesOf(doc)).toEqual([]);
       expect(await serverText(doc)).toBe(body);
       expect(coordinator.stuckDocs()).toEqual([]);
     }, 120_000);
 
     test('a merged text on a delete-modify is written to disk and pushed', async () => {
       const prefix = newPrefix('dm-content');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Delete modify\n\nthe cloud version\n';
       const merged = '# Delete modify\n\nthe text the user settled on\n';
       const coordinator = await deleteModifyDoc(prefix, doc, body);
@@ -1788,21 +1801,21 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         ok: true,
       });
       await pollUntil(async () => (await serverText(doc)) === merged, 20_000);
-      expect(fileText(`${doc}.md`)).toBe(merged);
+      expect(fileText(doc)).toBe(merged);
       expect(coordinator.stuckDocs()).toEqual([]);
     }, 120_000);
 
     test('keep my version with nothing on disk answers an error instead of throwing', async () => {
       const prefix = newPrefix('both-modified-gone');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Gone\n\nthe cloud version\n';
       const localBody = '# Gone\n\nthe local version\n';
       const coordinator = await startCoordinator(prefix);
       await mintLocalDoc(coordinator, doc, cloudBody);
-      writeFileSync(join(folder, `${doc}.md`), localBody, 'utf-8');
+      writeFileSync(join(folder, doc), localBody, 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
 
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
       expect(await coordinator.resolveDoc(doc, { strategy: 'mine' })).toMatchObject({
         ok: false,
         reason: 'error',
@@ -1814,8 +1827,8 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('R4 a stuck row carries the timing the renderer shows', () => {
     test('doc-stuck reports when the incident started and when the next retry is due', async () => {
       const prefix = newPrefix('stuck-timing');
-      const systemDoc = `${prefix}-system`;
-      const userDoc = `${prefix}-user`;
+      const systemDoc = `${prefix}-system.md`;
+      const userDoc = `${prefix}-user.md`;
       const coordinator = await startCoordinator(prefix, {
         failureInjector: (site, context) => {
           if (site !== 'batch-op') return null;
@@ -1826,8 +1839,8 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       });
 
       const before = Date.now();
-      writeFileSync(join(folder, `${systemDoc}.md`), '# System\n\nbody\n', 'utf-8');
-      writeFileSync(join(folder, `${userDoc}.md`), '# User\n\nbody\n', 'utf-8');
+      writeFileSync(join(folder, systemDoc), '# System\n\nbody\n', 'utf-8');
+      writeFileSync(join(folder, userDoc), '# User\n\nbody\n', 'utf-8');
       await coordinator.rescan();
       await pollUntil(() => coordinator.stuckDocs().length === 2, 20_000);
 
@@ -1861,7 +1874,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('R5 a manual retry resets the budget and runs at once', () => {
     test('retry re-ingests the document and clears the row', async () => {
       const prefix = newPrefix('manual-retry');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Manual\n\nbody\n';
       let injecting = true;
       const coordinator = await startCoordinator(prefix, {
@@ -1872,7 +1885,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         },
       });
 
-      writeFileSync(join(folder, `${doc}.md`), body, 'utf-8');
+      writeFileSync(join(folder, doc), body, 'utf-8');
       await coordinator.rescan();
       await pollUntil(() => coordinator.stuckDocs().length === 1, 20_000);
 
@@ -1886,25 +1899,25 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('N1 repair preserves the versions a conflict record was holding', () => {
     test('the conflict sides are copied to the trash before the record is purged', async () => {
       const prefix = newPrefix('repair-conflict-purge');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Purge\n\nthe cloud version\n';
       const localBody = '# Purge\n\nthe version only this computer had\n';
       const coordinator = await startCoordinator(prefix);
       await mintLocalDoc(coordinator, doc, cloudBody);
 
-      writeFileSync(join(folder, `${doc}.md`), localBody, 'utf-8');
+      writeFileSync(join(folder, doc), localBody, 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
       expect(await coordinator.conflictContent(doc)).toMatchObject({
         ours: localBody,
         theirs: cloudBody,
       });
 
-      writeFileSync(join(folder, `${doc}.md`), cloudBody, 'utf-8');
+      writeFileSync(join(folder, doc), cloudBody, 'utf-8');
       events = [];
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
 
       expect(eventsOfKind('repair').at(-1)).toMatchObject({ outcome: 'bound' });
-      const preserved = trashFiles().filter((entry) => entry.relPath.endsWith(`${doc}.md.ours`));
+      const preserved = trashFiles().filter((entry) => entry.relPath.endsWith(`${doc}.ours`));
       expect(preserved.map((entry) => entry.content)).toEqual([localBody]);
       expect(trashFiles().filter((entry) => entry.relPath.endsWith('.theirs'))).toEqual([]);
       expect(coordinator.stuckDocs()).toEqual([]);
@@ -1914,7 +1927,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('N1 a mint never overwrites a document another writer filled in', () => {
     test('a page populated between the create and the bind raises a conflict', async () => {
       const prefix = newPrefix('mint-filled');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const localBody = '# Filled\n\nthe version this computer minted\n';
       const cloudBody = '# Filled\n\nthe version another writer typed first\n';
       let raced = false;
@@ -1938,12 +1951,12 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         },
       });
 
-      writeFileSync(join(folder, `${doc}.md`), localBody, 'utf-8');
+      writeFileSync(join(folder, doc), localBody, 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
 
       expect(raced).toBe(true);
       expect(await serverText(doc)).toBe(cloudBody);
-      expect(fileText(`${doc}.md`)).toBe(localBody);
+      expect(fileText(doc)).toBe(localBody);
       expect(eventsOfKind('repair').at(-1)).toMatchObject({ outcome: 'conflict' });
       expect(coordinator.stuckDocs()).toMatchObject([
         { docName: doc, reason: 'conflict', owner: 'user', shape: 'both-modified' },
@@ -1958,13 +1971,13 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('R10 quarantine wins over every repair branch', () => {
     test('a local file identical to a cloud copy with markers is quarantined, never bound', async () => {
       const prefix = newPrefix('quarantine-identical');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const marked = '# Identical\n\n<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n';
       seedServerDoc(doc, marked);
       await pollUntil(async () => (await listServerDocs()).includes(doc), 30_000);
 
       const coordinator = await startCoordinator(prefix);
-      writeFileSync(join(folder, `${doc}.md`), marked, 'utf-8');
+      writeFileSync(join(folder, doc), marked, 'utf-8');
       events = [];
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
 
@@ -1972,32 +1985,31 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(coordinator.stuckDocs()).toMatchObject([
         { docName: doc, reason: 'cloud-conflict-markers', owner: 'user' },
       ]);
-      expect(fileText(`${doc}.md`)).toBe(marked);
+      expect(fileText(doc)).toBe(marked);
     }, 90_000);
   });
 
   describe('R2 an unacknowledged push is reported when a local delete does not propagate', () => {
     test('a delete that loses to a newer cloud edit reports the push it dropped', async () => {
       const prefix = newPrefix('delete-kept-push');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const settled = '# Kept\n\nthe version both sides agreed on\n';
       const unsent = '# Kept\n\nthe push the cloud never received\n';
       const newerCloud = '# Kept\n\nthe newer cloud version\n';
       const dropping = droppingTransport();
-      const coordinator = await startCoordinator(prefix, {
+      const coordinator = await startWithLocalDoc(prefix, doc, settled, {
         transport: dropping.transport,
         holdbackMs: 50,
       });
-      await mintLocalDoc(coordinator, doc, settled);
 
       dropping.drop(true);
       events = [];
-      writeFileSync(join(folder, `${doc}.md`), unsent, 'utf-8');
+      writeFileSync(join(folder, doc), unsent, 'utf-8');
       await coordinator.handleBatch([
         {
           kind: 'change',
-          relPath: `${doc}.md`,
-          absPath: join(folder, `${doc}.md`),
+          relPath: doc,
+          absPath: join(folder, doc),
           content: unsent,
         },
       ]);
@@ -2024,19 +2036,19 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         (event) => event.kind === 'push-dropped' && event.docName === doc,
         `push-dropped for ${doc}`,
       );
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
 
       await pushDropped;
       expect(eventsOfKind('push-dropped').at(-1)).toMatchObject({
         docName: doc,
-        relPath: `${doc}.md`,
+        relPath: doc,
       });
       dropping.drop(false);
       await coordinator.rescan();
-      await pollUntil(() => fileText(`${doc}.md`) === newerCloud, 20_000);
+      await pollUntil(() => fileText(doc) === newerCloud, 20_000);
       expect(trashFiles()).toContainEqual(
         expect.objectContaining({
-          relPath: expect.stringContaining(`${doc}.md.unsent`),
+          relPath: expect.stringContaining(`${doc}.unsent`),
           content: unsent,
         }),
       );
@@ -2073,24 +2085,23 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a failed trash copy still reports a dropped push and resolves the delete', async () => {
       const prefix = newPrefix('delete-trash-failure');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const settled = '# Kept\n\nthe version both sides agreed on\n';
       const unsent = '# Kept\n\nthe push the cloud never received\n';
       const newerCloud = '# Kept\n\nthe newer cloud version\n';
       const dropping = holdingTransport();
-      const coordinator = await startCoordinator(prefix, {
+      const coordinator = await startWithLocalDoc(prefix, doc, settled, {
         transport: dropping.transport,
         holdbackMs: 50,
       });
-      await mintLocalDoc(coordinator, doc, settled);
 
       dropping.hold(true);
-      writeFileSync(join(folder, `${doc}.md`), unsent, 'utf-8');
+      writeFileSync(join(folder, doc), unsent, 'utf-8');
       await coordinator.handleBatch([
         {
           kind: 'change',
-          relPath: `${doc}.md`,
-          absPath: join(folder, `${doc}.md`),
+          relPath: doc,
+          absPath: join(folder, doc),
           content: unsent,
         },
       ]);
@@ -2117,13 +2128,13 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         (event) => event.kind === 'push-dropped' && event.docName === doc,
         `push-dropped for ${doc}`,
       );
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
 
       await pushDropped;
       expect(custodyUnackedFence(`ws-${prefix}`, doc)).toBe(1);
       dropping.hold(false);
       await coordinator.rescan();
-      await pollUntil(() => fileText(`${doc}.md`) === newerCloud, 20_000);
+      await pollUntil(() => fileText(doc) === newerCloud, 20_000);
       expect(custodyDeleteUnsent(`ws-${prefix}`, doc)).toBe(unsent);
       expect(eventsOfKind('push-dropped').at(-1)).toMatchObject({ docName: doc });
       expect(await listServerDocs()).toContain(doc);
@@ -2131,19 +2142,18 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a push accepted after a cloud edit is acknowledged', async () => {
       const prefix = newPrefix('accepted-merged-push');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const settled = '# Accepted\n\nthe first agreed paragraph\n\nthe second agreed paragraph\n';
       const unsent = '# Accepted\n\nthe local paragraph\n\nthe second agreed paragraph\n';
       const newerCloud = '# Accepted\n\nthe first agreed paragraph\n\nthe cloud paragraph\n';
       const holding = holdingTransport();
-      const coordinator = await startCoordinator(prefix, {
+      const coordinator = await startWithLocalDoc(prefix, doc, settled, {
         transport: holding.transport,
         holdbackMs: 50,
       });
-      await mintLocalDoc(coordinator, doc, settled);
 
       holding.hold(true);
-      writeFileSync(join(folder, `${doc}.md`), unsent, 'utf-8');
+      writeFileSync(join(folder, doc), unsent, 'utf-8');
       await pollUntil(() => eventsOfKind('pushed').some((event) => event.docName === doc), 20_000);
       await waitForCustodyReplicaSource(`ws-${prefix}`, doc, unsent);
       expect(await serverText(doc)).toBe(settled);
@@ -2174,7 +2184,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a custody failure after landing keeps materialization and retries acknowledgement', async () => {
       const prefix = newPrefix('landing-ack-failure');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const settled = '# Landing\n\nsettled content\n';
       const unsent = '# Landing\n\nunsent content\n';
       const newerCloud = '# Landing\n\nnewer cloud content\n';
@@ -2212,7 +2222,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
           return writeDraft(path, content, opts);
         });
       onTestFinished(() => draftSpy.mockRestore());
-      const coordinator = await startCoordinator(prefix, {
+      const coordinator = await startWithLocalDoc(prefix, doc, settled, {
         transport: holding.transport,
         logger: createDaemonLogger('landing-ack-failure', {
           level: 'warn',
@@ -2220,15 +2230,14 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         }),
         holdbackMs: 50,
       });
-      await mintLocalDoc(coordinator, doc, settled);
 
       holding.hold(true);
-      writeFileSync(join(folder, `${doc}.md`), unsent, 'utf-8');
+      writeFileSync(join(folder, doc), unsent, 'utf-8');
       await coordinator.handleBatch([
         {
           kind: 'change',
-          relPath: `${doc}.md`,
-          absPath: join(folder, `${doc}.md`),
+          relPath: doc,
+          absPath: join(folder, doc),
           content: unsent,
         },
       ]);
@@ -2285,7 +2294,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a push accepted during evidence materialization is acknowledged after landing', async () => {
       const prefix = newPrefix('accepted-during-evidence');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const settled = '# Accepted\n\nbase paragraph\n';
       const unsent = '# Accepted\n\nlocal paragraph\n';
       const newerCloud = '# Accepted\n\ncloud paragraph\n';
@@ -2306,7 +2315,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
             evidenceReadArmed &&
             !evidenceReadHeld &&
             url.pathname.endsWith('/documents/lookup') &&
-            url.searchParams.get('path') === `${doc}.md`
+            url.searchParams.get('path') === doc
           ) {
             evidenceReadHeld = true;
             evidenceReadStarted.resolve();
@@ -2315,19 +2324,18 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
           return holding.transport.fetch(input, init);
         },
       };
-      const coordinator = await startCoordinator(prefix, {
+      const coordinator = await startWithLocalDoc(prefix, doc, settled, {
         transport,
         holdbackMs: 50,
       });
-      await mintLocalDoc(coordinator, doc, settled);
 
       holding.hold(true);
-      writeFileSync(join(folder, `${doc}.md`), unsent, 'utf-8');
+      writeFileSync(join(folder, doc), unsent, 'utf-8');
       await coordinator.handleBatch([
         {
           kind: 'change',
-          relPath: `${doc}.md`,
-          absPath: join(folder, `${doc}.md`),
+          relPath: doc,
+          absPath: join(folder, doc),
           content: unsent,
         },
       ]);
@@ -2369,26 +2377,25 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a later local edit is retained when its losing delete does not propagate', async () => {
       const prefix = newPrefix('newest-unsent');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const settled = '# Ordering\n\nbase one\n\nbase two\n\nbase three\n\nbase four\n';
       const firstLocal = '# Ordering\n\nlocal one\n\nbase two\n\nbase three\n\nbase four\n';
       const firstCloud = '# Ordering\n\nbase one\n\ncloud two\n\nbase three\n\nbase four\n';
       const newerCloud = '# Ordering\n\nbase one\n\ncloud two\n\ncloud three\n\nbase four\n';
       const secondLocal = '# Ordering\n\nbase one\n\ncloud two\n\ncloud three\n\nlocal four\n';
       const dropping = droppingTransport();
-      const coordinator = await startCoordinator(prefix, {
+      const coordinator = await startWithLocalDoc(prefix, doc, settled, {
         transport: dropping.transport,
         holdbackMs: 50,
       });
-      await mintLocalDoc(coordinator, doc, settled);
 
       dropping.drop(true);
-      writeFileSync(join(folder, `${doc}.md`), firstLocal, 'utf-8');
+      writeFileSync(join(folder, doc), firstLocal, 'utf-8');
       await coordinator.handleBatch([
         {
           kind: 'change',
-          relPath: `${doc}.md`,
-          absPath: join(folder, `${doc}.md`),
+          relPath: doc,
+          absPath: join(folder, doc),
           content: firstLocal,
         },
       ]);
@@ -2426,12 +2433,12 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         secondMaterialized,
       ]);
 
-      writeFileSync(join(folder, `${doc}.md`), secondLocal, 'utf-8');
+      writeFileSync(join(folder, doc), secondLocal, 'utf-8');
       await coordinator.handleBatch([
         {
           kind: 'change',
-          relPath: `${doc}.md`,
-          absPath: join(folder, `${doc}.md`),
+          relPath: doc,
+          absPath: join(folder, doc),
           content: secondLocal,
         },
       ]);
@@ -2443,20 +2450,20 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         (event) => event.kind === 'push-dropped' && event.docName === doc,
         `push-dropped for ${doc}`,
       );
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
       await coordinator.handleBatch([
         {
           kind: 'unlink',
-          relPath: `${doc}.md`,
-          absPath: join(folder, `${doc}.md`),
+          relPath: doc,
+          absPath: join(folder, doc),
         },
       ]);
       await pushDropped;
       await coordinator.rescan();
-      await pollUntil(() => fileText(`${doc}.md`) === newerCloud, 20_000);
+      await pollUntil(() => fileText(doc) === newerCloud, 20_000);
       expect(trashFiles()).toContainEqual(
         expect.objectContaining({
-          relPath: expect.stringContaining(`${doc}.md.unsent`),
+          relPath: expect.stringContaining(`${doc}.unsent`),
           content: secondLocal,
         }),
       );
@@ -2465,7 +2472,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a later local edit is retained when its losing delete follows unknown evidence', async () => {
       const prefix = newPrefix('newest-unknown');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const settled = '# Note\n\nalpha\n\nbravo\n\ncharlie\n';
       const firstLocal = '# Note\n\nalpha one\n\nbravo\n\ncharlie\n';
       const firstCloud = '# Note\n\nAlpha\n\nbravo\n\ncharlie\n';
@@ -2481,7 +2488,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
           if (
             evidenceFailure === 'fetch' &&
             url.pathname.endsWith('/documents/lookup') &&
-            url.searchParams.get('path') === `${doc}.md`
+            url.searchParams.get('path') === doc
           ) {
             evidenceFailure = null;
             evidenceFailed++;
@@ -2490,7 +2497,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
           return holding.transport.fetch(input, init);
         },
       };
-      const coordinator = await startCoordinator(prefix, {
+      const coordinator = await startWithLocalDoc(prefix, doc, settled, {
         transport,
         failureInjector: (site, context) => {
           if (site === evidenceFailure && context.docName === doc) evidenceFailure = 'fetch';
@@ -2502,15 +2509,14 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         }),
         holdbackMs: 50,
       });
-      await mintLocalDoc(coordinator, doc, settled);
 
       holding.hold(true);
-      writeFileSync(join(folder, `${doc}.md`), firstLocal, 'utf-8');
+      writeFileSync(join(folder, doc), firstLocal, 'utf-8');
       await coordinator.handleBatch([
         {
           kind: 'change',
-          relPath: `${doc}.md`,
-          absPath: join(folder, `${doc}.md`),
+          relPath: doc,
+          absPath: join(folder, doc),
           content: firstLocal,
         },
       ]);
@@ -2543,11 +2549,11 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       );
       expect(evidenceFailed).toBe(1);
 
-      writeFileSync(join(folder, `${doc}.md`), secondLocal, 'utf-8');
+      writeFileSync(join(folder, doc), secondLocal, 'utf-8');
       events = [];
       await coordinator.rescan();
       await pollUntil(() => eventsOfKind('pushed').some((event) => event.docName === doc), 20_000);
-      const newestLocal = fileText(`${doc}.md`);
+      const newestLocal = fileText(doc);
       if (newestLocal === null) throw new Error('newest local text was not retained on disk');
 
       events = [];
@@ -2556,22 +2562,22 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         (event) => event.kind === 'push-dropped' && event.docName === doc,
         `push-dropped for ${doc}`,
       );
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
       await coordinator.handleBatch([
         {
           kind: 'unlink',
-          relPath: `${doc}.md`,
-          absPath: join(folder, `${doc}.md`),
+          relPath: doc,
+          absPath: join(folder, doc),
         },
       ]);
       await pushDropped;
       expect(evidenceFailed).toBe(2);
       holding.hold(false);
       await coordinator.rescan();
-      await pollUntil(() => fileText(`${doc}.md`) === firstCloud, 20_000);
+      await pollUntil(() => fileText(doc) === firstCloud, 20_000);
       expect(trashFiles()).toContainEqual(
         expect.objectContaining({
-          relPath: expect.stringContaining(`${doc}.md.unsent`),
+          relPath: expect.stringContaining(`${doc}.unsent`),
           content: newestLocal,
         }),
       );
@@ -2580,24 +2586,23 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a delete after an unconfirmed append retains the dropped push without Yjs deletions', async () => {
       const prefix = newPrefix('delete-kept-append');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const settled = '# Kept\n\nbase paragraph\n';
       const unsent = '# Kept\n\nbase paragraph\n\nlocal append\n';
       const newerCloud = '# Kept\n\nbase paragraph\n\ncloud append\n';
       const holding = holdingTransport();
-      const coordinator = await startCoordinator(prefix, {
+      const coordinator = await startWithLocalDoc(prefix, doc, settled, {
         transport: holding.transport,
         holdbackMs: 50,
       });
-      await mintLocalDoc(coordinator, doc, settled);
 
       holding.hold(true);
-      writeFileSync(join(folder, `${doc}.md`), unsent, 'utf-8');
+      writeFileSync(join(folder, doc), unsent, 'utf-8');
       await coordinator.handleBatch([
         {
           kind: 'change',
-          relPath: `${doc}.md`,
-          absPath: join(folder, `${doc}.md`),
+          relPath: doc,
+          absPath: join(folder, doc),
           content: unsent,
         },
       ]);
@@ -2623,13 +2628,13 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         (event) => event.kind === 'push-dropped' && event.docName === doc,
         `push-dropped for ${doc}`,
       );
-      rmSync(join(folder, `${doc}.md`));
+      rmSync(join(folder, doc));
       await pushDropped;
 
       expect(custodyUnackedFence(`ws-${prefix}`, doc)).toBe(1);
       expect(trashFiles()).toContainEqual(
         expect.objectContaining({
-          relPath: expect.stringContaining(`${doc}.md.unsent`),
+          relPath: expect.stringContaining(`${doc}.unsent`),
           content: unsent,
         }),
       );
@@ -2640,8 +2645,8 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
   describe('R19 a resolution that collides after a local rename', () => {
     test('the open incident survives the collision instead of being cleared', async () => {
       const prefix = newPrefix('rename-collision');
-      const doc = `${prefix}-note`;
-      const renamed = `${prefix}-renamed`;
+      const doc = `${prefix}-note.md`;
+      const renamed = `${prefix}-renamed.md`;
       const body = '# Rename\n\nthe synced body\n';
       const edited = '# Rename\n\nedited here after the cloud deleted it\n';
       const cloudBody = '# Rename\n\nthe name another writer already owns\n';
@@ -2653,7 +2658,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       const custody = CustodyStore.open(join(stateDir, 'custody.db'));
       try {
         custody.commitMapping({ workspaceId, docId: doc }, 5, {
-          relPath: `${renamed}.md`,
+          relPath: renamed,
           contentHash: contentHash(edited),
           inode: null,
           size: null,
@@ -2667,7 +2672,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         custody.upsertDocStatus(workspaceId, {
           docId: doc,
           incidentId: crypto.randomUUID(),
-          relPath: `${renamed}.md`,
+          relPath: renamed,
           reason: 'conflict',
           owner: 'user',
           shape: 'modify-delete',
@@ -2688,7 +2693,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         { docName: renamed, reason: 'conflict', shape: 'modify-delete' },
       ]);
 
-      writeFileSync(join(folder, `${renamed}.md`), edited, 'utf-8');
+      writeFileSync(join(folder, renamed), edited, 'utf-8');
       expect(await second.resolveDoc(renamed, { strategy: 'mine' })).toMatchObject({ ok: false });
 
       expect(eventsOfKind('doc-unstuck')).toEqual([]);
@@ -2699,7 +2704,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         ours: edited,
         theirs: cloudBody,
       });
-      expect(fileText(`${renamed}.md`)).toBe(edited);
+      expect(fileText(renamed)).toBe(edited);
       expect(await serverText(renamed)).toBe(cloudBody);
     }, 120_000);
   });
@@ -2714,7 +2719,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
     ): Promise<SyncCoordinator> {
       const coordinator = await startCoordinator(prefix, overrides);
       await mintLocalDoc(coordinator, doc, cloudBody);
-      writeFileSync(join(folder, `${doc}.md`), localBody, 'utf-8');
+      writeFileSync(join(folder, doc), localBody, 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
       expect(coordinator.stuckDocs()).toHaveLength(1);
       return coordinator;
@@ -2732,7 +2737,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('the preview shows the cloud version as it is now, and an older revision is refused', async () => {
       const prefix = newPrefix('preview-cloud-moved');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Moved\n\nthe cloud version\n';
       const localBody = '# Moved\n\nthe local version\n';
       const movedCloud = '# Moved\n\nthe cloud version, edited again\n';
@@ -2766,19 +2771,19 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         ),
       ).toEqual({ ok: true });
       await pollUntil(async () => (await serverText(doc)) === merged, 20_000);
-      expect(fileText(`${doc}.md`)).toBe(merged);
+      expect(fileText(doc)).toBe(merged);
     }, 120_000);
 
     test('a cloud copy that cannot be read refuses the resolution instead of reading as gone', async () => {
       const prefix = newPrefix('verify-unreadable');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Unreadable\n\nthe cloud version\n';
       const localBody = '# Unreadable\n\nthe local version\n';
       let blocked = false;
       const coordinator = await conflicted(prefix, doc, cloudBody, localBody, {
         transport: {
           fetch: (input, init) => {
-            if (blocked && input.includes(`path=${encodeURIComponent(`${doc}.md`)}`)) {
+            if (blocked && input.includes(`path=${encodeURIComponent(doc)}`)) {
               return Promise.reject(new Error('the cloud copy could not be read'));
             }
             return globalThis.fetch(input, init);
@@ -2791,7 +2796,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(
         await coordinator.resolveDoc(doc, { strategy: 'cloud' }, shown?.revision),
       ).toMatchObject({ ok: false, reason: 'error' });
-      expect(fileText(`${doc}.md`)).toBe(localBody);
+      expect(fileText(doc)).toBe(localBody);
       expect(await serverText(doc)).toBe(cloudBody);
       expect(coordinator.stuckDocs()).toHaveLength(1);
 
@@ -2799,19 +2804,19 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(await coordinator.resolveDoc(doc, { strategy: 'cloud' }, shown?.revision)).toEqual({
         ok: true,
       });
-      expect(fileText(`${doc}.md`)).toBe(cloudBody);
+      expect(fileText(doc)).toBe(cloudBody);
     }, 120_000);
 
     test('a cloud deletion after the preview reshapes the conflict before the cloud version applies', async () => {
       const prefix = newPrefix('preview-cloud-deleted');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Deleted\n\nthe cloud version\n';
       const localBody = '# Deleted\n\nthe local version\n';
       const coordinator = await conflicted(prefix, doc, cloudBody, localBody);
       const shown = await coordinator.conflictContent(doc);
       expect(shown).toMatchObject({ theirs: cloudBody, shape: 'both-modified' });
 
-      await deleteCloudDoc(`${doc}.md`);
+      await deleteCloudDoc(doc);
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
       await pollUntil(async () => (await serverText(doc)) === null, 20_000);
 
@@ -2824,7 +2829,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         reason: 'conflict',
         shape: 'modify-delete',
       });
-      expect(fileText(`${doc}.md`)).toBe(localBody);
+      expect(fileText(doc)).toBe(localBody);
 
       const reloaded = await coordinator.conflictContent(doc);
       expect(reloaded).toMatchObject({ ours: localBody, theirs: '', shape: 'modify-delete' });
@@ -2832,14 +2837,14 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(await coordinator.resolveDoc(doc, { strategy: 'cloud' }, reloaded?.revision)).toEqual({
         ok: true,
       });
-      expect(existsSync(join(folder, `${doc}.md`))).toBe(false);
+      expect(existsSync(join(folder, doc))).toBe(false);
       expect(trashFiles().map((entry) => entry.content)).toContain(localBody);
       expect(coordinator.stuckDocs()).toEqual([]);
     }, 120_000);
 
     test('a disk edit during the cloud check is preserved rather than overwritten', async () => {
       const prefix = newPrefix('resolve-disk-race');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Race\n\nthe cloud version\n';
       const localBody = '# Race\n\nthe local version\n';
       const raced = '# Race\n\nthe version typed while the cloud was being checked\n';
@@ -2849,9 +2854,9 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       const coordinator = await conflicted(prefix, doc, cloudBody, localBody, {
         transport: {
           fetch: (input, init) => {
-            if (armed && !fired && input.includes(`path=${encodeURIComponent(`${doc}.md`)}`)) {
+            if (armed && !fired && input.includes(`path=${encodeURIComponent(doc)}`)) {
               fired = true;
-              writeFileSync(join(folder, `${doc}.md`), raced, 'utf-8');
+              writeFileSync(join(folder, doc), raced, 'utf-8');
             }
             return globalThis.fetch(input, init);
           },
@@ -2868,7 +2873,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         ),
       ).toMatchObject({ ok: false, reason: 'stale' });
       expect(fired).toBe(true);
-      expect(fileText(`${doc}.md`)).toBe(raced);
+      expect(fileText(doc)).toBe(raced);
       expect(await serverText(doc)).toBe(cloudBody);
       expect(trashFiles().map((entry) => entry.content)).toContain(raced);
       expect(coordinator.stuckDocs()).toHaveLength(1);
@@ -2876,7 +2881,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('repair preserves every captured conflict version, not only the last one', async () => {
       const prefix = newPrefix('repair-preserve-all');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const cloudBody = '# Versions\n\nthe first cloud version\n';
       const localBody = '# Versions\n\nthe first local version\n';
       const typed = '# Versions\n\nthe second local version\n';
@@ -2885,7 +2890,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       const finalCloud = '# Versions\n\nthe version in the cloud now\n';
       const coordinator = await conflicted(prefix, doc, cloudBody, localBody);
 
-      writeFileSync(join(folder, `${doc}.md`), typed, 'utf-8');
+      writeFileSync(join(folder, doc), typed, 'utf-8');
       await editCloud(doc, movedCloud);
       expect(await coordinator.resolveDoc(doc, { strategy: 'mine' })).toMatchObject({
         ok: false,
@@ -2896,13 +2901,13 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         theirs: movedCloud,
       });
 
-      writeFileSync(join(folder, `${doc}.md`), finalLocal, 'utf-8');
+      writeFileSync(join(folder, doc), finalLocal, 'utf-8');
       await editCloud(doc, finalCloud);
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
 
       const preserved = trashFiles();
       const side = (suffix: string): string | undefined =>
-        preserved.find((entry) => entry.relPath.endsWith(`${doc}.md${suffix}`))?.content;
+        preserved.find((entry) => entry.relPath.endsWith(`${doc}${suffix}`))?.content;
       expect(side('.ours')).toBe(localBody);
       expect(side('.ours.2')).toBe(typed);
       expect(side('.theirs')).toBe(cloudBody);
@@ -2912,17 +2917,17 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
 
     test('a rename whose replacement binding fails reports the push it dropped', async () => {
       const prefix = newPrefix('rename-drop');
-      const doc = `${prefix}-note`;
-      const renamed = `${prefix}-note-moved`;
+      const doc = `${prefix}-note.md`;
+      const renamed = `${prefix}-note-moved.md`;
       const body = '# Rename\n\nthe synced body\n';
       const unsent = '# Rename\n\nthe push the cloud never received\n';
       const dropping = droppingTransport();
       let blockRebind = false;
-      const coordinator = await startCoordinator(prefix, {
+      const coordinator = await startWithLocalDoc(prefix, doc, body, {
         holdbackMs: 25,
         transport: {
           fetch: (input, init) => {
-            if (blockRebind && input.includes(`path=${encodeURIComponent(`${renamed}.md`)}`)) {
+            if (blockRebind && input.includes(`path=${encodeURIComponent(renamed)}`)) {
               return Promise.resolve(new Response('blocked', { status: 503 }));
             }
             return globalThis.fetch(input, init);
@@ -2932,27 +2937,26 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
           }),
         },
       });
-      await mintLocalDoc(coordinator, doc, body);
 
       dropping.drop(true);
-      writeFileSync(join(folder, `${doc}.md`), unsent, 'utf-8');
+      writeFileSync(join(folder, doc), unsent, 'utf-8');
       await coordinator.rescan();
       await settleFolder(coordinator);
       expect(await serverText(doc)).toBe(body);
 
       const dropsBefore = eventsOfKind('push-dropped').length;
       blockRebind = true;
-      renameSync(join(folder, `${doc}.md`), join(folder, `${renamed}.md`));
+      renameSync(join(folder, doc), join(folder, renamed));
 
       await pollUntil(() => eventsOfKind('push-dropped').length > dropsBefore, 30_000);
-      expect(eventsOfKind('pushed').map((event) => event.relPath)).toContain(`${doc}.md`);
+      expect(eventsOfKind('pushed').map((event) => event.relPath)).toContain(doc);
       expect(eventsOfKind('renamed')).toEqual([
-        expect.objectContaining({ from: `${doc}.md`, to: `${renamed}.md` }),
+        expect.objectContaining({ from: doc, to: renamed }),
       ]);
       const pending = new Set<string>();
       for (const event of events) applyPendingPathEvent(pending, event);
       expect([...pending]).toEqual([]);
-      expect(fileText(`${renamed}.md`)).toBe(unsent);
+      expect(fileText(renamed)).toBe(unsent);
     }, 120_000);
   });
 
@@ -2969,7 +2973,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
     ): Promise<SyncCoordinator> {
       const coordinator = await startCoordinator(prefix, { failureInjector });
       await mintLocalDoc(coordinator, doc, cloudBody);
-      writeFileSync(join(folder, `${doc}.md`), ours, 'utf-8');
+      writeFileSync(join(folder, doc), ours, 'utf-8');
       expect(await coordinator.repairDoc(doc)).toEqual({ ok: true });
       return coordinator;
     }
@@ -2995,7 +2999,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         custody.upsertDocStatus(workspaceId, {
           docId: doc,
           incidentId: crypto.randomUUID(),
-          relPath: `${doc}.md`,
+          relPath: doc,
           reason: 'conflict',
           owner: 'user',
           shape: 'both-modified',
@@ -3045,13 +3049,13 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       'resolving with $strategy answers stale when this computer saves the file during the write',
       async ({ strategy, conflict, liveFile, pushesFirst }) => {
         const prefix = newPrefix(`resolve-held-${strategy}`);
-        const doc = `${prefix}-note`;
+        const doc = `${prefix}-note.md`;
         const newer = '# Diverged\n\na save on this computer during the resolution\n';
         const write = duringWrite(doc, () => {
-          writeFileSync(join(folder, `${doc}.md`), newer, 'utf-8');
+          writeFileSync(join(folder, doc), newer, 'utf-8');
         });
         const coordinator = await conflict(prefix, doc, write.failureInjector);
-        expect(fileText(`${doc}.md`)).toBe(liveFile);
+        expect(fileText(doc)).toBe(liveFile);
         const shown = await coordinator.conflictContent(doc);
         expect(shown).toMatchObject({ ours: localBody, theirs: cloudBody });
 
@@ -3062,10 +3066,10 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         expect(answer).toMatchObject({
           ok: false,
           reason: 'stale',
-          message: expect.stringContaining(`${doc}.md`),
+          message: expect.stringContaining(doc),
         });
         expect(answer.ok ? '' : answer.message).not.toContain('changed in the cloud');
-        expect(fileText(`${doc}.md`)).toBe(newer);
+        expect(fileText(doc)).toBe(newer);
         if (!pushesFirst) expect(await serverText(doc)).toBe(cloudBody);
         expect(coordinator.stuckDocs()).toMatchObject([{ docName: doc, reason: 'conflict' }]);
         const reloaded = await coordinator.conflictContent(doc);
@@ -3086,18 +3090,18 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       'resolving with $strategy answers path-refused when the file becomes a link out of the folder during the write',
       async ({ strategy, conflict, liveFile, pushesFirst }) => {
         const prefix = newPrefix(`resolve-link-${strategy}`);
-        const doc = `${prefix}-note`;
+        const doc = `${prefix}-note.md`;
         const outside = realpathSync(mkdtempSync(join(tmpdir(), 'ok-daemon-repair-outside-')));
         onTestFinished(() => rmSync(outside, { recursive: true, force: true }));
         const outsideFile = join(outside, 'target.md');
         const outsideBody = '# Outside\n\na file outside the bound folder\n';
         writeFileSync(outsideFile, outsideBody, 'utf-8');
         const write = duringWrite(doc, () => {
-          unlinkSync(join(folder, `${doc}.md`));
-          symlinkSync(outsideFile, join(folder, `${doc}.md`));
+          unlinkSync(join(folder, doc));
+          symlinkSync(outsideFile, join(folder, doc));
         });
         const coordinator = await conflict(prefix, doc, write.failureInjector);
-        expect(fileText(`${doc}.md`)).toBe(liveFile);
+        expect(fileText(doc)).toBe(liveFile);
         const shown = await coordinator.conflictContent(doc);
         expect(shown).toMatchObject({ ours: localBody, theirs: cloudBody });
 
@@ -3108,7 +3112,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         expect(answer).toMatchObject({
           ok: false,
           reason: 'path-refused',
-          message: expect.stringContaining(`${doc}.md`),
+          message: expect.stringContaining(doc),
         });
         expect(answer.ok ? '' : answer.message).not.toContain('changed in the cloud');
         expect(readFileSync(outsideFile, 'utf-8')).toBe(outsideBody);
@@ -3122,14 +3126,14 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       'resolving with $strategy answers an error when the folder disappears during the write',
       async ({ strategy, conflict, liveFile, pushesFirst }) => {
         const prefix = newPrefix(`resolve-folder-${strategy}`);
-        const doc = `${prefix}-note`;
+        const doc = `${prefix}-note.md`;
         const moved = `${folder}-moved`;
         onTestFinished(() => rmSync(moved, { recursive: true, force: true }));
         const write = duringWrite(doc, () => {
           renameSync(folder, moved);
         });
         const coordinator = await conflict(prefix, doc, write.failureInjector);
-        expect(fileText(`${doc}.md`)).toBe(liveFile);
+        expect(fileText(doc)).toBe(liveFile);
         const shown = await coordinator.conflictContent(doc);
         expect(shown).toMatchObject({ ours: localBody, theirs: cloudBody });
 
@@ -3144,7 +3148,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         });
         expect(answer.ok ? '' : answer.message).not.toContain('changed in the cloud');
         expect(existsSync(folder)).toBe(false);
-        expect(readFileSync(join(moved, `${doc}.md`), 'utf-8')).toBe(liveFile);
+        expect(readFileSync(join(moved, doc), 'utf-8')).toBe(liveFile);
         if (!pushesFirst) expect(await serverText(doc)).toBe(cloudBody);
         expect(coordinator.stuckDocs()).toMatchObject([{ docName: doc, reason: 'conflict' }]);
       },
@@ -3155,7 +3159,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       'resolving with $strategy answers an error when the disk is full',
       async ({ strategy, conflict, liveFile, pushesFirst }) => {
         const prefix = newPrefix(`resolve-disk-${strategy}`);
-        const doc = `${prefix}-note`;
+        const doc = `${prefix}-note.md`;
         const fullDisk = FOLDER_WIDE_FIXTURES[DISK_FULL];
         let failNextCommand = false;
         const coordinator = await conflict(prefix, doc, (site, context) => {
@@ -3163,7 +3167,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
           failNextCommand = false;
           return fullDisk?.() ?? null;
         });
-        expect(fileText(`${doc}.md`)).toBe(liveFile);
+        expect(fileText(doc)).toBe(liveFile);
         const shown = await coordinator.conflictContent(doc);
         expect(shown).toMatchObject({ ours: localBody, theirs: cloudBody });
         failNextCommand = true;
@@ -3180,7 +3184,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
           message: expect.stringMatching(/\S/),
         });
         expect(answer.ok ? '' : answer.message).not.toContain('changed in the cloud');
-        expect(fileText(`${doc}.md`)).toBe(liveFile);
+        expect(fileText(doc)).toBe(liveFile);
         if (!pushesFirst) expect(await serverText(doc)).toBe(cloudBody);
         expect(coordinator.stuckDocs()).toMatchObject([{ docName: doc, reason: 'conflict' }]);
       },
@@ -3204,7 +3208,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       'resolving with $strategy a chosen text that holds a complete conflict block answers an error, not the cloud-change answer, and leaves the file, the cloud and the conflict unchanged',
       async ({ strategy, conflict, chosenIsLocal, liveFile }) => {
         const prefix = newPrefix(`resolve-markers-${strategy}`);
-        const doc = `${prefix}-note`;
+        const doc = `${prefix}-note.md`;
         const marked =
           '# Diverged\n\n<<<<<<< ours\nthe local version\n=======\nthe cloud version\n>>>>>>> theirs\n';
         const coordinator = await conflict(
@@ -3213,7 +3217,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
           () => null,
           chosenIsLocal ? marked : localBody,
         );
-        expect(fileText(`${doc}.md`)).toBe(liveFile);
+        expect(fileText(doc)).toBe(liveFile);
         const shown = await coordinator.conflictContent(doc);
         expect(shown).toMatchObject({
           ours: chosenIsLocal ? marked : localBody,
@@ -3229,10 +3233,10 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
         expect(answer).toMatchObject({
           ok: false,
           reason: 'error',
-          message: expect.stringContaining(`${doc}.md`),
+          message: expect.stringContaining(doc),
         });
         expect(answer.ok ? '' : answer.message).not.toContain('changed in the cloud');
-        expect(fileText(`${doc}.md`)).toBe(liveFile);
+        expect(fileText(doc)).toBe(liveFile);
         expect(await serverText(doc)).toBe(cloudBody);
         expect(coordinator.stuckDocs()).toMatchObject([{ docName: doc, reason: 'conflict' }]);
         if (chosenIsLocal) return;
@@ -3254,7 +3258,7 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       timeout: 120_000,
     }, async () => {
       const prefix = newPrefix('resolve-recreate-race');
-      const doc = `${prefix}-note`;
+      const doc = `${prefix}-note.md`;
       const body = '# Recreate\n\nthe synced body\n';
       const edited = '# Recreate\n\nedited here after the cloud deleted it\n';
       const created = '# Recreate\n\nthe version another writer created meanwhile\n';
@@ -3263,10 +3267,10 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       await first.stop();
       coordinators.splice(coordinators.indexOf(first), 1);
 
-      await deleteCloudDoc(`${doc}.md`);
+      await deleteCloudDoc(doc);
       await pollUntil(async () => !(await listServerDocs()).includes(doc), 20_000);
       await pollUntil(async () => (await serverText(doc)) === null, 20_000);
-      writeFileSync(join(folder, `${doc}.md`), edited, 'utf-8');
+      writeFileSync(join(folder, doc), edited, 'utf-8');
 
       let racing = false;
       let raced = false;
@@ -3291,11 +3295,11 @@ describe('R7 to R10 repair, conflicts and quarantine', () => {
       expect(await second.resolveDoc(doc, { strategy: 'mine' }, shown?.revision)).toEqual({
         ok: false,
         reason: 'busy',
-        message: `'${doc}.md' changed in the cloud while it was being resolved; reload the versions and try again.`,
+        message: `'${doc}' changed in the cloud while it was being resolved; reload the versions and try again.`,
       });
       expect(raced).toBe(true);
       expect(await serverText(doc)).toBe(created);
-      expect(fileText(`${doc}.md`)).toBe(edited);
+      expect(fileText(doc)).toBe(edited);
       expect(second.stuckDocs()).toMatchObject([{ docName: doc, reason: 'conflict' }]);
     });
   });

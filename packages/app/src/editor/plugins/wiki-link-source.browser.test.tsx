@@ -151,20 +151,20 @@ describe('Cmd/Ctrl-click on a source-mode wiki link in a desktop single-file win
     cmdClickInside('[[packing-list]]', 4);
 
     await waitFor(() =>
-      expect(shownNotices().map(({ title }) => title)).toEqual(['Opening packing-list.md…']),
+      expect(shownNotices().map(({ title }) => title)).toEqual(['Opening packing-list…']),
     );
     outcome.settle('opened');
     await waitFor(() => expect(shownNotices().map(({ title }) => title)).toEqual([]));
   });
 
   test.each([
-    { outcome: 'not-found', source: '[[Packing List]]', says: "Couldn't find Packing List.md." },
+    { outcome: 'not-found', source: '[[Packing List]]', says: "Couldn't find Packing List." },
     {
       outcome: 'blocked',
       source: '[[setup.command]]',
       says: "setup.command can't be opened from here.",
     },
-    { outcome: 'failed', source: '[[packing-list]]', says: "Couldn't open packing-list.md." },
+    { outcome: 'failed', source: '[[packing-list]]', says: "Couldn't open packing-list." },
   ] as const)('a link that ends $outcome says so', async ({ outcome, source, says }) => {
     desktopSingleFileWindow(() => outcome);
 
@@ -228,7 +228,7 @@ describe('Cmd/Ctrl-click on a source-mode wiki link in a brain window', () => {
   test('a wiki link still opens its page in a new tab', () => {
     const desktop = installDesktopBridgeStandIn({ windowKind: 'main' });
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    publishListedDocuments({});
+    publishListedDocuments([]);
     onTestFinished(() => __resetPageListCacheForTests());
 
     cmdClickInside('[[packing-list]]', 4);

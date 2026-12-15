@@ -118,10 +118,10 @@ interface ExposedCreation {
 const EXPOSED_CREATIONS: readonly ExposedCreation[] = [
   {
     creation: 'a conflicted file created in an already-watched directory',
-    expected: "a conflict DiskEvent for 'journal/daily'",
+    expected: "a conflict DiskEvent for 'journal/daily.md'",
     fixture: (contentDir) => mkdirSync(resolve(contentDir, 'journal'), { recursive: true }),
     create: (contentDir) => writeFileSync(resolve(contentDir, 'journal', 'daily.md'), CONFLICTED),
-    matches: (e) => e.kind === 'conflict' && e.docName === 'journal/daily',
+    matches: (e) => e.kind === 'conflict' && e.docName === 'journal/daily.md',
   },
   {
     creation: 'a directory created in the content root',
@@ -136,14 +136,14 @@ const EXPOSED_CREATIONS: readonly ExposedCreation[] = [
   },
   {
     creation: 'a page created under a brand-new nested folder',
-    expected: "a create or update DiskEvent for 'notes/standups/standup'",
+    expected: "a create or update DiskEvent for 'notes/standups/standup.md'",
     create: (contentDir) => {
       const target = resolve(contentDir, 'notes', 'standups', 'standup.md');
       mkdirSync(resolve(target, '..'), { recursive: true });
       writeFileSync(target, '# Standup\n');
     },
     matches: (e) =>
-      (e.kind === 'create' || e.kind === 'update') && e.docName === 'notes/standups/standup',
+      (e.kind === 'create' || e.kind === 'update') && e.docName === 'notes/standups/standup.md',
   },
 ];
 

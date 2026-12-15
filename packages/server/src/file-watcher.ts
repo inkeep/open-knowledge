@@ -20,6 +20,7 @@ import {
   OPENKNOWLEDGE_DIR,
 } from '@inkeep/openknowledge-core';
 import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { filesystemIdentity, statMtime } from '@inkeep/openknowledge-core/server';
 import { loadNativeWatcher } from '#optional-services';
 import { isReservedForUserTree, isSystemDoc } from './cc1-broadcast.ts';
@@ -28,12 +29,9 @@ import { isWithinContentDir } from './content-path.ts';
 import { copyDetachedFromSource } from './detached-string.ts';
 import { resolveDirectoryRoot, resolveNativePath } from './directory-root.ts';
 import {
-  createDocExtensions,
-  type DocExtensions,
   isSupportedAssetFile,
   isSupportedDocFile,
   SUPPORTED_DOC_EXTENSIONS,
-  stripDocExtension,
 } from './doc-extensions.ts';
 import { canonicalContentPathIsRefused, resolvesIntoPrivateState } from './fs-safety.ts';
 import {
@@ -206,11 +204,7 @@ export function fileIndexEntryMembers(
       ],
     };
   }
-  const targetPath = indexedTargetPath(
-    contentDir,
-    entry.canonicalPath,
-    entry.kind === 'markdown' ? `${name}${extname(entry.canonicalPath)}` : name,
-  );
+  const targetPath = indexedTargetPath(contentDir, entry.canonicalPath, name);
   return {
     resolved: false,
     members: [
@@ -572,9 +566,8 @@ function eventEscapesContentDir(rawPath: string, contentDir: string): boolean {
   );
 }
 
-export function pathToDocName(absPath: string, contentDir: string): string {
-  const rel = toPosix(relative(contentDir, absPath));
-  return stripDocExtension(rel);
+export function pathToDocumentPath(absPath: string, contentDir: string): DocumentPath {
+  return storedDocumentPath(toPosix(relative(contentDir, absPath)));
 }
 
 function contentRelativePath(contentDir: string, absPath: string): string | null {
@@ -615,12 +608,38 @@ function removeFolderIndexEntries(
   return removed;
 }
 
-function extractDocExtension(path: string): string | null {
-  const ext = extname(path);
-  if (ext === '') return null;
-  const lower = ext.toLowerCase();
-  if (lower === '.mdx' || lower === '.md') return ext;
-  return null;
+function docExtensionRank(path: string): number {
+  const extensions: readonly string[] = SUPPORTED_DOC_EXTENSIONS;
+  return extensions.indexOf(extname(path).toLowerCase());
+}
+
+function markdownSiblingPaths(path: string): string[] {
+  const rank = docExtensionRank(path);
+  if (rank < 0) return [];
+  const stem = path.slice(0, -extname(path).length);
+  return SUPPORTED_DOC_EXTENSIONS.filter((_, index) => index !== rank).map(
+    (extension) => `${stem}${extension}`,
+  );
+}
+
+export function shadowingMarkdownSibling(
+  path: string,
+  fileIndex: ReadonlyMap<string, FileIndexEntry>,
+): string | undefined {
+  const rank = docExtensionRank(path);
+  return markdownSiblingPaths(path).find(
+    (sibling) => docExtensionRank(sibling) < rank && fileIndex.get(sibling)?.kind === 'markdown',
+  );
+}
+
+function shadowedMarkdownSiblings(
+  path: string,
+  fileIndex: ReadonlyMap<string, FileIndexEntry>,
+): string[] {
+  const rank = docExtensionRank(path);
+  return markdownSiblingPaths(path).filter(
+    (sibling) => docExtensionRank(sibling) > rank && fileIndex.get(sibling)?.kind === 'markdown',
+  );
 }
 
 export const lastKnownHash = new Map<string, string>();
@@ -878,7 +897,6 @@ function observeMarkdownRemoval(
   fileIndex: ReadonlyMap<string, FileIndexEntry>,
   contentFilter: ContentFilter | undefined,
   aliasPaths: ReadonlyMap<string, string> | undefined,
-  docExtensions: DocExtensions,
 ): MarkdownRemovalObservation {
   const observation: MarkdownRemovalObservation = {
     discarded: false,
@@ -892,10 +910,7 @@ function observeMarkdownRemoval(
         observation.discarded = !current;
         return current;
       }
-      const effectivePath = join(
-        contentDir,
-        `${origin.docName}${docExtensions.getDocExtension(origin.docName)}`,
-      );
+      const effectivePath = join(contentDir, origin.docName);
       const currentPath =
         owner?.kind === 'markdown'
           ? owner.canonicalPath
@@ -965,7 +980,7 @@ async function classifyEventsInternal(
     switch (event.type) {
       case 'delete': {
         if (aliasContext) {
-          const name = pathToDocName(event.path, contentDir);
+          const name = pathToDocumentPath(event.path, contentDir);
           const owner = aliasContext.fileIndex.get(name);
           const canonicalPath = owner?.kind === 'markdown' ? owner.canonicalPath : undefined;
           const aliasPath = aliasMap?.has(name) ? aliasContext.aliasPaths.get(name) : undefined;
@@ -1050,7 +1065,7 @@ async function classifyEventsInternal(
 
   function resolveDocName(event: RawFileEvent): string {
     const rawPath = event.path;
-    const raw = pathToDocName(rawPath, contentDir);
+    const raw = pathToDocumentPath(rawPath, contentDir);
     if (!aliasMap) return raw;
 
     let lst: ReturnType<typeof lstatSync> | null = null;
@@ -1103,9 +1118,9 @@ async function classifyEventsInternal(
       return raw;
     }
 
-    const canonicalDocName = pathToDocName(canonical, contentDir);
-    aliasMap.set(raw, canonicalDocName);
-    return canonicalDocName;
+    const canonicalPath = pathToDocumentPath(canonical, contentDir);
+    aliasMap.set(raw, canonicalPath);
+    return canonicalPath;
   }
 
   const results: MarkdownDiskEvent[] = [];
@@ -1115,7 +1130,7 @@ async function classifyEventsInternal(
 
   for (const del of deletes) {
     if (aliasContext?.removals.get(del)?.isCurrent() === false) continue;
-    const indexed = aliasContext?.fileIndex.get(pathToDocName(del.path, contentDir));
+    const indexed = aliasContext?.fileIndex.get(pathToDocumentPath(del.path, contentDir));
     const indexedHere =
       indexed?.kind === 'markdown' && indexed.canonicalPath === del.path ? indexed : undefined;
     const deletedIdentity = usableFileIdentity(indexedHere?.inode);
@@ -1319,8 +1334,7 @@ interface DiskObservation {
   signatures: Map<string, string>;
   sampledAtNs: bigint;
   reuse: FreshnessReuse | undefined;
-  extensions: Array<{ docName: string; ext: string }>;
-  preferredExtensions: Map<string, string>;
+  shadowed: Array<{ path: string; winner: string }>;
   structuralIgnoreDirs: Set<string>;
   paths: Set<string>;
   complete: boolean;
@@ -2130,22 +2144,17 @@ function recordGeneralPublicEffect(
   });
 }
 
-function recordObservedExtension(
-  observation: DiskObservation,
-  docName: string,
-  ext: string,
-): boolean {
-  observation.extensions.push({ docName, ext });
-  const existing = observation.preferredExtensions.get(docName);
-  const orderedExtensions: readonly string[] = SUPPORTED_DOC_EXTENSIONS;
-  if (
-    !existing ||
-    orderedExtensions.indexOf(ext.toLowerCase()) < orderedExtensions.indexOf(existing.toLowerCase())
-  ) {
-    observation.preferredExtensions.set(docName, ext);
-    return true;
+function admitObservedMarkdown(observation: DiskObservation, path: string): boolean {
+  const winner = shadowingMarkdownSibling(path, observation.fileIndex);
+  if (winner !== undefined) {
+    observation.shadowed.push({ path, winner });
+    return false;
   }
-  return existing.toLowerCase() === ext.toLowerCase();
+  for (const sibling of shadowedMarkdownSiblings(path, observation.fileIndex)) {
+    observation.fileIndex.delete(sibling);
+    observation.shadowed.push({ path: sibling, winner: path });
+  }
+  return true;
 }
 
 async function scanDisk(
@@ -2235,12 +2244,12 @@ async function scanDisk(
           }
           if (visited.has(canonIdentity)) {
             if (canonStat.isFile() && isSupportedDocFile(entry.name)) {
-              const aliasDocName = pathToDocName(fullPath, contentDir);
-              const canonicalDocName = pathToDocName(canonical, contentDir);
-              observation.aliasMap.set(aliasDocName, canonicalDocName);
+              const aliasDocName = pathToDocumentPath(fullPath, contentDir);
+              const canonicalPath = pathToDocumentPath(canonical, contentDir);
+              observation.aliasMap.set(aliasDocName, canonicalPath);
               observation.aliasPaths.set(aliasDocName, fullPath);
               observation.paths.add(fullPath);
-              const existing = observation.fileIndex.get(canonicalDocName);
+              const existing = observation.fileIndex.get(canonicalPath);
               if (existing && !existing.aliases.includes(aliasDocName)) {
                 existing.aliases.push(aliasDocName);
               }
@@ -2282,9 +2291,9 @@ async function scanDisk(
               const relPath = toPosix(relative(contentDir, canonical));
               if (contentFilter.isExcluded(relPath)) continue;
             }
-            const aliasDocName = pathToDocName(fullPath, contentDir);
-            const canonicalDocName = pathToDocName(canonical, contentDir);
-            observation.aliasMap.set(aliasDocName, canonicalDocName);
+            const aliasDocName = pathToDocumentPath(fullPath, contentDir);
+            const canonicalPath = pathToDocumentPath(canonical, contentDir);
+            observation.aliasMap.set(aliasDocName, canonicalPath);
             observation.aliasPaths.set(aliasDocName, fullPath);
             observation.paths.add(fullPath);
 
@@ -2300,9 +2309,8 @@ async function scanDisk(
                 signature,
               );
               if (reused === undefined) continue;
-              const ext = extractDocExtension(canonical);
-              if (ext && !recordObservedExtension(observation, canonicalDocName, ext)) continue;
-              observation.fileIndex.set(canonicalDocName, reused);
+              if (!admitObservedMarkdown(observation, canonicalPath)) continue;
+              observation.fileIndex.set(canonicalPath, reused);
               continue;
             }
             try {
@@ -2311,16 +2319,15 @@ async function scanDisk(
               observation.hashes.set(canonical, hash);
               observeMarkdownSignature(observation, canonical, canonStat, signature);
               observation.paths.add(canonical);
-              const ext = extractDocExtension(canonical);
-              if (ext && !recordObservedExtension(observation, canonicalDocName, ext)) continue;
-              observation.fileIndex.set(canonicalDocName, {
+              if (!admitObservedMarkdown(observation, canonicalPath)) continue;
+              observation.fileIndex.set(canonicalPath, {
                 size: Number(canonStat.size),
                 modified: statMtime(canonStat).toISOString(),
                 canonicalPath: canonical,
                 inode: canonIdentity,
                 aliases: [aliasDocName],
                 kind: 'markdown',
-                ...derivePageMeta(content, canonicalDocName),
+                ...derivePageMeta(content, canonicalPath),
               });
             } catch (err) {
               const code = errnoCode(err);
@@ -2375,9 +2382,8 @@ async function scanDisk(
             signature,
           );
           if (reused === undefined) continue;
-          const docName = pathToDocName(fullPath, contentDir);
-          const ext = extractDocExtension(fullPath);
-          if (ext && !recordObservedExtension(observation, docName, ext)) continue;
+          const docName = pathToDocumentPath(fullPath, contentDir);
+          if (!admitObservedMarkdown(observation, docName)) continue;
           observation.fileIndex.set(docName, reused);
           continue;
         }
@@ -2387,9 +2393,8 @@ async function scanDisk(
           observeMarkdownSignature(observation, fullPath, lst, signature);
           observation.paths.add(fullPath);
 
-          const docName = pathToDocName(fullPath, contentDir);
-          const ext = extractDocExtension(fullPath);
-          if (ext && !recordObservedExtension(observation, docName, ext)) continue;
+          const docName = pathToDocumentPath(fullPath, contentDir);
+          if (!admitObservedMarkdown(observation, docName)) continue;
           observation.fileIndex.set(docName, {
             size: Number(lst.size),
             modified: statMtime(lst).toISOString(),
@@ -2457,8 +2462,7 @@ async function observeDisk(
     signatures: new Map(),
     sampledAtNs: sampleWallClockNs(),
     reuse,
-    extensions: [],
-    preferredExtensions: new Map(),
+    shadowed: [],
     structuralIgnoreDirs: new Set(),
     paths: new Set(),
     complete: true,
@@ -2546,31 +2550,19 @@ function publishDiskObservation(
   folderIndex: Map<string, FolderIndexEntry>,
   aliasMap: Map<string, string>,
   folderAliasIndex: Map<string, string>,
-  docExtensions: DocExtensions,
   structuralIgnoreDirs?: Set<string>,
   publishGeneral = true,
 ): void {
-  for (const { docName, ext } of observation.extensions) {
-    const reg = docExtensions.registerDocExtension(docName, ext);
-    if (reg.shadowed) {
-      log.warn(
-        { docName, effective: reg.effective, shadowed: reg.shadowed },
-        `docName "${docName}" has both "${reg.effective}" and "${reg.shadowed}" on disk; "${reg.effective}" wins (industry convention). Rename or delete one to disambiguate.`,
-      );
-    }
+  for (const { path, winner } of observation.shadowed) {
+    log.warn(
+      { path, winner },
+      `"${winner}" and "${path}" are both on disk; "${winner}" wins (industry convention). Rename or delete one to disambiguate.`,
+    );
   }
   for (const [path, hash] of observation.hashes) {
     recordObservedHash(path, hash, observation.signatures.get(path));
   }
-  for (const [docName, entry] of inventory.fileIndex) {
-    if (
-      docExtensions.getDocExtension(docName).toLowerCase() !==
-      extname(entry.canonicalPath).toLowerCase()
-    ) {
-      continue;
-    }
-    fileIndex.set(docName, entry);
-  }
+  for (const [path, entry] of inventory.fileIndex) fileIndex.set(path, entry);
   if (publishGeneral) {
     for (const [name, entry] of observation.generalFileIndex) {
       generalFileIndex.set(name, entry);
@@ -2631,11 +2623,7 @@ function updateGeneralFileIndex(
   });
 }
 
-export function updateFileIndex(
-  event: DiskEvent,
-  fileIndex: Map<string, FileIndexEntry>,
-  docExtensions: DocExtensions,
-): void {
+export function updateFileIndex(event: DiskEvent, fileIndex: Map<string, FileIndexEntry>): void {
   if (
     event.kind === 'asset-create' ||
     event.kind === 'asset-delete' ||
@@ -2680,7 +2668,6 @@ export function updateFileIndex(
       readFileBindingIdentity(previous.canonicalPath) === null
     ) {
       fileIndex.delete(docName);
-      docExtensions.forgetDocExtension(docName);
     }
   }
   switch (event.kind) {
@@ -2689,8 +2676,7 @@ export function updateFileIndex(
     case 'conflict': {
       const docName = event.docName;
       const existing = fileIndex.get(docName);
-      const ext = extractDocExtension(event.path);
-      if (ext) docExtensions.registerDocExtension(docName, ext);
+      for (const sibling of shadowedMarkdownSiblings(docName, fileIndex)) fileIndex.delete(sibling);
       const canonicalPath = existing?.canonicalPath ?? event.path;
       fileIndex.set(docName, {
         size: Buffer.byteLength(event.content, 'utf-8'),
@@ -2706,7 +2692,6 @@ export function updateFileIndex(
     case 'delete': {
       if (fileIndex.has(event.docName)) {
         fileIndex.delete(event.docName);
-        docExtensions.forgetDocExtension(event.docName);
       } else {
         for (const [, entry] of fileIndex) {
           const idx = entry.aliases.indexOf(event.docName);
@@ -2721,9 +2706,8 @@ export function updateFileIndex(
     case 'rename': {
       const existing = fileIndex.get(event.oldDocName);
       fileIndex.delete(event.oldDocName);
-      docExtensions.forgetDocExtension(event.oldDocName);
-      const ext = extractDocExtension(event.newPath);
-      if (ext) docExtensions.registerDocExtension(event.newDocName, ext);
+      for (const sibling of shadowedMarkdownSiblings(event.newDocName, fileIndex))
+        fileIndex.delete(sibling);
       fileIndex.set(event.newDocName, {
         size: Buffer.byteLength(event.content, 'utf-8'),
         modified: new Date().toISOString(),
@@ -2884,7 +2868,6 @@ async function handleRawEventsInternal(
   admitEvent: ((event: DiskEvent) => boolean) | undefined,
   generalFileIndex: GeneralFileIndex | undefined,
   aliasPaths: Map<string, string> | undefined,
-  docExtensions: DocExtensions,
 ): Promise<void> {
   for (const event of rawEvents) noteIntakeMutation(event.path);
   const declaredBeforeBatch: ReadonlySet<string> = new Set(removalTracker.keys());
@@ -2915,7 +2898,7 @@ async function handleRawEventsInternal(
       knownFilePaths.has(event.path) ||
       (aliasPaths === undefined &&
         isSupportedDocFile(event.path) &&
-        aliasMap?.has(pathToDocName(event.path, contentDir)) === true)
+        aliasMap?.has(pathToDocumentPath(event.path, contentDir)) === true)
     );
   });
 
@@ -2978,7 +2961,7 @@ async function handleRawEventsInternal(
   const removedSameNameAliases = new Map<string, { name: string; targetName: string }>();
   for (const event of fileEvents) {
     if (event.type !== 'delete' || !isSupportedDocFile(event.path)) continue;
-    const name = pathToDocName(event.path, contentDir);
+    const name = pathToDocumentPath(event.path, contentDir);
     const owner = fileIndex.get(name);
     const targetName = aliasMap?.get(name);
     if (
@@ -3030,19 +3013,12 @@ async function handleRawEventsInternal(
     if (event.type !== 'delete') continue;
     const origin = removalOrigins.get(event) ?? {
       kind: 'native',
-      docName: pathToDocName(event.path, contentDir),
+      docName: pathToDocumentPath(event.path, contentDir),
       path: event.path,
     };
     removals.set(
       event,
-      observeMarkdownRemoval(
-        origin,
-        contentDir,
-        fileIndex,
-        contentFilter,
-        aliasPaths,
-        docExtensions,
-      ),
+      observeMarkdownRemoval(origin, contentDir, fileIndex, contentFilter, aliasPaths),
     );
   }
   const observations = new Map<string, OwnWriteObservation>();
@@ -3083,6 +3059,16 @@ async function handleRawEventsInternal(
         continue;
       }
       if (admitEvent && !admitEvent(event)) continue;
+      if (event.kind === 'create' || event.kind === 'update' || event.kind === 'conflict') {
+        const winner = shadowingMarkdownSibling(event.docName, fileIndex);
+        if (winner !== undefined) {
+          log.warn(
+            { path: event.docName, winner },
+            `"${winner}" and "${event.docName}" are both on disk; "${winner}" wins (industry convention). Rename or delete one to disambiguate.`,
+          );
+          continue;
+        }
+      }
       if (event.kind === 'rename') {
         admittedMarkdownPaths.add(event.oldPath);
         admittedMarkdownPaths.add(event.newPath);
@@ -3129,7 +3115,7 @@ async function handleRawEventsInternal(
         (event.kind === 'delete' || event.kind === 'rename') &&
         getMarkdownRemovalCurrentness(event)?.() === false;
 
-      if (!staleNamespace) updateFileIndex(indexEvent, fileIndex, docExtensions);
+      if (!staleNamespace) updateFileIndex(indexEvent, fileIndex);
       else if (indexEvent.kind === 'rename') {
         updateFileIndex(
           {
@@ -3139,7 +3125,6 @@ async function handleRawEventsInternal(
             content: indexEvent.content,
           },
           fileIndex,
-          docExtensions,
         );
       }
 
@@ -3390,7 +3375,7 @@ async function handleRawEventsInternal(
   if (aliasPaths) {
     for (const event of mdEvents) {
       if (!admittedMarkdownPaths.has(event.path) || canonicalAliasRecords.has(event)) continue;
-      const name = pathToDocName(event.path, contentDir);
+      const name = pathToDocumentPath(event.path, contentDir);
       if (event.type !== 'delete' && aliasMap?.has(name)) {
         aliasPaths.set(name, event.path);
       } else if (aliasPaths.get(name) === event.path) {
@@ -3420,7 +3405,6 @@ export async function handleRawEvents(
     undefined,
     undefined,
     undefined,
-    createDocExtensions(),
   );
 }
 
@@ -3505,7 +3489,6 @@ async function recoverDiskChanges(
   onRawBatch: ((absPaths: readonly string[]) => void) | undefined,
   reuse: FreshnessReuse | undefined,
   handed: HandedObservation | undefined,
-  docExtensions: DocExtensions,
 ): Promise<RecoveryOutcome> {
   const countingOnDiskEvent = async (event: DiskEvent): Promise<void> => {
     counter.dispatched++;
@@ -3543,7 +3526,7 @@ async function recoverDiskChanges(
     const names = publicMutations.markdownNames;
     if (names.size === 0) return false;
     if (names.has(name)) return true;
-    const canonicalName = pathToDocName(entry.canonicalPath, contentDir);
+    const canonicalName = pathToDocumentPath(entry.canonicalPath, contentDir);
     return names.has(canonicalName) || entry.aliases.some((alias) => names.has(alias));
   };
   const previousGeneralFacts = generalPathFacts(previousGeneralFiles);
@@ -3711,13 +3694,12 @@ async function recoverDiskChanges(
       admitRecoveredEvent,
       generalFileIndex,
       aliasPaths,
-      docExtensions,
     );
   }
 
   const publishedDuringPass = (path: string): boolean =>
     publicMutations.markdownNames.size > 0 &&
-    publicMutations.markdownNames.has(pathToDocName(path, contentDir));
+    publicMutations.markdownNames.has(pathToDocumentPath(path, contentDir));
   for (const [path, prior] of previousHashes) {
     if (
       !observed.hashes.has(path) &&
@@ -3746,7 +3728,6 @@ async function recoverDiskChanges(
       !unreadableAt(prior.canonicalPath)
     ) {
       fileIndex.delete(name);
-      docExtensions.forgetDocExtension(name);
     }
   }
   const inventory = selectObservedInventory(observed, contentDir, contentFilter);
@@ -4156,7 +4137,6 @@ async function startParcelWatcher(
   nativeBackend: NativeWatcherBackend | undefined,
   carryOver: Set<string>,
   coverageWhileLost: string,
-  docExtensions: DocExtensions,
 ): Promise<(WatcherBackendSubscription & { settle(): Promise<void> }) | null> {
   let parcel: NativeWatcherBackend;
   if (nativeBackend) {
@@ -4229,7 +4209,6 @@ async function startParcelWatcher(
           onRawBatch,
           handed ? undefined : beginFreshnessReuse(mode, fileIndex, carryOver),
           handed,
-          docExtensions,
         ),
       setActivePublicMutations,
       onAfterMutation,
@@ -4272,7 +4251,6 @@ async function startParcelWatcher(
               undefined,
               generalFileIndex,
               aliasPaths,
-              docExtensions,
             );
             onAfterMutation();
           } catch (handleErr) {
@@ -4484,7 +4462,6 @@ async function startChokidarWatcher(
   recoveryHooks: RecoveryHooks,
   carryOver: Set<string>,
   coverageWhileLost: string,
-  docExtensions: DocExtensions,
 ): Promise<WatcherBackendSubscription> {
   const { watch } = await import('chokidar');
 
@@ -4519,7 +4496,6 @@ async function startChokidarWatcher(
         onRawBatch,
         handed ? undefined : beginFreshnessReuse(mode, fileIndex, carryOver),
         handed,
-        docExtensions,
       ),
     setActivePublicMutations,
     onAfterMutation,
@@ -4550,7 +4526,6 @@ async function startChokidarWatcher(
             undefined,
             generalFileIndex,
             aliasPaths,
-            docExtensions,
           );
           onAfterMutation();
         } catch (err) {
@@ -4655,7 +4630,6 @@ function coverageWithoutWatcher(freshnessIntervalMs: number | null): string {
 }
 
 export interface StartWatcherOptions {
-  docExtensions?: DocExtensions;
   forceBackend?: 'parcel' | 'chokidar';
   onRawBatch?: (absPaths: readonly string[]) => void;
   onRecoveryComplete?: () => Promise<void>;
@@ -4667,20 +4641,12 @@ export interface StartWatcherOptions {
   coverageWhileLost?: string;
 }
 
-interface StartBrainWatcherOptions extends StartWatcherOptions {
-  docExtensions: DocExtensions;
-}
-
 export async function startWatcher(
   contentDirRaw: string,
   onDiskEvent: (event: DiskEvent) => Promise<void>,
   contentFilter?: ContentFilter,
   opts: StartWatcherOptions = {},
 ): Promise<WatcherHandle> {
-  const ownedOptions: StartBrainWatcherOptions = {
-    ...opts,
-    docExtensions: opts.docExtensions ?? createDocExtensions(),
-  };
   const restoreClock = opts.clock ? installWatcherClock(opts.clock) : (): void => {};
   const clock = opts.clock ?? watcherClock();
   try {
@@ -4688,7 +4654,7 @@ export async function startWatcher(
       contentDirRaw,
       onDiskEvent,
       contentFilter,
-      ownedOptions,
+      opts,
       clock,
       restoreClock,
     );
@@ -4702,12 +4668,11 @@ async function startWatcherWithClock(
   contentDirRaw: string,
   onDiskEvent: (event: DiskEvent) => Promise<void>,
   contentFilter: ContentFilter | undefined,
-  opts: StartBrainWatcherOptions,
+  opts: StartWatcherOptions,
   clock: WatcherClock,
   restoreClock: () => void,
 ): Promise<WatcherHandle> {
   const { onRawBatch, onRecoveryComplete, onRecoveryPassCompleted } = opts;
-  const docExtensions = opts.docExtensions;
   const recoveryHooks: RecoveryHooks = { onRecoveryComplete, onRecoveryPassCompleted };
   const contentDir = resolveDirectoryRoot(contentDirRaw, {
     root: 'content',
@@ -4747,7 +4712,6 @@ async function startWatcherWithClock(
     folderIndex,
     aliasMap,
     folderAliasIndex,
-    docExtensions,
     structuralIgnoreDirs,
     true,
   );
@@ -4793,7 +4757,6 @@ async function startWatcherWithClock(
             opts.nativeBackend,
             carryOver,
             coverageWhileLost,
-            docExtensions,
           );
     if (parcelSub) {
       subscription = parcelSub;
@@ -4825,7 +4788,6 @@ async function startWatcherWithClock(
         recoveryHooks,
         carryOver,
         coverageWhileLost,
-        docExtensions,
       );
       subscription = chokidarSub;
       backend = 'chokidar';
@@ -4970,7 +4932,7 @@ async function startWatcherWithClock(
           }
           if (
             !hasAdmittedMarkdownFile(
-              pathToDocName(path, contentDir),
+              pathToDocumentPath(path, contentDir),
               path,
               contentDir,
               contentFilter,
@@ -5007,7 +4969,6 @@ async function startWatcherWithClock(
           undefined,
           generalFileIndex,
           aliasPaths,
-          docExtensions,
         );
         bumpFileIndexGeneration();
       });
@@ -5145,7 +5106,7 @@ async function startWatcherWithClock(
           );
         }
       } else {
-        updateFileIndex(event, fileIndex, docExtensions);
+        updateFileIndex(event, fileIndex);
       }
       const hashEffects = activePublicMutations?.hashEffects;
       if (hashEffects) {
@@ -5294,7 +5255,6 @@ async function startWatcherWithClock(
             folderIndex,
             aliasMap,
             folderAliasIndex,
-            docExtensions,
             undefined,
             false,
           );

@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react';
 import type { RenderedToolCall } from '@/lib/acp/thread-event-model';
 import type { Brain } from '@/lib/brain-paths';
 import { localItem } from '@/lib/browser-storage/web-storage';
+import { isPagePath } from '@/lib/listed-entry';
 
 const followPrefItem = localItem('ok-acp-follow-file-v1', {
   per: 'app',
@@ -68,9 +69,7 @@ export function docNameFromAbsolutePath(path: string, workspace: Brain): string 
   const normalized = normalize(path);
   if (!normalized.startsWith(`${root}/`)) return null;
   const relative = normalized.slice(root.length + 1);
-  const match = /\.(md|mdx)$/.exec(relative);
-  if (match === null) return null;
-  return sanitizeDocName(relative.slice(0, -match[0].length));
+  return isPagePath(relative) ? sanitizeDocName(relative) : null;
 }
 
 const OK_MCP_WRITE_TOOLS: ReadonlySet<string> = new Set(OPEN_KNOWLEDGE_MCP_WRITE_TOOLS);
@@ -103,14 +102,14 @@ function mcpDocTarget(
     (lastBatchEntry !== null ? stringField(lastBatchEntry, 'path') : null) ??
     stringField(args, 'to');
   if (structural !== null) {
-    return sanitizeDocName(structural.replace(/\.(md|mdx)$/, ''));
+    return sanitizeDocName(structural);
   }
   const flat = stringField(args, 'docName');
   if (flat === null) return null;
   const isKnownWrite = OK_MCP_WRITE_TOOLS.has(tool);
   const isWriteToolKind = toolKind === 'edit' || toolKind === 'move';
   if (!isKnownWrite && !isWriteToolKind) return null;
-  return sanitizeDocName(flat.replace(/\.(md|mdx)$/, ''));
+  return sanitizeDocName(flat);
 }
 
 export function followTargetFromToolCall(

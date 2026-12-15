@@ -24,7 +24,6 @@ import {
   managedArtifactAbsPath,
   managedArtifactContributorAttribution,
   managedArtifactDocNameForPath,
-  managedArtifactDocumentKinds,
   managedArtifactSkillsRoots,
   managedArtifactTimelinePaths,
   storeManagedArtifactDoc,
@@ -38,7 +37,6 @@ let reconciled: Map<string, string>;
 
 function makeCtx(notices: ManagedArtifactCtx['notices'] = null): ManagedArtifactCtx {
   return {
-    documentKinds: managedArtifactDocumentKinds,
     projectDir: brainDir,
     homedirOverride: home,
     lkgCache: new Map<string, string>(),
@@ -53,13 +51,13 @@ describe('managed artifact document ownership', () => {
     '__skill__/global/demo/references/flow.mmd',
     '__extskill__/demo/references/board.excalidraw',
   ])('keeps an admitted Markdown artifact out of the text-only lane: %s', (documentName) => {
-    expect(isTextOnlyDoc(managedArtifactDocumentKinds, documentName)).toBe(false);
+    expect(isTextOnlyDoc(documentName)).toBe(false);
   });
 
   test.each(['flow.mmd', 'board.excalidraw'])(
     'does not claim a genuine text-only document: %s',
     (documentName) => {
-      expect(isTextOnlyDoc(managedArtifactDocumentKinds, documentName)).toBe(true);
+      expect(isTextOnlyDoc(documentName)).toBe(true);
     },
   );
 });
@@ -124,7 +122,7 @@ describe('managedArtifactAbsPath', () => {
     expect(managedArtifactAbsPath('__skill__/global/native-one', ctx)).toBe(
       resolve(nativeDir, 'SKILL.md'),
     );
-    expect(managedArtifactAbsPath('__skill__/global/native-one/references/x', ctx)).toBe(
+    expect(managedArtifactAbsPath('__skill__/global/native-one/references/x.md', ctx)).toBe(
       resolve(nativeDir, 'references', 'x.md'),
     );
     const storeDir = resolve(home, '.openknowledge', 'skills', 'native-one');
@@ -144,7 +142,7 @@ describe('managedArtifactAbsPath', () => {
       '__skill__/project/..',
       '__skill__/project/../../etc/passwd',
       '__skill__/project/foo/../bar',
-      '__skill__/global/foo/references/../../escape',
+      '__skill__/global/foo/references/../../escape.md',
       '__skill__/project/Foo',
       '__skill__/project/foo.bar',
       '__skill__/project/',
@@ -155,16 +153,20 @@ describe('managedArtifactAbsPath', () => {
     }
   });
 
-  test('resolves a bundle FILE (rel) inside the resolved skill dir (per-file editability)', () => {
+  test('resolves a bundle FILE (rel) to the exact file its name gives', () => {
     const ctx = makeCtx();
-    expect(managedArtifactAbsPath('__skill__/global/demo/references/patterns', ctx)).toBe(
+    expect(managedArtifactAbsPath('__skill__/global/demo/references/patterns.md', ctx)).toBe(
       resolve(home, '.agents', 'skills', 'demo', 'references', 'patterns.md'),
     );
     const dir = resolve(home, '.agents', 'skills', 'demo', 'references');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(resolve(dir, 'guide.mdx'), '# G\n', 'utf-8');
-    expect(managedArtifactAbsPath('__skill__/global/demo/references/guide', ctx)).toBe(
+    writeFileSync(resolve(dir, 'guide.md'), '# G md\n', 'utf-8');
+    writeFileSync(resolve(dir, 'guide.mdx'), '# G mdx\n', 'utf-8');
+    expect(managedArtifactAbsPath('__skill__/global/demo/references/guide.mdx', ctx)).toBe(
       resolve(dir, 'guide.mdx'),
+    );
+    expect(managedArtifactAbsPath('__skill__/global/demo/references/guide.md', ctx)).toBe(
+      resolve(dir, 'guide.md'),
     );
   });
 
@@ -211,7 +213,7 @@ describe('host-qualified global docs (same-name collision)', () => {
     const qualified = managedArtifactAbsPath(`__skill__/global/dupe@${other}`, ctx);
     expect(qualified).toBe(resolve(home, otherDir, 'skills', 'dupe', 'SKILL.md'));
     expect(qualified).not.toBe(unqualified);
-    expect(managedArtifactAbsPath(`__skill__/global/dupe@${other}/references/x`, ctx)).toBe(
+    expect(managedArtifactAbsPath(`__skill__/global/dupe@${other}/references/x.md`, ctx)).toBe(
       resolve(home, otherDir, 'skills', 'dupe', 'references', 'x.md'),
     );
   });
@@ -941,13 +943,13 @@ describe('managedArtifactDocNameForPath (reverse resolver)', () => {
         resolve(home, '.openknowledge/skills/nh/references/patterns.md'),
         ctx,
       ),
-    ).toBe('__skill__/global/nh/references/patterns');
+    ).toBe('__skill__/global/nh/references/patterns.md');
     expect(
       managedArtifactDocNameForPath(
         resolve(home, '.openknowledge/skills/nh/references/guide.mdx'),
         ctx,
       ),
-    ).toBe('__skill__/global/nh/references/guide');
+    ).toBe('__skill__/global/nh/references/guide.mdx');
     expect(
       managedArtifactDocNameForPath(resolve(home, '.openknowledge/skills/nh/scripts/run.sh'), ctx),
     ).toBeNull();
@@ -960,7 +962,7 @@ describe('managedArtifactDocNameForPath (reverse resolver)', () => {
     ).toBe('__skill__/global/notes-helper');
     expect(
       managedArtifactDocNameForPath(resolve(home, '.claude/skills/nh/references/patterns.md'), ctx),
-    ).toBe('__skill__/global/nh/references/patterns');
+    ).toBe('__skill__/global/nh/references/patterns.md');
     expect(
       managedArtifactDocNameForPath(resolve(home, '.agents/skills/nh/scripts/run.sh'), ctx),
     ).toBeNull();
@@ -968,7 +970,11 @@ describe('managedArtifactDocNameForPath (reverse resolver)', () => {
 
   test('round-trips with managedArtifactAbsPath (global skills)', () => {
     const ctx = makeCtx();
-    for (const name of ['__skill__/global/beta-2', '__skill__/global/beta-2/references/patterns']) {
+    for (const name of [
+      '__skill__/global/beta-2',
+      '__skill__/global/beta-2/references/patterns.md',
+      '__skill__/global/beta-2/references/deck.mdx',
+    ]) {
       expect(managedArtifactDocNameForPath(managedArtifactAbsPath(name, ctx), ctx)).toBe(name);
     }
   });
@@ -1111,11 +1117,12 @@ describe('__extskill__ editable-unmanaged skill — guarded external write-back'
     expect(readFileSync(join(skillDir, 'SKILL.md'), 'utf-8')).toBe(edited);
   });
 
-  test('a bundle FILE (references/x) binds the ext-less doc name to the real .md and writes back', async () => {
+  test('a bundle FILE (references/x.mdx) loads and writes back the exact file its name gives', async () => {
     mkdirSync(join(skillDir, 'references'), { recursive: true });
-    writeFileSync(join(skillDir, 'references', 'anti-patterns.md'), '# Anti-patterns\n');
+    writeFileSync(join(skillDir, 'references', 'anti-patterns.md'), '# Other file\n');
+    writeFileSync(join(skillDir, 'references', 'anti-patterns.mdx'), '# Anti-patterns\n');
     registerExternalSkill('borrowed', skillDir);
-    const bundleDoc = '__extskill__/borrowed/references/anti-patterns';
+    const bundleDoc = '__extskill__/borrowed/references/anti-patterns.mdx';
     const ctx = makeCtx();
     const doc = new Y.Doc();
     loadManagedArtifactDoc(doc, bundleDoc, ctx);
@@ -1128,7 +1135,10 @@ describe('__extskill__ editable-unmanaged skill — guarded external write-back'
       src.insert(0, edited);
     }, 'agent');
     expect(await storeManagedArtifactDoc(doc, bundleDoc, 'agent', ctx)).toBe('persisted');
-    expect(readFileSync(join(skillDir, 'references', 'anti-patterns.md'), 'utf-8')).toBe(edited);
+    expect(readFileSync(join(skillDir, 'references', 'anti-patterns.mdx'), 'utf-8')).toBe(edited);
+    expect(readFileSync(join(skillDir, 'references', 'anti-patterns.md'), 'utf-8')).toBe(
+      '# Other file\n',
+    );
   });
 
   test('first edit snapshots the pre-edit bytes out-of-tree (data-safety floor)', async () => {
@@ -1187,7 +1197,7 @@ describe('a skill doc never RESURRECTS a bundle that is gone', () => {
   test('the same is true for a bundle FILE doc, which would rebuild the dir chain', async () => {
     const ctx = makeCtx();
     const bundleDir = seedGlobalBundle(ctx);
-    const fileDoc = '__skill__/global/code-mode/references/patterns';
+    const fileDoc = '__skill__/global/code-mode/references/patterns.md';
     const doc = new Y.Doc();
     loadManagedArtifactDoc(doc, fileDoc, ctx);
 
@@ -1209,7 +1219,7 @@ describe('a skill doc never RESURRECTS a bundle that is gone', () => {
     expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('persisted');
     expect(readFileSync(join(bundleDir, 'SKILL.md'), 'utf-8')).toContain('# Still here');
 
-    const fresh = '__skill__/global/code-mode/references/new-notes';
+    const fresh = '__skill__/global/code-mode/references/new-notes.md';
     const freshDoc = new Y.Doc();
     loadManagedArtifactDoc(freshDoc, fresh, ctx);
     editLive(freshDoc, '# New notes\n');

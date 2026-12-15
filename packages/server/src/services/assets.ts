@@ -44,6 +44,7 @@ import {
   resolveUploadPlacement,
   sanitizeFilename,
   takesPasteName,
+  uploadAnchorDocument,
 } from '../storage/asset-naming-policy.ts';
 import type {
   AssetDuplicateCriteria,
@@ -119,6 +120,7 @@ type StoreUploadOutcome =
   | { ok: false; kind: 'path-escape'; cause?: unknown }
   | { ok: false; kind: 'dest-validation-error'; cause: unknown; destDir: string }
   | { ok: false; kind: 'reserved-destination'; destDir: string }
+  | { ok: false; kind: 'parent-not-found'; parentDocName: string }
   | { ok: false; kind: 'symlinked-destination'; message: string }
   | { ok: false; kind: 'mkdir-failed'; reason: UploadWriteReason; cause: unknown }
   | { ok: false; kind: 'name-refused'; reason: AssetNameRefusalReason }
@@ -169,6 +171,7 @@ export interface AssetServiceDeps {
   uploadStagingDir: string;
   getAssetStore: () => AssetStore;
   assertContentPath?: (path: string) => void;
+  documentAt: (path: string) => boolean;
   isPathIgnored?: (relativePath: string) => boolean;
   isPathWithheldFromReads: (relativePath: string, readHead?: ReadFileHead) => boolean;
   getAttachmentFolderPath: () => Promise<string>;
@@ -360,6 +363,11 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
         return { ok: false, kind: 'path-escape' };
       }
       return { ok: false, kind: 'dest-validation-error', cause: err, destDir };
+    }
+    const anchor = uploadAnchorDocument({ folder, parentDocName, placement });
+    if (anchor !== undefined && !deps.documentAt(anchor)) {
+      cleanupTempfile();
+      return { ok: false, kind: 'parent-not-found', parentDocName: anchor };
     }
     const linked = findSymlinkedPath(deps.findSymlink, [
       toContentSeparators(relative(resolvedContentDir, destDir)),

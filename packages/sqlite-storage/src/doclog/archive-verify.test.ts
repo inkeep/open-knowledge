@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ArchiveHeadResult, ArchiveStore } from '../archive/archive.ts';
 import { OBJECT_MAX_UNCOMPRESSED_BYTES } from '../archive/object-codec.ts';
@@ -33,7 +34,7 @@ function payloadOf(seed: number, size: number): Uint8Array {
 
 beforeEach(async () => {
   fixture = await openSealFixture();
-  doc = await createSealDoc(fixture, 'verified');
+  doc = await createSealDoc(fixture, storedDocumentPath('verified.md'));
   heads = [];
   headAnswer = (_key, real) => real;
   counting = {

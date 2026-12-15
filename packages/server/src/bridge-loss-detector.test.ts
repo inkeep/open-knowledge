@@ -23,7 +23,6 @@ import {
   detectPairedIntakeLoss,
 } from './bridge-loss-detector.ts';
 import { applyCommittedPublication } from './committed-publication.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { createFileIntakeDeriveLossObserver } from './file-intake-derive-loss.ts';
 import { LossCaptureRing, lossCaptureCurrentPath, parseLossCaptureLines } from './loss-capture.ts';
 import { mdManager, schema } from './md-manager.ts';
@@ -483,9 +482,7 @@ describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, lo
     );
     const observer = createFileIntakeDeriveLossObserver(reporter, 'intro', doc, undefined);
     expect(observer).toBeDefined();
-    observer?.observe(() =>
-      applyCommittedPublication(doc, 'intro', committed, createDocExtensions(), undefined),
-    );
+    observer?.observe(() => applyCommittedPublication(doc, 'intro', committed, undefined));
     observer?.settle();
 
     const trip = await pollForEvent(

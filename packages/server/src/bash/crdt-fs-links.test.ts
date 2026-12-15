@@ -30,7 +30,7 @@ describe('exec reads and writes through links', () => {
     const run = await exec('cat .claude/skills/s/SKILL.md');
 
     expect(run).toMatchObject({ exitCode: 0, stdout: '# S\nskill body\n' });
-    expect(run.reads.map((read) => read.docName)).toEqual(['.agents/skills/s/SKILL']);
+    expect(run.reads.map((read) => read.docName)).toEqual(['.agents/skills/s/SKILL.md']);
   });
 
   test('cat through a page link prints the real page', async () => {
@@ -47,7 +47,7 @@ describe('exec reads and writes through links', () => {
       { path: '.agents/skills/s/SKILL.md', op: 'update', bytes: expect.any(Number) },
     ]);
     expect(run.changes?.documents.map((document) => document.docName)).toEqual([
-      '.agents/skills/s/SKILL',
+      '.agents/skills/s/SKILL.md',
     ]);
   });
 
@@ -135,6 +135,6 @@ describe('the grep prefilter keys a linked document by the real document', () =>
 
     expect(run).toMatchObject({ exitCode: 0, stdout: 'notes/a.md\nCLAUDE.md\n' });
     expect(store.calls.mentionScans).toBe(1);
-    expect(run.reads.map((read) => read.docName)).toEqual(['docs/a', 'docs/a']);
+    expect(run.reads.map((read) => read.docName)).toEqual(['docs/a.md', 'docs/a.md']);
   });
 });

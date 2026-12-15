@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_INTAKE_MAX_ASSET_BYTES } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { AcpRegistry, getLogger } from '@inkeep/openknowledge-server';
@@ -110,11 +111,11 @@ test('an agent-written wiki embed becomes an image pointing at the asset path', 
     'journal/today.md': '# Today\n',
   });
   await brain.opening;
-  expect(brain.runtime.resolveEmbed?.('pic.png', 'journal/today')).toBe('media/pic.png');
+  expect(brain.runtime.resolveEmbed?.('pic.png', 'journal/today.md')).toBe('media/pic.png');
 
-  await agentEdit(brain, 'journal/today', '![[pic.png]]\n', 'Embed the picture');
+  await agentEdit(brain, 'journal/today.md', '![[pic.png]]\n', 'Embed the picture');
 
-  expect(await embedSource(brain, 'journal/today')).toEqual({
+  expect(await embedSource(brain, 'journal/today.md')).toEqual({
     component: 'WikiEmbedImage',
     src: '/media/pic.png',
   });
@@ -129,7 +130,7 @@ test('a broken wiki embed is reported on the write response', async () => {
 
   const broken = await agentEdit(
     brain,
-    'journal/today',
+    'journal/today.md',
     '![[typo.png]]\n',
     'Embed a missing picture',
   );
@@ -137,7 +138,12 @@ test('a broken wiki embed is reported on the write response', async () => {
     expect.objectContaining({ href: 'typo.png', reason: 'no_such_asset' }),
   ]);
 
-  const resolved = await agentEdit(brain, 'journal/today', '![[pic.png]]\n', 'Embed the picture');
+  const resolved = await agentEdit(
+    brain,
+    'journal/today.md',
+    '![[pic.png]]\n',
+    'Embed the picture',
+  );
   expect(resolved.brokenLinks).toEqual([]);
 });
 
@@ -148,24 +154,24 @@ test('an agent undo restores the embed pointing at the asset path', async () => 
   });
   await brain.opening;
 
-  await agentEdit(brain, 'journal/today', '![[pic.png]]\n', 'Embed the picture');
+  await agentEdit(brain, 'journal/today.md', '![[pic.png]]\n', 'Embed the picture');
   expect(
-    brain.runtime.application.sessionManager.hasSession('journal/today', 'agent-embed-test'),
+    brain.runtime.application.sessionManager.hasSession('journal/today.md', 'agent-embed-test'),
   ).toBe(true);
   const session = await brain.runtime.application.sessionManager.getSession(
-    'journal/today',
+    'journal/today.md',
     'agent-embed-test',
   );
   session.um.stopCapturing();
-  await agentEdit(brain, 'journal/today', '# Heading\n', 'Replace with a heading');
+  await agentEdit(brain, 'journal/today.md', '# Heading\n', 'Replace with a heading');
 
   const undone = await brain.runtime.application.undoDocument(
-    { docName: 'journal/today', sessionId: 'agent-embed-test', steps: 1 },
+    { docName: 'journal/today.md', sessionId: 'agent-embed-test', steps: 1 },
     { actor: 'agent-embed-test', session: 'embed-test', summary: undefined },
   );
   expect(undone).toMatchObject({ undone: true });
 
-  expect(await embedSource(brain, 'journal/today')).toEqual({
+  expect(await embedSource(brain, 'journal/today.md')).toEqual({
     component: 'WikiEmbedImage',
     src: '/media/pic.png',
   });
@@ -178,25 +184,25 @@ test('a version restore brings back the embed pointing at the asset path', async
   });
   await brain.opening;
 
-  await agentEdit(brain, 'journal/today', '![[pic.png]]\n', 'Embed the picture');
+  await agentEdit(brain, 'journal/today.md', '![[pic.png]]\n', 'Embed the picture');
   const version = await newestListedVersion(
     brain.runtime.application.historyStore,
-    'journal/today',
+    storedDocumentPath('journal/today.md'),
   );
-  await agentEdit(brain, 'journal/today', '# Heading\n', 'Replace with a heading');
-  expect(await embedSource(brain, 'journal/today')).toEqual({
+  await agentEdit(brain, 'journal/today.md', '# Heading\n', 'Replace with a heading');
+  expect(await embedSource(brain, 'journal/today.md')).toEqual({
     component: undefined,
     src: undefined,
   });
 
   const restored = await brain.runtime.application.rollbackDocument({
-    docName: 'journal/today',
+    docName: 'journal/today.md',
     version,
     attribution: { actor: 'agent-embed-test', session: 'restore-embed-test', summary: undefined },
   });
   expect(restored).toMatchObject({ ok: true });
 
-  expect(await embedSource(brain, 'journal/today')).toEqual({
+  expect(await embedSource(brain, 'journal/today.md')).toEqual({
     component: 'WikiEmbedImage',
     src: '/media/pic.png',
   });
@@ -207,7 +213,7 @@ test('a source-mode edit re-derives the embed through the observer bridge', asyn
     'media/pic.png': PNG,
     'journal/today.md': '# Today\n',
   });
-  const connection = await brain.runtime.hocuspocus.openDirectConnection('journal/today');
+  const connection = await brain.runtime.hocuspocus.openDirectConnection('journal/today.md');
   try {
     const document = connection.document;
     if (!document) throw new Error('Expected the connection to hold a document');
@@ -233,12 +239,12 @@ test('a source-mode edit re-derives the embed through the observer bridge', asyn
 
 test('the embed resolver picks up an asset once the catalog ingests it', async () => {
   const { folder, project: brain } = await openFolder({ 'journal/today.md': '# Today\n' });
-  expect(brain.runtime.resolveEmbed?.('later.png', 'journal/today')).toBeNull();
+  expect(brain.runtime.resolveEmbed?.('later.png', 'journal/today.md')).toBeNull();
 
   await writeFile(join(folder, 'later.png'), PNG);
   expect(await brain.settleProjection(15_000)).toBe(true);
 
-  expect(brain.runtime.resolveEmbed?.('later.png', 'journal/today')).toBe('later.png');
+  expect(brain.runtime.resolveEmbed?.('later.png', 'journal/today.md')).toBe('later.png');
 });
 
 test('an embed in a file present at the first import resolves in the server fragment', async () => {
@@ -247,7 +253,7 @@ test('an embed in a file present at the first import resolves in the server frag
     'journal/today.md': '![[pic.png]]\n',
   });
 
-  expect(await embedSource(brain, 'journal/today')).toEqual({
+  expect(await embedSource(brain, 'journal/today.md')).toEqual({
     component: 'WikiEmbedImage',
     src: '/media/pic.png',
   });
@@ -260,7 +266,7 @@ test('the first import resolves an embed of a file whose bytes are not an image'
     'journal/today.md': '![[fake.png]]\n',
   });
 
-  expect(await embedSource(brain, 'journal/today')).toEqual({
+  expect(await embedSource(brain, 'journal/today.md')).toEqual({
     component: 'WikiEmbedImage',
     src: '/media/fake.png',
   });
@@ -273,7 +279,7 @@ test('the first import leaves unresolved an embed of a file the asset lane refus
     'journal/today.md': '![[huge.png]]\n',
   });
 
-  expect(await embedSource(brain, 'journal/today')).toEqual({
+  expect(await embedSource(brain, 'journal/today.md')).toEqual({
     component: 'WikiEmbedImage',
     src: 'huge.png',
   });
@@ -292,10 +298,10 @@ test('embeds in files edited or created on disk resolve in the server fragment',
 
   const resolved = { component: 'WikiEmbedImage', src: '/media/pic.png' };
   await expect
-    .poll(() => embedSource(brain, 'journal/today'), { timeout: 15_000, interval: 50 })
+    .poll(() => embedSource(brain, 'journal/today.md'), { timeout: 15_000, interval: 50 })
     .toEqual(resolved);
   await expect
-    .poll(() => embedSource(brain, 'journal/tomorrow'), { timeout: 15_000, interval: 50 })
+    .poll(() => embedSource(brain, 'journal/tomorrow.md'), { timeout: 15_000, interval: 50 })
     .toEqual(resolved);
 });
 
@@ -315,7 +321,7 @@ test('an embed in a file renamed and edited on disk resolves in the server fragm
   const brain = await start();
   await brain.settleProjection(15_000);
 
-  expect(await embedSource(brain, 'journal/renamed')).toEqual({
+  expect(await embedSource(brain, 'journal/renamed.md')).toEqual({
     component: 'WikiEmbedImage',
     src: '/media/pic.png',
   });
@@ -361,7 +367,7 @@ test('an agent thread file write resolves a wiki embed to the asset path', async
       '![[pic.png]]\n',
     );
 
-    expect(await embedSource(brain, 'journal/today')).toEqual({
+    expect(await embedSource(brain, 'journal/today.md')).toEqual({
       component: 'WikiEmbedImage',
       src: '/media/pic.png',
     });
@@ -413,7 +419,10 @@ test('concurrent local folders route extensionless ACP writes through each brain
     );
 
     for (const [index, target] of brains.entries()) {
-      const connection = await target.project.runtime.hocuspocus.openDirectConnection('LICENSE');
+      const suffix = index === 0 ? '' : '.md';
+      const connection = await target.project.runtime.hocuspocus.openDirectConnection(
+        `LICENSE${suffix}`,
+      );
       try {
         await vi.waitFor(
           () =>
@@ -425,7 +434,6 @@ test('concurrent local folders route extensionless ACP writes through each brain
       } finally {
         await connection.disconnect();
       }
-      const suffix = index === 0 ? '' : '.md';
       await vi.waitFor(
         async () =>
           expect(await readFile(join(target.folder, `LICENSE${suffix}`), 'utf8')).toBe(

@@ -19,7 +19,7 @@ import { useInternalDocPreview } from '@/editor/link-preview/use-internal-doc-pr
 import { useMentionNames } from '@/hooks/use-mention-name';
 import { useActivityClock } from '@/lib/acp/activity-clock';
 import { routeHref } from '@/lib/app-route';
-import { hashFromDocPath, hashFromListedDoc } from '@/lib/doc-hash';
+import { hashFromDocPath, hashIfListed } from '@/lib/doc-hash';
 import { cn } from '@/lib/utils';
 import { CommentMarkdown } from './CommentMarkdown';
 import { commentAudience } from './comment-audience';
@@ -28,6 +28,7 @@ import {
   COMMENT_FILE_CHIP_CLASS,
   COMMENT_PERSON_CHIP_CLASS,
   type CommentRichDraft,
+  commentFilePath,
   contentFromCommentDraft,
 } from './comment-rich-text';
 import { formatCommentTimestamp } from './comment-timestamp';
@@ -253,13 +254,14 @@ export function CommentMessageText({
   active: boolean;
   id?: string;
 }) {
-  const documentIndex = useOptionalPageList()?.documentIndex;
+  const pageList = useOptionalPageList();
   function fileLink(target: string, anchor: string | null) {
     const resolved = resolvedDocuments?.find((item) => item.target === target);
     if (resolved === undefined) {
-      if (!pending || documentIndex === undefined) return null;
-      const hash = hashFromListedDoc(documentIndex, target, anchor);
-      return hash === null ? null : { docName: target, hash };
+      if (!pending || pageList === null) return null;
+      const path = commentFilePath(target, pageList.pages);
+      const hash = hashIfListed(pageList.documentIndex, path, anchor);
+      return hash === null ? null : { docName: path, hash };
     }
     const docName = commentDocName(resolved);
     if (docName === null || resolved.path === null) return null;

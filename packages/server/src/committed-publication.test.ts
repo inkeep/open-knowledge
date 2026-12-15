@@ -11,7 +11,6 @@ import { withDerivedFragment } from './bash/commit-staged.ts';
 import { createBridgeRaceRig } from './bridge-race-rig.test-helper.ts';
 import { fragmentHasCommentThreadMark } from './comments/mark-bridge.ts';
 import { applyCommittedPublication, pairedStagedWritePublisher } from './committed-publication.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { plainText, plainTextsContaining, xmlTextContaining } from './fragment-text.test-helper.ts';
 import { mdManager, schema } from './md-manager.ts';
 import { getMetrics } from './metrics.ts';
@@ -104,7 +103,6 @@ test('a committed revision keeps a keystroke the resident derived before the log
     resident,
     'notes',
     Y.encodeStateAsUpdate(log),
-    createDocExtensions(),
     undefined,
   );
 
@@ -128,13 +126,7 @@ test('a committed revision the resident already holds appends nothing', () => {
   const resident = residentOf(committed, 'notes');
 
   expect(
-    applyCommittedPublication(
-      resident,
-      'notes',
-      Y.encodeStateAsUpdate(committed),
-      createDocExtensions(),
-      undefined,
-    ),
+    applyCommittedPublication(resident, 'notes', Y.encodeStateAsUpdate(committed), undefined),
   ).toBeNull();
   expect(resident.getText('source').toString()).toBe('# Notes\n\nalpha\n');
 });
@@ -147,13 +139,7 @@ test('a committed revision of a text file builds no fragment', () => {
   cleanups.push(() => resident.destroy());
 
   expect(
-    applyCommittedPublication(
-      resident,
-      'notes.txt',
-      Y.encodeStateAsUpdate(committed),
-      createDocExtensions(),
-      undefined,
-    ),
+    applyCommittedPublication(resident, 'notes.txt', Y.encodeStateAsUpdate(committed), undefined),
   ).toBeNull();
   expect(resident.getText('source').toString()).toBe('plain\u0000text\n');
   expect(resident.getXmlFragment('default').length).toBe(0);
@@ -199,7 +185,7 @@ test('an exec commit publishes its bytes into an open page byte for byte', () =>
   );
   const written = '# Doc\n\nword after a hard tab\n\n leading and trailing spaces   \n';
   const commit = withDerivedFragment(resident, stagedOver(resident, written), undefined);
-  const publish = pairedStagedWritePublisher(createDocExtensions(), undefined)(resident, 'doc');
+  const publish = pairedStagedWritePublisher(undefined)(resident, 'doc');
   if (publish === undefined) throw new Error('expected an open bridged page to publish paired');
 
   publish(commit);
@@ -235,7 +221,7 @@ describe('Visual editing after an agent replacement', () => {
     Y.applyUpdate(editor, Y.encodeStateAsUpdate(resident));
 
     const commit = withDerivedFragment(resident, stagedOver(resident, written), undefined);
-    const publish = pairedStagedWritePublisher(createDocExtensions(), undefined)(resident, docName);
+    const publish = pairedStagedWritePublisher(undefined)(resident, docName);
     if (publish === undefined) throw new Error('expected an open bridged page to publish paired');
     publish(commit);
     Y.applyUpdate(editor, Y.encodeStateAsUpdate(resident, Y.encodeStateVector(editor)));
@@ -272,7 +258,7 @@ function agentPublishedPage(
   const editor = new Y.Doc();
   cleanups.push(() => editor.destroy());
   Y.applyUpdate(editor, Y.encodeStateAsUpdate(resident));
-  const publish = pairedStagedWritePublisher(createDocExtensions(), undefined)(resident, docName);
+  const publish = pairedStagedWritePublisher(undefined)(resident, docName);
   if (publish === undefined) throw new Error('expected an open bridged page to publish paired');
   publish(withDerivedFragment(resident, stagedOver(resident, written), undefined));
   const settle = (): string => {
@@ -451,7 +437,7 @@ test.each([
 ])('a Visual replacement saves $edit together with a paragraph edit', ({ before, after }) => {
   const source = `${before}\n\nReady.\n`;
   const resident = residentOf(stagedDoc('Draft.\n'), 'report');
-  const publish = pairedStagedWritePublisher(createDocExtensions(), undefined)(resident, 'report');
+  const publish = pairedStagedWritePublisher(undefined)(resident, 'report');
   if (!publish) throw new Error('expected a paired publisher');
   publish(withDerivedFragment(resident, stagedOver(resident, source), undefined));
   expect(resident.getText('source').toString()).toBe(source);
@@ -471,7 +457,7 @@ test('a staged write to a page with no observers or to a text file is left to th
   const unobserved = new Y.Doc();
   cleanups.push(() => unobserved.destroy());
   Y.applyUpdate(unobserved, Y.encodeStateAsUpdate(stagedDoc('# Doc\n')));
-  const publisher = pairedStagedWritePublisher(createDocExtensions(), undefined);
+  const publisher = pairedStagedWritePublisher(undefined);
 
   expect(publisher(unobserved, 'doc')).toBeUndefined();
   expect(publisher(residentOf(stagedDoc('plain\n'), 'notes.txt'), 'notes.txt')).toBeUndefined();
@@ -499,9 +485,7 @@ describe('a staged write over a pending keystroke', () => {
       });
       expect(rig.ytext.toString()).not.toContain('Step one body.');
 
-      expect(
-        pairedStagedWritePublisher(createDocExtensions(), undefined)(rig.doc, 'pending'),
-      ).toBeUndefined();
+      expect(pairedStagedWritePublisher(undefined)(rig.doc, 'pending')).toBeUndefined();
 
       const fork = new Y.Doc();
       cleanups.push(() => fork.destroy());
@@ -557,11 +541,9 @@ describe('a staged write over a pending keystroke', () => {
     const undo = new Y.UndoManager(rig.ytext, { trackedOrigins: new Set([WRITER_ORIGIN]) });
     onTestFinished(() => undo.destroy());
     expect(settlePendingFragmentForPublication(rig.doc)).toBe(true);
-    const publish = pairedStagedWritePublisher(createDocExtensions(), undefined)(
-      rig.doc,
-      'pending',
-      { origin: WRITER_ORIGIN },
-    );
+    const publish = pairedStagedWritePublisher(undefined)(rig.doc, 'pending', {
+      origin: WRITER_ORIGIN,
+    });
     if (!publish) throw new Error('expected the settled page to publish paired');
     publish(update);
     expect(rig.ytext.toString()).toContain('**First draft.** New target. **Last draft.**');
@@ -605,7 +587,7 @@ describe('a staged write over a pending keystroke', () => {
     expect(rig.xmlFragment.toString()).toContain('Draft typed.');
     expect(rig.serializeFragment()).toContain('Draft typed.');
     const staged = stageSourceEdit(rig.doc, (source) => source.insert(source.length, '\nShell.\n'));
-    const publisher = pairedStagedWritePublisher(createDocExtensions(), undefined);
+    const publisher = pairedStagedWritePublisher(undefined);
 
     const failures = [
       new Error('initial serializer failure'),
@@ -676,7 +658,7 @@ describe('a staged write over a pending keystroke', () => {
     );
     expect(rig.ytext.toString()).toBe(before);
     expect(rig.xmlFragment.toString()).toMatch(/Second\.[\s\S]*First\./);
-    const publisher = pairedStagedWritePublisher(createDocExtensions(), undefined);
+    const publisher = pairedStagedWritePublisher(undefined);
     expect(publisher(rig.doc, 'pending', { origin: WRITER_ORIGIN })).toBeUndefined();
 
     expect(settlePendingFragmentForPublication(rig.doc)).toBe(true);

@@ -1,4 +1,5 @@
 import { Document } from '@hocuspocus/server';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { writeBrainContent } from './brain-application.ts';
@@ -22,10 +23,10 @@ test('a staged agent write edits a bare named copy of the page, not a second col
   await writeBrainContent(
     persistence,
     { dc: { document: live }, origin: {} },
-    'notes',
+    storedDocumentPath('notes.md'),
     { actor: 'agent', session: 'session', summary: undefined },
     (document) => {
-      expect(document.name).toBe('notes');
+      expect(document.name).toBe('notes.md');
       document.getText('source').insert(0, 'Staged ');
     },
   );

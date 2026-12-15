@@ -258,7 +258,7 @@ const ALL_INSTALLED: Record<string, { installed: boolean | null }> = {
 };
 
 function renderComposer(
-  docName = 'notes',
+  docName = 'notes.md',
   props: Partial<{
     dismissed: boolean;
     editorVisible: boolean;
@@ -278,7 +278,7 @@ function renderComposer(
 }
 
 function renderComposerWithTerminal(
-  docName = 'notes',
+  docName = 'notes.md',
   installedClis: Record<string, boolean> = {},
 ) {
   return renderWithI18n(
@@ -298,7 +298,7 @@ function renderComposerWithTerminal(
   );
 }
 
-function renderComposerWithThrowingTerminal(docName = 'notes') {
+function renderComposerWithThrowingTerminal(docName = 'notes.md') {
   return renderWithI18n(
     <TooltipProvider>
       <TerminalLaunchProvider
@@ -324,7 +324,7 @@ function renderComposerWithInstalledClis(installed: Record<string, boolean>) {
       terminal: { cliInstalledMap: async () => installed },
     },
   });
-  return renderComposerWithTerminal('notes', installed);
+  return renderComposerWithTerminal('notes.md', installed);
 }
 
 function renderFolderComposer(folderPath = 'specs/foo') {
@@ -441,7 +441,7 @@ describe('BottomComposer (shell behavior)', () => {
   });
 
   test('mounting never steals focus, even under StrictMode effect double-invoke', () => {
-    renderComposer('notes', {}, { strict: true });
+    renderComposer('notes.md', {}, { strict: true });
     expect(document.activeElement).not.toBe(getInput());
   });
 
@@ -517,7 +517,7 @@ describe('BottomComposer (shell behavior)', () => {
 
 describe('BottomComposer (dispatch + picker + sticky default)', () => {
   test('Enter dispatches to the first-installed default carrying the typed instruction', async () => {
-    renderComposer('specs/foo/SPEC');
+    renderComposer('specs/foo/SPEC.md');
 
     await typePrompt('condense this doc');
     await pressEnterInPrompt();
@@ -525,7 +525,7 @@ describe('BottomComposer (dispatch + picker + sticky default)', () => {
     await waitFor(() => expect(dispatchCalls).toHaveLength(1));
     expect(dispatchCalls[0]?.target).toBe('claude-code');
     expect(buildArgs[0]).toMatchObject({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       workspace: { contentDir: '/tmp/project', pathSeparator: '/' },
       instruction: 'condense this doc',
     });
@@ -544,7 +544,7 @@ describe('BottomComposer (dispatch + picker + sticky default)', () => {
   });
 
   test('a successful dispatch records the Ask-AI onboarding step', async () => {
-    renderComposer('specs/foo/SPEC');
+    renderComposer('specs/foo/SPEC.md');
     await typePrompt('condense this doc');
     await pressEnterInPrompt();
 
@@ -554,7 +554,7 @@ describe('BottomComposer (dispatch + picker + sticky default)', () => {
 
   test('an aborted submit (null compose input) does not record the Ask-AI step', async () => {
     builderReturnsNull = true;
-    renderComposer('specs/foo/SPEC');
+    renderComposer('specs/foo/SPEC.md');
     await typePrompt('this submit aborts');
     await pressEnterInPrompt();
 
@@ -874,14 +874,14 @@ describe('BottomComposer (dispatch + picker + sticky default)', () => {
 describe('BottomComposer (selection pill)', () => {
   const inlineSel = {
     surface: 'wysiwyg',
-    docName: 'notes',
+    docName: 'notes.md',
     markdown: 'hello world',
     charLen: 11,
     lineCount: 1,
   };
   const linesSel = {
     surface: 'source',
-    docName: 'notes',
+    docName: 'notes.md',
     markdown: 'a\nb\nc',
     charLen: 5,
     lineCount: 3,
@@ -913,7 +913,7 @@ describe('BottomComposer (selection pill)', () => {
 
   test('submit threads the selection (as inline) into the dispatch input', async () => {
     liveSelection = inlineSel;
-    renderComposer('notes');
+    renderComposer('notes.md');
     await typePrompt('summarize this');
     await userEvent.click(sendButton());
 
@@ -934,13 +934,13 @@ describe('BottomComposer (selection pill)', () => {
   });
 
   test('the lead doc is the SELECTION’s own doc, not the active doc (cross-doc pin)', async () => {
-    liveSelection = { ...inlineSel, docName: 'docA' };
-    renderComposer('docB');
+    liveSelection = { ...inlineSel, docName: 'docA.md' };
+    renderComposer('docB.md');
     await typePrompt('explain this passage');
     await userEvent.click(sendButton());
 
     await waitFor(() => expect(dispatchCalls).toHaveLength(1));
-    expect(buildArgs[0]?.docName).toBe('docA');
+    expect(buildArgs[0]?.docName).toBe('docA.md');
     expect(buildArgs[0]?.mentions).not.toContain('docA.md');
   });
 
@@ -990,37 +990,25 @@ describe('BottomComposer (folder mode)', () => {
 
 describe('BottomComposer (top-row file-context chips lifecycle)', () => {
   test('an empty prompt shows NO file chip', () => {
-    renderComposer('specs/foo/SPEC');
+    renderComposer('specs/foo/SPEC.md');
     expect(screen.queryByTestId('composer-context-chips')).toBeNull();
     expect(screen.queryByTestId('composer-context-chip-file-specs/foo/SPEC.md')).toBeNull();
   });
 
   test('the first keystroke adds the active file as a top-row chip (basename label)', async () => {
-    renderComposer('specs/foo/SPEC');
+    renderComposer('specs/foo/SPEC.md');
     await typePrompt('do a thing');
     const chip = await screen.findByTestId('composer-context-chip-file-specs/foo/SPEC.md');
     expect(chip.textContent).toContain('SPEC.md');
     expect(screen.getByRole('button', { name: /Remove SPEC\.md from context/i })).toBeTruthy();
   });
 
-  test('the first keystroke uses docExt metadata for an active .mdx document', async () => {
-    pageMeta = new Map([['foo', MDX_PAGE]]);
-    renderComposer('foo');
+  test('the first keystroke adds an active .mdx document by its .mdx path', async () => {
+    pageMeta = new Map([['foo.mdx', MDX_PAGE]]);
+    renderComposer('foo.mdx');
     await typePrompt('do a thing');
 
     expect(await screen.findByTestId('composer-context-chip-file-foo.mdx')).toBeTruthy();
-    expect(screen.queryByTestId('composer-context-chip-file-foo.md')).toBeNull();
-  });
-
-  test('extension-qualified and extensionless routes for the same .mdx doc do not duplicate chips', async () => {
-    pageMeta = new Map([['foo', MDX_PAGE]]);
-    const { rerender } = renderComposer('foo.mdx');
-    await typePrompt('drafting');
-    await screen.findByTestId('composer-context-chip-file-foo.mdx');
-
-    rerender({ docName: 'foo', surface: 'wysiwyg' });
-
-    expect(screen.getByTestId('composer-context-chip-file-foo.mdx')).toBeTruthy();
     expect(screen.queryByTestId('composer-context-chip-file-foo.md')).toBeNull();
   });
 
@@ -1036,40 +1024,40 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
   });
 
   test('switching files while drafting accumulates a chip for each touched file', async () => {
-    const { rerender } = renderComposer('fileA');
+    const { rerender } = renderComposer('fileA.md');
     await typePrompt('drafting');
     await screen.findByTestId('composer-context-chip-file-fileA.md');
 
-    rerender({ docName: 'fileB', surface: 'wysiwyg' });
+    rerender({ docName: 'fileB.md', surface: 'wysiwyg' });
 
     await screen.findByTestId('composer-context-chip-file-fileB.md');
     expect(screen.getByTestId('composer-context-chip-file-fileA.md')).toBeTruthy();
   });
 
   test('X-ing a chip sticky-dismisses it — never re-added for this draft', async () => {
-    const { rerender } = renderComposer('fileA');
+    const { rerender } = renderComposer('fileA.md');
     await typePrompt('drafting');
     await screen.findByTestId('composer-context-chip-file-fileA.md');
 
     await userEvent.click(screen.getByRole('button', { name: /Remove fileA\.md from context/i }));
     expect(screen.queryByTestId('composer-context-chip-file-fileA.md')).toBeNull();
 
-    rerender({ docName: 'fileB', surface: 'wysiwyg' });
+    rerender({ docName: 'fileB.md', surface: 'wysiwyg' });
     await screen.findByTestId('composer-context-chip-file-fileB.md');
-    rerender({ docName: 'fileA', surface: 'wysiwyg' });
+    rerender({ docName: 'fileA.md', surface: 'wysiwyg' });
     expect(screen.queryByTestId('composer-context-chip-file-fileA.md')).toBeNull();
   });
 
   test('a file referenced inline as an @-mention is NOT shown as a top chip (inline wins)', async () => {
     mockInlineMentions = ['fileA.md'];
-    renderComposer('fileA');
+    renderComposer('fileA.md');
     await typePrompt('@fileA do it');
     expect(screen.queryByTestId('composer-context-chip-file-fileA.md')).toBeNull();
   });
 
   test('removing the inline mention lets the file (re)appear as a top chip (live invariant)', async () => {
     mockInlineMentions = ['fileA.md'];
-    renderComposer('fileA');
+    renderComposer('fileA.md');
     await typePrompt('@fileA do it');
     expect(screen.queryByTestId('composer-context-chip-file-fileA.md')).toBeNull();
 
@@ -1078,35 +1066,35 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
   });
 
   test('dispatch carries the file-chip set as @path mentions (active doc is the lead)', async () => {
-    const { rerender } = renderComposer('fileA');
+    const { rerender } = renderComposer('fileA.md');
     await typePrompt('drafting');
     await screen.findByTestId('composer-context-chip-file-fileA.md');
-    rerender({ docName: 'fileB', surface: 'wysiwyg' });
+    rerender({ docName: 'fileB.md', surface: 'wysiwyg' });
     await screen.findByTestId('composer-context-chip-file-fileB.md');
 
     await userEvent.click(sendButton());
     await waitFor(() => expect(dispatchCalls).toHaveLength(1));
-    expect(buildArgs[0]?.docName).toBe('fileB');
+    expect(buildArgs[0]?.docName).toBe('fileB.md');
     expect(buildArgs[0]?.mentions).toContain('fileA.md');
     expect(buildArgs[0]?.mentions).not.toContain('fileB.md');
   });
 
   test('dispatch carries the .mdx relative path for an active .mdx lead', async () => {
-    pageMeta = new Map([['fileA', MDX_PAGE]]);
-    renderComposer('fileA');
+    pageMeta = new Map([['fileA.mdx', MDX_PAGE]]);
+    renderComposer('fileA.mdx');
     await typePrompt('drafting');
     await screen.findByTestId('composer-context-chip-file-fileA.mdx');
 
     await userEvent.click(sendButton());
     await waitFor(() => expect(dispatchCalls).toHaveLength(1));
 
-    expect(buildArgs[0]?.docName).toBe('fileA');
+    expect(buildArgs[0]?.docName).toBe('fileA.mdx');
     expect(buildArgs[0]?.docRelativePath).toBe('fileA.mdx');
     expect(buildArgs[0]?.mentions).not.toContain('fileA.mdx');
   });
 
   test('dismissing all file chips with no inline mentions falls back to project scope', async () => {
-    renderComposer('fileA');
+    renderComposer('fileA.md');
     await typePrompt('drafting');
     await screen.findByTestId('composer-context-chip-file-fileA.md');
     await userEvent.click(screen.getByRole('button', { name: /Remove fileA\.md from context/i }));
@@ -1118,7 +1106,7 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
   });
 
   test('the file-chip set + dismissals reset after a dispatch', async () => {
-    renderComposer('fileA');
+    renderComposer('fileA.md');
     await typePrompt('drafting');
     await screen.findByTestId('composer-context-chip-file-fileA.md');
 
@@ -1134,14 +1122,14 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
 describe('BottomComposer (compact selection chip + preview)', () => {
   const headingSel = {
     surface: 'wysiwyg',
-    docName: 'notes',
+    docName: 'notes.md',
     markdown: '## Heading\n- item one\n- item two',
     charLen: 30,
     lineCount: 3,
   };
   const linesSel = {
     surface: 'source',
-    docName: 'notes',
+    docName: 'notes.md',
     markdown: 'a\nb\nc',
     charLen: 5,
     lineCount: 3,
@@ -1150,7 +1138,7 @@ describe('BottomComposer (compact selection chip + preview)', () => {
   };
   const frontmatterSel = {
     surface: 'frontmatter',
-    docName: 'notes',
+    docName: 'notes.md',
     markdown: 'a long description value',
     charLen: 24,
     lineCount: 1,
@@ -1158,7 +1146,7 @@ describe('BottomComposer (compact selection chip + preview)', () => {
 
   test('the chip label is compact (name + range), never raw markdown', () => {
     liveSelection = headingSel;
-    renderComposer('notes');
+    renderComposer('notes.md');
     const pill = screen.getByTestId('composer-selection-pill');
     expect(pill.textContent).not.toContain('##');
     expect(pill.textContent).not.toContain('- item');
@@ -1167,13 +1155,13 @@ describe('BottomComposer (compact selection chip + preview)', () => {
 
   test('a source line selection labels the real line range', () => {
     liveSelection = linesSel;
-    renderComposer('notes');
+    renderComposer('notes.md');
     expect(screen.getByTestId('composer-selection-peek').textContent).toContain('notes.md (10-12)');
   });
 
   test('expanding the chip peeks the light-rendered preview (no literal ## / -)', async () => {
     liveSelection = headingSel;
-    renderComposer('notes');
+    renderComposer('notes.md');
     expect(screen.queryByTestId('composer-selection-preview')).toBeNull();
 
     await userEvent.click(screen.getByTestId('composer-selection-peek'));
@@ -1186,7 +1174,7 @@ describe('BottomComposer (compact selection chip + preview)', () => {
 
   test('a frontmatter-surface selection pins the same pill as a body selection', async () => {
     liveFrontmatterSelection = frontmatterSel;
-    renderComposer('notes');
+    renderComposer('notes.md');
     const pill = screen.getByTestId('composer-selection-pill');
     expect(pill).toBeTruthy();
     await userEvent.click(sendButton());
@@ -1198,7 +1186,7 @@ describe('BottomComposer (compact selection chip + preview)', () => {
 describe('BottomComposer (dismiss / reopen)', () => {
   test('clicking the collapse handle calls onDismiss', async () => {
     const onDismiss = vi.fn(() => {});
-    renderComposer('notes', { onDismiss });
+    renderComposer('notes.md', { onDismiss });
 
     await userEvent.click(screen.getByRole('button', { name: 'Collapse Ask AI' }));
 
@@ -1206,7 +1194,7 @@ describe('BottomComposer (dismiss / reopen)', () => {
   });
 
   test('when dismissed, the field renders nothing', () => {
-    renderComposer('notes', { dismissed: true });
+    renderComposer('notes.md', { dismissed: true });
 
     expect(screen.queryByTestId('bottom-composer')).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Ask AI' })).toBeNull();
@@ -1214,7 +1202,7 @@ describe('BottomComposer (dismiss / reopen)', () => {
 
   test('⇧⌘L while dismissed reopens (calls onReopen) instead of focusing', async () => {
     const onReopen = vi.fn(() => {});
-    renderComposer('notes', { dismissed: true, onReopen });
+    renderComposer('notes.md', { dismissed: true, onReopen });
 
     await pressOpenAskAiShortcut();
 
@@ -1223,9 +1211,9 @@ describe('BottomComposer (dismiss / reopen)', () => {
 
   test('⇧⌘L reads the current dismissed state, so a dismiss on a live instance still reopens', async () => {
     const onReopen = vi.fn(() => {});
-    const { rerender } = renderComposer('notes', { onReopen });
+    const { rerender } = renderComposer('notes.md', { onReopen });
 
-    rerender({ docName: 'notes', surface: 'wysiwyg', onReopen, dismissed: true });
+    rerender({ docName: 'notes.md', surface: 'wysiwyg', onReopen, dismissed: true });
     await pressOpenAskAiShortcut();
 
     expect(
@@ -1241,7 +1229,7 @@ describe('BottomComposer (dismiss / reopen)', () => {
 
 describe('BottomComposer (collapse tab)', () => {
   test('the collapse tab paints its own opaque fill, so the border it straddles cannot show through', () => {
-    renderComposer('notes');
+    renderComposer('notes.md');
 
     const tab = screen.getByTestId('ask-ai-collapse');
     expect(tab.className).toContain('dark:bg-background');
@@ -1252,7 +1240,7 @@ describe('BottomComposer (collapse tab)', () => {
 
 describe('BottomComposer (conflict footer stacking)', () => {
   test('the wrapper anchors its bottom to --conflict-footer-height, not a hard bottom-0', () => {
-    renderComposer('notes');
+    renderComposer('notes.md');
 
     const wrapper = screen.getByTestId('bottom-composer');
     expect(wrapper.className).toContain('bottom-[var(--conflict-footer-height,0px)]');
@@ -1990,7 +1978,7 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     await nextFrame();
     expect(atEnd.writes.length).not.toBe(0);
 
-    rerender({ docName: 'notes', surface: 'wysiwyg', dismissed: true });
+    rerender({ docName: 'notes.md', surface: 'wysiwyg', dismissed: true });
     await nextFrame();
 
     const beforeSettleFrame = atEnd.writes.length;
@@ -2045,7 +2033,7 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     const { rerender, unmount } = renderComposer();
     await cardResizeDelivered();
     await nextFrame();
-    rerender({ docName: 'notes', surface: 'wysiwyg', dismissed: true });
+    rerender({ docName: 'notes.md', surface: 'wysiwyg', dismissed: true });
     await nextFrame();
     unmount();
     await nextFrame();
@@ -2146,7 +2134,7 @@ describe('BottomComposer (composer inset publication)', () => {
     const { publishedAskComposerHeightPx } = await import('@/editor/ask-composer-inset');
     const { rerender } = renderComposer();
     expect(publishedAskComposerHeightPx()).toBeGreaterThan(0);
-    rerender({ docName: 'notes', surface: 'wysiwyg', dismissed: true });
+    rerender({ docName: 'notes.md', surface: 'wysiwyg', dismissed: true });
     expect(
       publishedAskComposerHeightPx(),
       'a dismissed card that keeps its published height leaves the document padded for a ' +

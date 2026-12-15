@@ -1,11 +1,16 @@
 import { readdirSync, realpathSync, statSync } from 'node:fs';
 import * as pathPosix from 'node:path/posix';
 import * as pathWin32 from 'node:path/win32';
-import { toWikiLinkSlug } from '@inkeep/openknowledge-core';
+import {
+  buildPagesByBasenameIndex,
+  buildPagesBySlugIndex,
+  createTargetNamespace,
+  resolveWikiLinkTargetDocName,
+  toWikiLinkSlug,
+} from '@inkeep/openknowledge-core';
 import {
   type LoneFileLinkKind,
   loneFileLinkPathAsWritten,
-  loneFileLinkRelativePath,
 } from '@inkeep/openknowledge-core/shell-bridge';
 import { type StatKind, windowsTrimsNameEnd } from '../asset-allowlist.ts';
 
@@ -15,6 +20,7 @@ export type LoneFileLinkTarget =
   | { readonly kind: 'markdown-file'; readonly path: string }
   | { readonly kind: 'other-file'; readonly relativePath: string }
   | { readonly kind: 'blocked'; readonly reason: LoneFileLinkBlockedReason }
+  | { readonly kind: 'ambiguous' }
   | { readonly kind: 'not-found' }
   | { readonly kind: 'unreadable'; readonly errCode: string };
 
@@ -77,25 +83,36 @@ function blockedReasonOf(relativePath: string): LoneFileLinkBlockedReason | null
   return null;
 }
 
-function slugMatch(
+function linkedNote(
+  kind: LoneFileLinkKind,
   target: string,
   p: typeof pathPosix,
   statKind: (path: string) => StatKind,
   listFolder: (folder: string) => readonly string[],
-): string | null {
+  markdownFile: (path: string) => LoneFileLinkTarget,
+): LoneFileLinkTarget {
+  if (kind === 'markdown' && p.extname(target) !== '') return { kind: 'not-found' };
   const folder = p.dirname(target);
-  const slug = toWikiLinkSlug(p.basename(target).replace(MARKDOWN_EXTENSION_RE, ''));
-  if (slug === '') return null;
-  const matches = listFolder(folder)
-    .filter(
-      (name) =>
-        MARKDOWN_EXTENSION_RE.test(name) &&
-        toWikiLinkSlug(name.replace(MARKDOWN_EXTENSION_RE, '')) === slug,
-    )
-    .map((name) => p.join(folder, name))
-    .filter((path) => statKind(path) === 'file');
-  const [only, ...others] = matches;
-  return only === undefined || others.length > 0 ? null : only;
+  const notes = createTargetNamespace(
+    'document',
+    listFolder(folder).filter(
+      (name) => MARKDOWN_EXTENSION_RE.test(name) && statKind(p.join(folder, name)) === 'file',
+    ),
+  );
+  const spelling = p.basename(target);
+  if (kind === 'markdown') {
+    const matching = notes.lookup(spelling);
+    if (matching.kind === 'ambiguous') return { kind: 'ambiguous' };
+    return matching.kind === 'equivalent'
+      ? markdownFile(p.join(folder, matching.name))
+      : { kind: 'not-found' };
+  }
+  const linked = resolveWikiLinkTargetDocName(spelling, {
+    pages: notes,
+    pagesBySlug: buildPagesBySlugIndex(notes, toWikiLinkSlug),
+    pagesByBasename: buildPagesByBasenameIndex(notes, toWikiLinkSlug),
+  });
+  return linked === undefined ? { kind: 'not-found' } : markdownFile(p.join(folder, linked));
 }
 
 export function resolveLoneFileLinkTarget(
@@ -119,8 +136,6 @@ function resolveOnDisk(
   asWritten: string,
   deps: LinkTargetDeps,
 ): LoneFileLinkTarget {
-  const relativePath = loneFileLinkRelativePath(link);
-
   const p = deps.platform === 'win32' ? pathWin32 : pathPosix;
   const statKind = deps.statKind ?? statKindOnDisk;
   const listFolder = deps.listFolder ?? listFolderNames;
@@ -129,26 +144,17 @@ function resolveOnDisk(
     kind: 'markdown-file',
     path: spellingOnDisk(path),
   });
-  const target = p.resolve(deps.noteFolder, relativePath);
-  const wiki = link.kind === 'wiki';
+  const target = p.resolve(deps.noteFolder, asWritten);
+  const markdown = MARKDOWN_EXTENSION_RE.test(asWritten);
 
-  if (MARKDOWN_EXTENSION_RE.test(relativePath)) {
-    const kind = statKind(target);
-    if (kind === 'file') return markdownFile(target);
-    if (kind === 'other') return { kind: 'blocked', reason: 'folder' };
-    const slugMatched = wiki ? slugMatch(target, p, statKind, listFolder) : null;
-    if (slugMatched !== null) return markdownFile(slugMatched);
-    const appendedMarkdownExtension = relativePath !== asWritten;
-    if (
-      appendedMarkdownExtension &&
-      statKind(p.resolve(deps.noteFolder, asWritten)) !== 'missing'
-    ) {
-      return { kind: 'other-file', relativePath: asWritten };
-    }
-    return { kind: 'not-found' };
+  switch (statKind(target)) {
+    case 'file':
+      return markdown ? markdownFile(target) : { kind: 'other-file', relativePath: asWritten };
+    case 'other':
+      return markdown
+        ? { kind: 'blocked', reason: 'folder' }
+        : { kind: 'other-file', relativePath: asWritten };
+    case 'missing':
+      return linkedNote(link.kind, target, p, statKind, listFolder, markdownFile);
   }
-
-  if (statKind(target) !== 'missing') return { kind: 'other-file', relativePath };
-  const slugMatched = wiki ? slugMatch(target, p, statKind, listFolder) : null;
-  return slugMatched === null ? { kind: 'not-found' } : markdownFile(slugMatched);
 }

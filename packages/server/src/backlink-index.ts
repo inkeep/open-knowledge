@@ -21,15 +21,15 @@ import { type Dirent, existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import {
-  MANAGED_ARTIFACT_PREFIX_SKILL,
   parseGlobalSkillBundleDoc,
+  skillFileLiveDocName,
   skillLiveDocName,
   stripFrontmatter,
 } from '@inkeep/openknowledge-core';
 import { atomicWriteFile } from '@inkeep/openknowledge-core/server';
 import { getLocalDir } from './config/paths.ts';
 import type { ContentFilter } from './content-filter.ts';
-import { isSupportedDocFile, stripDocExtension } from './doc-extensions.ts';
+import { isSupportedDocFile, wikiLinkStem } from './doc-extensions.ts';
 import { tracedAtomicFs, tracedMkdir, tracedRm } from './fs-traced.ts';
 import { instrumentIndexRebuild } from './index-telemetry.ts';
 import {
@@ -155,8 +155,9 @@ export class BacklinkIndex extends LinkGraphIndex {
 
     const seen = new Set<string>();
     const allDocs = rawDocs.filter(({ docName }) => {
-      if (seen.has(docName)) return false;
-      seen.add(docName);
+      const stem = wikiLinkStem(docName);
+      if (seen.has(stem)) return false;
+      seen.add(stem);
       return true;
     });
 
@@ -246,7 +247,7 @@ export class BacklinkIndex extends LinkGraphIndex {
       } else if (entry.isFile() && isSupportedDocFile(entry.name)) {
         const relPath = toPosix(relative(this.contentDir, fullPath));
         if (this.contentFilter?.isExcluded(relPath)) continue;
-        results.push({ docName: stripDocExtension(relPath), filePath: fullPath });
+        results.push({ docName: relPath, filePath: fullPath });
       }
     }
   }
@@ -292,8 +293,9 @@ export class BacklinkIndex extends LinkGraphIndex {
 
     const seen = new Set<string>();
     const docs = rawDocs.filter(({ docName }) => {
-      if (seen.has(docName)) return false;
-      seen.add(docName);
+      const stem = wikiLinkStem(docName);
+      if (seen.has(stem)) return false;
+      seen.add(stem);
       return true;
     });
 
@@ -444,9 +446,8 @@ export class BacklinkIndex extends LinkGraphIndex {
       if (entry.isDirectory()) {
         await this.walkGlobalSkillReferences(join(dir, entry.name), skillName, rel, results);
       } else if (entry.isFile() && isSupportedDocFile(entry.name)) {
-        const extLess = stripDocExtension(rel);
         results.push({
-          docName: `${MANAGED_ARTIFACT_PREFIX_SKILL}global/${skillName}/references/${extLess}`,
+          docName: skillFileLiveDocName('global', skillName, `references/${rel}`),
         });
       }
     }

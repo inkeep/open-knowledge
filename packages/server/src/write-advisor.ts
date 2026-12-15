@@ -1,4 +1,3 @@
-import type { DocumentKindFacts } from './cc1-broadcast.ts';
 import {
   projectWriteAdvisoryLinks,
   type WriteLinkAdvisoryProjection,
@@ -18,19 +17,11 @@ interface WriteAdviceInput {
 
 export type WriteAdvisor = (input: WriteAdviceInput) => Promise<WriteLinkAdvisoryProjection>;
 
-export function createWriteAdvisor(sources: {
-  readonly docExtensions: DocumentKindFacts;
-}): WriteAdvisor {
+export function createWriteAdvisor(): WriteAdvisor {
   return async ({ docName, source, links }) => {
     if (links === undefined) return { brokenLinks: [] };
     return projectWriteAdvisoryLinks(
-      computeWriteAdvisoryLinks(
-        sources.docExtensions,
-        source,
-        docName,
-        links.admitted,
-        links.targets,
-      ),
+      computeWriteAdvisoryLinks(source, docName, links.admitted, links.targets),
       docName,
     );
   };

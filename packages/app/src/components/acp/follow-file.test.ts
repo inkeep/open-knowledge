@@ -37,9 +37,12 @@ function call(overrides: Partial<RenderedToolCall>): RenderedToolCall {
 }
 
 describe('docNameFromAbsolutePath', () => {
-  test('maps markdown files inside the workspace to docNames', () => {
-    expect(docNameFromAbsolutePath('/home/me/notes/plans/launch.md', posix)).toBe('plans/launch');
-    expect(docNameFromAbsolutePath('/home/me/notes/intro.mdx', posix)).toBe('intro');
+  test('maps markdown files inside the workspace to their document paths', () => {
+    expect(docNameFromAbsolutePath('/home/me/notes/plans/launch.md', posix)).toBe(
+      'plans/launch.md',
+    );
+    expect(docNameFromAbsolutePath('/home/me/notes/intro.mdx', posix)).toBe('intro.mdx');
+    expect(docNameFromAbsolutePath('/home/me/notes/README.MD', posix)).toBe('README.MD');
   });
 
   test('rejects paths outside the workspace and non-markdown files', () => {
@@ -49,7 +52,7 @@ describe('docNameFromAbsolutePath', () => {
   });
 
   test('handles Windows separators', () => {
-    expect(docNameFromAbsolutePath('C:\\Users\\me\\notes\\a\\b.md', windows)).toBe('a/b');
+    expect(docNameFromAbsolutePath('C:\\Users\\me\\notes\\a\\b.md', windows)).toBe('a/b.md');
   });
 });
 
@@ -64,28 +67,28 @@ describe('followTargetFromToolCall', () => {
           tool: 'write',
           arguments: {
             cwd: '/somewhere',
-            document: { path: 'orbit/plan', frontmatter: { title: 'Plan' } },
+            document: { path: 'orbit/plan.md', frontmatter: { title: 'Plan' } },
           },
         },
       }),
       posix,
     );
-    expect(target).toBe('orbit/plan');
+    expect(target).toBe('orbit/plan.md');
   });
 
-  test('an .md-suffixed MCP doc path normalizes to the extension-less docName', () => {
+  test('an .mdx MCP doc path is followed by that exact path', () => {
     const target = followTargetFromToolCall(
       call({
         identity: ok('edit'),
         rawInput: {
           server: 'open-knowledge',
           tool: 'edit',
-          arguments: { document: { path: 'orbit/plan.md', find: 'a', replace: 'b' } },
+          arguments: { document: { path: 'orbit/plan.mdx', find: 'a', replace: 'b' } },
         },
       }),
       posix,
     );
-    expect(target).toBe('orbit/plan');
+    expect(target).toBe('orbit/plan.mdx');
   });
 
   test('batch write (documents[]) follows the LAST entry — the most recent write', () => {
@@ -99,16 +102,16 @@ describe('followTargetFromToolCall', () => {
           arguments: {
             cwd: '/somewhere',
             documents: [
-              { path: 'articles/coffee/espresso', frontmatter: { title: 'Espresso' } },
-              { path: 'articles/coffee/latte', frontmatter: { title: 'Latte' } },
-              { path: 'articles/coffee/french-press', frontmatter: { title: 'French Press' } },
+              { path: 'articles/coffee/espresso.md', frontmatter: { title: 'Espresso' } },
+              { path: 'articles/coffee/latte.md', frontmatter: { title: 'Latte' } },
+              { path: 'articles/coffee/french-press.md', frontmatter: { title: 'French Press' } },
             ],
           },
         },
       }),
       posix,
     );
-    expect(target).toBe('articles/coffee/french-press');
+    expect(target).toBe('articles/coffee/french-press.md');
   });
 
   test('batch write skips non-object trailing entries; an empty batch is no target', () => {
@@ -126,7 +129,7 @@ describe('followTargetFromToolCall', () => {
         }),
         posix,
       ),
-    ).toBe('articles/coffee/beans');
+    ).toBe('articles/coffee/beans.md');
     expect(
       followTargetFromToolCall(
         call({
@@ -172,7 +175,7 @@ describe('followTargetFromToolCall', () => {
             rawInput: {
               server: 'open-knowledge',
               tool: 'history',
-              arguments: { docName: 'notes/today' },
+              arguments: { docName: 'notes/today.md' },
             },
           }),
           posix,
@@ -180,7 +183,7 @@ describe('followTargetFromToolCall', () => {
       ).toBeNull();
       expect(
         followTargetFromToolCall(
-          call({ toolKind: kind, rawInput: { docName: 'notes/today' } }),
+          call({ toolKind: kind, rawInput: { docName: 'notes/today.md' } }),
           posix,
         ),
       ).toBeNull();
@@ -195,21 +198,21 @@ describe('followTargetFromToolCall', () => {
         rawInput: {
           server: 'open-knowledge',
           tool: 'write',
-          arguments: { docName: 'demo/plan', content: '# hi' },
+          arguments: { docName: 'demo/plan.md', content: '# hi' },
         },
       }),
       posix,
     );
-    expect(target).toBe('demo/plan');
+    expect(target).toBe('demo/plan.md');
   });
 
   test('arguments-direct rawInput shape also resolves', () => {
     expect(
       followTargetFromToolCall(
-        call({ identity: ok('write'), rawInput: { docName: 'notes/today' } }),
+        call({ identity: ok('write'), rawInput: { docName: 'notes/today.md' } }),
         null,
       ),
-    ).toBe('notes/today');
+    ).toBe('notes/today.md');
   });
 
   test('move follows the destination', () => {
@@ -217,11 +220,11 @@ describe('followTargetFromToolCall', () => {
       followTargetFromToolCall(
         call({
           identity: ok('move'),
-          rawInput: { tool: 'move', arguments: { from: 'a', to: 'b' } },
+          rawInput: { tool: 'move', arguments: { from: 'a.md', to: 'b.md' } },
         }),
         posix,
       ),
-    ).toBe('b');
+    ).toBe('b.md');
   });
 
   test('deletions never navigate', () => {
@@ -229,7 +232,7 @@ describe('followTargetFromToolCall', () => {
       followTargetFromToolCall(
         call({
           identity: ok('delete'),
-          rawInput: { tool: 'delete', arguments: { docName: 'gone' } },
+          rawInput: { tool: 'delete', arguments: { docName: 'gone.md' } },
         }),
         posix,
       ),
@@ -253,19 +256,19 @@ describe('followTargetFromToolCall', () => {
       }),
       posix,
     );
-    expect(target).toBe('deep/second');
+    expect(target).toBe('deep/second.md');
   });
 
   test('sanitizes hostile docNames', () => {
     expect(
       followTargetFromToolCall(
-        call({ identity: ok('write'), rawInput: { docName: '../escape' } }),
+        call({ identity: ok('write'), rawInput: { docName: '../escape.md' } }),
         posix,
       ),
     ).toBeNull();
     expect(
       followTargetFromToolCall(
-        call({ identity: ok('write'), rawInput: { docName: '/abs' } }),
+        call({ identity: ok('write'), rawInput: { docName: '/abs.md' } }),
         posix,
       ),
     ).toBeNull();
@@ -286,7 +289,7 @@ describe('followTargetFromToolCall', () => {
     ).toBeNull();
     expect(
       followTargetFromToolCall(
-        call({ identity: ok('write'), rawInput: { docName: '.openknowledge/config' } }),
+        call({ identity: ok('write'), rawInput: { docName: '.openknowledge/config.md' } }),
         posix,
       ),
     ).toBeNull();
@@ -298,12 +301,12 @@ describe('followTargetFromToolCall', () => {
         identity: ok('write'),
         rawInput: {
           tool: 'write',
-          arguments: JSON.stringify({ document: { path: 'wiki/tea', content: '# Tea' } }),
+          arguments: JSON.stringify({ document: { path: 'wiki/tea.md', content: '# Tea' } }),
         },
       }),
       posix,
     );
-    expect(target).toBe('wiki/tea');
+    expect(target).toBe('wiki/tea.md');
   });
 
   test('tool name at `name` (adapter-dependent) still gates deletions', () => {
@@ -311,7 +314,7 @@ describe('followTargetFromToolCall', () => {
       followTargetFromToolCall(
         call({
           identity: ok('delete'),
-          rawInput: { name: 'delete', arguments: { document: { path: 'wiki/tea' } } },
+          rawInput: { name: 'delete', arguments: { document: { path: 'wiki/tea.md' } } },
         }),
         posix,
       ),
@@ -319,13 +322,13 @@ describe('followTargetFromToolCall', () => {
   });
 
   test('the call title never decides whether it follows', () => {
-    const rawInput = { document: { path: 'wiki/tea' } };
+    const rawInput = { document: { path: 'wiki/tea.md' } };
     expect(
       followTargetFromToolCall(
         call({ title: 'open-knowledge - delete', identity: ok('write'), rawInput }),
         posix,
       ),
-    ).toBe('wiki/tea');
+    ).toBe('wiki/tea.md');
     expect(
       followTargetFromToolCall(call({ title: 'write', identity: ok('delete'), rawInput }), posix),
     ).toBeNull();
@@ -335,7 +338,7 @@ describe('followTargetFromToolCall', () => {
     const rawInput = {
       server: 'open-knowledge',
       tool: 'write',
-      arguments: { docName: 'wiki/tea' },
+      arguments: { docName: 'wiki/tea.md' },
     };
     for (const identity of [
       null,
@@ -403,7 +406,7 @@ describe('followTargetFromToolCall — exec commands never follow', () => {
         title: 'write',
         locations: [],
         identity: ok('write'),
-        rawInput: { tool: 'write', arguments: { documents: [{ path: 'articles/caffeine' }] } },
+        rawInput: { tool: 'write', arguments: { documents: [{ path: 'articles/caffeine.md' }] } },
       },
       {
         kind: 'tool_call',
@@ -414,7 +417,7 @@ describe('followTargetFromToolCall — exec commands never follow', () => {
         rawInput: { tool: 'exec', arguments: { command: 'cat log.md' } },
       },
     ];
-    expect(latestFollowTarget(items, posix)).toBe('articles/caffeine');
+    expect(latestFollowTarget(items, posix)).toBe('articles/caffeine.md');
   });
 });
 
@@ -440,7 +443,7 @@ describe('followTargetFromToolCall — location-based follow is write-only', () 
         }),
         posix,
       ),
-    ).toBe('renamed/destination');
+    ).toBe('renamed/destination.md');
   });
 
   test('an edit call may name a doc that does not exist YET — its location still follows', () => {
@@ -449,7 +452,7 @@ describe('followTargetFromToolCall — location-based follow is write-only', () 
         call({ toolKind: 'edit', locations: [{ path: '/home/me/notes/brand/new-page.md' }] }),
         posix,
       ),
-    ).toBe('brand/new-page');
+    ).toBe('brand/new-page.md');
   });
 
   test('latestFollowTarget ignores a read location and lands on the last write', () => {
@@ -469,7 +472,7 @@ describe('followTargetFromToolCall — location-based follow is write-only', () 
         rawInput: undefined,
       },
     ];
-    expect(latestFollowTarget(items, posix)).toBe('articles/caffeine');
+    expect(latestFollowTarget(items, posix)).toBe('articles/caffeine.md');
   });
 });
 
@@ -477,12 +480,12 @@ describe('latestFollowTarget', () => {
   test('the last tool call with a resolvable target wins', () => {
     const items = [
       { kind: 'message' },
-      call({ identity: ok('write'), rawInput: { docName: 'one' } }),
+      call({ identity: ok('write'), rawInput: { docName: 'one.md' } }),
       call({ identity: ok('exec'), rawInput: { tool: 'exec', arguments: { command: 'ls' } } }),
-      call({ identity: ok('write'), rawInput: { docName: 'two' } }),
+      call({ identity: ok('write'), rawInput: { docName: 'two.md' } }),
       { kind: 'notice' },
     ];
-    expect(latestFollowTarget(items, posix)).toBe('two');
+    expect(latestFollowTarget(items, posix)).toBe('two.md');
   });
 
   test('null when nothing followable happened', () => {
@@ -492,7 +495,7 @@ describe('latestFollowTarget', () => {
   test("a write from an earlier turn is not the current turn's target", () => {
     const items = [
       { kind: 'message', role: 'user' },
-      call({ identity: ok('write'), rawInput: { docName: 'one' } }),
+      call({ identity: ok('write'), rawInput: { docName: 'one.md' } }),
       { kind: 'message', role: 'agent' },
       { kind: 'message', role: 'user' },
       call({ identity: ok('exec'), rawInput: { tool: 'exec', arguments: { command: 'ls' } } }),

@@ -1,15 +1,16 @@
 import { isDocumentOverOpenByteLimit } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   CatalogSnapshotEntry,
   ChangeListener,
   ChangeSignal,
   DocId,
-  DocName,
   FileIndexEntry,
   MarkdownBytesListener,
   StoredHeadVersion,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import type { BrainDb } from '../db/contract.ts';
+import { docFileSuffix } from '../registry/catalog/names.ts';
 import type { SqliteDocRegistry } from '../registry/registry.ts';
 
 const SYNTHETIC_MODIFIED = new Date(0).toISOString();
@@ -22,10 +23,10 @@ function synthEntry(entry: CatalogSnapshotEntry, size: number): FileIndexEntry {
   return {
     size,
     modified: SYNTHETIC_MODIFIED,
-    canonicalPath: entry.canonicalPath,
+    canonicalPath: entry.path,
     inode: `doc:${entry.id}`,
     aliases: [],
-    kind: entry.suffix === '' ? 'file' : 'markdown',
+    kind: docFileSuffix(entry.path) === '' ? 'file' : 'markdown',
   };
 }
 
@@ -76,7 +77,7 @@ export class SqliteChangeSignal implements ChangeSignal {
       (previous.seq > version.seq || (previous.seq === version.seq && previous.bytes === bytes))
     )
       return;
-    const name = this.registry.nameForId(docId);
+    const name = this.registry.pathForId(docId);
     if (name !== undefined && this.registry.lookupForLoad(name)?.epoch !== version.epoch) return;
     this.markdownBytes.set(docId, { ...version, bytes });
     if (this.markdownBytesListeners.size === 0 || name === undefined) return;
@@ -94,7 +95,7 @@ export class SqliteChangeSignal implements ChangeSignal {
     this.markdownBytesListeners.add(listener);
     const stop = this.registry.onChange(() => {
       for (const [id, version] of this.oversizedListings) {
-        const name = this.registry.nameForId(id);
+        const name = this.registry.pathForId(id);
         if (name === undefined || this.registry.lookupForLoad(name)?.epoch !== version.epoch) {
           this.oversizedListings.delete(id);
         }
@@ -116,10 +117,10 @@ export class SqliteChangeSignal implements ChangeSignal {
     }
   }
 
-  getIndex(): ReadonlyMap<DocName, FileIndexEntry> {
-    const index = new Map<DocName, FileIndexEntry>();
+  getIndex(): ReadonlyMap<DocumentPath, FileIndexEntry> {
+    const index = new Map<DocumentPath, FileIndexEntry>();
     for (const entry of this.registry.catalogSnapshot()) {
-      index.set(entry.name, synthEntry(entry, this.markdownBytes.get(entry.id)?.bytes ?? 0));
+      index.set(entry.path, synthEntry(entry, this.markdownBytes.get(entry.id)?.bytes ?? 0));
     }
     return index;
   }

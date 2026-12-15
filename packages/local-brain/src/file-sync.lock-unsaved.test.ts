@@ -3,6 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { configureTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
@@ -28,7 +30,10 @@ function git(...args: string[]): void {
   });
 }
 
-async function canonicalText(active: LocalBrainRuntime, documentName: string): Promise<string> {
+async function canonicalText(
+  active: LocalBrainRuntime,
+  documentName: DocumentPath,
+): Promise<string> {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
     NonNullable<typeof active.storage.collaborationPersistence.extension.onLoadDocument>
@@ -88,10 +93,10 @@ describe('while the branch lock could not be saved', () => {
     vi.spyOn(LocalGitFence.prototype, 'persisted').mockResolvedValue(false);
     await writeFile(join(folder, 'note.md'), 'outside\n');
 
-    await expect(active.files.recheckDocuments(['note.md'])).rejects.toThrow(
+    await expect(active.files.recheckDocuments([storedDocumentPath('note.md')])).rejects.toThrow(
       'The branch lock could not be saved',
     );
-    expect(await canonicalText(active, 'note')).toBe('one\n');
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe('one\n');
   });
 
   test('an agent write takes its file in only after the lock is saved', async () => {
@@ -99,14 +104,19 @@ describe('while the branch lock could not be saved', () => {
     const persisted = vi.spyOn(LocalGitFence.prototype, 'persisted').mockResolvedValue(false);
     await writeFile(join(folder, 'note.md'), 'outside\n');
 
-    expect(await active.files.takeInBeforeAgentWrite('note', 5_000)).toEqual({
-      kind: 'deferred',
-    });
-    expect(await canonicalText(active, 'note')).toBe('one\n');
+    expect(await active.files.takeInBeforeAgentWrite(storedDocumentPath('note.md'), 5_000)).toEqual(
+      {
+        kind: 'deferred',
+      },
+    );
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe('one\n');
 
     persisted.mockRestore();
-    const afterSave = await active.files.takeInBeforeAgentWrite('note', 5_000);
+    const afterSave = await active.files.takeInBeforeAgentWrite(
+      storedDocumentPath('note.md'),
+      5_000,
+    );
     expect(['taken-in', 'none']).toContain(afterSave.kind);
-    expect(await canonicalText(active, 'note')).toBe('outside\n');
+    expect(await canonicalText(active, storedDocumentPath('note.md'))).toBe('outside\n');
   });
 });

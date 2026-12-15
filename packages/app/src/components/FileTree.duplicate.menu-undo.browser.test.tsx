@@ -96,7 +96,7 @@ const DOCUMENTS: FileEntry[] = [
   },
   {
     kind: 'document',
-    docName: 'notes/source',
+    docName: 'notes/source.mdx',
     docExt: '.mdx',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -106,7 +106,7 @@ const DOCUMENTS: FileEntry[] = [
     path: 'images/logo.png',
     assetExt: '.png',
     mediaKind: 'image',
-    referencedBy: ['notes/source'],
+    referencedBy: ['notes/source.mdx'],
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
   } as FileEntry,
@@ -309,14 +309,14 @@ function makeFetchMock() {
         entry: {
           id,
           kind: 'document',
-          path: 'notes/source copy',
+          path: 'notes/source copy.mdx',
           deletedAt: new Date(1).toISOString(),
           createdAt: new Date(1).toISOString(),
           expiresAt: new Date(2).toISOString(),
           bytes: 1,
           fileCount: 1,
         },
-        restoredPath: 'notes/source copy',
+        restoredPath: 'notes/source copy.mdx',
         filesMissing: false,
       });
     }
@@ -384,8 +384,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source',
-      activeTarget: { kind: 'doc', target: 'notes/source', docName: 'notes/source' },
+      activeDocName: 'notes/source.mdx',
+      activeTarget: { kind: 'doc', target: 'notes/source.mdx', docName: 'notes/source.mdx' },
       closeTabs: closeTabsMock,
       closeDocument: closeDocumentMock,
       isNewTabActive: false,
@@ -637,8 +637,8 @@ describe('FileTree duplicate action runtime behavior', () => {
     closeMenuMock = vi.fn(() => {});
     duplicateResponse = {
       kind: 'file',
-      path: 'notes/source copy',
-      duplicatedDocNames: ['notes/source copy'],
+      path: 'notes/source copy.mdx',
+      duplicatedDocNames: ['notes/source copy.mdx'],
     };
     duplicateStatus = 200;
     duplicateGate = null;
@@ -817,8 +817,11 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
     });
   }
 
-  function renamed(fromDocName: string, toDocName: string) {
-    return { status: 200, body: { renamed: [{ fromDocName, toDocName }], renamedAssets: [] } };
+  function renamed(fromPath: string, toPath: string) {
+    return {
+      status: 200,
+      body: { renamed: [{ fromPath, toPath }], renamedAssets: [] },
+    };
   }
 
   beforeEach(() => {
@@ -827,8 +830,8 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
     closeMenuMock = vi.fn(() => {});
     duplicateResponse = {
       kind: 'file',
-      path: 'notes/source copy',
-      duplicatedDocNames: ['notes/source copy'],
+      path: 'notes/source copy.mdx',
+      duplicatedDocNames: ['notes/source copy.mdx'],
     };
     duplicateStatus = 200;
     duplicateGate = null;
@@ -856,7 +859,7 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
   async function renameSourceToIdeas(): Promise<void> {
     renderFileTree();
     await waitFor(() => expect(model.getItem('notes/source.mdx')).not.toBeNull());
-    renameReplies = [renamed('notes/source', 'notes/ideas')];
+    renameReplies = [renamed('notes/source.mdx', 'notes/ideas.mdx')];
     act(() => {
       treeOptions.renaming.onRename({
         sourcePath: 'notes/source.mdx',
@@ -867,7 +870,7 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
     await waitFor(() => expect(renamePathCalls()).toHaveLength(1));
     expect(requestBody(renamePathCalls()[0])).toEqual({
       kind: 'file',
-      fromPath: 'notes/source',
+      fromPath: 'notes/source.mdx',
       toPath: 'notes/ideas.mdx',
       id: fixtureId('document', 'notes/source.mdx'),
     });
@@ -876,12 +879,12 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
   test('Cmd/Ctrl+Z renames a page back and Shift+Cmd/Ctrl+Z renames it forward again', async () => {
     await renameSourceToIdeas();
 
-    renameReplies = [renamed('notes/ideas', 'notes/source')];
+    renameReplies = [renamed('notes/ideas.mdx', 'notes/source.mdx')];
     pressFileOpChord();
     await waitFor(() => expect(renamePathCalls()).toHaveLength(2));
     expect(requestBody(renamePathCalls()[1])).toEqual({
       kind: 'file',
-      fromPath: 'notes/ideas',
+      fromPath: 'notes/ideas.mdx',
       toPath: 'notes/source.mdx',
       id: fixtureId('document', 'notes/source.mdx'),
     });
@@ -891,12 +894,12 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
       ),
     );
 
-    renameReplies = [renamed('notes/source', 'notes/ideas')];
+    renameReplies = [renamed('notes/source.mdx', 'notes/ideas.mdx')];
     pressFileOpChord(true);
     await waitFor(() => expect(renamePathCalls()).toHaveLength(3));
     expect(requestBody(renamePathCalls()[2])).toEqual({
       kind: 'file',
-      fromPath: 'notes/source',
+      fromPath: 'notes/source.mdx',
       toPath: 'notes/ideas.mdx',
       id: fixtureId('document', 'notes/source.mdx'),
     });
@@ -948,7 +951,10 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
 
     pressFileOpChord();
     await waitFor(() => expect(deletePathCalls()).toHaveLength(1));
-    expect(requestBody(deletePathCalls()[0])).toEqual({ kind: 'file', path: 'notes/source copy' });
+    expect(requestBody(deletePathCalls()[0])).toEqual({
+      kind: 'file',
+      path: 'notes/source copy.mdx',
+    });
     await waitFor(() =>
       expect(toastSuccessMock).toHaveBeenCalledWith(
         expect.objectContaining({ title: 'Undid creation of source copy.mdx' }),

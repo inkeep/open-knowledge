@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { stageFileContent } from '../../../server/src/staged-file-content.ts';
@@ -37,10 +39,9 @@ async function projectHeads(): Promise<void> {
   await new HeadMirrorProjection(db).alarm();
 }
 
-async function createPage(name: string, content: string = source): Promise<DocId> {
+async function createPage(name: DocumentPath, content: string = source): Promise<DocId> {
   const created = await registry.createSeeded(
     name,
-    '.md',
     attribution,
     content === source ? seed : stageFileContent(undefined, content),
   );
@@ -50,10 +51,10 @@ async function createPage(name: string, content: string = source): Promise<DocId
 
 async function editPage(
   onTestFinished: (fn: () => void) => void,
-  name: string,
+  name: DocumentPath,
   id: DocId,
 ): Promise<void> {
-  const epoch = registry.currentEpochForName(name);
+  const epoch = registry.currentEpochForPath(name);
   assert(epoch);
   const appender = new UpdateAppender({ db, fence: { assertFenceTokenSync: () => undefined } });
   onTestFinished(() => appender.destroy());
@@ -100,7 +101,10 @@ async function sweepHeads(): Promise<void> {
 const sourceBytes = Buffer.byteLength(source, 'utf8');
 
 describe.each(['document', 'folder'])('the trash size of a %s', (kind) => {
-  const names = kind === 'document' ? ['imported'] : ['imported/first', 'imported/nested/second'];
+  const names =
+    kind === 'document'
+      ? [storedDocumentPath('imported.md')]
+      : [storedDocumentPath('imported/first.md'), storedDocumentPath('imported/nested/second.md')];
 
   async function createPages(content: string = source): Promise<DocId[]> {
     const ids = [];
@@ -110,11 +114,11 @@ describe.each(['document', 'folder'])('the trash size of a %s', (kind) => {
 
   async function remove() {
     now += 1;
-    const removed = await registry.delete({
-      scope: kind === 'document' ? 'doc' : 'subtree',
-      name: 'imported',
-      attribution,
-    });
+    const removed = await registry.delete(
+      kind === 'document'
+        ? { scope: 'doc', path: storedDocumentPath('imported.md'), attribution }
+        : { scope: 'subtree', path: 'imported', attribution },
+    );
     assert(removed.ok);
     const entries = await registry.listTrash();
     expect(entries.map(({ path }) => path)).toEqual([
@@ -250,7 +254,7 @@ describe.each(['document', 'folder'])('the trash size of a %s', (kind) => {
 describe('the trash size of a folder', () => {
   async function removeFolder() {
     now += 1;
-    const removed = await registry.delete({ scope: 'subtree', name: 'trip', attribution });
+    const removed = await registry.delete({ scope: 'subtree', path: 'trip', attribution });
     assert(removed.ok);
     const [entry] = await registry.listTrash();
     assert(entry);
@@ -259,8 +263,8 @@ describe('the trash size of a folder', () => {
   }
 
   test('is the bytes of its pages and attachments when every page projection is current', async () => {
-    await createPage('trip/notes');
-    await createPage('trip/days/monday', '');
+    await createPage(storedDocumentPath('trip/notes.md'));
+    await createPage(storedDocumentPath('trip/days/monday.md'), '');
     await upload('trip', 'map.png', 300);
     await projectHeads();
 
@@ -271,10 +275,10 @@ describe('the trash size of a folder', () => {
   });
 
   test('is not known when one of its pages has no current projection', async () => {
-    await createPage('trip/notes');
+    await createPage(storedDocumentPath('trip/notes.md'));
     await upload('trip', 'map.png', 300);
     await projectHeads();
-    await createPage('trip/days/monday');
+    await createPage(storedDocumentPath('trip/days/monday.md'));
 
     expect(await removeFolder()).toMatchObject({ bytes: null, fileCount: 3 });
   });

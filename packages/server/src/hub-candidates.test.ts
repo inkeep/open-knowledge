@@ -1,121 +1,91 @@
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
-import { findHubCandidates, findMissingDocCandidates } from './hub-candidates.ts';
+import { findHubCandidates } from './hub-candidates.ts';
 
-function makeIndex(docNames: string[]): ReadonlyMap<string, unknown> {
-  return new Map(docNames.map((name) => [name, { mtime: 0 }]));
+function makeIndex(paths: string[]): DocumentPath[] {
+  return paths.map(storedDocumentPath);
 }
 
 describe('findHubCandidates', () => {
   test('finds a sibling INDEX.md', () => {
-    const index = makeIndex(['reports/r1/INDEX', 'reports/r1/foo', 'reports/r1/bar']);
-    expect(findHubCandidates('reports/r1/foo', index)).toEqual(['reports/r1/INDEX']);
+    const index = makeIndex(['reports/r1/INDEX.md', 'reports/r1/foo.md', 'reports/r1/bar.md']);
+    expect(findHubCandidates(storedDocumentPath('reports/r1/foo.md'), index)).toEqual([
+      'reports/r1/INDEX.md',
+    ]);
   });
 
   test('finds folder-name-match as hub', () => {
-    const index = makeIndex(['reports/r1/r1', 'reports/r1/evidence']);
-    expect(findHubCandidates('reports/r1/evidence', index)).toEqual(['reports/r1/r1']);
+    const index = makeIndex(['reports/r1/r1.mdx', 'reports/r1/evidence.md']);
+    expect(findHubCandidates(storedDocumentPath('reports/r1/evidence.md'), index)).toEqual([
+      'reports/r1/r1.mdx',
+    ]);
   });
 
   test('walks upward when no hub in immediate folder', () => {
-    const index = makeIndex(['reports/r1/evidence/a', 'reports/r1/evidence/b', 'reports/r1/INDEX']);
-    expect(findHubCandidates('reports/r1/evidence/a', index)).toEqual(['reports/r1/INDEX']);
+    const index = makeIndex([
+      'reports/r1/evidence/a.md',
+      'reports/r1/evidence/b.md',
+      'reports/r1/INDEX.md',
+    ]);
+    expect(findHubCandidates(storedDocumentPath('reports/r1/evidence/a.md'), index)).toEqual([
+      'reports/r1/INDEX.md',
+    ]);
   });
 
   test('prefers nearest hub over ancestor hub', () => {
     const index = makeIndex([
-      'reports/r1/INDEX',
-      'reports/r1/evidence/REPORT',
-      'reports/r1/evidence/a',
+      'reports/r1/INDEX.md',
+      'reports/r1/evidence/REPORT.md',
+      'reports/r1/evidence/a.md',
     ]);
-    const result = findHubCandidates('reports/r1/evidence/a', index);
-    expect(result[0]).toBe('reports/r1/evidence/REPORT');
-    expect(result).toContain('reports/r1/INDEX');
+    const result = findHubCandidates(storedDocumentPath('reports/r1/evidence/a.md'), index);
+    expect(result[0]).toBe('reports/r1/evidence/REPORT.md');
+    expect(result).toContain('reports/r1/INDEX.md');
   });
 
   test('caps at 3 candidates', () => {
     const index = makeIndex([
-      'reports/r1/INDEX',
-      'reports/r1/README',
-      'reports/r1/REPORT',
-      'reports/r1/SPEC',
-      'reports/r1/r1',
-      'reports/r1/foo',
+      'reports/r1/INDEX.md',
+      'reports/r1/README.md',
+      'reports/r1/REPORT.md',
+      'reports/r1/SPEC.md',
+      'reports/r1/r1.md',
+      'reports/r1/foo.md',
     ]);
-    const result = findHubCandidates('reports/r1/foo', index);
+    const result = findHubCandidates(storedDocumentPath('reports/r1/foo.md'), index);
     expect(result.length).toBe(3);
-    expect(result).toEqual(['reports/r1/INDEX', 'reports/r1/README', 'reports/r1/REPORT']);
+    expect(result).toEqual(['reports/r1/INDEX.md', 'reports/r1/README.md', 'reports/r1/REPORT.md']);
   });
 
   test('matches case-insensitively on hub basenames', () => {
-    const index = makeIndex(['reports/r1/readme', 'reports/r1/foo']);
-    expect(findHubCandidates('reports/r1/foo', index)).toEqual(['reports/r1/readme']);
+    const index = makeIndex(['reports/r1/readme.md', 'reports/r1/foo.md']);
+    expect(findHubCandidates(storedDocumentPath('reports/r1/foo.md'), index)).toEqual([
+      'reports/r1/readme.md',
+    ]);
   });
 
   test('returns empty when no hub exists anywhere', () => {
-    const index = makeIndex(['reports/r1/foo', 'reports/r1/bar']);
-    expect(findHubCandidates('reports/r1/foo', index)).toEqual([]);
+    const index = makeIndex(['reports/r1/foo.md', 'reports/r1/bar.md']);
+    expect(findHubCandidates(storedDocumentPath('reports/r1/foo.md'), index)).toEqual([]);
   });
 
   test('excludes the target doc itself', () => {
-    const index = makeIndex(['reports/r1/INDEX']);
-    expect(findHubCandidates('reports/r1/INDEX', index)).toEqual([]);
+    const index = makeIndex(['reports/r1/INDEX.md']);
+    expect(findHubCandidates(storedDocumentPath('reports/r1/INDEX.md'), index)).toEqual([]);
   });
 
   test('finds root-level README for a doc at root', () => {
-    const index = makeIndex(['README', 'foo']);
-    expect(findHubCandidates('foo', index)).toEqual(['README']);
+    const index = makeIndex(['README.md', 'foo.md']);
+    expect(findHubCandidates(storedDocumentPath('foo.md'), index)).toEqual(['README.md']);
   });
 
   test('finds root-level README for a deep doc after walking up', () => {
-    const index = makeIndex(['README', 'a/b/c/d']);
-    expect(findHubCandidates('a/b/c/d', index)).toEqual(['README']);
+    const index = makeIndex(['README.md', 'a/b/c/d.md']);
+    expect(findHubCandidates(storedDocumentPath('a/b/c/d.md'), index)).toEqual(['README.md']);
   });
 
   test('no folder-name-match at content root (empty folder has no basename)', () => {
-    const index = makeIndex(['foo', 'bar']);
-    expect(findHubCandidates('foo', index)).toEqual([]);
-  });
-});
-
-describe('findMissingDocCandidates', () => {
-  test('suggests the hub doc when the missing name is a folder', () => {
-    const index = makeIndex(['reports/foo/REPORT', 'reports/foo/evidence']);
-    expect(findMissingDocCandidates('reports/foo', index)).toEqual(['reports/foo/REPORT']);
-  });
-
-  test('suggests a folder-name-match hub', () => {
-    const index = makeIndex(['guides/setup/setup', 'guides/setup/extra']);
-    expect(findMissingDocCandidates('guides/setup', index)).toEqual(['guides/setup/setup']);
-  });
-
-  test('suggests documents whose trailing segments match a bundle-relative path', () => {
-    const index = makeIndex([
-      'kb/system/ways-of-working/operations',
-      'archive/kb/system/ways-of-working/operations',
-      'kb/system/ways-of-working/other',
-    ]);
-    expect(findMissingDocCandidates('system/ways-of-working/operations', index)).toEqual([
-      'kb/system/ways-of-working/operations',
-      'archive/kb/system/ways-of-working/operations',
-    ]);
-  });
-
-  test('matches trailing segments whole, not as a substring of a segment', () => {
-    const index = makeIndex(['wiki/my-operations', 'wiki/operations']);
-    expect(findMissingDocCandidates('operations', index)).toEqual(['wiki/operations']);
-  });
-
-  test('lists hubs before trailing-segment matches and caps at 3', () => {
-    const index = makeIndex(['notes/INDEX', 'notes/README', 'a/notes', 'b/notes']);
-    expect(findMissingDocCandidates('notes', index)).toEqual([
-      'notes/INDEX',
-      'notes/README',
-      'a/notes',
-    ]);
-  });
-
-  test('returns empty when nothing resembles the missing name', () => {
-    const index = makeIndex(['wiki/real']);
-    expect(findMissingDocCandidates('wiki/zz-probe', index)).toEqual([]);
+    const index = makeIndex(['foo.md', 'bar.md']);
+    expect(findHubCandidates(storedDocumentPath('foo.md'), index)).toEqual([]);
   });
 });

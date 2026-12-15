@@ -11,10 +11,7 @@ import {
 import { encodeSkillCompanion } from '@inkeep/openknowledge-core/skills-catalog';
 import { describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-import {
-  connectFetchMcpClient,
-  type connectMcpTestClient,
-} from '../../../server/src/mcp/client.test-helper.ts';
+import { connectFetchMcpClient } from '../../../server/src/mcp/client.test-helper.ts';
 import {
   agentPatch,
   agentWriteMdRequest,
@@ -33,11 +30,10 @@ interface WriteBody {
   markdown: string;
   position: 'append' | 'prepend' | 'replace';
   agentId?: string;
-  extension?: string;
 }
 
 async function setupDoc(server: TestServer, docName: string): Promise<void> {
-  const response = await createPageRequest(server.baseUrl, { path: `${docName}.md` });
+  const response = await createPageRequest(server.baseUrl, { path: docName });
   expect(response.ok).toBe(true);
 }
 
@@ -51,7 +47,7 @@ const REFUSAL_DETAIL =
 async function expectConcurrentReplaceRefused(
   response: Response,
   docName: string,
-  file = `${docName}.md`,
+  file = docName,
 ): Promise<void> {
   expect(response.status).toBe(409);
   const answer = (await response.json()) as Record<string, unknown>;
@@ -71,7 +67,7 @@ async function createWithContent(
 ): Promise<void> {
   const response = await createPageRequest(
     server.baseUrl,
-    { path: `${docName}.md`, content },
+    { path: docName, content },
     agentId === undefined
       ? {}
       : { headers: { [SESSION_ID_HEADER]: agentId, [SESSION_NAME_HEADER]: agentId } },
@@ -94,7 +90,7 @@ async function contentAt(server: TestServer, path: string): Promise<string> {
 }
 
 function contentOf(server: TestServer, docName: string): Promise<string> {
-  return contentAt(server, `${docName}.md`);
+  return contentAt(server, docName);
 }
 
 async function importPage(
@@ -119,13 +115,13 @@ async function importPage(
   return imported.path;
 }
 
-type McpClient = Awaited<ReturnType<typeof connectMcpTestClient>>;
+type McpClient = Awaited<ReturnType<typeof brainMcpClientSending>>;
 
 function brainMcpClientSending(
   server: TestServer,
   sent: Record<string, string>,
   clientName: string,
-): Promise<McpClient> {
+) {
   const send: typeof fetch = (input, init) => {
     const headers = new Headers(init?.headers);
     for (const [name, value] of Object.entries(sent)) headers.set(name, value);
@@ -242,7 +238,7 @@ async function importSkillOverBrainMcp(
     await importer.close();
     rmSync(sourceRoot, { recursive: true, force: true });
   }
-  return `.agents/skills/${name}/SKILL`;
+  return `.agents/skills/${name}/SKILL.md`;
 }
 
 async function replaceThroughDocumentsApi(
@@ -257,7 +253,7 @@ async function replaceThroughDocumentsApi(
     validation: 'except-outputs',
     headers: sent,
   });
-  const { id } = await api.brains.documents.lookup({ brainId: 'local', path: `${docName}.md` });
+  const { id } = await api.brains.documents.lookup({ brainId: 'local', path: docName });
   await api.brains.documents.content.write({
     brainId: 'local',
     documentId: id,
@@ -350,7 +346,7 @@ async function duplicatePathAs(
       params: { brainId: 'local', documentId: source.id },
       body: {},
     });
-    return [document.path.replace(/\.mdx?$/, '')];
+    return [document.path];
   }
   const folder = await api.brains.folders.lookup({ brainId: 'local', path });
   const { folder: copy } = await api.brains.folders.duplicate({
@@ -364,15 +360,13 @@ async function duplicatePathAs(
   });
   if (listing.status !== 200 || listing.body.nextCursor !== null)
     throw new Error('Expected the two copied pages in one listing');
-  return listing.body.items.flatMap((item) =>
-    item.kind === 'document' ? [item.path.replace(/\.mdx?$/, '')] : [],
-  );
+  return listing.body.items.flatMap((item) => (item.kind === 'document' ? [item.path] : []));
 }
 
 async function duplicatePageAs(server: TestServer, sent: Record<string, string>): Promise<string> {
-  const source = `duplicate-source-${crypto.randomUUID()}`;
+  const source = `duplicate-source-${crypto.randomUUID()}.md`;
   await createWithContent(server, source, '# From A\n\nAlpha.\n');
-  const copies = await duplicatePathAs(server, sent, 'file', `${source}.md`);
+  const copies = await duplicatePathAs(server, sent, 'file', source);
   expect(copies).toHaveLength(1);
   const [copy] = copies;
   if (copy === undefined) throw new Error(`the duplicate of ${source} named no copy`);
@@ -419,7 +413,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('a targeted patch still lands after a concurrent replace was refused', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `patch-recovery-${crypto.randomUUID()}`;
+      const docName = `patch-recovery-${crypto.randomUUID()}.md`;
       await setupDoc(server, docName);
       expect(
         (
@@ -454,7 +448,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('two identified agents cannot replace the same document concurrently', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `agent-race-${crypto.randomUUID()}`;
+      const docName = `agent-race-${crypto.randomUUID()}.md`;
       await setupDoc(server, docName);
       const refusalsBefore = await concurrentOverwriteRefusals(server);
       const [first, second] = await Promise.all([
@@ -482,7 +476,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('an identified agent can replace its own recent write', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `same-agent-${crypto.randomUUID()}`;
+      const docName = `same-agent-${crypto.randomUUID()}.md`;
       await setupDoc(server, docName);
       expect(
         (
@@ -512,7 +506,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('an identified patch arms the refusal against a different writer', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `patch-seed-${crypto.randomUUID()}`;
+      const docName = `patch-seed-${crypto.randomUUID()}.md`;
       await setupDoc(server, docName);
       expect(
         (
@@ -548,7 +542,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('a write that supplies no agentId does not arm the refusal against an identified agent', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `unattributed-seed-${crypto.randomUUID()}`;
+      const docName = `unattributed-seed-${crypto.randomUUID()}.md`;
       await setupDoc(server, docName);
       expect(
         (
@@ -577,7 +571,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('a write that supplies no agentId is refused against a recent identified agent', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `identified-seed-${crypto.randomUUID()}`;
+      const docName = `identified-seed-${crypto.randomUUID()}.md`;
       await setupDoc(server, docName);
       expect(
         (
@@ -606,7 +600,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('two writes that both supply no agentId are not refused against each other', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `unattributed-pair-${crypto.randomUUID()}`;
+      const docName = `unattributed-pair-${crypto.randomUUID()}.md`;
       await setupDoc(server, docName);
       expect(
         (
@@ -634,7 +628,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('a connected client that made no edit does not arm the refusal', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `idle-client-${crypto.randomUUID()}`;
+      const docName = `idle-client-${crypto.randomUUID()}.md`;
       await setupDoc(server, docName);
       const client = await createTestClient(server.port, docName);
       try {
@@ -656,10 +650,10 @@ describe('concurrent whole-document replace refusal', () => {
   test('recent source and rich-text edits are protected', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      await expectHumanWriteRefused(server, `source-human-${crypto.randomUUID()}`, (client) =>
+      await expectHumanWriteRefused(server, `source-human-${crypto.randomUUID()}.md`, (client) =>
         client.ytext.insert(client.ytext.length, '\nHuman edit in source.\n'),
       );
-      await expectHumanWriteRefused(server, `wysiwyg-human-${crypto.randomUUID()}`, (client) =>
+      await expectHumanWriteRefused(server, `wysiwyg-human-${crypto.randomUUID()}.md`, (client) =>
         addWysiwygParagraph(client, 'Human edit in rich text.'),
       );
     } finally {
@@ -672,7 +666,7 @@ describe('concurrent whole-document replace refusal', () => {
     try {
       await expectHumanWriteRefused(
         server,
-        `source-human-unattributed-${crypto.randomUUID()}`,
+        `source-human-unattributed-${crypto.randomUUID()}.md`,
         (client) => client.ytext.insert(client.ytext.length, '\nHuman edit in source.\n'),
         undefined,
       );
@@ -684,7 +678,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('another agent cannot replace a page right after an agent creates it through the documents API', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `fresh-create-${crypto.randomUUID()}`;
+      const docName = `fresh-create-${crypto.randomUUID()}.md`;
       await createWithContent(server, docName, '# From A\n\nAlpha.\n', 'agent-a');
       const response = await write(server, {
         docName,
@@ -704,12 +698,12 @@ describe('concurrent whole-document replace refusal', () => {
   test('another agent cannot replace a page right after an agent creates it through the deprecated create-page route', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `legacy-fresh-create-${crypto.randomUUID()}`;
+      const docName = `legacy-fresh-create-${crypto.randomUUID()}.md`;
       const created = await cliFetch(`${server.baseUrl}/api/create-page`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          path: `${docName}.md`,
+          path: docName,
           content: '# From A\n\nAlpha.\n',
           agentId: 'agent-a',
         }),
@@ -733,7 +727,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('another agent can append to a page right after an agent creates it', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `fresh-create-append-${crypto.randomUUID()}`;
+      const docName = `fresh-create-append-${crypto.randomUUID()}.md`;
       await createWithContent(server, docName, '# From A\n\nAlpha.\n', 'agent-a');
       const response = await write(server, {
         docName,
@@ -753,7 +747,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('a create that names no agent does not arm the refusal against an identified agent', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `unattributed-create-${crypto.randomUUID()}`;
+      const docName = `unattributed-create-${crypto.randomUUID()}.md`;
       await createWithContent(server, docName, '# Unattributed create\n\nSeeded.\n');
       const response = await write(server, {
         docName,
@@ -771,7 +765,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('an identified agent can replace a page it just created', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `own-create-${crypto.randomUUID()}`;
+      const docName = `own-create-${crypto.randomUUID()}.md`;
       await createWithContent(server, docName, '# First\n', 'agent-solo');
       const response = await write(server, {
         docName,
@@ -789,10 +783,10 @@ describe('concurrent whole-document replace refusal', () => {
   test('an agent that creates an empty page does not arm the refusal against another agent', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `empty-create-${crypto.randomUUID()}`;
+      const docName = `empty-create-${crypto.randomUUID()}.md`;
       const created = await createPageRequest(
         server.baseUrl,
-        { path: `${docName}.md` },
+        { path: docName },
         { headers: { [SESSION_ID_HEADER]: 'agent-a', [SESSION_NAME_HEADER]: 'agent-a' } },
       );
       expect(created.status).toBe(201);
@@ -812,7 +806,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('a page recreated after a delete does not carry the deleted page creator into the refusal', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `recreated-${crypto.randomUUID()}`;
+      const docName = `recreated-${crypto.randomUUID()}.md`;
       await createWithContent(server, docName, '# From A\n\nAlpha.\n', 'agent-a');
       const deleted = await deletePageRequest(server, docName);
       expect(deleted.status).toBe(200);
@@ -835,8 +829,8 @@ describe('concurrent whole-document replace refusal', () => {
   test('another agent cannot replace a page right after an agent imports it', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `fresh-import-${crypto.randomUUID()}`;
-      await importPage(server, `${docName}.md`, '# From A\n\nAlpha.\n', 'agent-a');
+      const docName = `fresh-import-${crypto.randomUUID()}.md`;
+      await importPage(server, docName, '# From A\n\nAlpha.\n', 'agent-a');
       const response = await write(server, {
         docName,
         markdown: '# From B\n',
@@ -856,7 +850,7 @@ describe('concurrent whole-document replace refusal', () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
       const taken = `taken-import-${crypto.randomUUID()}`;
-      await createWithContent(server, taken, '# Already here\n');
+      await createWithContent(server, `${taken}.md`, '# Already here\n');
       const importedPath = await importPage(
         server,
         `${taken}.md`,
@@ -864,7 +858,7 @@ describe('concurrent whole-document replace refusal', () => {
         'agent-a',
       );
       expect(importedPath).toBe(`${taken}-1.md`);
-      const docName = `${taken}-1`;
+      const docName = `${taken}-1.md`;
       const response = await write(server, {
         docName,
         markdown: '# From B\n',
@@ -883,8 +877,8 @@ describe('concurrent whole-document replace refusal', () => {
   test('an imported page stays protected after its importer writes to it', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `import-then-write-${crypto.randomUUID()}`;
-      await importPage(server, `${docName}.md`, '# From A\n\nAlpha.\n', 'agent-a');
+      const docName = `import-then-write-${crypto.randomUUID()}.md`;
+      await importPage(server, docName, '# From A\n\nAlpha.\n', 'agent-a');
       expect(
         (
           await write(server, {
@@ -914,8 +908,8 @@ describe('concurrent whole-document replace refusal', () => {
   test('another agent can append to a page right after an agent imports it', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `fresh-import-append-${crypto.randomUUID()}`;
-      await importPage(server, `${docName}.md`, '# From A\n\nAlpha.\n', 'agent-a');
+      const docName = `fresh-import-append-${crypto.randomUUID()}.md`;
+      await importPage(server, docName, '# From A\n\nAlpha.\n', 'agent-a');
       const response = await write(server, {
         docName,
         markdown: 'Beta.\n',
@@ -934,8 +928,8 @@ describe('concurrent whole-document replace refusal', () => {
   test('an identified agent can replace a page it just imported', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `own-import-${crypto.randomUUID()}`;
-      await importPage(server, `${docName}.md`, '# First\n', 'agent-solo');
+      const docName = `own-import-${crypto.randomUUID()}.md`;
+      await importPage(server, docName, '# First\n', 'agent-solo');
       const response = await write(server, {
         docName,
         markdown: '# Second\n',
@@ -952,8 +946,8 @@ describe('concurrent whole-document replace refusal', () => {
   test('an import that names no agent does not arm the refusal against an identified agent', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `unattributed-import-${crypto.randomUUID()}`;
-      await importPage(server, `${docName}.md`, '# Unattributed import\n\nSeeded.\n');
+      const docName = `unattributed-import-${crypto.randomUUID()}.md`;
+      await importPage(server, docName, '# Unattributed import\n\nSeeded.\n');
       const response = await write(server, {
         docName,
         markdown: '# Identified replacement\n',
@@ -970,17 +964,15 @@ describe('concurrent whole-document replace refusal', () => {
   for (const extension of ['.md', '.txt'] as const) {
     test(`another agent cannot replace a ${extension} page right after an agent uploads it over the brain MCP`, async () => {
       await withBrainMcpAgent(async (server, uploader) => {
-        const stem = `fresh-upload-${crypto.randomUUID()}`;
-        const path = `${stem}${extension}`;
+        const path = `fresh-upload-${crypto.randomUUID()}${extension}`;
         await uploadPage(uploader, path, '# From A\n\nAlpha.\n');
         const response = await write(server, {
-          docName: stem,
-          ...(extension === '.md' ? {} : { extension }),
+          docName: path,
           markdown: '# From B\n',
           position: 'replace',
           agentId: 'agent-b',
         });
-        await expectConcurrentReplaceRefused(response, stem, path);
+        await expectConcurrentReplaceRefused(response, path);
         const after = await contentAt(server, path);
         expect(after).toContain('Alpha.');
         expect(after).not.toContain('From B');
@@ -990,8 +982,8 @@ describe('concurrent whole-document replace refusal', () => {
 
   test('an uploaded page stays protected after its uploader writes to it', async () => {
     await withBrainMcpAgent(async (server, uploader) => {
-      const docName = `upload-then-write-${crypto.randomUUID()}`;
-      await uploadPage(uploader, `${docName}.md`, '# From A\n\nAlpha.\n');
+      const docName = `upload-then-write-${crypto.randomUUID()}.md`;
+      await uploadPage(uploader, docName, '# From A\n\nAlpha.\n');
       expect(
         (
           await write(server, {
@@ -1018,8 +1010,8 @@ describe('concurrent whole-document replace refusal', () => {
 
   test('another agent can append to a page right after an agent uploads it over the brain MCP', async () => {
     await withBrainMcpAgent(async (server, uploader) => {
-      const docName = `fresh-upload-append-${crypto.randomUUID()}`;
-      await uploadPage(uploader, `${docName}.md`, '# From A\n\nAlpha.\n');
+      const docName = `fresh-upload-append-${crypto.randomUUID()}.md`;
+      await uploadPage(uploader, docName, '# From A\n\nAlpha.\n');
       const response = await write(server, {
         docName,
         markdown: 'Beta.\n',
@@ -1035,8 +1027,8 @@ describe('concurrent whole-document replace refusal', () => {
 
   test('an agent can replace a page it just uploaded over the brain MCP through the documents API under the same session', async () => {
     await withBrainMcpAgent(async (server, uploader) => {
-      const docName = `own-upload-${crypto.randomUUID()}`;
-      await uploadPage(uploader, `${docName}.md`, '# First\n');
+      const docName = `own-upload-${crypto.randomUUID()}.md`;
+      await uploadPage(uploader, docName, '# First\n');
       const response = await write(server, {
         docName,
         markdown: '# Second\n',
@@ -1055,8 +1047,8 @@ describe('concurrent whole-document replace refusal', () => {
         name: 'unnamed-uploader',
       });
       try {
-        const docName = `unattributed-upload-${crypto.randomUUID()}`;
-        await uploadPage(uploader, `${docName}.md`, '# Unattributed upload\n\nSeeded.\n');
+        const docName = `unattributed-upload-${crypto.randomUUID()}.md`;
+        await uploadPage(uploader, docName, '# Unattributed upload\n\nSeeded.\n');
         const response = await write(server, {
           docName,
           markdown: '# Identified replacement\n',
@@ -1075,8 +1067,8 @@ describe('concurrent whole-document replace refusal', () => {
 
   test('another agent cannot replace a page right after an agent creates it with exec over the brain MCP', async () => {
     await withBrainMcpAgent(async (server, creator) => {
-      const docName = `fresh-exec-${crypto.randomUUID()}`;
-      await execCreate(creator, `${docName}.md`, '# From A\n\nAlpha.\n');
+      const docName = `fresh-exec-${crypto.randomUUID()}.md`;
+      await execCreate(creator, docName, '# From A\n\nAlpha.\n');
       const response = await write(server, {
         docName,
         markdown: '# From B\n',
@@ -1092,8 +1084,8 @@ describe('concurrent whole-document replace refusal', () => {
 
   test('a page an agent creates with exec stays protected after its creator writes to it', async () => {
     await withBrainMcpAgent(async (server, creator) => {
-      const docName = `exec-then-write-${crypto.randomUUID()}`;
-      await execCreate(creator, `${docName}.md`, '# From A\n\nAlpha.\n');
+      const docName = `exec-then-write-${crypto.randomUUID()}.md`;
+      await execCreate(creator, docName, '# From A\n\nAlpha.\n');
       expect(
         (
           await write(server, {
@@ -1120,8 +1112,8 @@ describe('concurrent whole-document replace refusal', () => {
 
   test('another agent can append to a page right after an agent creates it with exec', async () => {
     await withBrainMcpAgent(async (server, creator) => {
-      const docName = `fresh-exec-append-${crypto.randomUUID()}`;
-      await execCreate(creator, `${docName}.md`, '# From A\n\nAlpha.\n');
+      const docName = `fresh-exec-append-${crypto.randomUUID()}.md`;
+      await execCreate(creator, docName, '# From A\n\nAlpha.\n');
       const response = await write(server, {
         docName,
         markdown: 'Beta.\n',
@@ -1137,8 +1129,8 @@ describe('concurrent whole-document replace refusal', () => {
 
   test('an agent can replace a page it just created with exec through the documents API under the same session', async () => {
     await withBrainMcpAgent(async (server, creator) => {
-      const docName = `own-exec-${crypto.randomUUID()}`;
-      await execCreate(creator, `${docName}.md`, '# First\n');
+      const docName = `own-exec-${crypto.randomUUID()}.md`;
+      await execCreate(creator, docName, '# First\n');
       const response = await write(server, {
         docName,
         markdown: '# Second\n',
@@ -1157,8 +1149,8 @@ describe('concurrent whole-document replace refusal', () => {
         name: 'unnamed-shell',
       });
       try {
-        const docName = `unattributed-exec-${crypto.randomUUID()}`;
-        await execCreate(creator, `${docName}.md`, '# Unattributed exec\n\nSeeded.\n');
+        const docName = `unattributed-exec-${crypto.randomUUID()}.md`;
+        await execCreate(creator, docName, '# Unattributed exec\n\nSeeded.\n');
         const response = await write(server, {
           docName,
           markdown: '# Identified replacement\n',
@@ -1176,8 +1168,8 @@ describe('concurrent whole-document replace refusal', () => {
   });
 
   for (const [file, label] of [
-    ['SKILL', 'the SKILL.md of a skill'],
-    ['refs/guide', 'a text file of a skill'],
+    ['SKILL.md', 'the SKILL.md of a skill'],
+    ['refs/guide.md', 'a text file of a skill'],
   ] as const) {
     test(`another agent cannot replace ${label} right after an agent imports the skill`, async () => {
       const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
@@ -1208,7 +1200,7 @@ describe('concurrent whole-document replace refusal', () => {
           await encodeSkillCompanion('assets/raw.bin', new Uint8Array([0, 255, 128, 7])),
         ],
       });
-      const docName = `${folder}/SKILL`;
+      const docName = `${folder}/SKILL.md`;
       const response = await write(server, {
         docName,
         markdown: '# From B\n',
@@ -1227,7 +1219,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('an imported skill file stays protected after its importer writes to it', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `${await importSkill(server, skillName(), 'agent-a')}/SKILL`;
+      const docName = `${await importSkill(server, skillName(), 'agent-a')}/SKILL.md`;
       expect(
         (
           await write(server, {
@@ -1257,7 +1249,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('another agent can append to a skill file right after an agent imports the skill', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `${await importSkill(server, skillName(), 'agent-a')}/SKILL`;
+      const docName = `${await importSkill(server, skillName(), 'agent-a')}/SKILL.md`;
       const response = await write(server, {
         docName,
         markdown: 'Beta.\n',
@@ -1276,7 +1268,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('an agent can replace a skill file it just imported through the documents API under the same session', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `${await importSkill(server, skillName(), 'agent-solo')}/SKILL`;
+      const docName = `${await importSkill(server, skillName(), 'agent-solo')}/SKILL.md`;
       const response = await write(server, {
         docName,
         markdown: '# Second\n',
@@ -1293,7 +1285,7 @@ describe('concurrent whole-document replace refusal', () => {
   test('a skill import that names no agent does not arm the refusal against an identified agent', async () => {
     const server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     try {
-      const docName = `${await importSkill(server, skillName())}/SKILL`;
+      const docName = `${await importSkill(server, skillName())}/SKILL.md`;
       const response = await write(server, {
         docName,
         markdown: '# Identified replacement\n',
@@ -1358,8 +1350,8 @@ describe('concurrent whole-document replace refusal', () => {
   test('another agent cannot replace any page of a folder right after an agent duplicates the folder', async () => {
     await withTestServer(async (server) => {
       const root = `duplicate-folder-${crypto.randomUUID()}`;
-      await createWithContent(server, `${root}/a`, '# A page\n\nAlpha.\n');
-      await createWithContent(server, `${root}/sub/b`, '# B page\n\nAlpha.\n');
+      await createWithContent(server, `${root}/a.md`, '# A page\n\nAlpha.\n');
+      await createWithContent(server, `${root}/sub/b.md`, '# B page\n\nAlpha.\n');
       const copies = await duplicatePathAs(server, agentHeaders('agent-a'), 'folder', root);
       expect(copies).toHaveLength(2);
       for (const copy of copies) await expectPeerReplaceRefused(server, copy);
@@ -1398,10 +1390,10 @@ describe('concurrent whole-document replace refusal', () => {
   test('an agent that duplicates a folder does not arm the refusal on its empty page', async () => {
     await withTestServer(async (server) => {
       const root = `duplicate-empty-${crypto.randomUUID()}`;
-      await createWithContent(server, `${root}/a`, '# A page\n\nAlpha.\n');
-      await createWithContent(server, `${root}/empty`, '');
+      await createWithContent(server, `${root}/a.md`, '# A page\n\nAlpha.\n');
+      await createWithContent(server, `${root}/empty.md`, '');
       const copies = await duplicatePathAs(server, agentHeaders('agent-a'), 'folder', root);
-      const emptyCopy = copies.find((copy) => copy.endsWith('/empty'));
+      const emptyCopy = copies.find((copy) => copy.endsWith('/empty.md'));
       if (emptyCopy === undefined) throw new Error(`the duplicate of ${root} named no empty copy`);
       expect(await contentOf(server, emptyCopy)).toBe('');
       await expectIdentifiedReplaceAccepted(server, emptyCopy, 'agent-b');
@@ -1409,8 +1401,8 @@ describe('concurrent whole-document replace refusal', () => {
   });
 
   for (const [file, label] of [
-    ['SKILL', 'the SKILL.md'],
-    ['refs/guide', 'a text file'],
+    ['SKILL.md', 'the SKILL.md'],
+    ['refs/guide.md', 'a text file'],
   ] as const) {
     test(`another agent cannot replace ${label} of a skill right after an agent duplicates the skill`, async () => {
       await withTestServer(async (server) => {
@@ -1423,20 +1415,20 @@ describe('concurrent whole-document replace refusal', () => {
   test('another agent cannot replace a skill file right after a connection that names no agent duplicates the skill', async () => {
     await withTestServer(async (server) => {
       const folder = await duplicateSkillAs(server, UNNAMED_CONNECTION);
-      await expectPeerReplaceRefused(server, `${folder}/SKILL`);
+      await expectPeerReplaceRefused(server, `${folder}/SKILL.md`);
     });
   });
 
   test('an agent can replace a skill file of a skill it just duplicated', async () => {
     await withTestServer(async (server) => {
       const folder = await duplicateSkillAs(server, agentHeaders('agent-solo'));
-      await expectIdentifiedReplaceAccepted(server, `${folder}/SKILL`, 'agent-solo');
+      await expectIdentifiedReplaceAccepted(server, `${folder}/SKILL.md`, 'agent-solo');
     });
   });
 
   test('a connection that names no agent can replace a skill file of a skill it just duplicated', async () => {
     await withTestServer(async (server) => {
-      const docName = `${await duplicateSkillAs(server, UNNAMED_CONNECTION)}/SKILL`;
+      const docName = `${await duplicateSkillAs(server, UNNAMED_CONNECTION)}/SKILL.md`;
       await replaceThroughDocumentsApi(server, UNNAMED_CONNECTION, docName, '# Second\n');
       expect(await contentOf(server, docName)).toContain('# Second');
     });
@@ -1447,7 +1439,7 @@ describe('concurrent whole-document replace refusal', () => {
       const folder = await duplicateSkillAs(server, {});
       await expectIdentifiedReplaceAccepted(
         server,
-        `${folder}/SKILL`,
+        `${folder}/SKILL.md`,
         'agent-after-unattributed-skill-duplicate',
       );
     });

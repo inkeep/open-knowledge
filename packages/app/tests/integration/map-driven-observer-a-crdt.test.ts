@@ -102,7 +102,7 @@ describe('map-driven Observer A — cross-CRDT integration', () => {
   });
 
   test('(c) indented-JSX doc converges within byte budget, no Step duplication (PRD-7110 amplifier)', async () => {
-    const docName = `map-driven-jsx-${crypto.randomUUID()}`;
+    const docName = `map-driven-jsx-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,

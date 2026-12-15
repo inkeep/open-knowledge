@@ -1,4 +1,5 @@
 import { LINK_CANDIDATE_PAGE_CAP } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import { readAssetReferenceCandidates } from './asset-reference-candidates.ts';
 import { corpusOf, head } from './brain-asset-reference.test-helper.ts';
@@ -53,10 +54,10 @@ describe('readAssetReferenceCandidates', () => {
 
   test('asks for the raw and the percent-encoded file name of every moved asset in one read', async () => {
     const corpus = corpusOf([
-      head('encoded', '![x](../img/my%20logo.png)'),
-      head('raw', '![[img/my logo.png]]'),
-      head('other', '![y](/img/banner.png)'),
-      head('unrelated', 'no links'),
+      head('encoded.md', '![x](../img/my%20logo.png)'),
+      head('raw.md', '![[img/my logo.png]]'),
+      head('other.md', '![y](/img/banner.png)'),
+      head('unrelated.md', 'no links'),
     ]);
     const found = await readAssetReferenceCandidates(corpus.documentCorpusReadService, [
       'img/my logo.png',
@@ -64,8 +65,8 @@ describe('readAssetReferenceCandidates', () => {
     ]);
     if (found === undefined) throw new Error('read under the cap was past it');
     expect(corpus.asked).toEqual([['my logo.png', 'my%20logo.png', 'banner.png']]);
-    expect([...found.keys()].sort()).toEqual(['encoded', 'other', 'raw']);
-    expect(found.get('encoded')).toBe('![x](../img/my%20logo.png)');
+    expect([...found.keys()].sort()).toEqual(['encoded.md', 'other.md', 'raw.md']);
+    expect(found.get(storedDocumentPath('encoded.md'))).toBe('![x](../img/my%20logo.png)');
   });
 
   test('no moved asset reads nothing', async () => {

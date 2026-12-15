@@ -24,7 +24,6 @@ function registryDocumentRow(docName: string) {
     size: 0,
     modified: '1970-01-01T00:00:00.000Z',
     isSymlink: false,
-    canonicalDocName: null,
     targetPath: null,
   };
 }
@@ -125,7 +124,6 @@ describe('PageListContext membership across storage profiles', () => {
       {
         ...registryDocumentRow('alias'),
         isSymlink: true,
-        canonicalDocName: 'notes',
         targetPath: 'notes.md',
       },
     ];
@@ -150,7 +148,6 @@ describe('PageListContext membership across storage profiles', () => {
         modified: '2026-01-01T00:00:00.000Z',
         docExt: '.md',
         isSymlink: false,
-        canonicalDocName: null,
         targetPath: null,
       },
       {
@@ -164,7 +161,6 @@ describe('PageListContext membership across storage profiles', () => {
         size: 5,
         modified: '2026-01-01T00:00:00.000Z',
         isSymlink: false,
-        canonicalDocName: null,
         targetPath: null,
       },
       { kind: 'file', path: 'data/notes.csv', size: 3, modified: '2026-01-01T00:00:00.000Z' },

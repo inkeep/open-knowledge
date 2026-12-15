@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { BrainFolderGone } from '@inkeep/openknowledge-local-brain';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import {
@@ -83,7 +84,7 @@ async function serveWithUnwrittenEdit(): Promise<ServingHost> {
   expect(await host.settleProjection(PROJECTION_BUDGET_MS)).toBe(true);
   expect(readFileSync(join(sandbox.folder, 'edited.md'), 'utf8')).toBe('# Edited\n');
   const pages = await livePageNames(host);
-  expect(pages).toEqual(expect.arrayContaining(['edited', 'other']));
+  expect(pages).toEqual(expect.arrayContaining(['edited.md', 'other.md']));
   return {
     sandbox,
     host,
@@ -186,7 +187,9 @@ test('once the stop is reported no pass runs again, though the folder comes back
   const files = host.localBrain.files;
   writeFileSync(join(sandbox.folder, 'early.md'), '# Early\n');
   await files.reconcile();
-  expect(host.localBrain.storage.docRegistry.idForName('early')).toBeDefined();
+  expect(
+    host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('early.md')),
+  ).toBeDefined();
 
   await changeFolderOnDisk(() => renameSync(sandbox.folder, movedTo));
   await expect(files.reconcile()).rejects.toMatchObject({ name: 'BrainFolderGoneError' });
@@ -203,7 +206,7 @@ test('once the stop is reported no pass runs again, though the folder comes back
   await expect(files.reconcile()).rejects.toMatchObject({ name: 'BrainFolderGoneError' });
 
   expect({
-    late: host.localBrain.storage.docRegistry.idForName('late'),
+    late: host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('late.md')),
     other: await documentContent(host, 'other'),
     reported: reported.length,
   }).toEqual({ late: undefined, other: '# Other\n', reported: 1 });

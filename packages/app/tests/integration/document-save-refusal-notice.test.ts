@@ -16,7 +16,7 @@ import {
   seedPoolServerInstanceId,
 } from './test-harness';
 
-const DOC = 'test-doc';
+const DOC = 'test-doc.md';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -99,11 +99,10 @@ async function savedToDisk(
   text: string,
   timeoutMs = 10_000,
 ): Promise<string> {
-  return pollDiskContentStable(
-    join(server.contentDir, `${DOC}.md`),
-    (content) => content.includes(text),
-    { timeoutMs, settleMs: 300 },
-  );
+  return pollDiskContentStable(join(server.contentDir, DOC), (content) => content.includes(text), {
+    timeoutMs,
+    settleMs: 300,
+  });
 }
 
 function copiesOf(content: string, text: string): number {

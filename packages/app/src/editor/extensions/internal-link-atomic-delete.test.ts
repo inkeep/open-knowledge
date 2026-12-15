@@ -30,7 +30,7 @@ function mount(content: string): Editor {
     content,
     extensions: [
       StarterKit.configure({ link: false }),
-      InternalLink.configure({ docName: 'notes/source' }),
+      InternalLink.configure({ docName: 'notes/source.md' }),
     ],
   });
   liveEditors.add(editor);

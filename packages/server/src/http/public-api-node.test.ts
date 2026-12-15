@@ -16,7 +16,6 @@ import {
 } from '@opentelemetry/sdk-trace-base';
 import { Hono } from 'hono';
 import { describe, expect, test, vi } from 'vitest';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { localPinResolver } from '../identity/principal-resolver.ts';
 import { listenOnLoopback } from '../loopback-rig-test-helpers.ts';
 import { localBrainAuthorizer } from '../public-api/brain-authorization.ts';
@@ -46,8 +45,6 @@ import { createSkillRegistryApi } from '../skill-registry-api.ts';
 import type { BrainCapacitySnapshot } from '../storage/brain-capacity.ts';
 import { rawRequest } from '../synthetic-http.test-helper.ts';
 import { createPublicApiNodeHandler } from './public-api-node.ts';
-
-const docExtensions = createDocExtensions();
 
 const registryFixture = vi.hoisted(() => {
   const calls: { url: string; rsc: string | undefined; redirect: RequestRedirect | undefined }[] =
@@ -257,7 +254,6 @@ describe('createPublicApiNodeHandler route labels', () => {
     const fileActions = createBrainFileActionsPublicApi(project);
     const namespaceAndActions = composePublicApiOperations(namespace, fileActions);
     const documents = createBrainDocumentsPublicApi({
-      docExtensions,
       ...project,
       documents: {} as never,
       registry: {} as never,

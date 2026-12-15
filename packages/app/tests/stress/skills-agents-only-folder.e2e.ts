@@ -109,7 +109,7 @@ test('New skill, Add to brain, Move to .agents and Duplicate in a brain with .cl
     expect(imported.status, await imported.clone().text()).toBe(201);
     expect(kindOf(join(content, '.agents/skills/added-skill/SKILL.md'))).toBe('file');
 
-    await page.goto(`/#/__skills__/${CLAUDE_ONLY}/SKILL`);
+    await page.goto(`/#/__skills__/${CLAUDE_ONLY}/SKILL.md`);
     await moveToAgents(page);
     await expect
       .poll(() => kindOf(join(content, '.agents/skills/claude-only')), { timeout: 20_000 })

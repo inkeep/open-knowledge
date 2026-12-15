@@ -38,7 +38,7 @@ function applyMarkdownToFragment(client: TestClient, md: string): void {
 
 describe('Bridge convergence regression', () => {
   test('P0: user XmlFragment edit + agent write — both preserved (Bug-A fix)', async () => {
-    const docName = `test-p0-${crypto.randomUUID()}`;
+    const docName = `test-p0-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName);
 
     try {
@@ -61,7 +61,7 @@ describe('Bridge convergence regression', () => {
   });
 
   test('P0-stress: rapid interleaved user + agent writes — bridge invariant holds (Bug-A stress)', async () => {
-    const docName = `test-p0-stress-${crypto.randomUUID()}`;
+    const docName = `test-p0-stress-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName);
 
     try {
@@ -91,7 +91,7 @@ describe('Bridge convergence regression', () => {
   test('P1: user XmlFragment edit + file-watcher disk update — bridge invariant holds', async () => {
     await testReset(server.port);
     await wait(200);
-    const client = await createTestClient(server.port, 'test-doc');
+    const client = await createTestClient(server.port, 'test-doc.md');
 
     try {
       applyMarkdownToFragment(client, 'user typed this\n');
@@ -108,7 +108,7 @@ describe('Bridge convergence regression', () => {
   });
 
   test('CONTROL: peer+peer XmlFragment edits — XmlFragments converge, agent write reconciles Y.Text', async () => {
-    const docName = `test-ctrl-${crypto.randomUUID()}`;
+    const docName = `test-ctrl-${crypto.randomUUID()}.md`;
     const clientA = await createTestClient(server.port, docName);
     const clientB = await createTestClient(server.port, docName);
 

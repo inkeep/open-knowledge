@@ -113,7 +113,7 @@ async function moveSkillScopeAndFollowTab({
     if (result.ok && !signal.aborted) {
       const docName =
         result.scope === 'project' && result.path !== undefined
-          ? `${result.path.replace(/\/+$/, '')}/SKILL`
+          ? `${result.path.replace(/\/+$/, '')}/${SKILL_MD_PATH}`
           : skillLiveDocName(result.scope, name);
       try {
         followConfirmedMove(tabs, skill, skillRootTabId(docName));

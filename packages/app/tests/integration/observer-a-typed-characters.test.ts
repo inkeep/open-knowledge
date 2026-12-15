@@ -68,7 +68,7 @@ function recordServerObserverWrites(docName: string): { bytes: () => number; sto
 }
 
 async function seededPair(prefix: string, syncControlSecond = false): Promise<TestClient[]> {
-  const docName = `typed-chars-${crypto.randomUUID()}`;
+  const docName = `typed-chars-${crypto.randomUUID()}.md`;
   const writer = await createTestClient(server.port, docName);
   const peer = await createTestClient(server.port, docName, { syncControl: syncControlSecond });
   const seed = seedFor(prefix);

@@ -5,6 +5,8 @@ import type {
   ThreadEvent,
   ThreadServerFrame,
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { AcpRegistry, type AcpThreadManager, getLogger } from '@inkeep/openknowledge-server';
@@ -219,12 +221,12 @@ async function openWriter(threads: AcpThreadManager) {
   };
 }
 
-async function stored(brain: LocalFolderBrain, name: string): Promise<string | null> {
+async function stored(brain: LocalFolderBrain, name: DocumentPath): Promise<string | null> {
   const read = await brain.runtime.application.documentReadService.readDoc(name);
   return read.ok ? read.content : null;
 }
 
-async function expectAgentCreatesPage(name: string): Promise<void> {
+async function expectAgentCreatesPage(name: DocumentPath): Promise<void> {
   const {
     root,
     folder,
@@ -233,10 +235,10 @@ async function expectAgentCreatesPage(name: string): Promise<void> {
   } = await openFolder({ 'journal/today.md': '# Today\n' });
   const threads = await writerThreads(brain, root);
   const writer = await openWriter(threads);
-  const path = join(folder, `${name}.md`);
+  const path = join(folder, name);
 
   expect(await writer.write([{ path, content: NEW_PAGE }])).toEqual([{ path, error: null }]);
-  const created = brain.runtime.application.docRegistry.idForName(name);
+  const created = brain.runtime.application.docRegistry.idForPath(name);
   expect(created).toBeDefined();
   expect(await stored(brain, name)).toBe(NEW_PAGE);
 
@@ -246,19 +248,19 @@ async function expectAgentCreatesPage(name: string): Promise<void> {
   await brain.close();
 
   const reopened = await start();
-  expect(reopened.runtime.application.docRegistry.idForName(name)).toBe(created);
+  expect(reopened.runtime.application.docRegistry.idForPath(name)).toBe(created);
   expect(await stored(reopened, name)).toBe(NEW_PAGE);
 }
 
 test(
   'an agent thread that writes a new page creates it, and the page reads back after the thread ends and after a restart',
-  () => expectAgentCreatesPage('journal/agent-notes'),
+  () => expectAgentCreatesPage(storedDocumentPath('journal/agent-notes.md')),
   TEST_TIMEOUT_MS,
 );
 
 test(
   'an agent thread that writes a new page into folders that do not exist yet creates the folders with the page',
-  () => expectAgentCreatesPage('projects/launch/plan'),
+  () => expectAgentCreatesPage(storedDocumentPath('projects/launch/plan.md')),
   TEST_TIMEOUT_MS,
 );
 
@@ -297,7 +299,7 @@ test(
     const onDisk = await readFile(path, 'utf8');
     expect(onDisk).toContain('Shared paragraph, edited outside.');
     expect(onDisk).toContain('Shared paragraph, edited by the agent.');
-    expect(await stored(brain, 'journal/today')).toBe(onDisk);
+    expect(await stored(brain, storedDocumentPath('journal/today.md'))).toBe(onDisk);
   },
   TEST_TIMEOUT_MS,
 );
@@ -351,20 +353,26 @@ test(
       project: brain,
       start,
     } = await openFolder({ 'journal/today.md': '# Today\n' });
-    const page = brain.runtime.application.docRegistry.idForName('journal/today');
+    const page = brain.runtime.application.docRegistry.idForPath(
+      storedDocumentPath('journal/today.md'),
+    );
     const writer = await openWriter(await writerThreads(brain, root));
     const path = join(folder, 'journal', 'today.md');
 
     expect(await writer.write([{ path, content: EDITED_PAGE }])).toEqual([{ path, error: null }]);
-    expect(brain.runtime.application.docRegistry.idForName('journal/today')).toBe(page);
-    expect(await stored(brain, 'journal/today')).toBe(EDITED_PAGE);
+    expect(
+      brain.runtime.application.docRegistry.idForPath(storedDocumentPath('journal/today.md')),
+    ).toBe(page);
+    expect(await stored(brain, storedDocumentPath('journal/today.md'))).toBe(EDITED_PAGE);
     expect(await brain.settleProjection(15_000)).toBe(true);
     expect(await readFile(path, 'utf8')).toBe(EDITED_PAGE);
     await brain.close();
 
     const reopened = await start();
-    expect(reopened.runtime.application.docRegistry.idForName('journal/today')).toBe(page);
-    expect(await stored(reopened, 'journal/today')).toBe(EDITED_PAGE);
+    expect(
+      reopened.runtime.application.docRegistry.idForPath(storedDocumentPath('journal/today.md')),
+    ).toBe(page);
+    expect(await stored(reopened, storedDocumentPath('journal/today.md'))).toBe(EDITED_PAGE);
   },
   TEST_TIMEOUT_MS,
 );
@@ -394,7 +402,9 @@ test(
     for (const path of targets) await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
     const { docRegistry } = brain.runtime.application;
     expect(
-      ['outside', 'drafts/secret', '__template__/agent'].map((name) => docRegistry.idForName(name)),
+      ['outside.md', 'drafts/secret.md', '__template__/agent.md'].map((path) =>
+        docRegistry.idForPath(storedDocumentPath(path)),
+      ),
     ).toEqual([undefined, undefined, undefined]);
   },
   TEST_TIMEOUT_MS,
@@ -425,8 +435,10 @@ test(
         },
       },
     ]);
-    expect(brain.runtime.application.docRegistry.idForName('journal/today')).toBeUndefined();
-    expect(await stored(brain, 'journal/yesterday')).toBe('# Today\n');
+    expect(
+      brain.runtime.application.docRegistry.idForPath(storedDocumentPath('journal/today.md')),
+    ).toBeUndefined();
+    expect(await stored(brain, storedDocumentPath('journal/yesterday.md'))).toBe('# Today\n');
     await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
   },
   TEST_TIMEOUT_MS,
@@ -437,7 +449,7 @@ test(
   async () => {
     const { root, folder, project: brain } = await openFolder({ 'journal/today.md': '# Today\n' });
     const { docRegistry } = brain.runtime.application;
-    const page = docRegistry.idForName('journal/today');
+    const page = docRegistry.idForPath(storedDocumentPath('journal/today.md'));
     const threads = await writerThreads(brain, root);
     const first = await openWriter(threads);
     const second = await openWriter(threads);
@@ -458,8 +470,8 @@ test(
     );
     expect(accepted).toHaveLength(1);
     expect(outcomes.filter((outcome) => outcome?.error?.code === -32009)).toHaveLength(1);
-    expect(await stored(brain, 'journal/today')).toBe(accepted[0]);
-    expect(docRegistry.idForName('journal/today')).toBe(page);
+    expect(await stored(brain, storedDocumentPath('journal/today.md'))).toBe(accepted[0]);
+    expect(docRegistry.idForPath(storedDocumentPath('journal/today.md'))).toBe(page);
   },
   TEST_TIMEOUT_MS,
 );
@@ -489,8 +501,8 @@ test(
     );
     expect(accepted).toHaveLength(1);
     expect(outcomes.filter((outcome) => outcome?.error?.code === -32009)).toHaveLength(1);
-    expect(docRegistry.idForName('journal/agent-notes')).toBeDefined();
-    expect(await stored(brain, 'journal/agent-notes')).toBe(accepted[0]);
+    expect(docRegistry.idForPath(storedDocumentPath('journal/agent-notes.md'))).toBeDefined();
+    expect(await stored(brain, storedDocumentPath('journal/agent-notes.md'))).toBe(accepted[0]);
   },
   TEST_TIMEOUT_MS,
 );
@@ -522,19 +534,19 @@ test(
     const { application, hocuspocus } = brain.runtime;
     const writer = await openWriter(await writerThreads(brain, root));
     const path = join(folder, 'journal', 'today.md');
-    const resident = await hocuspocus.openDirectConnection('journal/today');
+    const resident = await hocuspocus.openDirectConnection('journal/today.md');
     const unloading = Promise.withResolvers<void>();
     const unloaded = Promise.withResolvers<void>();
     const releaseUnloading = Promise.withResolvers<void>();
     const releaseUnloaded = Promise.withResolvers<void>();
     hocuspocus.configuration.extensions.push({
       async beforeUnloadDocument({ documentName }) {
-        if (documentName !== 'journal/today') return;
+        if (documentName !== 'journal/today.md') return;
         unloading.resolve();
         await releaseUnloading.promise;
       },
       async afterUnloadDocument({ documentName }) {
-        if (documentName !== 'journal/today') return;
+        if (documentName !== 'journal/today.md') return;
         unloaded.resolve();
         await releaseUnloaded.promise;
       },
@@ -542,26 +554,34 @@ test(
     try {
       const deleting = application.deleteDocuments?.({
         scope: 'doc',
-        name: 'journal/today',
+        path: storedDocumentPath('journal/today.md'),
         attribution: { actor: 'agent-deleter', session: 'deleter', summary: undefined },
       });
       await unloading.promise;
-      expect(application.docRegistry.idForName('journal/today')).toBeUndefined();
+      expect(
+        application.docRegistry.idForPath(storedDocumentPath('journal/today.md')),
+      ).toBeUndefined();
       const whileUnloading = await writer.write([{ path, content: EDITED_PAGE }]);
-      expect(application.docRegistry.idForName('journal/today')).toBeUndefined();
+      expect(
+        application.docRegistry.idForPath(storedDocumentPath('journal/today.md')),
+      ).toBeUndefined();
       expect(whileUnloading).toEqual([closingPageRefusal(path)]);
 
       releaseUnloading.resolve();
       await unloaded.promise;
-      expect(hocuspocus.documents.has('journal/today')).toBe(false);
+      expect(hocuspocus.documents.has('journal/today.md')).toBe(false);
       const afterUnload = await writer.write([{ path, content: EDITED_PAGE }]);
-      expect(application.docRegistry.idForName('journal/today')).toBeUndefined();
+      expect(
+        application.docRegistry.idForPath(storedDocumentPath('journal/today.md')),
+      ).toBeUndefined();
       expect(afterUnload).toEqual([closingPageRefusal(path)]);
 
       releaseUnloaded.resolve();
       expect(await deleting).toMatchObject({ ok: true });
-      expect(application.docRegistry.idForName('journal/today')).toBeUndefined();
-      expect(await stored(brain, 'journal/today')).toBeNull();
+      expect(
+        application.docRegistry.idForPath(storedDocumentPath('journal/today.md')),
+      ).toBeUndefined();
+      expect(await stored(brain, storedDocumentPath('journal/today.md'))).toBeNull();
     } finally {
       releaseUnloading.resolve();
       releaseUnloaded.resolve();
@@ -575,7 +595,7 @@ const DIAGRAM = 'graph TD\n  A-->B\n';
 const BOARD = '{"type":"excalidraw","version":2,"elements":[]}\n';
 const NOTES = 'plain notes\n';
 
-function agentFlashOf(brain: LocalFolderBrain, name: string, writer: string): unknown {
+function agentFlashOf(brain: LocalFolderBrain, name: DocumentPath, writer: string): unknown {
   return brain.runtime.hocuspocus.documents.get(name)?.getMap('agent-flash').get(writer);
 }
 
@@ -585,10 +605,11 @@ async function expectWrittenThroughDocuments(
   written: Readonly<Record<string, string>>,
 ): Promise<void> {
   const writer = `agent-acp-${threadId}`;
-  for (const [name, content] of Object.entries(written)) {
-    expect(await stored(brain, name)).toBe(content);
-    expect(brain.runtime.application.sessionManager.hasSession(name, writer)).toBe(true);
-    expect(agentFlashOf(brain, name, writer)).toMatchObject({ agentId: writer, type: 'insert' });
+  for (const [file, content] of Object.entries(written)) {
+    const path = storedDocumentPath(file);
+    expect(await stored(brain, path)).toBe(content);
+    expect(brain.runtime.application.sessionManager.hasSession(path, writer)).toBe(true);
+    expect(agentFlashOf(brain, path, writer)).toMatchObject({ agentId: writer, type: 'insert' });
   }
   expect(await brain.settleProjection(15_000)).toBe(true);
 }
@@ -671,8 +692,10 @@ test(
 
     expect(await writer.write(writes)).toEqual(writes.map(({ path }) => ({ path, error: null })));
 
-    expect(await stored(brain, 'logs/run')).toBe(`${pasted}\nAgent line.\n`);
-    expect(await stored(brain, '.claude/skills/acp-skill/SKILL')).toBe(`${skill}\nFirst step.\n`);
+    expect(await stored(brain, storedDocumentPath('logs/run.md'))).toBe(`${pasted}\nAgent line.\n`);
+    expect(await stored(brain, storedDocumentPath('.claude/skills/acp-skill/SKILL.md'))).toBe(
+      `${skill}\nFirst step.\n`,
+    );
     expect(await brain.settleProjection(15_000)).toBe(true);
     for (const { path, content } of writes) expect(await readFile(path, 'utf8')).toBe(content);
   },
@@ -701,7 +724,7 @@ test(
     check.release();
     expect(await wrote).toEqual([{ path, error: null }]);
     await brain.opening;
-    expect(await stored(brain, 'journal/agent-notes')).toBe(NEW_PAGE);
+    expect(await stored(brain, storedDocumentPath('journal/agent-notes.md'))).toBe(NEW_PAGE);
     expect(await brain.settleProjection(15_000)).toBe(true);
     expect(await readFile(path, 'utf8')).toBe(NEW_PAGE);
   },
@@ -725,7 +748,7 @@ test(
       },
     });
     await expect(brain.opening).rejects.toThrow();
-    expect(await stored(brain, 'journal/agent-notes')).toBeNull();
+    expect(await stored(brain, storedDocumentPath('journal/agent-notes.md'))).toBeNull();
     expect(await readFile(path, 'utf8').catch(() => undefined)).toBeUndefined();
   },
   TEST_TIMEOUT_MS,

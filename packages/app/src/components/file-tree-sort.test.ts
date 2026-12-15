@@ -10,12 +10,12 @@ const modified = '2026-01-01T00:00:00.000Z';
 
 const byType: DirectorySortSpec = { order: 'type', lexicographic: 'default', reverse: false };
 
-function page(docName: string): FileEntry {
-  return { kind: 'document', docName, docExt: '.md', size: 1, modified };
+function page(path: string): FileEntry {
+  return { kind: 'document', docName: path, docExt: '.md', size: 1, modified };
 }
 
-function textDocument(docName: string): FileEntry {
-  return { kind: 'document', docName, docExt: '', size: 1, modified };
+function textDocument(path: string): FileEntry {
+  return { kind: 'document', docName: path, docExt: '', size: 1, modified };
 }
 
 function storedFile(path: string, assetExt: string): FileEntry {
@@ -25,7 +25,7 @@ function storedFile(path: string, assetExt: string): FileEntry {
 const entries: FileEntry[] = [
   storedFile('Photo.PNG', 'png'),
   textDocument('zeta.txt'),
-  page('alpha'),
+  page('alpha.md'),
   storedFile('report.pdf', 'pdf'),
   { kind: 'folder', path: 'Folder', size: 0, modified },
   textDocument('data.csv'),
@@ -75,12 +75,12 @@ describe('File type sort', () => {
 describe('Name sort', () => {
   const byName: DirectorySortSpec = { order: 'mixed', lexicographic: 'default', reverse: false };
   const named: FileEntry[] = [
-    page('a'),
-    page('a-b'),
+    page('a.md'),
+    page('a-b.md'),
     { kind: 'folder', path: 'a', size: 0, modified },
   ];
 
-  const doubledExtension: FileEntry[] = [page('beta.md'), page('beta.md-a')];
+  const doubledExtension: FileEntry[] = [page('beta.md.md'), page('beta.md-a.md')];
 
   function sortedNames(known: ReadonlyMap<string, FileEntry>, list: FileEntry[] = named) {
     return list
@@ -101,7 +101,7 @@ describe('Name sort', () => {
   test('orders a loaded page whose name ends in its own extension by its whole file name, beta.md.md after beta.md-a.md', () => {
     expect(sortedNames(entryByTreePath(doubledExtension), doubledExtension)).toEqual([
       'beta.md-a.md',
-      'beta.md',
+      'beta.md.md',
     ]);
   });
 });
@@ -152,11 +152,11 @@ const nestedEntries: FileEntry[] = [
   folderEntry('beta'),
   folderEntry('alpha10'),
   folderEntry('alpha2'),
-  page('alpha2/notes'),
+  page('alpha2/notes.md'),
   asset('alpha2/diagram.png'),
   folderEntry('alpha2/inner'),
-  page('alpha2/inner/deep'),
-  page('readme'),
+  page('alpha2/inner/deep.md'),
+  page('readme.md'),
   asset('logo.png'),
 ];
 
@@ -226,13 +226,13 @@ describe('compareFileTreeCandidates', () => {
       folderEntry('ns-second-x'),
       folderEntry('ns-third-x'),
       folderEntry('sidebar-folder'),
-      page('ns-root-x'),
-      page('test-doc'),
+      page('ns-root-x.md'),
+      page('test-doc.md'),
       folderEntry('ns-first-x/nested-x'),
-      page('ns-first-x/child-a'),
-      page('ns-second-x/child-b'),
-      page('ns-third-x/child-c'),
-      page('ns-first-x/nested-x/deep-doc'),
+      page('ns-first-x/child-a.md'),
+      page('ns-second-x/child-b.md'),
+      page('ns-third-x/child-c.md'),
+      page('ns-first-x/nested-x/deep-doc.md'),
       asset('ns-disk-x/diagram.png'),
     ];
     const paths = [

@@ -793,6 +793,38 @@ The rule does NOT catch:
 
 Rule: [`no-unchecked-executable-bit-write.mjs`](rules/no-unchecked-executable-bit-write.mjs). Fixture: [`no-unchecked-executable-bit-write.fixture.tsx`](__fixtures__/no-unchecked-executable-bit-write.fixture.tsx). Test: [`no-unchecked-executable-bit-write.uncached.test.mjs`](tests/no-unchecked-executable-bit-write.uncached.test.mjs).
 
+### `no-document-name-guess`
+
+A document's only name is its full path with its extension, exactly as stored (`guides/setup.md`, `notes/draft.mdx`, `beta.md.md`, `config.yaml`), typed as `DocumentPath` in [`packages/core/src/document-path.ts`](../../packages/core/src/document-path.ts). Code that names a document by stripping `.md` or `.mdx`, or by appending `.md` when none was given, guesses: it picks the wrong document whenever `foo.md` and `foo.mdx`, or `README` and `README.md`, both exist, and it names documents that do not exist. The rule keeps the guess and the deleted names out of production code.
+
+It reports, in package source outside test files:
+
+- **A name the change deleted:** any identifier named `DocName`, `idForName`, `nameForId`, `stripDocExtension`, `canonicalDocName`, `docNameToRelativePath`, `filePathToDocName`, `docNameToMarkdownPath`, `listedDocumentNamer`, `serverDocName`, `listedDocumentName`, `linkedDocumentPaths`, `readFirstDocument`, `pagePathsOfName`, `documentPathCandidates`, `readFirstDocumentPath`, `readByDocName` or `resolveSkillMarkdownPath`, as a declaration, a call, a type, an import or a member.
+- **A page extension stripped:** a `replace` or `replaceAll` call whose first argument is a regular expression made only of a page extension at the end, such as `/\.mdx?$/i`, `/\.md$/` or `/\.(?:md|mdx)$/`. A pattern that removes more than the extension, such as `/\/SKILL\.md$/` (a folder from its entry file), is not reported.
+- **A page extension supplied by default:** `?? '.md'`, `|| '.mdx'`, `?? DEFAULT_DOC_EXTENSION`, or a parameter whose default is one of them.
+
+The remedy is to pass the full path through unchanged, look a document up with `idForPath` or `pathForId`, and refuse a request that names no document as not found. A title shown to a person uses `fileNameTitle` from `@inkeep/openknowledge-core/constants/doc-extensions`. A site that strips or defaults an extension for a reason other than naming a document carries `oxlint-disable-next-line ok/no-document-name-guess -- <why>`. The rule's test reads every directive that suppresses the rule in every file the rule lints: each must be that form with a reason of more than twenty characters, the files and their counts must equal `EXEMPT_SITES` in [`tests/no-document-name-guess.reads.mjs`](tests/no-document-name-guess.reads.mjs), and oxlint's unused-directive report over those files must name none of them. A new exemption is a reviewed change to that table. The eight exemptions at the rule's introduction:
+
+- **The creation default**, for a page a person names while creating it: `newPagePath` (`core/src/document-path.ts`) and `createdFileName` (`app/src/lib/create-page.ts`).
+- **Search ranking**, which may match a query against the path without its extension while results carry the full path: two in `sqlite-storage/src/search-query.ts` and one in `core/src/search/search-snippet.ts`.
+- **Wiki-link dependency keys** (`server/src/link-resolution.ts`), which match extensionless link text and so are computed from the stem.
+- **File names that are not document names:** the file name of a downloaded Markdown copy (`download-markdown.ts`) and the name of an image extracted during a Notion import (`base64-images.ts`).
+
+Other allowed sites need no exemption because the rule does not see them: the projected-brain rule in `storedDocFileName`, the rename default in `renamedDocumentPath`, Notion stub pages and `local-deck` append through template literals; display titles, the heading `SkillFileCreateDialog` writes into a new skill file among them, go through `fileNameTitle`; and the `foo.md`/`foo.mdx` stem rule sites that PRD-14766 deletes use `wikiLinkStem` or compare suffixes.
+
+The rule does NOT catch:
+
+- **An extension appended by a template literal or `+`** (`` `${name}.md` ``), since the creation defaults and the projected-brain rule are written that way. Review covers these.
+- **A strip written another way:** `slice(0, -3)`, `wikiLinkStem` used to name a document, or a regular expression held in a variable before `replace`.
+- **A deleted name spelled through a string**, such as `registry['idForName']`.
+- **Anything outside `packages/`**, and test files, which may build old names on purpose.
+
+**Severity.** `error`.
+
+**Scope** (`RULE_SCOPES['no-document-name-guess']` in [`scope.mjs`](scope.mjs)). Included: `packages/**/*.ts`, `packages/**/*.tsx`, `packages/**/*.mts`, `packages/**/*.cts`, `packages/**/*.mjs`, and the rule's fixture. Excluded: test files (`*.test.*`, `*.test-helper.*`, `*.e2e.ts`, `*.type-tests.ts`, `tests/` and `test-support/`).
+
+Rule: [`no-document-name-guess.mjs`](rules/no-document-name-guess.mjs). Fixture: [`no-document-name-guess.fixture.tsx`](__fixtures__/no-document-name-guess.fixture.tsx). Test: [`no-document-name-guess.uncached.test.mjs`](tests/no-document-name-guess.uncached.test.mjs).
+
 ### `no-raw-uuid-validator`
 
 OpenKnowledge Cloud mints every resource ID in prefixed form, such as `brn_01jcx3r7m8e9fq2v5w6yz0abcd`. A raw UUID check refuses every such ID: `z.uuid()` on a brain ID refuses every brain. The rule keeps such checks out of new code.

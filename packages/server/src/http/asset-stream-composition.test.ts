@@ -51,6 +51,7 @@ async function start(options: { readonly beforeRead?: () => void } = {}) {
   const handleDownload = createAssetDownloadHandler({
     assetService: createAssetService({
       contentDir: root,
+      documentAt: () => true,
       uploadStagingDir,
       getAttachmentFolderPath: async () => './',
       getAssetStore: () => store,

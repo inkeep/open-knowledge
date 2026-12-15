@@ -81,14 +81,14 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-11-04T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source',
+    docName: 'notes/source.md',
     docExt: '.md',
     size: 1,
     modified: '2026-11-04T00:00:00.000Z',
   },
   {
     kind: 'document',
-    docName: 'notes/other',
+    docName: 'notes/other.md',
     docExt: '.md',
     size: 1,
     modified: '2026-11-04T00:00:00.000Z',
@@ -96,7 +96,7 @@ const DOCUMENTS: FileEntry[] = [
 ];
 
 const DOCUMENT_PATHS = DOCUMENTS.flatMap((entry) =>
-  entry.kind === 'document' ? [`${entry.docName}${entry.docExt}`] : [],
+  entry.kind === 'document' ? [entry.docName] : [],
 );
 
 class StubItem {
@@ -279,11 +279,11 @@ function installDesktopClients(): void {
   );
 }
 
-function stuckConflict(docName: string): CloudFolderStuckDoc {
+function stuckConflict(path: string): CloudFolderStuckDoc {
   return {
-    incidentId: `incident-${docName}`,
-    docName,
-    relPath: `${docName}.md`,
+    incidentId: `incident-${path}`,
+    docName: path,
+    relPath: path,
     reason: 'conflict',
     owner: 'user',
     shape: 'both-modified',
@@ -341,8 +341,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source',
-      activeTarget: { kind: 'doc', target: 'notes/source', docName: 'notes/source' },
+      activeDocName: 'notes/source.md',
+      activeTarget: { kind: 'doc', target: 'notes/source.md', docName: 'notes/source.md' },
       closeTabs: () => {},
       closeDocument: () => {},
       isNewTabActive: false,
@@ -497,12 +497,12 @@ async function renderTreeWithConflicts() {
   await act(async () => {});
 }
 
-async function deleteThroughTheMenu(docName: string) {
+async function deleteThroughTheMenu(path: string) {
   act(() =>
     emitFileTreeMenuActionDelete({
       kind: 'doc',
-      target: docName,
-      docName,
+      target: path,
+      docName: path,
     } satisfies ResolvedNavigationTarget),
   );
   await waitFor(() => expect(deleteConfirmation?.onDelete).toBeDefined());
@@ -521,7 +521,7 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => answer(input, init)),
   );
   installDesktopClients();
-  installCloudWindow(folderState([stuckConflict('notes/source')]));
+  installCloudWindow(folderState([stuckConflict('notes/source.md')]));
 });
 
 afterEach(() => {
@@ -542,7 +542,7 @@ describe('deleting from the file tree of a cloud folder with a conflict', () => 
   test('a page in conflict is refused before any delete request', async () => {
     await renderTreeWithConflicts();
 
-    await deleteThroughTheMenu('notes/source');
+    await deleteThroughTheMenu('notes/source.md');
 
     await waitFor(() => expect(shownNotices()).toHaveLength(1));
     expect(shownNotices()).toEqual([
@@ -561,7 +561,7 @@ describe('deleting from the file tree of a cloud folder with a conflict', () => 
   test('a page without a conflict is still deleted while another page is in conflict', async () => {
     await renderTreeWithConflicts();
 
-    await deleteThroughTheMenu('notes/other');
+    await deleteThroughTheMenu('notes/other.md');
 
     await waitFor(() => expect(deleteRequests()).toHaveLength(1));
     expect(deleteRequests()[0]?.route).toBe(`documents/${fixtureId('document', 'notes/other.md')}`);

@@ -57,9 +57,9 @@ async function startWithOpenDoc(
   otherDocs: Record<string, string> = {},
 ): Promise<TestServer> {
   const dir = mkdtempSync(join(tmpdir(), 'ok-reoccupied-name-'));
-  writeFileSync(join(dir, `${docName}.md`), BODY, 'utf-8');
+  writeFileSync(join(dir, docName), BODY, 'utf-8');
   for (const [name, body] of Object.entries(otherDocs)) {
-    writeFileSync(join(dir, `${name}.md`), body, 'utf-8');
+    writeFileSync(join(dir, name), body, 'utf-8');
   }
   const started = await createTestServer({ contentDir: dir });
   await awaitFileWatcherIndexed(started, docName);
@@ -71,12 +71,12 @@ async function startWithOpenDoc(
 
 function diskPath(docName: string): string {
   if (!server) throw new Error('server not started');
-  return join(server.contentDir, `${docName}.md`);
+  return join(server.contentDir, docName);
 }
 
 async function servedContent(docName: string): Promise<string | undefined> {
   if (!server) throw new Error('server not started');
-  const res = await fetchDocumentContent(server.port, `${docName}.md`);
+  const res = await fetchDocumentContent(server.port, docName);
   if (res.status === 404) return undefined;
   if (!res.ok) throw new Error(`reading ${docName} failed: ${res.status} ${await res.text()}`);
   return ((await res.json()) as { content: string }).content;
@@ -103,7 +103,7 @@ async function expectOnDisk(contentDir: string, docName: string, text: string): 
     () => readTestDoc(contentDir, docName).includes(text),
     30_000,
     100,
-    `${docName}.md on disk to contain ${JSON.stringify(text)}`,
+    `${docName} on disk to contain ${JSON.stringify(text)}`,
   );
 }
 
@@ -127,40 +127,40 @@ function insertRowBeforeOmega(port: number, docName: string, row: string) {
 
 describe('a document name re-occupied after an on-disk rename keeps persisting edits', () => {
   test('a file re-created on disk replaces the frozen content and takes agent edits (PRD-9321)', async () => {
-    server = await startWithOpenDoc('Index');
+    server = await startWithOpenDoc('Index.md');
 
-    await renameAwayOnDisk('Index', 'Index-backup');
-    writeFileSync(diskPath('Index'), RECREATED_BODY, 'utf-8');
+    await renameAwayOnDisk('Index.md', 'Index-backup.md');
+    writeFileSync(diskPath('Index.md'), RECREATED_BODY, 'utf-8');
     await pollUntil(
-      async () => (await servedContent('Index')) === RECREATED_BODY,
+      async () => (await servedContent('Index.md')) === RECREATED_BODY,
       30_000,
       100,
       'the re-created file to replace the frozen content',
     );
 
-    const edit = await insertRowBeforeOmega(server.port, 'Index', '| after-recreate | b |');
+    const edit = await insertRowBeforeOmega(server.port, 'Index.md', '| after-recreate | b |');
     expect(edit.status).toBe(200);
-    await expectOnDisk(server.contentDir, 'Index', '| after-recreate | b |');
-    expect(readTestDoc(server.contentDir, 'Index')).toContain('| recreated | new |');
+    await expectOnDisk(server.contentDir, 'Index.md', '| after-recreate | b |');
+    expect(readTestDoc(server.contentDir, 'Index.md')).toContain('| recreated | new |');
   }, 120_000);
 
   test('a page re-created through create-page starts from its new file and persists edits (PRD-9329)', async () => {
-    server = await startWithOpenDoc('Post');
+    server = await startWithOpenDoc('Post.md');
 
-    await renameAwayOnDisk('Post', 'Post-moved');
+    await renameAwayOnDisk('Post.md', 'Post-moved.md');
     const created = await post(server.port, '/api/create-page', { path: 'Post.md' });
     expect(created.status).toBeLessThan(300);
-    expect(await servedContent('Post')).toBe('');
+    expect(await servedContent('Post.md')).toBe('');
 
-    const write = await writeAsAgent(server.port, 'Post', '# Typed after re-create\n');
+    const write = await writeAsAgent(server.port, 'Post.md', '# Typed after re-create\n');
     expect(write.status).toBe(200);
-    await expectOnDisk(server.contentDir, 'Post', '# Typed after re-create');
+    await expectOnDisk(server.contentDir, 'Post.md', '# Typed after re-create');
   }, 120_000);
 
   test('a managed rename onto the frozen name takes over that name and persists edits', async () => {
-    server = await startWithOpenDoc('Note', { Draft: RECREATED_BODY });
+    server = await startWithOpenDoc('Note.md', { 'Draft.md': RECREATED_BODY });
 
-    await renameAwayOnDisk('Note', 'Note-moved');
+    await renameAwayOnDisk('Note.md', 'Note-moved.md');
     const renamed = await post(server.port, '/api/rename-path', {
       kind: 'file',
       fromPath: 'Draft.md',
@@ -168,28 +168,28 @@ describe('a document name re-occupied after an on-disk rename keeps persisting e
     });
     expect(renamed.status).toBe(200);
     await pollUntil(
-      async () => (await servedContent('Note')) === RECREATED_BODY,
+      async () => (await servedContent('Note.md')) === RECREATED_BODY,
       15_000,
       100,
       'the renamed file to replace the frozen content',
     );
 
-    const edit = await insertRowBeforeOmega(server.port, 'Note', '| after-managed-rename | c |');
+    const edit = await insertRowBeforeOmega(server.port, 'Note.md', '| after-managed-rename | c |');
     expect(edit.status).toBe(200);
-    await expectOnDisk(server.contentDir, 'Note', '| after-managed-rename | c |');
+    await expectOnDisk(server.contentDir, 'Note.md', '| after-managed-rename | c |');
   }, 120_000);
 
   test('an agent write to a renamed-away name that is still absent is refused with its new path', async () => {
-    server = await startWithOpenDoc('Gone');
+    server = await startWithOpenDoc('Gone.md');
 
-    await renameAwayOnDisk('Gone', 'Gone-moved');
+    await renameAwayOnDisk('Gone.md', 'Gone-moved.md');
 
-    const write = await writeAsAgent(server.port, 'Gone', '# Written to the old name\n');
+    const write = await writeAsAgent(server.port, 'Gone.md', '# Written to the old name\n');
     expect(write.status).toBe(409);
     expect(write.body).toMatchObject({
       code: 'DOC_REMOVED',
-      message: expect.stringContaining('re-read the document at Gone-moved'),
+      message: expect.stringContaining('re-read the document at Gone-moved.md'),
     });
-    expect(readTestDoc(server.contentDir, 'Gone')).toBe('');
+    expect(readTestDoc(server.contentDir, 'Gone.md')).toBe('');
   }, 120_000);
 });

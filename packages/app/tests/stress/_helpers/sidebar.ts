@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from './fixtures.ts';
 import { escapeRegExp } from './regexp.ts';
+import { testDocumentPath } from './test-document-path.ts';
 
 const TREE_SCROLL = '[data-slot="collapsible-content"] [data-file-tree-virtualized-scroll]';
 
@@ -94,7 +95,7 @@ function persistedTabSessions(page: Page): Promise<Record<string, unknown> | Pro
       const out: Record<string, unknown> = {};
       for (let i = 0; i < localStorage.length; i += 1) {
         const key = localStorage.key(i);
-        if (!key?.startsWith('ok@') || !key.endsWith(':editor-tabs-v2')) continue;
+        if (!key?.startsWith('ok@') || !key.endsWith(':editor-tabs-v3')) continue;
         const raw = localStorage.getItem(key) ?? '';
         try {
           out[key] = JSON.parse(raw);
@@ -203,8 +204,9 @@ export async function dragTreeRowToEmptyRootArea(
   sourcePath: string,
   isFolder: boolean,
 ): Promise<void> {
+  const rowPath = isFolder ? sourcePath : testDocumentPath(sourcePath);
   const setup = await page.evaluate(
-    ({ sourcePath, isFolder }) => {
+    ({ rowPath, isFolder }) => {
       const host = document
         .querySelector('[data-slot="sidebar-container"]')
         ?.querySelector('file-tree-container');
@@ -213,9 +215,9 @@ export async function dragTreeRowToEmptyRootArea(
 
       const rows = Array.from(shadow.querySelectorAll<HTMLElement>('[data-type="item"]'));
       const sourceRow = rows.find((r) => {
-        const path = (r.dataset.itemPath ?? '').replace(/\/$/, '').replace(/\.(md|mdx)$/i, '');
+        const path = (r.dataset.itemPath ?? '').replace(/\/$/, '');
         const rowIsFolder = r.dataset.itemType === 'folder';
-        return rowIsFolder === isFolder && path === sourcePath;
+        return rowIsFolder === isFolder && path === rowPath;
       });
       const scroll = shadow.querySelector<HTMLElement>('[data-file-tree-virtualized-scroll]');
       if (!sourceRow || !scroll) {
@@ -254,7 +256,7 @@ export async function dragTreeRowToEmptyRootArea(
       fire(scroll, 'dragover', { clientX: x, clientY: y });
       return { ok: true as const };
     },
-    { sourcePath, isFolder },
+    { rowPath, isFolder },
   );
 
   expect(setup.ok, `drag setup failed: ${JSON.stringify(setup)}`).toBe(true);

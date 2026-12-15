@@ -76,7 +76,7 @@ const DOC_SCOPED_EXTENSIONS = new Set([
 
 const CHIP_SELECTOR = '[data-wiki-link][data-target="guides/install"]';
 
-const LINKED_DOCUMENT: CloudSyncedFile = { kind: 'document', docName: 'guides/install' };
+const LINKED_DOCUMENT: CloudSyncedFile = { kind: 'document', docName: 'guides/install.md' };
 
 const ON_CHIP = 'the [[guides/install]] chip';
 const ON_EDITOR = 'the editor';
@@ -254,7 +254,7 @@ async function mountSyncedEditor(
         throw new Error('the document has not rendered');
       }
       expect(syncedFolderActive()).toBe(true);
-      expect(getPageListCache()?.pages.has('guides/install')).toBe(true);
+      expect(getPageListCache()?.pages.has('guides/install.md')).toBe(true);
       return { editor, root, chip, plain, fileChip };
     },
     { timeout: 10_000 },

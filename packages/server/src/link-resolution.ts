@@ -13,6 +13,7 @@ import {
   toWikiLinkSlug,
   type WikiLinkTargetLookup,
 } from '@inkeep/openknowledge-core';
+import { wikiLinkStem } from './doc-extensions.ts';
 import { resolveJsxSrcRefTarget } from './jsx-src-ref-tags.ts';
 import {
   classifyMarkdownLink,
@@ -57,7 +58,7 @@ interface LinkPosition {
 export type LocatedRawLink = RawLink & Partial<LinkPosition>;
 
 export interface LinkTargetLookup extends WikiLinkTargetLookup {
-  readonly isTextDocument: (docName: string) => boolean;
+  readonly isTextDocument: (path: string) => boolean;
   readonly followLinks?: (path: string) => string | undefined;
 }
 
@@ -291,11 +292,11 @@ export function resolveClassifiedLinks(
       resolved = lookup.resolvePage(rawTarget);
       if (resolved === undefined || !lookup.isTextDocument(resolved)) continue;
     } else {
-      dependencies.add(`p:${dependencySlug(rawTarget)}`);
+      dependencies.add(`p:${dependencySlug(wikiLinkStem(rawTarget))}`);
       resolved = lookup.resolvePage(rawTarget);
       const real = resolved === undefined ? lookup.followLinks?.(rawTarget) : undefined;
       if (real !== undefined) {
-        dependencies.add(`p:${dependencySlug(real)}`);
+        dependencies.add(`p:${dependencySlug(wikiLinkStem(real))}`);
         resolved = lookup.resolvePage(real);
       }
     }
@@ -311,6 +312,7 @@ export function resolveClassifiedLinks(
 }
 
 function addWikiDependencies(dependencies: Set<DependencyKey>, target: string): void {
+  // oxlint-disable-next-line ok/no-document-name-guess -- wiki-link dependency keys match extensionless link text, so they are computed from the stem
   for (const form of [target, target.replace(/\.(md|mdx)$/i, '').trim()]) {
     const slug = dependencySlug(form);
     dependencies.add(`p:${slug}`);
@@ -348,15 +350,16 @@ export function mergeLinkMeta(existing: LinkMeta | undefined, next: LinkMeta): L
   };
 }
 
-export function pageDependencyKeys(docName: string): DependencyKey[] {
-  const slash = docName.lastIndexOf('/');
+export function pageDependencyKeys(path: string): DependencyKey[] {
+  const stem = wikiLinkStem(path);
+  const slash = stem.lastIndexOf('/');
   const keys: DependencyKey[] = [
-    `p:${dependencySlug(docName)}`,
-    `b:${dependencySlug(docName.slice(slash + 1))}`,
+    `p:${dependencySlug(stem)}`,
+    `b:${dependencySlug(stem.slice(slash + 1))}`,
   ];
   if (slash !== -1) {
-    const parent = docName.slice(0, slash);
-    const leaf = leafKey('document', docName.slice(slash + 1));
+    const parent = stem.slice(0, slash);
+    const leaf = leafKey('document', stem.slice(slash + 1));
     const parentLeaf = leafKey('document', parent.slice(parent.lastIndexOf('/') + 1));
     if (leaf === leafKey('document', 'index') || leaf === parentLeaf)
       keys.push(`f:${identityKey('folder', parent)}`);
@@ -368,13 +371,14 @@ export function fileDependencyKeys(contentRootRelativePath: string): DependencyK
   return [`x:${identityKey('file', contentRootRelativePath)}`];
 }
 
-export function pageCatalogKeys(docName: string): PageCatalogKeys {
-  const identity = identityKey('document', docName);
-  if (parseGlobalSkillBundleDoc(docName)) return { identity, pathSlug: null, basenameSlug: null };
+export function pageCatalogKeys(path: string): PageCatalogKeys {
+  const stem = wikiLinkStem(path);
+  const identity = identityKey('document', stem);
+  if (parseGlobalSkillBundleDoc(path)) return { identity, pathSlug: null, basenameSlug: null };
   return {
     identity,
-    pathSlug: toWikiLinkSlug(docName) || null,
-    basenameSlug: toWikiLinkSlug(docName.slice(docName.lastIndexOf('/') + 1)) || null,
+    pathSlug: toWikiLinkSlug(stem) || null,
+    basenameSlug: toWikiLinkSlug(stem.slice(stem.lastIndexOf('/') + 1)) || null,
   };
 }
 

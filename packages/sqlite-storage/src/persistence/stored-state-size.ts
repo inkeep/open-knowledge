@@ -1,6 +1,6 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   DocId,
-  DocName,
   StoredKeyframe,
   StoredStateSize,
 } from '@inkeep/openknowledge-server/storage-runtime';
@@ -52,7 +52,7 @@ export function readStoredBytes(
 export function createStoredStateSizeReader(options: {
   readonly db: BrainDb;
   readonly registry: DocLineageResolver;
-}): (name: DocName) => Promise<StoredStateSize | undefined> {
+}): (name: DocumentPath) => Promise<StoredStateSize | undefined> {
   const { db, registry } = options;
   return async (name) => {
     const lineage = registry.lookupForLoad(name);

@@ -77,7 +77,7 @@ function noteWithImages(markdown: string): Editor {
     content: mdManager.parse(markdown) as JSONContent,
     extensions: [...sharedExtensions, UploadDecorations, PastedFileUpload],
   });
-  setEditorDocName(editor, 'note');
+  setEditorDocName(editor, 'note.md');
   editors.push(editor);
   return editor;
 }

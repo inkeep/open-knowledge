@@ -27,12 +27,12 @@ import { namespaceListingResponse, parseNamespaceRequest } from './file-tree-nam
 withAppStylesheet();
 
 const MODIFIED = '2026-11-24T00:00:00.000Z';
-const UNLINKED = { isSymlink: false, canonicalDocName: null, targetPath: null } as const;
+const UNLINKED = { isSymlink: false, targetPath: null } as const;
 const LISTING: readonly DocumentListEntry[] = [
   { kind: 'folder', path: 'docs', docExt: '', size: 0, modified: MODIFIED, ...UNLINKED },
   {
     kind: 'document',
-    docName: 'docs/guide',
+    docName: 'docs/guide.md',
     docExt: '.md',
     size: 1,
     modified: MODIFIED,

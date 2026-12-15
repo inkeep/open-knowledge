@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import { externalSkillLiveDocName } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, expect, test } from 'vitest';
@@ -133,10 +134,10 @@ test('an outside change to an open skill outside the folder shows up live with n
       headers: { 'openknowledge-connection-type': 'cli' },
     })
   ).json()) as {
-    items: Array<{ docName: string }>;
+    items: Array<{ path: string }>;
   };
   expect(
-    notices.items.filter((notice) => notice.docName === externalSkillLiveDocName('handy')),
+    notices.items.filter((notice) => notice.path === externalSkillLiveDocName('handy')),
   ).toEqual([]);
 });
 
@@ -166,10 +167,12 @@ test("a skill inside the folder opens the brain's own document", async () => {
 
   const opened = await editExternal(host, join(folder, 'tools', 'handy'));
 
-  const id = host.localBrain.storage.docRegistry.idForName('tools/handy/SKILL');
+  const id = host.localBrain.storage.docRegistry.idForPath(
+    storedDocumentPath('tools/handy/SKILL.md'),
+  );
   expect(id).toEqual(expect.any(String));
   expect([opened.status, await opened.json()]).toEqual([200, { path: 'tools/handy/SKILL.md', id }]);
-  const { document } = await open(host, 'tools/handy/SKILL');
+  const { document } = await open(host, 'tools/handy/SKILL.md');
   expect(document.getText('source').toString()).toBe(SKILL);
 }, 60_000);
 

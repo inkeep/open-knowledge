@@ -1,5 +1,5 @@
 import { storedFilePathOfSession } from '@inkeep/openknowledge-core/constants/cc1';
-import { admittedName, linkedPath } from '../brain-document-name.ts';
+import { admittedPath, linkedPath } from '../brain-document-name.ts';
 import { BrainOperationError, operationProblem } from '../brain-operation-error.ts';
 import { agentAppendFailure, historyRefusalProblem } from '../brain-responses.ts';
 import { restoreSession } from '../restore-session.ts';
@@ -28,8 +28,7 @@ function refuseStoredFile(application: VersionWrite['application'], docName: str
   const path = storedFileOfHistoryRequest(
     registry.folderGraph(),
     docName,
-    (candidate) =>
-      registry.idForName(admittedName(application.docExtensions, candidate)) !== undefined,
+    (candidate) => registry.idForPath(admittedPath(candidate)) !== undefined,
   );
   if (path !== undefined)
     throw operationProblem(409, 'doc-has-no-history', storedFileVersionsAreFileVersions(path));
@@ -79,7 +78,7 @@ export async function restoreBrainVersion(
   refuseStoredFile(application, input.docName);
   const result = await application.rollbackDocument({
     actionAccess,
-    docName: admittedName(application.docExtensions, input.docName),
+    docName: admittedPath(input.docName),
     ...(input.docId === undefined ? {} : { docId: input.docId }),
     version: input.version,
     attribution: { ...attribution, session: restoreSession(attribution.session) },
@@ -88,7 +87,7 @@ export async function restoreBrainVersion(
     switch (result.reason) {
       case 'append-failed':
         if (input.docId !== undefined && lostAddressedName(result.cause)) {
-          const stillNamed = application.docRegistry.nameForId(input.docId) !== undefined;
+          const stillNamed = application.docRegistry.pathForId(input.docId) !== undefined;
           getLogger('history').info(
             { docId: input.docId, reason: result.cause.reason, stillNamed, requestId },
             'Restore refused: the document lost its name while the restore ran.',

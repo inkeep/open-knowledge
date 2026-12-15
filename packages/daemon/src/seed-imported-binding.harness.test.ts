@@ -76,10 +76,6 @@ describe('a folder seeded from an imported brain attaches to its cloud copy', ()
     return fetch(input, init);
   };
 
-  function relPathOf(docName: string, ext = '.md'): string {
-    return `${docName}${ext}`;
-  }
-
   function writeCloudFile(relPath: string, body: string): void {
     mkdirSync(dirname(join(server.contentDir, relPath)), { recursive: true });
     writeFileSync(join(server.contentDir, relPath), body, 'utf-8');
@@ -117,17 +113,16 @@ describe('a folder seeded from an imported brain attaches to its cloud copy', ()
   }
 
   async function snapshotOf(relPath: string): Promise<ImportedDocumentSeed> {
-    const docName = relPath.replace(/\.mdx?$/, '');
     const reader = connectionCollisionClient(server.baseUrl);
     let snapshot: Awaited<ReturnType<typeof reader.fetchServerDoc>> = null;
-    await pollUntil(async () => (await cloudDocNames()).includes(docName), 15_000);
+    await pollUntil(async () => (await cloudDocNames()).includes(relPath), 15_000);
     await pollUntil(async () => {
-      snapshot = await reader.fetchServerDoc(docName, relPath);
+      snapshot = await reader.fetchServerDoc(relPath, relPath);
       return snapshot !== null && snapshot.content.length > 0;
     }, 15_000);
-    if (snapshot === null) throw new Error(`no cloud copy of ${docName}`);
+    if (snapshot === null) throw new Error(`no cloud copy of ${relPath}`);
     const { content, replicaUpdate } = snapshot;
-    return { relPath, docName, replicaUpdate, baseBytes: encoder.encode(content) };
+    return { relPath, docName: relPath, replicaUpdate, baseBytes: encoder.encode(content) };
   }
 
   async function seed(documents: readonly ImportedDocumentSeed[]) {
@@ -207,9 +202,9 @@ describe('a folder seeded from an imported brain attaches to its cloud copy', ()
 
   test('unchanged files attach with no creates, no rewrites and no duplicates', async () => {
     const docs = new Map<string, string>([
-      [relPathOf(`${prefix}-top`), '# Top\n\nimported body\n'],
-      [relPathOf(`${prefix}-dir/inner`), '# Inner\n\nnested body\n'],
-      [relPathOf(`${prefix}-dir/deep/leaf`, '.mdx'), '# Leaf\n\nmdx body\n'],
+      [`${prefix}-top.md`, '# Top\n\nimported body\n'],
+      [`${prefix}-dir/inner.md`, '# Inner\n\nnested body\n'],
+      [`${prefix}-dir/deep/leaf.mdx`, '# Leaf\n\nmdx body\n'],
     ]);
     for (const [relPath, body] of docs) writeCloudFile(relPath, body);
     const seeds = await Promise.all([...docs.keys()].map((relPath) => snapshotOf(relPath)));
@@ -243,14 +238,13 @@ describe('a folder seeded from an imported brain attaches to its cloud copy', ()
       expect(fileText(relPath)).toBe(body);
       const stat = statSync(join(folder, relPath));
       expect({ ino: stat.ino, mtimeMs: stat.mtimeMs }).toEqual(before.get(relPath));
-      expect(await serverText(relPath.replace(/\.mdx?$/, ''))).toBe(body);
+      expect(await serverText(relPath)).toBe(body);
     }
     expect(await cloudDocNames()).toEqual(cloudBefore);
   }, 120_000);
 
   test('a file edited after the snapshot is pushed to its cloud document as an edit', async () => {
-    const relPath = relPathOf(`${prefix}-edited`);
-    const docName = relPath.replace(/\.md$/, '');
+    const relPath = `${prefix}-edited.md`;
     const snapshot = '# Edited\n\nas imported\n';
     const edited = '# Edited\n\nas imported\n\nplus a paragraph written while converting\n';
     writeCloudFile(relPath, snapshot);
@@ -261,28 +255,28 @@ describe('a folder seeded from an imported brain attaches to its cloud copy', ()
     expect(seeded.documents.changedSinceSnapshot).toEqual([relPath]);
 
     const coordinator = await start();
-    await pollUntil(async () => (await serverText(docName)) === edited, 20_000);
+    await pollUntil(async () => (await serverText(relPath)) === edited, 20_000);
     await settle(coordinator);
 
     noCreatesOrDuplicates();
     expect(fileText(relPath)).toBe(edited);
     expect(eventsOfKind('pushed').map((event) => event.relPath)).toContain(relPath);
     expect(eventsOfKind('doc-stuck')).toEqual([]);
-    expect(await cloudDocNames()).toEqual([docName]);
+    expect(await cloudDocNames()).toEqual([relPath]);
   }, 120_000);
 
   test('changes on both sides since the snapshot merge three ways; a cloud-only change reaches disk', async () => {
-    const merged = relPathOf(`${prefix}-merged`);
-    const cloudOnly = relPathOf(`${prefix}-cloud-only`);
+    const merged = `${prefix}-merged.md`;
+    const cloudOnly = `${prefix}-cloud-only.md`;
     const snapshot = '# Merge\n\nalpha\n\nbeta\n';
     writeCloudFile(merged, snapshot);
     writeCloudFile(cloudOnly, '# Cloud only\n\nas imported\n');
     const seeds = [await snapshotOf(merged), await snapshotOf(cloudOnly)];
 
-    const mergedClient = await cloudClient(merged.replace(/\.md$/, ''));
+    const mergedClient = await cloudClient(merged);
     await pollUntil(() => mergedClient.ytext.toString() === snapshot, 15_000);
     replaceCloudText(mergedClient, '# Merge\n\nalpha\n\nbeta changed in the cloud\n');
-    const cloudOnlyClient = await cloudClient(cloudOnly.replace(/\.md$/, ''));
+    const cloudOnlyClient = await cloudClient(cloudOnly);
     await pollUntil(
       () => cloudOnlyClient.ytext.toString() === '# Cloud only\n\nas imported\n',
       15_000,
@@ -290,10 +284,8 @@ describe('a folder seeded from an imported brain attaches to its cloud copy', ()
     replaceCloudText(cloudOnlyClient, '# Cloud only\n\nchanged in the cloud\n');
     await pollUntil(
       async () =>
-        (await serverText(merged.replace(/\.md$/, ''))) ===
-          '# Merge\n\nalpha\n\nbeta changed in the cloud\n' &&
-        (await serverText(cloudOnly.replace(/\.md$/, ''))) ===
-          '# Cloud only\n\nchanged in the cloud\n',
+        (await serverText(merged)) === '# Merge\n\nalpha\n\nbeta changed in the cloud\n' &&
+        (await serverText(cloudOnly)) === '# Cloud only\n\nchanged in the cloud\n',
       15_000,
     );
 
@@ -306,7 +298,7 @@ describe('a folder seeded from an imported brain attaches to its cloud copy', ()
     await pollUntil(
       async () =>
         fileText(merged) === expectedMerge &&
-        (await serverText(merged.replace(/\.md$/, ''))) === expectedMerge &&
+        (await serverText(merged)) === expectedMerge &&
         fileText(cloudOnly) === '# Cloud only\n\nchanged in the cloud\n',
       20_000,
     );
@@ -318,14 +310,13 @@ describe('a folder seeded from an imported brain attaches to its cloud copy', ()
   }, 120_000);
 
   test('a seven-equals setext underline neither quarantines the document nor blocks a merge', async () => {
-    const relPath = relPathOf(`${prefix}-setext`);
-    const docName = relPath.replace(/\.md$/, '');
+    const relPath = `${prefix}-setext.md`;
     const imported = 'Release Notes\n=======\n\nalpha\n\nbeta\n';
     writeCloudFile(relPath, '# placeholder\n');
-    const client = await cloudClient(docName);
+    const client = await cloudClient(relPath);
     await pollUntil(() => client.ytext.toString() === '# placeholder\n', 15_000);
     replaceCloudText(client, imported);
-    await pollUntil(async () => (await serverText(docName)) === imported, 15_000);
+    await pollUntil(async () => (await serverText(relPath)) === imported, 15_000);
     const seedDoc = await snapshotOf(relPath);
     expect(new TextDecoder().decode(seedDoc.baseBytes)).toBe(imported);
     writeLocal(relPath, imported);
@@ -351,7 +342,7 @@ describe('a folder seeded from an imported brain attaches to its cloud copy', ()
       'Release Notes\n=======\n\nalpha edited on disk\n\nbeta edited in the cloud\n\ngamma added in the cloud\n';
     const second = await start();
     await pollUntil(
-      async () => fileText(relPath) === expected && (await serverText(docName)) === expected,
+      async () => fileText(relPath) === expected && (await serverText(relPath)) === expected,
       20_000,
     );
     await settle(second);
@@ -371,7 +362,7 @@ describe('a folder seeded from an imported brain attaches to its cloud copy', ()
   }
 
   test('a second seed of state folder sync has already run on refuses and leaves that state byte for byte as it was', async () => {
-    const relPath = relPathOf(`${prefix}-page`);
+    const relPath = `${prefix}-page.md`;
     const body = '# Page\n\nimported body\n';
     writeCloudFile(relPath, body);
     const snapshot = await snapshotOf(relPath);

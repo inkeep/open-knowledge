@@ -8,7 +8,6 @@ import {
 } from './asset-model.ts';
 
 interface ListedDocument {
-  readonly docName: string;
   readonly relPath: string;
 }
 
@@ -42,7 +41,7 @@ export function storedFilesReplacedByDocuments(
     if (listedIds.has(settlement.assetId) || occupied.has(settlement.relPathFold)) continue;
     const document = byPath.get(settlement.relPath);
     if (document === undefined) continue;
-    handoffs.push({ settlement, docName: document.docName, relPath: document.relPath });
+    handoffs.push({ settlement, docName: document.relPath, relPath: document.relPath });
   }
   return handoffs;
 }

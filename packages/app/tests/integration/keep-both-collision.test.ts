@@ -42,7 +42,7 @@ async function openWithUnsavedEdit(
     ...publication.options,
   });
   server = s;
-  const file = join(s.contentDir, `${docName}.md`);
+  const file = join(s.contentDir, docName);
   await agentWriteMd(s.port, saved, { docName, position: 'replace' });
   await pollUntil(
     () => existsSync(file) && readFileSync(file, 'utf-8') === saved,
@@ -50,7 +50,7 @@ async function openWithUnsavedEdit(
     25,
     'the seeded document to reach disk',
   );
-  publication.hold(`${docName}.md`);
+  publication.hold(docName);
   const c = await createTestClient(s.port, docName);
   client = c;
   await pollUntil(() => c.ytext.toString() === saved);
@@ -85,7 +85,7 @@ const CHECK_EDIT = { find: 'B\n\nC', replace: 'X\n\nB edited\n\nC' };
 
 describe('an outside edit to the block being edited here keeps both versions', () => {
   test('the watcher lands both versions live and on disk and raises nothing', async () => {
-    const docName = `keep-both-${randomUUID()}`;
+    const docName = `keep-both-${randomUUID()}.md`;
     const { s, c, file } = await openWithUnsavedEdit(docName, SAVED, PARAGRAPH_EDIT);
     const conflictsBefore = getMetrics().conflictCount;
 
@@ -105,7 +105,7 @@ describe('an outside edit to the block being edited here keeps both versions', (
   }, 60_000);
 
   test('a merge that fails the fidelity check keeps the version here live and on disk', async () => {
-    const docName = `keep-live-${randomUUID()}`;
+    const docName = `keep-live-${randomUUID()}.md`;
     const { s, file } = await openWithUnsavedEdit(docName, CHECK_SAVED, CHECK_EDIT);
     const keptLiveBefore = getMetrics().reconcileKeptLive;
 
@@ -130,7 +130,7 @@ async function writeOverOutsideEdit(
   outside: string,
   docName: string,
 ): Promise<{ s: TestServer; file: string; res: Response }> {
-  publication.holdIntake(`${docName}.md`);
+  publication.holdIntake(docName);
   const { s, file } = await openWithUnsavedEdit(docName, saved, edit);
   writeFileSync(file, outside);
   publication.releasePublication();
@@ -144,7 +144,7 @@ async function writeOverOutsideEdit(
 
 describe('an agent write over an outside edit to the block being edited here', () => {
   test('lands on both versions and answers both-kept, saved, with re-read as the next step', async () => {
-    const docName = `agent-keep-both-${randomUUID()}`;
+    const docName = `agent-keep-both-${randomUUID()}.md`;
     const { s, file, res } = await writeOverOutsideEdit(
       SAVED,
       PARAGRAPH_EDIT,
@@ -174,7 +174,7 @@ describe('an agent write over an outside edit to the block being edited here', (
   }, 60_000);
 
   test('a merge that fails the fidelity check lands the write on the version here and answers merged-first', async () => {
-    const docName = `agent-keep-live-${randomUUID()}`;
+    const docName = `agent-keep-live-${randomUUID()}.md`;
     const { s, file, res } = await writeOverOutsideEdit(
       CHECK_SAVED,
       CHECK_EDIT,
@@ -201,8 +201,8 @@ describe('an agent write over an outside edit to the block being edited here', (
   }, 60_000);
 
   test('a write whose save to the file is still held answers projection-held, not saved, with re-read as the next step', async () => {
-    const docName = `agent-held-${randomUUID()}`;
-    publication.holdIntake(`${docName}.md`);
+    const docName = `agent-held-${randomUUID()}.md`;
+    publication.holdIntake(docName);
     const { s, file } = await openWithUnsavedEdit(docName, SAVED, PARAGRAPH_EDIT);
 
     const res = await agentWriteMdRequest(s, {

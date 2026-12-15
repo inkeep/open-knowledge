@@ -34,7 +34,7 @@ function inventory(opts?: {
   return { ...base, resolveTolerantDocument: (docName) => tolerant[docName] ?? null };
 }
 
-const SOURCE = 'notes/index';
+const SOURCE = 'notes/index.md';
 
 function assessOne(markdown: string, inv: LocalTargetInventory) {
   const [assessment, ...rest] = assessLocalTargets(markdown, SOURCE, inv);
@@ -142,7 +142,7 @@ describe('document vs ordinary-file membership', () => {
     const a = assessOne('[see](./guide.md)', inventory({ docs: [], files: ['notes/guide'] }));
     expect(a).toMatchObject({
       targetKind: 'document',
-      resolvedTarget: 'notes/guide',
+      resolvedTarget: 'notes/guide.md',
       status: 'missing',
       reason: 'no_such_document',
     });
@@ -181,15 +181,31 @@ describe('exact existence is authoritative; tolerant navigation is explicit, nev
   test('a missing document with a tolerant match is fallback, not exact', () => {
     const a = assessOne(
       '[g](./guide.md)',
-      inventory({ docs: [], tolerant: { 'notes/guide': 'guides/guide' } }),
+      inventory({ docs: [], tolerant: { 'notes/guide.md': 'guides/guide.md' } }),
     );
     expect(a).toMatchObject({
       targetKind: 'document',
-      resolvedTarget: 'notes/guide',
+      resolvedTarget: 'notes/guide.md',
       status: 'fallback',
       reason: 'no_such_document',
       resolutionMethod: 'tolerant',
-      fallbackTarget: 'guides/guide',
+      fallbackTarget: 'guides/guide.md',
+    });
+  });
+
+  test('a Markdown link with an extension falls back to the document its slug names', () => {
+    const docs = ['notes/Guide Book.md'];
+    const resolveTolerant = createTolerantDocumentResolver(docs);
+    const a = assessOne('[g](./guide-book.md)', {
+      ...inventory({ docs }),
+      resolveTolerantDocument: (docName) => resolveTolerant(docName),
+    });
+    expect(a).toMatchObject({
+      targetKind: 'document',
+      resolvedTarget: 'notes/guide-book.md',
+      status: 'fallback',
+      resolutionMethod: 'tolerant',
+      fallbackTarget: 'notes/Guide Book.md',
     });
   });
 
@@ -244,7 +260,7 @@ describe('repeated occurrences share existence work while each keeps its range',
     const inv: LocalTargetInventory = {
       resolveDocument: (docName) => {
         docLookups += 1;
-        return docName === 'notes/x' ? docName : undefined;
+        return docName === 'notes/x.md' ? docName : undefined;
       },
       resolveFile: () => undefined,
     };
@@ -260,7 +276,7 @@ describe('repeated occurrences share existence work while each keeps its range',
         a.occurrence.href,
       );
     }
-    const toX = assessments.filter((a) => a.resolvedTarget === 'notes/x');
+    const toX = assessments.filter((a) => a.resolvedTarget === 'notes/x.md');
     expect(toX).toHaveLength(2);
     expect(toX.every((a) => a.status === 'exact')).toBe(true);
     expect(toX[0]?.occurrence.range).not.toEqual(toX[1]?.occurrence.range);

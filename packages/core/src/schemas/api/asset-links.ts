@@ -4,7 +4,9 @@ import { responseEnum } from '../../public-api/response-enum.ts';
 
 export const RenameRewrittenDocSchema = z
   .object({
-    docName: z.string().min(1).meta({ description: 'Name of the document that changed.' }),
+    path: z.string().min(1).meta({
+      description: 'Full path of the document that changed, including the file extension.',
+    }),
     rewrites: z
       .number()
       .int()
@@ -12,15 +14,16 @@ export const RenameRewrittenDocSchema = z
       .meta({ description: 'How many links, embeds and cover images changed in this document.' }),
   })
   .loose();
+
 export type RenameRewrittenDoc = z.infer<typeof RenameRewrittenDocSchema>;
 
-const AssetLinkDocNamesSchema = z
+const AssetLinkDocumentPathsSchema = z
   .array(z.string().min(1))
   .min(1)
   .max(ASSET_RENAME_REFERENCE_CEILING)
   .meta({
     description:
-      'Documents to update. Use names relative to the brain root, with or without extensions. The response preserves each name as sent. Invalid or reserved names return `not_found`.',
+      'Documents to update, each by its full path relative to the brain root, such as `notes/plan.md`. The response preserves each path as sent. Invalid or reserved paths return `not_found`.',
   });
 
 export const RewriteAssetLinksRequestSchema = z.strictObject({
@@ -32,7 +35,7 @@ export const RewriteAssetLinksRequestSchema = z.strictObject({
     description:
       'New asset path. Follow the rules for `fromPath` and exclude newlines, square brackets and vertical bars. The path must differ from `fromPath`. Invalid paths return `400`.',
   }),
-  docNames: AssetLinkDocNamesSchema,
+  documentPaths: AssetLinkDocumentPathsSchema,
 });
 export type RewriteAssetLinksRequest = z.infer<typeof RewriteAssetLinksRequestSchema>;
 
@@ -49,7 +52,7 @@ export type RewriteAssetLinksSkipReason = (typeof REWRITE_ASSET_LINKS_SKIP_REASO
 
 export const RewriteAssetLinksSkippedDocSchema = z
   .object({
-    docName: z.string().min(1).meta({ description: 'Document name supplied in the request.' }),
+    path: z.string().min(1).meta({ description: 'Document path supplied in the request.' }),
     reason: RewriteAssetLinksSkipReasonSchema,
   })
   .loose();
@@ -79,7 +82,7 @@ export const RemoveAssetLinksRequestSchema = z.strictObject({
     description:
       'Asset paths to unlink, relative to the brain root. Leading slashes, backslashes, empty segments, `.`, `..`, reserved names and trailing spaces return `400`.',
   }),
-  docNames: AssetLinkDocNamesSchema,
+  documentPaths: AssetLinkDocumentPathsSchema,
 });
 export type RemoveAssetLinksRequest = z.infer<typeof RemoveAssetLinksRequestSchema>;
 
@@ -90,7 +93,7 @@ export const RemoveAssetLinksSkipReasonSchema = responseEnum(['not_found', 'not_
 
 export const RemoveAssetLinksSkippedDocSchema = z
   .object({
-    docName: z.string().min(1).meta({ description: 'Document name supplied in the request.' }),
+    path: z.string().min(1).meta({ description: 'Document path supplied in the request.' }),
     reason: RemoveAssetLinksSkipReasonSchema,
   })
   .loose();

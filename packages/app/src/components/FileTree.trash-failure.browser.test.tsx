@@ -31,14 +31,14 @@ function sourceDelete(): SentFileDelete {
 }
 
 async function openDesktopBrain(answerDelete: () => Response): Promise<DesktopTrashServer> {
-  const listing = ['source', 'other'];
+  const listing = ['source.md', 'other.md'];
   const server: DesktopTrashServer = { deletes: [], restores: [] };
   await openPaneWindow({
     documents: listing,
     answerRequest: (url, init) => {
       if (url.pathname.endsWith('/documents/lookup') && (init?.method ?? 'GET') === 'GET') {
         const path = url.searchParams.get('path') ?? '';
-        if (listing.some((name) => `${name}.md` === path)) return Response.json(documentItem(path));
+        if (listing.includes(path)) return Response.json(documentItem(path));
         const envelope = publicApiErrorEnvelope(
           'NOT_FOUND',
           'Document not found',
@@ -51,7 +51,7 @@ async function openDesktopBrain(answerDelete: () => Response): Promise<DesktopTr
       if (sent !== undefined) {
         server.deletes.push(sent);
         const answer = answerDelete();
-        const listed = listing.findIndex((name) => documentItem(`${name}.md`).id === sent.id);
+        const listed = listing.findIndex((path) => documentItem(path).id === sent.id);
         if (answer.ok && listed >= 0) listing.splice(listed, 1);
         return answer;
       }
@@ -59,7 +59,7 @@ async function openDesktopBrain(answerDelete: () => Response): Promise<DesktopTr
       if (restore !== null && init?.method === 'POST') {
         const entryId = decodeURIComponent(restore[1] ?? '');
         server.restores.push(entryId);
-        listing.unshift('source');
+        listing.unshift('source.md');
         return Response.json({
           entry: {
             id: entryId,
@@ -81,10 +81,10 @@ async function openDesktopBrain(answerDelete: () => Response): Promise<DesktopTr
   return server;
 }
 
-const row = (name: string) => page.getByRole('treeitem', { name: `${name}.md`, exact: true });
+const row = (path: string) => page.getByRole('treeitem', { name: path, exact: true });
 
 async function moveSourceToTrash(): Promise<void> {
-  await row('source').click({ button: 'right' });
+  await row('source.md').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Move to Trash', exact: true }).click();
   await page
     .getByRole('alertdialog')
@@ -109,12 +109,12 @@ test('a desktop delete moves the page to the brain Trash and offers Undo', async
     .getByRole('dialog', { name: 'Moved source.md to the Trash', exact: true });
   await expect.element(notice).toBeVisible();
   expect(server.deletes).toEqual([sourceDelete()]);
-  await expect.poll(() => row('source').elements().length).toBe(0);
+  await expect.poll(() => row('source.md').elements().length).toBe(0);
 
   await notice.getByRole('button', { name: 'Undo', exact: true }).click();
 
   await expect.poll(() => server.restores).toEqual(['doc:source:1']);
-  await expect.element(row('source')).toBeVisible();
+  await expect.element(row('source.md')).toBeVisible();
   await expect.element(notice).not.toBeInTheDocument();
   expect(server.restores).toEqual(['doc:source:1']);
 });
@@ -124,18 +124,18 @@ test('Cmd/Ctrl+Z after a desktop delete restores it, and redo deletes it again',
     fileDeletedAnswer(documentItem('source.md'), 'doc:source:1'),
   );
   await moveSourceToTrash();
-  await expect.poll(() => row('source').elements().length).toBe(0);
-  await row('other').click();
+  await expect.poll(() => row('source.md').elements().length).toBe(0);
+  await row('other.md').click();
 
   await userEvent.keyboard(undoChord);
 
   await expect.poll(() => server.restores).toEqual(['doc:source:1']);
-  await expect.element(row('source')).toBeVisible();
+  await expect.element(row('source.md')).toBeVisible();
 
   await userEvent.keyboard(redoChord);
 
   await expect.poll(() => server.deletes).toEqual([sourceDelete(), sourceDelete()]);
-  await expect.poll(() => row('source').elements().length).toBe(0);
+  await expect.poll(() => row('source.md').elements().length).toBe(0);
 });
 
 const FILE_ERROR =
@@ -156,7 +156,7 @@ test('a desktop delete the trash refuses on a file error shows the server reason
 
   await expect.element(page.getByText(FILE_ERROR, { exact: true })).toBeVisible();
   expect(server.deletes).toEqual([sourceDelete()]);
-  await expect.element(row('source')).toBeVisible();
+  await expect.element(row('source.md')).toBeVisible();
   expect(page.getByRole('alertdialog').elements()).toHaveLength(0);
   expect(page.getByRole('button', { name: /Delete Permanently/i }).elements()).toHaveLength(0);
   expect(page.getByRole('button', { name: 'Undo', exact: true }).elements()).toHaveLength(0);
@@ -165,11 +165,11 @@ test('a desktop delete the trash refuses on a file error shows the server reason
 async function openDesktopFolder(answerDelete: () => Response): Promise<SentFileDelete[]> {
   const deletes: SentFileDelete[] = [];
   const files = serveFolderListings(() => [
-    { kind: 'document', docName: 'source', docExt: '.md', size: 1, modified: MODIFIED },
+    { kind: 'document', docName: 'source.md', docExt: '.md', size: 1, modified: MODIFIED },
     { kind: 'folder', path: 'notes', size: 0, modified: MODIFIED },
   ]);
   await openPaneWindow({
-    documents: ['source'],
+    documents: ['source.md'],
     answerRequest: (url, init) => {
       const listed = files.answer(url.href, init);
       if (listed !== undefined) return listed;
@@ -273,13 +273,13 @@ test.each([
     const id = fixtureId(kind, entry.path);
     const files = serveFolderListings(
       () => [
-        { kind: 'document', docName: 'source', docExt: '.md', size: 1, modified: MODIFIED },
+        { kind: 'document', docName: 'source.md', docExt: '.md', size: 1, modified: MODIFIED },
         ...listed,
       ],
       { revisionOf: () => JSON.stringify(listed) },
     );
     await openPaneWindow({
-      documents: ['source'],
+      documents: ['source.md'],
       answerRequest: (url, init) => {
         const answered = files.answer(url.href, init);
         if (answered !== undefined) return answered;
@@ -316,7 +316,7 @@ test('redo deletes the restored page beside a page of the same name with another
   const deletes: SentFileDelete[] = [];
   const restores: string[] = [];
   await openPaneWindow({
-    documents: ['plan'],
+    documents: ['plan.md'],
     answerRequest: (url, init) => {
       if (url.pathname.endsWith('/files') && (init?.method ?? 'GET') === 'GET')
         return Response.json(

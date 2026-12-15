@@ -44,7 +44,7 @@ describe('TagDialogBody', () => {
     expect(html).toContain('Only the current document');
   });
 
-  test('renders a row per doc, with title + (when distinct) docName subtext', () => {
+  test('renders a row per doc, with title + (when distinct) path subtext', () => {
     const html = renderToString(
       <TagDialogBody
         fetchState={{
@@ -69,10 +69,8 @@ describe('TagDialogBody', () => {
       />,
     );
     expect(html).toContain('Alpha title');
-    expect(html).toContain('alpha');
-    expect(html).toContain('beta');
-    expect(html).not.toContain('alpha.md');
-    expect(html).not.toContain('beta.mdx');
+    expect(html).toContain('alpha.md');
+    expect(html).toContain('beta.mdx');
     expect(html.match(/data-testid="tag-dialog-row-match"/g)?.length).toBe(1);
     expect(html).toContain('data-tag="proj"');
     const rowMatches = html.match(/data-testid="tag-dialog-row"/g);

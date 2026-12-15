@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { localDocExtensions } from '@inkeep/openknowledge-server';
 import { createBrainRuntime } from '@inkeep/openknowledge-server/brain-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
@@ -41,7 +40,6 @@ test('destroying a link-graph runtime removes every catalog listener it register
     const runtime = await createBrainRuntime({
       websiteTransport: { fetch: globalThis.fetch },
 
-      docExtensions: localDocExtensions,
       storage: { ...storage, docRegistry },
       serverInstanceId: brainId,
       maxResidentDocuments: 64,

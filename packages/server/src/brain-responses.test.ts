@@ -77,7 +77,7 @@ describe('agentWriteProblem', () => {
         {
           event: 'doc-in-conflict-write-refused',
           handler: 'handleAgentWriteMd',
-          'doc.name': 'docs/notes',
+          'doc.name': 'docs/notes.md',
           intakeRefusal: 'invalid-utf8',
         },
       ]);

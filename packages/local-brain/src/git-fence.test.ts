@@ -12,6 +12,8 @@ import {
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { ATOMIC_TEMP_INFIX } from '@inkeep/openknowledge-core/server';
 import { getMetrics } from '@inkeep/openknowledge-server';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
@@ -298,7 +300,7 @@ afterEach(async () => {
 async function writeThroughApp(
   active: LocalBrainRuntime,
   content: string,
-  documentName = 'note',
+  documentName: DocumentPath = storedDocumentPath('note.md'),
 ): Promise<void> {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
@@ -325,7 +327,10 @@ async function writeThroughApp(
   }
 }
 
-async function canonicalText(active: LocalBrainRuntime, documentName = 'note'): Promise<string> {
+async function canonicalText(
+  active: LocalBrainRuntime,
+  documentName: DocumentPath = storedDocumentPath('note.md'),
+): Promise<string> {
   const document = new Y.Doc();
   type LoadPayload = Parameters<
     NonNullable<typeof active.storage.collaborationPersistence.extension.onLoadDocument>
@@ -342,7 +347,7 @@ async function canonicalText(active: LocalBrainRuntime, documentName = 'note'): 
 }
 
 async function noteStatus(active: LocalBrainRuntime): Promise<string> {
-  const id = active.storage.docRegistry.idForName('note');
+  const id = active.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
   if (id === undefined) throw new Error('note is not in the catalog');
   return (await LocalProjectionJournal.status(active.project.db, active.project.bindingId, id))
     .state;
@@ -447,7 +452,7 @@ async function reconcileUntil(
 const synced = (active: LocalBrainRuntime) =>
   reconcileUntil(active, (pass) => pass.fenced === undefined, 'folder sync to run');
 
-async function reconcileUntilChecked(active: LocalBrainRuntime, name: string): Promise<void> {
+async function reconcileUntilChecked(active: LocalBrainRuntime, name: DocumentPath): Promise<void> {
   const deadline = Date.now() + POLL_DEADLINE_MS;
   while ((await active.files.recheckDocuments([name])).checked === 0) {
     if (Date.now() > deadline)
@@ -513,15 +518,15 @@ describe('a local brain locks one branch per repository and pauses on any other'
 
     const active = await open();
     await synced(active);
-    expect(await canonicalText(active, 'gone')).toBe('gone\n');
+    expect(await canonicalText(active, storedDocumentPath('gone.md'))).toBe('gone\n');
 
     git('checkout', '-q', 'other');
     const paused = await pausedFor(active, 'mismatch@.:refs/heads/main:refs/heads/other');
     expect(paused.fenced?.reasons).toEqual(['mismatch@.:refs/heads/main:refs/heads/other']);
     expect(await canonicalText(active)).toBe(MAIN_NOTE);
-    expect(active.storage.docRegistry.idForName('added')).toBeUndefined();
-    expect(active.storage.docRegistry.idForName('gone')).toBeDefined();
-    expect(await canonicalText(active, 'gone')).toBe('gone\n');
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('added.md'))).toBeUndefined();
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('gone.md'))).toBeDefined();
+    expect(await canonicalText(active, storedDocumentPath('gone.md'))).toBe('gone\n');
     expect(await disk()).toBe('other one\n\ntwo\n\nthree\n');
     expect(await readFile(join(folder, 'added.md'), 'utf8')).toBe('added\n');
     expect(active.gitFence.pauseReasons()).toEqual([
@@ -536,8 +541,8 @@ describe('a local brain locks one branch per repository and pauses on any other'
     git('checkout', '-q', 'main');
     await synced(active);
     expect(await canonicalText(active)).toBe(MAIN_NOTE);
-    expect(active.storage.docRegistry.idForName('added')).toBeUndefined();
-    expect(await canonicalText(active, 'gone')).toBe('gone\n');
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('added.md'))).toBeUndefined();
+    expect(await canonicalText(active, storedDocumentPath('gone.md'))).toBe('gone\n');
     expect(active.gitFence.pauseReasons()).toEqual([]);
     expect(errors).toEqual([]);
   });
@@ -690,7 +695,9 @@ describe('a local brain locks one branch per repository and pauses on any other'
     runtime = undefined;
     await detachedRepositoryIn(at);
     const reopened = await open(at);
-    expect(reopened.storage.docRegistry.idForName('shelf/inside')).toBeUndefined();
+    expect(
+      reopened.storage.docRegistry.idForPath(storedDocumentPath('shelf/inside.md')),
+    ).toBeUndefined();
     return reopened;
   }
 
@@ -701,7 +708,9 @@ describe('a local brain locks one branch per repository and pauses on any other'
 
     const active = await reopenedAfterNestedClone(plain);
     await active.files.reconcile();
-    expect(active.storage.docRegistry.idForName('shelf/inside')).toBeUndefined();
+    expect(
+      active.storage.docRegistry.idForPath(storedDocumentPath('shelf/inside.md')),
+    ).toBeUndefined();
     expect(active.gitFence.pauseReasons()).toEqual([
       { kind: 'detached', coverageRoot: 'shelf', lockedRef: null },
     ]);
@@ -712,7 +721,9 @@ describe('a local brain locks one branch per repository and pauses on any other'
   test('a nested repository with a detached HEAD cloned into the locked repository while the app was closed pauses the next pass before its files become pages', async () => {
     const active = await reopenedAfterNestedClone(folder);
     await active.files.reconcile();
-    expect(active.storage.docRegistry.idForName('shelf/inside')).toBeUndefined();
+    expect(
+      active.storage.docRegistry.idForPath(storedDocumentPath('shelf/inside.md')),
+    ).toBeUndefined();
     expect(active.gitFence.pauseReasons()).toEqual([
       { kind: 'detached', coverageRoot: 'shelf', lockedRef: null },
     ]);
@@ -793,7 +804,7 @@ describe('a local brain locks one branch per repository and pauses on any other'
     git('checkout', '-q', 'main');
     await writeFile(join(folder, 'added.md'), 'added\n');
     await synced(active);
-    expect(await canonicalText(active, 'added')).toBe('added\n');
+    expect(await canonicalText(active, storedDocumentPath('added.md'))).toBe('added\n');
     expect(active.gitFence.currentLock().paused).toBe(false);
   });
 
@@ -833,18 +844,22 @@ describe('a local brain locks one branch per repository and pauses on any other'
     expect(
       active.gitFence.currentLock().policy?.associations.map(({ coverageRoot }) => coverageRoot),
     ).toEqual(['', 'sub']);
-    expect(await canonicalText(active, 'sub/page')).toBe('sub main\n');
+    expect(await canonicalText(active, storedDocumentPath('sub/page.md'))).toBe('sub main\n');
 
     sub('checkout', '-q', 'other');
     await pausedFor(active, 'mismatch@sub:refs/heads/main:refs/heads/other');
-    expect(await canonicalText(active, 'sub/page')).toBe('sub main\n');
-    expect(active.storage.docRegistry.idForName('sub/extra')).toBeUndefined();
+    expect(await canonicalText(active, storedDocumentPath('sub/page.md'))).toBe('sub main\n');
+    expect(
+      active.storage.docRegistry.idForPath(storedDocumentPath('sub/extra.md')),
+    ).toBeUndefined();
     expect(readFileSync(join(folder, 'sub', 'page.md'), 'utf8')).toBe('sub other\n');
 
     sub('checkout', '-q', 'main');
     await synced(active);
-    expect(await canonicalText(active, 'sub/page')).toBe('sub main\n');
-    expect(active.storage.docRegistry.idForName('sub/extra')).toBeUndefined();
+    expect(await canonicalText(active, storedDocumentPath('sub/page.md'))).toBe('sub main\n');
+    expect(
+      active.storage.docRegistry.idForPath(storedDocumentPath('sub/extra.md')),
+    ).toBeUndefined();
     expect(errors).toEqual([]);
   });
 
@@ -920,7 +935,7 @@ describe('a checkout of another branch at an outgoing deletion or asset landing'
     await twinBranch();
     const active = await open();
     await synced(active);
-    const id = active.storage.docRegistry.idForName('note');
+    const id = active.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
     if (id === undefined) throw new Error('note is not in the catalog');
     const canPublish = LocalProjectionJournal.canPublish;
     let deletionChecks = 0;
@@ -928,7 +943,11 @@ describe('a checkout of another branch at an outgoing deletion or asset landing'
       if (ticket.deleted && ++deletionChecks === 2) git('checkout', '-q', 'twin');
       return canPublish.call(LocalProjectionJournal, db, ticket);
     });
-    await active.storage.docRegistry.delete({ scope: 'doc', name: 'note', attribution });
+    await active.storage.docRegistry.delete({
+      scope: 'doc',
+      path: storedDocumentPath('note.md'),
+      attribution,
+    });
     await active.files.reconcile();
     expect(deletionChecks).toBeGreaterThanOrEqual(2);
     await pausedFor(active, 'mismatch@.:refs/heads/main:refs/heads/twin');
@@ -1057,8 +1076,8 @@ async function flushRefusesOnlyUnsettled(
   git('commit', '-q', '-m', 'second');
   const active = await open();
   await active.files.reconcile();
-  const id = active.storage.docRegistry.idForName('note');
-  const settled = active.storage.docRegistry.idForName('second');
+  const id = active.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
+  const settled = active.storage.docRegistry.idForPath(storedDocumentPath('second.md'));
   if (id === undefined || settled === undefined) throw new Error('a note is not in the catalog');
   race.armed = {
     when,
@@ -1095,7 +1114,7 @@ describe('waiting out a short fence', () => {
     const lock = join(folder, '.git', 'index.lock');
     writeFileSync(lock, '');
     const flushing = active.files
-      .flushDocuments([active.storage.docRegistry.idForName('note') ?? ''])
+      .flushDocuments([active.storage.docRegistry.idForPath(storedDocumentPath('note.md')) ?? ''])
       .catch((error: unknown) => error);
     await sleep(50);
     await active.close();
@@ -1110,7 +1129,7 @@ describe('a short Git index lock', () => {
   test('is waited out before a settled document is flushed', async () => {
     const active = await open();
     await active.files.reconcile();
-    const id = active.storage.docRegistry.idForName('note');
+    const id = active.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
     if (id === undefined) throw new Error('note is not in the catalog');
     const lock = join(folder, '.git', 'index.lock');
     await writeFile(lock, '');
@@ -1180,7 +1199,7 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
   test('recovers the held document without an alias error and settles the exact bytes', async () => {
     const active = await open();
     await active.files.reconcile();
-    const docId = active.storage.docRegistry.idForName('note');
+    const docId = active.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
     expect(docId).toBeDefined();
 
     let linked: number | undefined;
@@ -1208,21 +1227,21 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     expect(await disk()).toBe('one\n\ntwo\n\nthree drafted\n');
     expect(statSync(join(folder, 'note.md'), { bigint: true }).nlink).toBe(1n);
     expect(await noteStatus(active)).toBe('settled');
-    expect(active.storage.docRegistry.idForName('note')).toBe(docId);
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBe(docId);
     expect(errors.map(String).filter((message) => message.includes('aliased'))).toEqual([]);
 
     await runtime?.close();
     runtime = undefined;
     const reopened = await open();
     expect(await canonicalText(reopened)).toBe('one\n\ntwo\n\nthree drafted\n');
-    expect(reopened.storage.docRegistry.idForName('note')).toBe(docId);
+    expect(reopened.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBe(docId);
     expect(errors.map(String).filter((message) => message.includes('aliased'))).toEqual([]);
   });
 
   test('a publication that finishes during the ownership proof is retried, not refused', async () => {
     const active = await open();
     await active.files.reconcile();
-    const docId = active.storage.docRegistry.idForName('note');
+    const docId = active.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
     let linked: number | undefined;
     const seen = new Promise<void>((resolve) => {
       race.interrupt = {
@@ -1243,14 +1262,14 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     expect(statSync(join(folder, 'note.md'), { bigint: true }).nlink).toBe(1n);
     expect(await disk()).toBe('one\n\ntwo\n\nthree drafted\n');
     expect(await noteStatus(active)).toBe('settled');
-    expect(active.storage.docRegistry.idForName('note')).toBe(docId);
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBe(docId);
     expect(errors.map(String).filter((message) => message.includes('aliased'))).toEqual([]);
 
     await runtime?.close();
     runtime = undefined;
     const reopened = await open();
     expect(await canonicalText(reopened)).toBe('one\n\ntwo\n\nthree drafted\n');
-    expect(reopened.storage.docRegistry.idForName('note')).toBe(docId);
+    expect(reopened.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBe(docId);
   });
 
   test('a publication whose names are both removed during the ownership proof is retried, not refused', async () => {
@@ -1274,7 +1293,7 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
   test('an interrupted rename publication is held for the document still mapped at its source', async () => {
     const active = await open();
     await active.files.reconcile();
-    const docId = active.storage.docRegistry.idForName('note');
+    const docId = active.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
     if (docId === undefined) throw new Error('note is not in the catalog');
     const linked = new Promise<number>((resolve) => {
       race.interrupt = { target: 'renamed.md', reached: resolve };
@@ -1283,8 +1302,8 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     race.recoveryArtifact = publicationArtifactPrefix('renamed.md', 'stage');
     await active.storage.docRegistry.rename({
       scope: 'doc',
-      from: 'note',
-      to: 'renamed',
+      from: storedDocumentPath('note.md'),
+      to: storedDocumentPath('renamed.md'),
       attribution,
     });
     expect(await linked).toBe(2);
@@ -1300,14 +1319,14 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     expect(has('note.md')).toBe(false);
     expect(await readFile(join(folder, 'renamed.md'), 'utf8')).toBe('one\n\ntwo\n\nthree\n');
     expect(statSync(join(folder, 'renamed.md'), { bigint: true }).nlink).toBe(1n);
-    expect(active.storage.docRegistry.idForName('renamed')).toBe(docId);
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'))).toBe(docId);
     expect(await statusOf(active, docId)).toBe('settled');
     expect(errors.map(String).filter((message) => message.includes('aliased'))).toEqual([]);
 
     await runtime?.close();
     runtime = undefined;
     const reopened = await open();
-    expect(reopened.storage.docRegistry.idForName('renamed')).toBe(docId);
+    expect(reopened.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'))).toBe(docId);
     expect(await readFile(join(folder, 'renamed.md'), 'utf8')).toBe('one\n\ntwo\n\nthree\n');
   });
 
@@ -1319,9 +1338,9 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     });
     race.recoveryInterrupt = 1;
     race.recoveryArtifact = publicationArtifactPrefix('fresh.md', 'stage');
-    await active.storage.docRegistry.create('fresh');
-    await writeThroughApp(active, 'fresh text\n', 'fresh');
-    const docId = active.storage.docRegistry.idForName('fresh');
+    await active.storage.docRegistry.create(storedDocumentPath('fresh.md'));
+    await writeThroughApp(active, 'fresh text\n', storedDocumentPath('fresh.md'));
+    const docId = active.storage.docRegistry.idForPath(storedDocumentPath('fresh.md'));
     if (docId === undefined) throw new Error('fresh is not in the catalog');
     expect(await linked).toBe(2);
     expect(statSync(join(folder, 'fresh.md'), { bigint: true }).nlink).toBe(2n);
@@ -1334,20 +1353,20 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     await active.files.reconcile();
     expect(await readFile(join(folder, 'fresh.md'), 'utf8')).toBe('fresh text\n');
     expect(statSync(join(folder, 'fresh.md'), { bigint: true }).nlink).toBe(1n);
-    expect(active.storage.docRegistry.idForName('fresh')).toBe(docId);
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('fresh.md'))).toBe(docId);
     expect(await statusOf(active, docId)).toBe('settled');
 
     await runtime?.close();
     runtime = undefined;
     const reopened = await open();
-    expect(reopened.storage.docRegistry.idForName('fresh')).toBe(docId);
+    expect(reopened.storage.docRegistry.idForPath(storedDocumentPath('fresh.md'))).toBe(docId);
     expect(await readFile(join(folder, 'fresh.md'), 'utf8')).toBe('fresh text\n');
   });
 
   test('an interrupted restore of the displaced file is held through its capture link', async () => {
     const active = await open();
     await active.files.reconcile();
-    const docId = active.storage.docRegistry.idForName('note');
+    const docId = active.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
     if (docId === undefined) throw new Error('note is not in the catalog');
     const linked = new Promise<number>((resolve) => {
       race.interrupt = { link: false, next: { source: 'capture', reached: resolve } };
@@ -1367,7 +1386,7 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     await active.files.reconcile();
     expect(await disk()).toBe('one\n\ntwo\n\nthree drafted\n');
     expect(statSync(join(folder, 'note.md'), { bigint: true }).nlink).toBe(1n);
-    expect(active.storage.docRegistry.idForName('note')).toBe(docId);
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBe(docId);
     expect(await noteStatus(active)).toBe('settled');
     expect(errors.map(String).filter((message) => message.includes('aliased'))).toEqual([]);
   });
@@ -1377,7 +1396,7 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     await writeFile(join(folder, 'zz', 'last.md'), 'last in the walk\n');
     const active = await open();
     await active.files.reconcile();
-    const docId = active.storage.docRegistry.idForName('note');
+    const docId = active.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
     if (docId === undefined) throw new Error('note is not in the catalog');
     const linked = new Promise<number>((resolve) => {
       race.interrupt = { reached: resolve };
@@ -1438,7 +1457,7 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     expect((await active.files.reconcile()).heldNames).toEqual([
       { relPath: 'note.md', hazard: 'hard-link', kind: 'document' },
     ]);
-    expect(active.storage.docRegistry.idForName('note')).toBeDefined();
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBeDefined();
     expect(race.proofReads).toBeGreaterThan(0);
   });
 
@@ -1457,7 +1476,7 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     expect((await active.files.reconcile()).heldNames).toEqual([
       { relPath: 'note.md', hazard: 'hard-link', kind: 'document' },
     ]);
-    expect(active.storage.docRegistry.idForName('note')).toBeDefined();
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBeDefined();
   });
 
   test('a look-alike link with no live publication record is held as a hard link', async () => {
@@ -1470,7 +1489,7 @@ describe('an interrupted publication link that outlasts every retry turn', () =>
     expect((await active.files.reconcile()).heldNames).toEqual([
       { relPath: 'note.md', hazard: 'hard-link', kind: 'document' },
     ]);
-    expect(active.storage.docRegistry.idForName('note')).toBeDefined();
+    expect(active.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBeDefined();
     expect(await disk()).toBe('one\n\ntwo\n\nthree\n');
   });
 });
@@ -1575,13 +1594,13 @@ describe('an exact older copy of text an app write replaced on disk', () => {
     await writeAndProject(active, second);
     git('stash', '-q');
     expect(await disk()).toBe(first);
-    await reconcileUntilChecked(active, 'note.md');
+    await reconcileUntilChecked(active, storedDocumentPath('note.md'));
     expect(await canonicalText(active)).toBe(first);
     expect(olderCopiesKeptOut()).toBe(0);
 
     await writeAndProject(active, second);
     await writeFile(join(folder, 'note.md'), first);
-    await active.files.recheckDocuments(['note.md']);
+    await active.files.recheckDocuments([storedDocumentPath('note.md')]);
     expect(await canonicalText(active)).toBe(second);
     expect(olderCopiesKeptOut()).toBe(1);
     expect(errors).toEqual([]);

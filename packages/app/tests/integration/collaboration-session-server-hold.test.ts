@@ -59,8 +59,8 @@ describe('a session held after its server goes away', () => {
     cleanups.push(() => server.shutdown());
     writeFileSync(join(server.contentDir, 'held.md'), '# Held\n', 'utf-8');
     writeFileSync(join(server.contentDir, 'unheld.md'), '# Unheld\n', 'utf-8');
-    const held = openDocument(server, 'held');
-    const unheld = openDocument(server, 'unheld');
+    const held = openDocument(server, 'held.md');
+    const unheld = openDocument(server, 'unheld.md');
     await pollUntil(() => synced(held) && synced(unheld), 10_000, 50, 'both sessions synced');
 
     const socketsAtLoss: number[] = [];
@@ -86,8 +86,8 @@ describe('a session held after its server goes away', () => {
     cleanups.push(() => server.shutdown());
     writeFileSync(join(server.contentDir, 'refused.md'), '# Refused\n', 'utf-8');
     writeFileSync(join(server.contentDir, 'retrying.md'), '# Retrying\n', 'utf-8');
-    const held = openDocument(server, 'refused');
-    const unheld = openDocument(server, 'retrying');
+    const held = openDocument(server, 'refused.md');
+    const unheld = openDocument(server, 'retrying.md');
     await pollUntil(() => synced(held) && synced(unheld), 10_000, 50, 'both sessions synced');
     const socketsAtLoss: number[] = [];
     cleanups.push(held.session.holdOnLoss(() => socketsAtLoss.push(held.socketsOpened())));
@@ -113,7 +113,7 @@ describe('a session held after its server goes away', () => {
     const server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
     writeFileSync(join(server.contentDir, 'paused.md'), '# Paused\n', 'utf-8');
-    const opened = openDocument(server, 'paused');
+    const opened = openDocument(server, 'paused.md');
     await pollUntil(() => synced(opened), 10_000, 50, 'the session synced');
     const socketsAtLoss: number[] = [];
     cleanups.push(opened.session.holdOnLoss(() => socketsAtLoss.push(opened.socketsOpened())));
@@ -136,7 +136,7 @@ describe('a session held after its server goes away', () => {
     const server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
     writeFileSync(join(server.contentDir, 'withdrawn.md'), '# Withdrawn\n', 'utf-8');
-    const opened = openDocument(server, 'withdrawn');
+    const opened = openDocument(server, 'withdrawn.md');
     await pollUntil(() => synced(opened), 10_000, 50, 'the session synced');
     const socketsAtLoss: number[] = [];
     cleanups.push(opened.session.holdOnLoss(() => socketsAtLoss.push(opened.socketsOpened())));

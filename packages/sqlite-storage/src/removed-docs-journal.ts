@@ -1,3 +1,4 @@
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core';
 import {
   getLogger,
   RecentlyRemovedDocs,
@@ -21,35 +22,35 @@ interface JournalRow {
   readonly added_at: number;
 }
 
-type RecordRemoval = (docName: string, entry: RemovalEntry | undefined) => void;
+type RecordRemoval = (path: DocumentPath, entry: RemovalEntry | undefined) => void;
 
 class JournaledRemovedDocs extends RecentlyRemovedDocs {
   readonly #record: RecordRemoval;
 
   constructor(capacity: number, record: RecordRemoval) {
-    super(capacity, { onEviction: (docName) => record(docName, undefined) });
+    super(capacity, { onEviction: (path) => record(path, undefined) });
     this.#record = record;
   }
 
-  override setDeleted(docName: string): void {
-    super.setDeleted(docName);
-    this.#record(docName, this.peek(docName));
+  override setDeleted(path: DocumentPath): void {
+    super.setDeleted(path);
+    this.#record(path, this.peek(path));
   }
 
-  override setRenamed(oldDocName: string, newDocName: string): void {
-    super.setRenamed(oldDocName, newDocName);
-    this.#record(oldDocName, this.peek(oldDocName));
+  override setRenamed(fromPath: DocumentPath, toPath: DocumentPath): void {
+    super.setRenamed(fromPath, toPath);
+    this.#record(fromPath, this.peek(fromPath));
   }
 
-  override delete(docName: string): void {
-    if (!this.has(docName)) return;
-    super.delete(docName);
-    this.#record(docName, undefined);
+  override delete(path: DocumentPath): void {
+    if (!this.has(path)) return;
+    super.delete(path);
+    this.#record(path, undefined);
   }
 }
 
 export interface RemovedDocsJournalOptions {
-  readonly isNamed: (docName: string) => boolean;
+  readonly isNamed: (path: DocumentPath) => boolean;
   readonly capacity?: number;
 }
 
@@ -59,19 +60,19 @@ export async function openRemovedDocsJournal(
   { isNamed, capacity = DEFAULT_CAPACITY }: RemovedDocsJournalOptions,
 ): Promise<RecentlyRemovedDocs> {
   let unsaved = false;
-  const upsert = (tx: BrainTransaction, docName: string, entry: RemovalEntry) =>
+  const upsert = (tx: BrainTransaction, path: DocumentPath, entry: RemovalEntry) =>
     tx.query(UPSERT, [
       brainId,
-      docName,
+      path,
       entry.kind,
       entry.kind === 'renamed' ? entry.newDocName : null,
       entry.addedAt,
     ]);
-  const record: RecordRemoval = (docName, entry) => {
+  const record: RecordRemoval = (path, entry) => {
     const failed = (error: unknown) => {
       unsaved = true;
       log.warn(
-        { err: error, brainId, docName, kind: entry?.kind ?? 'forgotten' },
+        { err: error, brainId, path, kind: entry?.kind ?? 'forgotten' },
         'Failed to persist a removed-page entry; the next change rewrites the journal',
       );
     };
@@ -80,9 +81,9 @@ export async function openRemovedDocsJournal(
         if (entry === undefined)
           tx.query('DELETE FROM removed_docs_journal WHERE brain_id = ? AND doc_name = ?', [
             brainId,
-            docName,
+            path,
           ]);
-        else upsert(tx, docName, entry);
+        else upsert(tx, path, entry);
         return false;
       }
       tx.query('DELETE FROM removed_docs_journal WHERE brain_id = ?', [brainId]);
@@ -108,11 +109,16 @@ export async function openRemovedDocsJournal(
       ).rows,
   );
   for (const row of rows) {
-    if (isNamed(row.doc_name)) continue;
+    const path = storedDocumentPath(row.doc_name);
+    if (isNamed(path)) continue;
     removed.restore(
-      row.doc_name,
+      path,
       row.kind === 'renamed' && row.new_doc_name !== null
-        ? { kind: 'renamed', newDocName: row.new_doc_name, addedAt: row.added_at }
+        ? {
+            kind: 'renamed',
+            newDocName: storedDocumentPath(row.new_doc_name),
+            addedAt: row.added_at,
+          }
         : { kind: 'deleted', addedAt: row.added_at },
     );
   }

@@ -65,16 +65,6 @@ export function fileActionsByPath(send: FileActionSend) {
     return answer.status === 200 ? { segment, id: answer.body.id } : absence(lookup, answer);
   };
 
-  const documentAt = async (path: string): Promise<Located | SentFileAction> => {
-    const named = await lookedUp('documents', path);
-    if (isLocated(named) || /\.[^/]+$/.test(path)) return named;
-    for (const suffix of ['.md', '.mdx']) {
-      const found = await lookedUp('documents', `${path}${suffix}`);
-      if (isLocated(found)) return found;
-    }
-    return named;
-  };
-
   const find = async (kind: PathKind, path: string): Promise<Located | SentFileAction> => {
     const symlinkId = await listed(path, 'symlink');
     if (symlinkId !== undefined) return { segment: 'symlinks', id: symlinkId };
@@ -83,7 +73,7 @@ export function fileActionsByPath(send: FileActionSend) {
       const id = await listed(path, 'asset');
       if (id !== undefined) return { segment: 'assets', id };
     }
-    return documentAt(path);
+    return lookedUp('documents', path);
   };
 
   const locate = async (kind: PathKind, path: string): Promise<Located | undefined> => {

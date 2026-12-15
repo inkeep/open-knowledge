@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   listPublicApiProcedures,
   type PublicApiProcedure,
@@ -6,7 +7,6 @@ import {
 import { type AnyRouter, implement, ORPCError } from '@orpc/server';
 import { describe, expect, test } from 'vitest';
 import * as brainPublicApi from '../brain-public-api.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { everyDocumentGranted } from '../document-grants.test-helper.ts';
 import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import { parseDocId } from '../storage/doc-id.ts';
@@ -22,11 +22,10 @@ import { createDocumentAccessPublicApi, DOCUMENT_ACCESS_OPERATION_IDS } from './
 import { createBrainDocumentsPublicApi, DOCUMENT_SCOPED_OPERATION_IDS } from './documents.ts';
 import { createBrainFileActionsPublicApi } from './file-actions.ts';
 import { answeringCreatedOrExisting, createPublicApiPolicyHandler } from './handler.ts';
+import { DOCUMENT_LINK_OPERATION_IDS } from './link-graph.ts';
 import { localV1Routes } from './local-v1-routes.ts';
 import { createBrainNamespacePublicApi } from './namespace.ts';
 import { createBrainSearchPublicApi } from './search.ts';
-
-const docExtensions = createDocExtensions();
 
 const servedContracts = {
   brainSettings: localV1Routes.brainSettings.contract,
@@ -160,7 +159,6 @@ const shippedRoutes: Record<
     }),
   documents: (authorize, touched) =>
     createBrainDocumentsPublicApi({
-      docExtensions,
       projectId: 'local',
       documents: untouchable(touched),
       registry: untouchable(touched),
@@ -168,7 +166,6 @@ const shippedRoutes: Record<
     }),
   access: (authorize, touched) =>
     createDocumentAccessPublicApi({
-      docExtensions,
       projectId: 'local',
       registry: untouchable(touched),
       documents: untouchable(touched),
@@ -526,6 +523,7 @@ describe('createBrainPublicApiHandler', () => {
         ...DOCUMENT_SCOPED_OPERATION_IDS,
         ...DOCUMENT_ACCESS_OPERATION_IDS,
         ...DOCUMENT_COMMENT_OPERATION_IDS,
+        ...DOCUMENT_LINK_OPERATION_IDS,
       ]);
       for (const procedure of listPublicApiProcedures(servedContracts[name])) {
         if (supported.has(procedure.route.operationId)) continue;
@@ -544,7 +542,6 @@ describe('createBrainPublicApiHandler', () => {
       throw new ORPCError('FORBIDDEN', { message: 'Guests cannot manage sharing' });
     };
     const serve = createDocumentAccessPublicApi({
-      docExtensions,
       projectId: 'local',
       authorize: async () => ({
         outcome: 'resolved',
@@ -566,7 +563,10 @@ describe('createBrainPublicApiHandler', () => {
           remove: (input) => refuse(input.kind),
         },
       }),
-      registry: { idForName: () => parseDocId(documentId), pathForId: () => 'guide.md' },
+      registry: {
+        idForPath: () => parseDocId(documentId),
+        pathForId: () => storedDocumentPath('guide.md'),
+      },
       documents: { exists: () => true },
     });
     const path = `https://project.example/v1/brains/local/documents/${documentId}/access`;

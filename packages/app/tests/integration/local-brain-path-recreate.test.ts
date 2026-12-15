@@ -58,8 +58,8 @@ describe('a file recreated at its path while the deleted document is still being
       const server = await startLocalBrainServer();
       const brain = server.localBrain;
       if (brain === undefined) throw new Error('server booted without a local project');
-      const docName = `path-recreate-${randomUUID()}`;
-      const filePath = join(server.contentDir, `${docName}.md`);
+      const docName = `path-recreate-${randomUUID()}.md`;
+      const filePath = join(server.contentDir, docName);
       writeFileSync(filePath, DELETED, 'utf-8');
       await pollUntil(
         () => isDocumentListed(server.port, docName),
@@ -68,13 +68,13 @@ describe('a file recreated at its path while the deleted document is still being
         'the first document',
       );
       await publicationsSettle(server, 'the first document to be published');
-      const deletedId = brain.storage.docRegistry.idForName(docName);
+      const deletedId = brain.storage.docRegistry.idForPath(docName);
       expect(deletedId).toBeDefined();
 
       let listedWhileUnloading: boolean | undefined;
       server.beforeResidentUnload((name) => {
         if (name === docName && listedWhileUnloading === undefined) {
-          listedWhileUnloading = brain.storage.docRegistry.idForName(docName) !== undefined;
+          listedWhileUnloading = brain.storage.docRegistry.idForPath(docName) !== undefined;
           writeFileSync(filePath, recreated, 'utf-8');
         }
       });
@@ -93,7 +93,7 @@ describe('a file recreated at its path while the deleted document is still being
         25,
         'the recreated document listed',
       );
-      expect(brain.storage.docRegistry.idForName(docName)).not.toBe(deletedId);
+      expect(brain.storage.docRegistry.idForPath(docName)).not.toBe(deletedId);
 
       const reader = await createTestClient(server.port, docName);
       cleanups.push(() => reader.cleanup());

@@ -34,7 +34,7 @@ function insertInFragmentText(fragment: Y.XmlFragment, before: string, text: str
 
 describe('a page the parser cannot read at all, shared by two clients', () => {
   test('after an agent writes it, a rich-text edit from one client leaves disk and both clients with the page plus only the edit', async () => {
-    const docName = `whole-page-fallback-${randomUUID()}`;
+    const docName = `whole-page-fallback-${randomUUID()}.md`;
     const editor = await createTestClient(server.port, docName);
     const viewer = await createTestClient(server.port, docName, { createOnStoreBacked: false });
     try {

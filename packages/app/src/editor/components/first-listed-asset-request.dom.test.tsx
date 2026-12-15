@@ -152,7 +152,6 @@ function listedAssetRow(path: string, sha256: string) {
     size: 4096,
     modified: '2026-10-01T00:00:00.000Z',
     isSymlink: false,
-    canonicalDocName: null,
     targetPath: null,
     assetId: `asset-${path}`,
     sha256,

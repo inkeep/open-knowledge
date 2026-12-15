@@ -18,12 +18,17 @@ import {
   isSameDocRoute,
   parseDocRoute,
 } from '@inkeep/openknowledge-core/doc-route';
-import { type DocumentPath, newPagePath } from '@inkeep/openknowledge-core/document-path';
+import {
+  type DocumentPath,
+  DocumentPathSchema,
+  newPagePath,
+} from '@inkeep/openknowledge-core/document-path';
 import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import type { DocumentIndex } from '@/editor/document-index';
 import type { TabOpenDisposition } from '@/editor/editor-panes';
 import { currentRoute, pushRoute, writeRouteWithoutNavigation } from './app-route';
 import { brainScopeFromPath, getBrainScope } from './brain-scope';
+import { isPagePath } from './listed-entry';
 
 function isSkillScope(value: string): value is SkillScope {
   return (MANAGED_ARTIFACT_SCOPES as readonly string[]).includes(value);
@@ -85,23 +90,30 @@ export function hashFromDocPath(path: DocumentPath, anchor?: string | null): `#/
   return documentLinkHash(path, anchor);
 }
 
-export function hashFromListedDoc(
+export function hashFromDocOrArtifactName(name: string, anchor?: string | null): `#/${string}` {
+  return isManagedArtifactDocName(name)
+    ? artifactLinkHash(name, anchor)
+    : documentLinkHash(DocumentPathSchema.parse(name), anchor);
+}
+
+export function hashIfListed(
   index: DocumentIndex,
-  docName: string,
+  name: string,
   anchor?: string | null,
 ): `#/${string}` | null {
-  if (isManagedArtifactDocName(docName)) return artifactLinkHash(docName, anchor);
-  const path = index.pathOf(docName);
+  if (isManagedArtifactDocName(name)) return artifactLinkHash(name, anchor);
+  const path = index.pathOf(name);
   return path === undefined ? null : documentLinkHash(path, anchor);
 }
 
-export function pathOfPageToCreate(docName: string): DocumentPath | null {
+export function pathOfPageToCreate(name: string): DocumentPath | null {
   const namesAFile =
-    isManagedArtifactDocName(docName) ||
-    isMermaidDocFile(docName) ||
-    isExcalidrawDocFile(docName) ||
-    hasEditableTextExtension(docName);
-  return namesAFile ? null : newPagePath(docName);
+    isManagedArtifactDocName(name) ||
+    isMermaidDocFile(name) ||
+    isExcalidrawDocFile(name) ||
+    hasEditableTextExtension(name);
+  if (namesAFile) return null;
+  return isPagePath(name) ? DocumentPathSchema.parse(name) : newPagePath(name);
 }
 
 export function hashFromListedDocOrNewPage(
@@ -110,7 +122,7 @@ export function hashFromListedDocOrNewPage(
   docName: string,
   anchor?: string | null,
 ): string | null {
-  const listed = hashFromListedDoc(index, docName, anchor);
+  const listed = hashIfListed(index, docName, anchor);
   if (listed !== null) return listed;
   if (!index.authoritative || pages.has(docName)) return null;
   const pageToCreate = pathOfPageToCreate(docName);
@@ -263,13 +275,6 @@ export function pushPreviewHash(hash: string): void {
     managedHashHistoryState(window.history.state, { disposition: 'preview' }),
     '',
   );
-}
-
-export function filePathToDocName(filePath: string): string {
-  const lower = filePath.toLowerCase();
-  if (lower.endsWith('.mdx')) return filePath.slice(0, -4);
-  if (lower.endsWith('.md')) return filePath.slice(0, -3);
-  return filePath;
 }
 
 export function hashFromFolderPath(folderPath: string, anchor?: string | null): string {

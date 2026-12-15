@@ -124,8 +124,8 @@ describe('daemon survives a storm of mid-traffic SIGKILLs', () => {
     const { signal } = ctx;
     lifecycle.info({ phase: 'test-start' });
     const prefix = `storm-${crypto.randomUUID().slice(0, 8)}`;
-    const diskDocs = [0, 1, 2].map((i) => `${prefix}-disk-${i}`);
-    const serverDocs = [0, 1].map((i) => `${prefix}-server-${i}`);
+    const diskDocs = [0, 1, 2].map((i) => `${prefix}-disk-${i}.md`);
+    const serverDocs = [0, 1].map((i) => `${prefix}-server-${i}.md`);
     const diagnostics = createStormSeedDiagnostics({
       server,
       folder,
@@ -136,7 +136,7 @@ describe('daemon survives a storm of mid-traffic SIGKILLs', () => {
     });
 
     for (const doc of [...diskDocs, ...serverDocs]) {
-      writeFileSync(join(server.contentDir, `${doc}.md`), `# ${doc}\n\nseed\n`, 'utf-8');
+      writeFileSync(join(server.contentDir, doc), `# ${doc}\n\nseed\n`, 'utf-8');
     }
     const peers = new Map<string, TestClient>();
     for (const doc of serverDocs) {
@@ -149,7 +149,7 @@ describe('daemon survives a storm of mid-traffic SIGKILLs', () => {
     lifecycle.info({ phase: 'seed-convergence-start' });
     try {
       await pollUntil(
-        () => [...diskDocs, ...serverDocs].every((d) => fileText(`${d}.md`) === `# ${d}\n\nseed\n`),
+        () => [...diskDocs, ...serverDocs].every((d) => fileText(d) === `# ${d}\n\nseed\n`),
         30_000,
       );
     } catch (error) {
@@ -169,11 +169,7 @@ describe('daemon survives a storm of mid-traffic SIGKILLs', () => {
     for (const [round, killDelay] of KILL_DELAYS_MS.entries()) {
       lifecycle.info({ phase: 'round-start', round });
       for (const doc of diskDocs) {
-        writeFileSync(
-          join(folder, `${doc}.md`),
-          `${fileText(`${doc}.md`)}round-${round}\n`,
-          'utf-8',
-        );
+        writeFileSync(join(folder, doc), `${fileText(doc)}round-${round}\n`, 'utf-8');
       }
       for (const doc of serverDocs) {
         const peer = peers.get(doc);
@@ -184,11 +180,7 @@ describe('daemon survives a storm of mid-traffic SIGKILLs', () => {
 
       await sleep(Math.max(0, killDelay - 40));
       for (const doc of diskDocs) {
-        writeFileSync(
-          join(folder, `${doc}.md`),
-          `${fileText(`${doc}.md`)}late-${round}\n`,
-          'utf-8',
-        );
+        writeFileSync(join(folder, doc), `${fileText(doc)}late-${round}\n`, 'utf-8');
       }
       for (const doc of serverDocs) {
         const peer = peers.get(doc);
@@ -205,7 +197,7 @@ describe('daemon survives a storm of mid-traffic SIGKILLs', () => {
       try {
         await pollUntil(() => {
           for (const doc of [...diskDocs, ...serverDocs]) {
-            const f = fileText(`${doc}.md`);
+            const f = fileText(doc);
             const s = serverText(doc);
             if (f === null || f !== s) return false;
             if (!f.includes(`round-${round}`) || !f.includes(`late-${round}`)) return false;
@@ -216,7 +208,7 @@ describe('daemon survives a storm of mid-traffic SIGKILLs', () => {
       } catch (error) {
         const states = [...diskDocs, ...serverDocs].map((doc) => ({
           doc,
-          folder: fileText(`${doc}.md`),
+          folder: fileText(doc),
           server: serverText(doc),
         }));
         throw new Error(`round ${round} did not converge: ${JSON.stringify(states)}`, {
@@ -226,7 +218,7 @@ describe('daemon survives a storm of mid-traffic SIGKILLs', () => {
     }
 
     for (const doc of [...diskDocs, ...serverDocs]) {
-      const f = fileText(`${doc}.md`);
+      const f = fileText(doc);
       expect(f).not.toBeNull();
       expect(f).toBe(serverText(doc));
       for (const [round] of KILL_DELAYS_MS.entries()) {

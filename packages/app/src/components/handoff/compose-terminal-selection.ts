@@ -1,5 +1,4 @@
 import { type BrainReadRoute, composeSelectionPrompt } from '@inkeep/openknowledge-core/handoff';
-import { docNameToRelativePath } from '@/lib/brain-paths';
 
 export function composeTerminalSelectionPaste(
   docName: string,
@@ -7,7 +6,7 @@ export function composeTerminalSelectionPaste(
   route?: BrainReadRoute,
 ): string {
   return composeSelectionPrompt({
-    relativePath: docNameToRelativePath(docName),
+    relativePath: docName,
     instruction: '',
     selectionMarkdown,
     target: 'claude-code',

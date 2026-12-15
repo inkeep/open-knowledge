@@ -173,8 +173,8 @@ describe('a window following its local brain server', () => {
   test('a server that comes back at another address: one open, the typing kept before the move, then once in the document there', async () => {
     let server = await createRestartableServer({ keepContentDir: true });
     cleanups.push(() => server.shutdown());
-    const docName = 'followed-move';
-    writeFileSync(join(server.contentDir, `${docName}.md`), SEED_MD, 'utf-8');
+    const docName = 'followed-move.md';
+    writeFileSync(join(server.contentDir, docName), SEED_MD, 'utf-8');
     const before = await windowOn(server, docName);
     const restarted = Promise.withResolvers<RestartableServer>();
     const recorded = recordFollow(origin(server), docName, async () => ({
@@ -201,8 +201,8 @@ describe('a window following its local brain server', () => {
   test('an open that fails keeps the typing, and the next server of the brain gets it once', async () => {
     let server = await createRestartableServer({ keepContentDir: true });
     cleanups.push(() => server.shutdown());
-    const docName = 'followed-failure';
-    writeFileSync(join(server.contentDir, `${docName}.md`), SEED_MD, 'utf-8');
+    const docName = 'followed-failure.md';
+    writeFileSync(join(server.contentDir, docName), SEED_MD, 'utf-8');
     const before = await windowOn(server, docName);
     const recorded = recordFollow(origin(server), docName, async () => ({
       kind: 'failed',
@@ -227,8 +227,8 @@ describe('a window following its local brain server', () => {
   test('a server named again at the same address resumes in place: no move, the reads read again, the typing once', async () => {
     let server = await createRestartableServer({ keepContentDir: true });
     cleanups.push(() => server.shutdown());
-    const docName = 'followed-resume';
-    writeFileSync(join(server.contentDir, `${docName}.md`), SEED_MD, 'utf-8');
+    const docName = 'followed-resume.md';
+    writeFileSync(join(server.contentDir, docName), SEED_MD, 'utf-8');
     const window = await windowOn(server, docName);
     const sameAddress = origin(server);
     let restarted = Promise.withResolvers<RestartableServer>();
@@ -270,8 +270,8 @@ describe('a window following its local brain server', () => {
   test('a window that leaves while its open is in flight keeps its typing for the next server', async () => {
     let server = await createRestartableServer({ keepContentDir: true });
     cleanups.push(() => server.shutdown());
-    const docName = 'followed-left';
-    writeFileSync(join(server.contentDir, `${docName}.md`), SEED_MD, 'utf-8');
+    const docName = 'followed-left.md';
+    writeFileSync(join(server.contentDir, docName), SEED_MD, 'utf-8');
     const before = await windowOn(server, docName);
     const recorded = recordFollow(origin(server), docName, () => new Promise(() => {}));
     const stopFollowing = followLocalBrainServer(before.session, before.pool, recorded.follow);
@@ -294,10 +294,10 @@ describe('a window following its local brain server', () => {
   test("a following window never opens a socket to another brain's server that took its old address, while a window that does not follow binds to it", async () => {
     let first = await createRestartableServer({ keepContentDir: true });
     cleanups.push(() => first.shutdown());
-    const docName = 'swapped-doc';
-    writeFileSync(join(first.contentDir, `${docName}.md`), SEED_MD, 'utf-8');
+    const docName = 'swapped-doc.md';
+    writeFileSync(join(first.contentDir, docName), SEED_MD, 'utf-8');
     const secondBefore = await createRestartableServer({ keepContentDir: true });
-    writeFileSync(join(secondBefore.contentDir, `${docName}.md`), 'SECOND-BRAIN-PAGE\n', 'utf-8');
+    writeFileSync(join(secondBefore.contentDir, docName), 'SECOND-BRAIN-PAGE\n', 'utf-8');
     await pollUntil(
       async () => (await fetchPrincipalId(secondBefore)).length > 0,
       5_000,

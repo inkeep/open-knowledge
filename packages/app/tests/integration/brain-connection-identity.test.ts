@@ -76,12 +76,12 @@ test.each(scenarios)(
       .object({ projectId: z.string() })
       .parse(await (await cliFetch(`http://127.0.0.1:${a.port}/api/config`)).json());
     const suffix = randomUUID();
-    const sharedName = `shared-${suffix}`;
-    const onlyAName = `only-a-${suffix}`;
-    openingName = `opening-${suffix}`;
+    const sharedName = `shared-${suffix}.md`;
+    const onlyAName = `only-a-${suffix}.md`;
+    openingName = `opening-${suffix}.md`;
     for (const name of [sharedName, onlyAName, openingName])
-      writeFileSync(join(a.contentDir, `${name}.md`), `# Brain A ${name}\n`);
-    writeFileSync(join(bBefore.contentDir, `${sharedName}.md`), '# Brain B\n');
+      writeFileSync(join(a.contentDir, name), `# Brain A ${name}\n`);
+    writeFileSync(join(bBefore.contentDir, sharedName), '# Brain B\n');
     await bBefore.shutdown();
     if (identity === 'same')
       copyFileSync(
@@ -127,7 +127,7 @@ test.each(scenarios)(
       source.insert(source.length, `\n${marker}\n`);
     };
     const read = (server: RestartableServer, name: string) =>
-      readFileSync(join(server.contentDir, `${name}.md`), 'utf8');
+      readFileSync(join(server.contentDir, name), 'utf8');
     const positive = `saved-on-a-${suffix}`;
     type(shared, positive);
     type(onlyA, positive);
@@ -238,15 +238,15 @@ test.each(scenarios)(
       onlyARefusals,
       openingRefusals,
       typedIntoB: read(b, sharedName).includes(before) || read(b, sharedName).includes(after),
-      onlyACreatedInB: existsSync(join(b.contentDir, `${onlyAName}.md`)),
-      openingCreatedInB: existsSync(join(b.contentDir, `${openingName}.md`)),
+      onlyACreatedInB: existsSync(join(b.contentDir, onlyAName)),
+      openingCreatedInB: existsSync(join(b.contentDir, openingName)),
       ownWriteVisibleInB: read(b, sharedName).includes(barrier),
     });
     expect(read(b, sharedName)).not.toContain(positive);
     expect(read(b, sharedName)).not.toContain(before);
     expect(read(b, sharedName)).not.toContain(after);
-    expect(existsSync(join(b.contentDir, `${onlyAName}.md`))).toBe(false);
-    expect(existsSync(join(b.contentDir, `${openingName}.md`))).toBe(false);
+    expect(existsSync(join(b.contentDir, onlyAName))).toBe(false);
+    expect(existsSync(join(b.contentDir, openingName))).toBe(false);
     expect(shared.provider.document.getText('source').toString()).not.toContain('Brain B');
     if (held) {
       expect(new Set([...sharedRefusals, ...onlyARefusals, ...openingRefusals])).toEqual(
@@ -313,7 +313,7 @@ test.each(scenarios)(
       );
       expect(read(b, sharedName)).not.toContain(before);
       expect(read(b, sharedName)).not.toContain(after);
-      expect(existsSync(join(b.contentDir, `${onlyAName}.md`))).toBe(false);
+      expect(existsSync(join(b.contentDir, onlyAName))).toBe(false);
     }
   },
   120000,

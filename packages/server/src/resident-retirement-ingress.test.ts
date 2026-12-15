@@ -1,4 +1,5 @@
 import { type Connection, Document, Hocuspocus } from '@hocuspocus/server';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { closeRemovedResidents } from './brain-lifecycle.ts';
 import {
@@ -66,7 +67,7 @@ function lifetimes() {
 }
 
 function retiredRemoval(lifetime: DocLifetime) {
-  return [{ id: lifetime.docId, name: 'page', epoch: lifetime.epoch }];
+  return [{ id: lifetime.docId, path: storedDocumentPath('page.md'), epoch: lifetime.epoch }];
 }
 
 test('an initial lifecycle fault on a page that stays loaded keeps the exact retirement held in the same owner as a recognized pending retirement, the next pass reports it, and the successor survives', async () => {
@@ -77,16 +78,16 @@ test('an initial lifecycle fault on a page that stays loaded keeps the exact ret
     sessions: failing,
     now: () => time,
   });
-  const page = resident('page', 'A bytes');
+  const page = resident('page.md', 'A bytes');
   const held = stuck(page);
-  documents.set('page', page);
+  documents.set('page.md', page);
   bindings.set(page, { kind: 'current', lifetime: PAGE_LIFETIME });
 
   const failure = await closeRemovedResidents(
     hocuspocus,
     failing,
     { lifetimes: lifetimes(), retirement: owner },
-    ['page'],
+    [storedDocumentPath('page.md')],
     'deleted-upstream',
     retiredRemoval(PAGE_LIFETIME),
   ).catch((error: unknown) => error);
@@ -97,7 +98,7 @@ test('an initial lifecycle fault on a page that stays loaded keeps the exact ret
   expect(failure.faults).toEqual([]);
   expect(failure.blocked).toEqual([
     expect.objectContaining({
-      name: 'page',
+      name: 'page.md',
       docId: 'doc-page',
       epoch: 'epoch-page',
       removal: 'deleted-upstream',
@@ -108,13 +109,13 @@ test('an initial lifecycle fault on a page that stays loaded keeps the exact ret
   ]);
   expect(failing.closeForDocument).toHaveBeenCalledTimes(1);
   expect(held.close).toHaveBeenCalledTimes(1);
-  expect(documents.has('page')).toBe(false);
+  expect(documents.has('page.md')).toBe(false);
   expect(page.getConnectionsCount()).toBe(1);
   expect(owner.report()).toEqual({ retired: [], blocked: failure.blocked });
 
-  const successor = resident('page', 'B bytes');
-  documents.delete('page');
-  documents.set('page', successor);
+  const successor = resident('page.md', 'B bytes');
+  documents.delete('page.md');
+  documents.set('page.md', successor);
   bindings.set(successor, { kind: 'current', lifetime: OTHER_LIFETIME });
 
   await expect(owner.drain()).resolves.toEqual({ retired: [], blocked: failure.blocked });
@@ -123,7 +124,7 @@ test('an initial lifecycle fault on a page that stays loaded keeps the exact ret
     retired: [],
     blocked: [
       expect.objectContaining({
-        name: 'page',
+        name: 'page.md',
         docId: 'doc-page',
         epoch: 'epoch-page',
         attempts: 2,
@@ -132,14 +133,14 @@ test('an initial lifecycle fault on a page that stays loaded keeps the exact ret
       }),
     ],
   });
-  expect(documents.get('page')).toBe(successor);
+  expect(documents.get('page.md')).toBe(successor);
   expect(successor.isDestroyed).toBe(false);
   expect(successor.getText('source').toString()).toBe('B bytes');
 
   page.removeConnection(held);
   page.destroy();
-  await expect(owner.drain()).resolves.toEqual({ retired: ['page'], blocked: [] });
-  expect(documents.get('page')).toBe(successor);
+  await expect(owner.drain()).resolves.toEqual({ retired: ['page.md'], blocked: [] });
+  expect(documents.get('page.md')).toBe(successor);
   expect(successor.isDestroyed).toBe(false);
   expect(successor.getText('source').toString()).toBe('B bytes');
   expect(owner.report()).toEqual({ retired: [], blocked: [] });

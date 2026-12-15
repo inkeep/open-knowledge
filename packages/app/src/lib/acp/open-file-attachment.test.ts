@@ -10,12 +10,12 @@ import {
 } from './open-file-attachment';
 
 const listing: PageListCacheSnapshot = {
-  pages: new Set(['notes/index', 'notes/guide', 'config/settings.json', 'Dockerfile']),
+  pages: new Set(['notes/index.md', 'notes/guide.mdx', 'config/settings.json', 'Dockerfile']),
   folderPaths: new Set(),
   pagesBySlug: new Map(),
   pageExtensions: new Map([
-    ['notes/index', '.md'],
-    ['notes/guide', '.mdx'],
+    ['notes/index.md', '.md'],
+    ['notes/guide.mdx', '.mdx'],
   ]),
   filePaths: new Set(['config/settings.json', 'Dockerfile']),
 };
@@ -31,7 +31,7 @@ function attach(target: ResolvedNavigationTarget | null) {
 
 describe('openFileAttachment', () => {
   test('an open page is attached by its brain path', () => {
-    expect(attach(doc('notes/index'))).toEqual({
+    expect(attach(doc('notes/index.md'))).toEqual({
       kind: 'project-file',
       path: 'notes/index.md',
       name: 'index',
@@ -40,7 +40,7 @@ describe('openFileAttachment', () => {
   });
 
   test('an open .mdx page keeps its .mdx extension', () => {
-    expect(attach(doc('notes/guide'))).toEqual({
+    expect(attach(doc('notes/guide.mdx'))).toEqual({
       kind: 'project-file',
       path: 'notes/guide.mdx',
       name: 'guide',
@@ -61,7 +61,7 @@ describe('openFileAttachment', () => {
   );
 
   test('a document the page list has not named yet attaches nothing', () => {
-    expect(openFileAttachment(doc('notes/guide'), undefined)).toBeNull();
+    expect(openFileAttachment(doc('notes/guide.mdx'), undefined)).toBeNull();
   });
 
   test('an open upload is attached by its path, extension kept', () => {

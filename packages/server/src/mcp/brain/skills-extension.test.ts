@@ -54,7 +54,7 @@ test('a skill file that cannot be read fails the listing and the get instead of 
     }),
   ]);
 
-  const faulty = memoryStore(files, [], { failingReads: ['.claude/skills/pdf/notes'] });
+  const faulty = memoryStore(files, [], { failingReads: ['.claude/skills/pdf/notes.md'] });
   const listed = await rpc(faulty, 'skills/list', {});
   expect(listed.result).toBeUndefined();
   expect(listed.error.code).toBe(-32603);

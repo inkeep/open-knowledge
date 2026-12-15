@@ -344,23 +344,15 @@ async function characterizeRows(
 ): Promise<LocalKindRow[]> {
   const { server, port, entries } = probe;
   const registry = server.localBrain.storage.docRegistry;
-  const docNameByPath = new Map<string, string>();
-  for (const name of registry.list()) {
-    const id = registry.idForName(name);
-    const path = id === undefined ? undefined : registry.pathForId(id);
-    if (path !== undefined) docNameByPath.set(path, name);
-  }
+  const registered = new Set<string>(registry.list());
   const tagged = new Map<string, string[]>();
   for (const tag of LOCAL_KIND_TAGS) {
     const { items } = await readJson(fetchTaggedDocuments(port, tag), TaggedDocumentsSchema);
-    for (const { path } of items) {
-      const docName = docNameByPath.get(path) ?? path;
-      tagged.set(docName, [...(tagged.get(docName) ?? []), tag]);
-    }
+    for (const { path } of items) tagged.set(path, [...(tagged.get(path) ?? []), tag]);
   }
   const rows: LocalKindRow[] = [];
   for (const path of [...fixture.keys()].sort()) {
-    const docName = docNameByPath.get(path) ?? null;
+    const docName = registered.has(path) ? path : null;
     const listedDocument = entries.find(
       (entry) => entry.kind === 'document' && entry.docName === docName,
     );
@@ -395,7 +387,7 @@ async function characterizeRows(
           (asset) => `file:${asset.kind === 'resolved' ? (asset.path ?? '') : asset.target}`,
         ),
       ].sort(),
-      linksIn: back.items.map((link) => docNameByPath.get(link.path) ?? link.path).sort(),
+      linksIn: back.items.map((link) => link.path).sort(),
       tags: tagged.get(docName) ?? [],
     });
   }

@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test } from 'vitest';
 import { fileActions, makeFolderHostSandbox } from './folder-host-rig.test-helper.ts';
 import type { LocalFolderHost } from './local-folder.ts';
@@ -16,7 +17,7 @@ function placed(host: LocalFolderHost) {
       .folderGraph()
       .map((folder) => folder.path)
       .sort(),
-    page: registry.idForName('sub/deeper/page') !== undefined,
+    page: registry.idForPath(storedDocumentPath('sub/deeper/page.md')) !== undefined,
   };
 }
 

@@ -347,8 +347,8 @@ describe('whole-binding settling and bulk review', () => {
     const probePrefix = `watch-probe-${crypto.randomUUID()}`;
     expect(probePrefix.startsWith(prefix)).toBe(false);
     for (let attempt = 0; attempt < 50; attempt++) {
-      const probeName = `${probePrefix}-${attempt}`;
-      const relPath = `${probeName}.md`;
+      const probeName = `${probePrefix}-${attempt}.md`;
+      const relPath = probeName;
       const generation = coordinator.settlingDetail().generation;
       writeFileSync(join(rig.folder, relPath), '# Watcher readiness\n');
       const observed = await generationAdvancesWithin(coordinator, generation);
@@ -391,7 +391,7 @@ describe('whole-binding settling and bulk review', () => {
   }
 
   function cloudFileText(docName: string): string | null {
-    const abs = join(server.contentDir, `${docName}.md`);
+    const abs = join(server.contentDir, docName);
     return existsSync(abs) ? readFileSync(abs, 'utf-8') : null;
   }
 
@@ -406,7 +406,7 @@ describe('whole-binding settling and bulk review', () => {
   }
 
   async function expectProbeUnpublished(probeName: string): Promise<void> {
-    expect(fileText(`${probeName}.md`)).toBeNull();
+    expect(fileText(probeName)).toBeNull();
     expect(await serverText(probeName)).toBeNull();
     expect(created(probeName)).toEqual([]);
     expect(await cloudDocs(probeName)).toEqual([]);
@@ -431,7 +431,7 @@ describe('whole-binding settling and bulk review', () => {
   }
 
   async function seedServerDocs(names: readonly string[], bodyOf: (name: string) => string) {
-    for (const name of names) writeFileSync(join(server.contentDir, `${name}.md`), bodyOf(name));
+    for (const name of names) writeFileSync(join(server.contentDir, name), bodyOf(name));
     for (const name of names) await awaitFileWatcherIndexed(server, name);
   }
 
@@ -455,14 +455,14 @@ describe('whole-binding settling and bulk review', () => {
   ): Promise<{ coordinator: SyncCoordinator; names: string[]; bodyOf: (name: string) => string }> {
     const names = Array.from(
       { length: count },
-      (_, index) => `${prefix}-${String(index).padStart(2, '0')}`,
+      (_, index) => `${prefix}-${String(index).padStart(2, '0')}.md`,
     );
     const bodyOf = (name: string) => `# ${name}\n\nseeded body\n`;
     await seedServerDocs(names, bodyOf);
     const coordinator = await startSettled(prefix, time);
     await coordinator.reconcileServerIndex();
-    await pollUntil(() => names.every((name) => fileText(`${name}.md`) === bodyOf(name)), 30_000);
-    if (bind) for (const name of names) await coordinator.bindExisting(name, `${name}.md`);
+    await pollUntil(() => names.every((name) => fileText(name) === bodyOf(name)), 30_000);
+    if (bind) for (const name of names) await coordinator.bindExisting(name, name);
     await settle(coordinator, time);
     expect(coordinator.safetyStatus()).toMatchObject({ phase: 'ready', holds: [] });
     return { coordinator, names, bodyOf };
@@ -480,12 +480,12 @@ describe('whole-binding settling and bulk review', () => {
     time.advance(999);
     await coordinator.reconcileServerIndex();
     expect(created(prefix)).toEqual([]);
-    expect(await serverText(`${prefix}-note`)).toBeNull();
+    expect(await serverText(`${prefix}-note.md`)).toBeNull();
 
     time.advance(1);
-    await pollUntil(async () => (await serverText(`${prefix}-note`)) === body, 15_000);
+    await pollUntil(async () => (await serverText(`${prefix}-note.md`)) === body, 15_000);
     await coordinator.settled;
-    expect(created(prefix)).toEqual([`${prefix}-note`]);
+    expect(created(prefix)).toEqual([`${prefix}-note.md`]);
     expect(coordinator.safetyStatus()).toMatchObject({ phase: 'ready', holds: [] });
     await expectProbeUnpublished(probeName);
   }, 60_000);
@@ -496,10 +496,10 @@ describe('whole-binding settling and bulk review', () => {
     const { coordinator, probeName } = await startLiveSettled(prefix, time);
     const names = Array.from(
       { length: 12 },
-      (_, index) => `${prefix}-${String(index).padStart(2, '0')}`,
+      (_, index) => `${prefix}-${String(index).padStart(2, '0')}.md`,
     );
     for (const [index, name] of names.entries()) {
-      writeFileSync(join(rig.folder, `${name}.md`), `# ${name}\n`);
+      writeFileSync(join(rig.folder, name), `# ${name}\n`);
       await intakeIdle(coordinator, index + 1);
       time.advance(150);
       expect(created(prefix)).toEqual([]);
@@ -525,9 +525,9 @@ describe('whole-binding settling and bulk review', () => {
     const time = manualTime();
     const names = Array.from(
       { length: 12 },
-      (_, index) => `${prefix}-${String(index).padStart(2, '0')}`,
+      (_, index) => `${prefix}-${String(index).padStart(2, '0')}.md`,
     );
-    for (const name of names) writeFileSync(join(rig.folder, `${name}.md`), `# ${name}\n`);
+    for (const name of names) writeFileSync(join(rig.folder, name), `# ${name}\n`);
     const coordinator = await startSettled(prefix, time);
 
     expect(holdKinds(coordinator)).toEqual([]);
@@ -559,7 +559,7 @@ describe('whole-binding settling and bulk review', () => {
       custody.close();
     }
     const deleted = names.slice(0, 50);
-    for (const name of deleted) rmSync(join(rig.folder, `${name}.md`));
+    for (const name of deleted) rmSync(join(rig.folder, name));
 
     const time2 = manualTime();
     const second = await startSettled(prefix, time2);
@@ -640,7 +640,7 @@ describe('whole-binding settling and bulk review', () => {
         12,
         (all, body) => {
           if (contents === 'identical')
-            for (const name of all) writeFileSync(join(rig.folder, `${name}.md`), body(name));
+            for (const name of all) writeFileSync(join(rig.folder, name), body(name));
         },
       );
 
@@ -648,7 +648,7 @@ describe('whole-binding settling and bulk review', () => {
         time,
         () =>
           !coordinator.safety.replacementRestorePending &&
-          names.every((name) => fileText(`${name}.md`) === bodyOf(name)),
+          names.every((name) => fileText(name) === bodyOf(name)),
       );
       await coordinator.releaseSettled;
       expect(coordinator.safetyStatus()).toMatchObject({ phase: 'ready', holds: [] });
@@ -668,7 +668,7 @@ describe('whole-binding settling and bulk review', () => {
       (all, body) => {
         for (const [index, name] of all.entries()) {
           if (index === all.length - 1) continue;
-          writeFileSync(join(rig.folder, `${name}.md`), `${body(name)}edited in the replacement\n`);
+          writeFileSync(join(rig.folder, name), `${body(name)}edited in the replacement\n`);
         }
       },
     );
@@ -687,7 +687,7 @@ describe('whole-binding settling and bulk review', () => {
 
   test('a file rewritten continuously holds every other document and attachment upload until it stops, without a maximum wait; excluded activity and another binding do not extend it', async () => {
     const prefix = `busy-${crypto.randomUUID().slice(0, 8)}`;
-    const otherDocName = `${prefix}-other-busy`;
+    const otherDocName = `${prefix}-other-busy.md`;
     const time = manualTime();
     const coordinator = await startSettled(prefix, time);
     const otherTime = manualTime();
@@ -719,8 +719,8 @@ describe('whole-binding settling and bulk review', () => {
       otherTime.advance(300);
     }
     await coordinator.reconcileServerIndex();
-    expect(await serverText(`${prefix}-waiting`)).toBeNull();
-    expect(await serverText(`${prefix}-busy`)).toBeNull();
+    expect(await serverText(`${prefix}-waiting.md`)).toBeNull();
+    expect(await serverText(`${prefix}-busy.md`)).toBeNull();
     expect(rig.requests.filter((request) => request.includes('/uploads'))).toEqual([]);
     expect(rig.events.filter((event) => event.kind === 'upload-status')).toEqual([
       {
@@ -738,9 +738,9 @@ describe('whole-binding settling and bulk review', () => {
       writeFileSync(join(otherFolder, `${prefix}-other-busy.md`), `# Other\n\nlater ${round}\n`);
       time.advance(200);
     }
-    await pollUntil(async () => (await serverText(`${prefix}-waiting`)) === waiting, 15_000);
+    await pollUntil(async () => (await serverText(`${prefix}-waiting.md`)) === waiting, 15_000);
     await pollUntil(
-      async () => (await serverText(`${prefix}-busy`)) === '# Busy\n\nrevision 19\n',
+      async () => (await serverText(`${prefix}-busy.md`)) === '# Busy\n\nrevision 19\n',
       15_000,
     );
     await pollUntil(async () => {
@@ -749,7 +749,7 @@ describe('whole-binding settling and bulk review', () => {
     }, 15_000);
     expect(await serverText(otherDocName)).toBeNull();
     await waitForOtherIntake(
-      { written: [{ path: `${otherDocName}.md`, content: '# Other\n\nlater 4\n' }], removed: [] },
+      { written: [{ path: otherDocName, content: '# Other\n\nlater 4\n' }], removed: [] },
       'watcher intake for the final write in the other binding',
     );
     otherTime.advance(1_000);
@@ -799,7 +799,7 @@ describe('whole-binding settling and bulk review', () => {
       batch.push({ kind: 'add', relPath, absPath, content });
     }
     observedUnlinks.clear();
-    for (const name of synced) rmSync(join(rig.folder, `${name}.md`));
+    for (const name of synced) rmSync(join(rig.folder, name));
     const intake = coordinator.handleBatch(batch);
     await pollUntil(() => coordinator.settlingDetail().rescanRequired, 60_000);
     expect(coordinator.settlingDetail().pendingRelevance).toBeGreaterThan(0);
@@ -820,7 +820,7 @@ describe('whole-binding settling and bulk review', () => {
     await pollUntil(
       () =>
         coordinator.settlingDetail().pendingRelevance === 0 &&
-        synced.every((name) => observedUnlinks.has(`${name}.md`)),
+        synced.every((name) => observedUnlinks.has(name)),
       15_000,
       undefined,
       'watcher intake for the deletes in the overflow case',
@@ -883,7 +883,7 @@ describe('whole-binding settling and bulk review', () => {
 
     later.advance(1);
     await second.initialScanSettled;
-    const names = Array.from({ length: 12 }, (_, index) => `${prefix}-${index}`).sort();
+    const names = Array.from({ length: 12 }, (_, index) => `${prefix}-${index}.md`).sort();
     await pollUntil(async () => (await cloudDocs(prefix)).length === names.length, 30_000);
     await second.settled;
     expect(await cloudDocs(prefix)).toEqual(names);
@@ -902,7 +902,7 @@ describe('whole-binding settling and bulk review', () => {
     const deleted = names.slice(0, 50);
     const batches = vi.spyOn(first, 'handleBatch');
     onTestFinished(() => batches.mockRestore());
-    for (const name of deleted) rmSync(join(rig.folder, `${name}.md`));
+    for (const name of deleted) rmSync(join(rig.folder, name));
     await pollUntil(
       () => {
         const unlinks = new Set(
@@ -913,7 +913,7 @@ describe('whole-binding settling and bulk review', () => {
         );
         return (
           first.settlingDetail().pendingRelevance === 0 &&
-          deleted.every((name) => unlinks.has(`${name}.md`))
+          deleted.every((name) => unlinks.has(name))
         );
       },
       15_000,
@@ -970,9 +970,7 @@ describe('whole-binding settling and bulk review', () => {
     if (assembled.kind !== 'complete') throw new Error(`pages were ${assembled.kind}`);
     expect(assembled.snapshot.revision).toBe(held.review.revision);
     expect(new Set(pages.map((page) => page.revision))).toEqual(new Set([held.review.revision]));
-    expect(assembled.snapshot.operations.map((op) => op.sourcePath).sort()).toEqual(
-      deleted.map((name) => `${name}.md`),
-    );
+    expect(assembled.snapshot.operations.map((op) => op.sourcePath).sort()).toEqual(deleted);
 
     const afterRestart = await advanceThrough(
       second,
@@ -985,7 +983,7 @@ describe('whole-binding settling and bulk review', () => {
 
     const [restored] = deleted;
     if (restored === undefined) throw new Error('no deleted document');
-    writeFileSync(join(rig.folder, `${restored}.md`), bodyOf(restored));
+    writeFileSync(join(rig.folder, restored), bodyOf(restored));
     await intakeIdle(second, 1);
     time2.advance(1_000);
     const stale = await second.reviewApprove({
@@ -1014,8 +1012,7 @@ describe('whole-binding settling and bulk review', () => {
       }),
     ).toMatchObject({ ok: false, reason: 'not-zero-change' });
 
-    for (const name of deleted.slice(1))
-      writeFileSync(join(rig.folder, `${name}.md`), bodyOf(name));
+    for (const name of deleted.slice(1)) writeFileSync(join(rig.folder, name), bodyOf(name));
     await intakeIdle(second, deleted.length - 1);
     time2.advance(1_000);
     expect(second.safety.raise('branch-mismatch', { repository: '.' })).toBe(true);
@@ -1054,14 +1051,15 @@ describe('whole-binding settling and bulk review', () => {
     const waitForIntake = observeWatcherIntake(coordinator);
     mkdirSync(join(rig.folder, `${prefix}-new`));
     for (const relPath of added) save(relPath, `# ${relPath}\n\nnew locally\n`);
-    writeFileSync(join(rig.folder, `${edited}.md`), `# ${edited}\n\nlocal edit\n`);
-    writeFileSync(join(rig.folder, `${editedToo}.md`), `# ${editedToo}\n\nanother edit\n`);
-    renameSync(join(rig.folder, `${moved}.md`), join(rig.folder, `${moved}-renamed.md`));
-    for (const name of deleted) rmSync(join(rig.folder, `${name}.md`));
+    writeFileSync(join(rig.folder, edited), `# ${edited}\n\nlocal edit\n`);
+    writeFileSync(join(rig.folder, editedToo), `# ${editedToo}\n\nanother edit\n`);
+    const renamed = `${prefix}-renamed.md`;
+    renameSync(join(rig.folder, moved), join(rig.folder, renamed));
+    for (const name of deleted) rmSync(join(rig.folder, name));
     await waitForIntake(
       {
-        written: [...added, `${edited}.md`, `${editedToo}.md`, `${moved}-renamed.md`],
-        removed: [...deleted, moved].map((name) => `${name}.md`),
+        written: [...added, edited, editedToo, renamed],
+        removed: [...deleted, moved],
         addedDirectories: [`${prefix}-new`],
       },
       'watcher intake for the bulk review changes',
@@ -1082,11 +1080,11 @@ describe('whole-binding settling and bulk review', () => {
     const rejected = await rejectOnceSettled(coordinator, time);
     expect(rejected).toMatchObject({ ok: true, review: null });
     expect(holdKinds(coordinator)).toEqual([]);
-    for (const relPath of [...added, `${edited}.md`, `${editedToo}.md`, `${moved}-renamed.md`])
+    for (const relPath of [...added, edited, editedToo, renamed])
       expect(fileText(relPath)).toBeNull();
     expect(existsSync(join(rig.folder, `${prefix}-new`))).toBe(false);
 
-    await advanceUntil(time, () => names.every((name) => fileText(`${name}.md`) === bodyOf(name)));
+    await advanceUntil(time, () => names.every((name) => fileText(name) === bodyOf(name)));
     await waitForIntake(
       { written: [], removed: [], removedDirectories: [`${prefix}-new`] },
       'watcher intake for the directory removed by the reject',
@@ -1107,7 +1105,7 @@ describe('whole-binding settling and bulk review', () => {
           )
         : [];
     const inTrash = trashed(join(rig.stateDir, 'trash'));
-    for (const relPath of [...added, `${edited}.md`, `${editedToo}.md`, `${moved}-renamed.md`])
+    for (const relPath of [...added, edited, editedToo, renamed])
       expect(inTrash.some((entry) => entry.endsWith(relPath))).toBe(true);
   }, 180_000);
 
@@ -1117,8 +1115,8 @@ describe('whole-binding settling and bulk review', () => {
     const { coordinator, names, bodyOf } = await syncedDocsQuiet(prefix, 50, time);
     const [first, second, ...rest] = names;
     if (first === undefined || second === undefined) throw new Error('too few documents');
-    const edited = [`${first}.md`, `${second}.md`];
-    const deleted = rest.slice(0, 48).map((name) => `${name}.md`);
+    const edited = [first, second];
+    const deleted = rest.slice(0, 48);
     const waitForIntake = observeWatcherIntake(coordinator);
     for (const relPath of edited)
       writeFileSync(join(rig.folder, relPath), `# ${relPath}\n\nlocal edit\n`);
@@ -1206,7 +1204,7 @@ describe('whole-binding settling and bulk review', () => {
 
     const finished = await rejectOnceSettled(coordinator, time);
     expect(finished).toMatchObject({ ok: true, review: null });
-    await advanceUntil(time, () => names.every((name) => fileText(`${name}.md`) === bodyOf(name)));
+    await advanceUntil(time, () => names.every((name) => fileText(name) === bodyOf(name)));
     expect(await cloudDocs(prefix)).toEqual(names);
     for (const name of names) expect(cloudFileText(name)).toBe(bodyOf(name));
     expect(rig.requests.filter((request) => request.includes('delete-path'))).toEqual([]);
@@ -1217,13 +1215,13 @@ describe('whole-binding settling and bulk review', () => {
     const { coordinator, names, bodyOf } = await syncedDocsQuiet(prefix, 50, time);
     const [name, ...rest] = names;
     if (name === undefined) throw new Error('too few documents');
-    const edited = `${name}.md`;
+    const edited = name;
     const edit = `# ${edited}\n\nlocal edit\n`;
     const waitForIntake = observeWatcherIntake(coordinator);
     writeFileSync(join(rig.folder, edited), edit);
-    for (const other of rest) rmSync(join(rig.folder, `${other}.md`));
+    for (const other of rest) rmSync(join(rig.folder, other));
     await waitForIntake(
-      { written: [edited], removed: rest.map((name) => `${name}.md`) },
+      { written: [edited], removed: rest },
       'watcher intake before the reject that fails after moving an edit',
     );
     time.advance(1_000);
@@ -1312,7 +1310,7 @@ describe('whole-binding settling and bulk review', () => {
     await advanceThrough(coordinator, time, coordinator.settled);
     const finished = await rejectOnceSettled(coordinator, time);
     expect(finished).toMatchObject({ ok: true, review: null });
-    await advanceUntil(time, () => names.every((name) => fileText(`${name}.md`) === bodyOf(name)));
+    await advanceUntil(time, () => names.every((name) => fileText(name) === bodyOf(name)));
     expect(rig.requests.filter((request) => request.includes('delete-path'))).toEqual([]);
   }, 180_000);
 
@@ -1371,8 +1369,8 @@ describe('whole-binding settling and bulk review', () => {
   test('documents under a folder ignored while sync was stopped are never planned as cloud deletes, while a deleted document still in scope is', async () => {
     const prefix = `ignored-${crypto.randomUUID().slice(0, 8)}`;
     const dir = `${prefix}-dir`;
-    const inside = ['a', 'b', 'c'].map((name) => `${dir}/${name}`);
-    const outside = [`${prefix}-kept`, `${prefix}-gone`];
+    const inside = ['a', 'b', 'c'].map((name) => `${dir}/${name}.md`);
+    const outside = [`${prefix}-kept.md`, `${prefix}-gone.md`];
     const bodyOf = (name: string) => `# ${name}\n\nseeded body\n`;
     mkdirSync(join(server.contentDir, dir), { recursive: true });
     await seedServerDocs([...inside, ...outside], bodyOf);
@@ -1381,21 +1379,21 @@ describe('whole-binding settling and bulk review', () => {
     await pollUntil(async () => {
       time.advance(1_000);
       await first.reconcileServerIndex();
-      return [...inside, ...outside].every((name) => fileText(`${name}.md`) === bodyOf(name));
+      return [...inside, ...outside].every((name) => fileText(name) === bodyOf(name));
     }, 30_000);
     await rawQuiet(first);
     await settle(first, time);
     await stopCoordinator(first);
 
     writeFileSync(join(rig.folder, '.gitignore'), `${dir}/\n`);
-    for (const name of inside) rmSync(join(rig.folder, `${name}.md`));
+    for (const name of inside) rmSync(join(rig.folder, name));
     rmSync(join(rig.folder, `${prefix}-gone.md`));
     const time2 = manualTime();
     const second = await startSettled(prefix, time2);
-    await pollUntil(async () => !(await cloudDocs(prefix)).includes(`${prefix}-gone`), 20_000);
+    await pollUntil(async () => !(await cloudDocs(prefix)).includes(`${prefix}-gone.md`), 20_000);
 
     expect(holdKinds(second)).toEqual([]);
-    expect(await cloudDocs(prefix)).toEqual([...inside, `${prefix}-kept`].sort());
+    expect(await cloudDocs(prefix)).toEqual([...inside, `${prefix}-kept.md`].sort());
     expect(rig.requests.filter((request) => request.includes('delete-path'))).toHaveLength(1);
   }, 120_000);
 });

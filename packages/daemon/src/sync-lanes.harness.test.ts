@@ -176,7 +176,7 @@ describe('lane routing keeps asset files out of the document lane', () => {
     const noteBody = '# Beside the photo\n\nsynced as a document\n';
     writeFileSync(join(folder, `${prefix}-note.md`), noteBody, 'utf-8');
 
-    await pollUntil(() => serverText(`${prefix}-note`) === noteBody, 20_000);
+    await pollUntil(() => serverText(`${prefix}-note.md`) === noteBody, 20_000);
     const listingsAtSync = listings();
     await pollUntil(() => listings() >= listingsAtSync + 6, 20_000);
 
@@ -230,7 +230,7 @@ describe('lane routing keeps asset files out of the document lane', () => {
       claimant.close();
     }
 
-    expect(await coordinator.retryDoc(`${prefix}-claimed`)).toEqual({ ok: true });
+    expect(await coordinator.retryDoc(claimed)).toEqual({ ok: true });
     expect(coordinator.stuckDocs()).toEqual([]);
     expect(coordinator.history().map((row) => `${row.relPath}:${row.outcome}`)).toEqual([
       `${claimed}:local`,
@@ -264,7 +264,7 @@ describe('lane routing keeps asset files out of the document lane', () => {
           nextRetryAtMs,
         });
       for (const relPath of [retried, repaired, license, vanished]) stuckAt(relPath, relPath, 0);
-      stuckAt(`${prefix}-gone`, gone, 1);
+      stuckAt(gone, gone, 1);
       stuckAt(`asset:${held}`, held, 0);
     } finally {
       custody.close();

@@ -1,12 +1,12 @@
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { LinkGraphNode, LinkGraphSuccess } from '@inkeep/openknowledge-core/schemas/api';
+import { resolveName } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { t } from '@lingui/core/macro';
 import type { DocumentIndex } from '@/editor/document-index';
 import {
-  filePathToDocName,
   hashFromDocPath,
   hashFromFolderPath,
-  hashFromListedDoc,
+  hashIfListed,
   pathOfPageToCreate,
 } from '@/lib/doc-hash';
 
@@ -69,7 +69,7 @@ function graphNodeOf(node: LinkGraphNode): GraphNode | null {
         linkKind: 'document',
         id: node.key,
         label: node.title,
-        docName: filePathToDocName(node.path),
+        docName: node.path,
         path: storedDocumentPath(node.path),
         anchor: node.anchor,
         cluster: node.cluster,
@@ -113,7 +113,10 @@ export function serverDisplayIntent<
   if (!listing.listed) return resolve();
   if (node.linkKind === 'folder')
     return { displayState: 'folder', hashDocName: node.docName, hash: null };
-  if (node.linkKind === 'missing_document' && !listing.pages.has(node.docName))
+  if (
+    node.linkKind === 'missing_document' &&
+    resolveName(listing.pages, node.docName) === undefined
+  )
     return { displayState: 'missing', hashDocName: node.docName, hash: null };
   return { ...resolve(), displayState: 'doc' };
 }
@@ -378,7 +381,7 @@ function graphDocHash(
   const { linkKind, docName, path, anchor } = target;
   if (linkKind === 'folder') return hashFromFolderPath(docName, anchor);
   if (path !== undefined) return hashFromDocPath(path, anchor);
-  const listed = hashFromListedDoc(documentIndex, docName, anchor);
+  const listed = hashIfListed(documentIndex, docName, anchor);
   if (listed !== null || linkKind !== 'missing_document') return listed;
   const pageToCreate = pathOfPageToCreate(docName);
   return pageToCreate === null ? null : hashFromDocPath(pageToCreate, anchor);

@@ -78,7 +78,7 @@ async function openCreateWindow(
   } = {},
 ): Promise<CreateServer> {
   const listed: ListedItem[] = [
-    { kind: 'document', docName: 'source' },
+    { kind: 'document', docName: 'source.md' },
     { kind: 'folder', path: 'notes' },
     ...alsoListed,
   ];
@@ -110,7 +110,7 @@ async function openCreateWindow(
     { revisionOf: () => JSON.stringify(listed) },
   );
   await openPaneWindow({
-    documents: ['source'],
+    documents: ['source.md'],
     trashRetentionDays,
     viewport,
     answerRequest: (url, init) => {
@@ -131,7 +131,7 @@ async function openCreateWindow(
         listed.some((item) =>
           item.kind === 'folder'
             ? kind === 'folder' && item.path === path
-            : kind === 'document' && `${item.docName}.md` === path,
+            : kind === 'document' && item.docName === path,
         ),
       );
       if (lookup !== undefined) return lookup;
@@ -159,9 +159,8 @@ function folderCreated(path: string): Response {
 }
 
 const created: CreateAnswer = ({ path }, listed) => {
-  const docName = path.replace(/\.md$/, '');
-  listed.push({ kind: 'document', docName });
-  return Response.json({ docName, path });
+  listed.push({ kind: 'document', docName: path });
+  return Response.json({ docName: path, path });
 };
 
 function held(): { answer: CreateAnswer; release: (response: Response) => void } {
@@ -231,8 +230,8 @@ test('New file shows the row and its name field before any request, then sends o
 
   await expect.element(row('Ideas.md')).toBeVisible();
   await expect.poll(() => server.creates).toEqual(['notes/Ideas.md']);
-  server.listed.push({ kind: 'document', docName: 'notes/Ideas' });
-  pending.release(Response.json({ docName: 'notes/Ideas', path: 'notes/Ideas.md' }));
+  server.listed.push({ kind: 'document', docName: 'notes/Ideas.md' });
+  pending.release(Response.json({ docName: 'notes/Ideas.md', path: 'notes/Ideas.md' }));
 
   await expect.poll(() => decodeURIComponent(location.href)).toContain('notes/Ideas');
   await expect.element(row('Ideas.md')).toBeVisible();
@@ -301,7 +300,7 @@ test('when the create gets no answer the row stays, the sidebar reads the files 
 
 test('when the create gets no answer but the file did land, the row stays once the files are read again', async () => {
   const server = await openCreateWindow(({ path }, listed) => {
-    listed.push({ kind: 'document', docName: path.replace(/\.md$/, '') });
+    listed.push({ kind: 'document', docName: path });
     throw new TypeError('Failed to fetch');
   });
 
@@ -317,8 +316,8 @@ test('when the create gets no answer but the file did land, the row stays once t
 
 test('a server that names the new file differently moves the row to its name', async () => {
   const server = await openCreateWindow(({ path }) => {
-    const docName = `${path.replace(/\.md$/, '')} 2`;
-    return Response.json({ docName, path: `${docName}.md` });
+    const namedPath = path.replace(/\.md$/, ' 2.md');
+    return Response.json({ docName: namedPath, path: namedPath });
   });
 
   await newItemIn('notes', 'New file');
@@ -424,7 +423,7 @@ test('a new file named and created with Enter on its default name sends one crea
 
 test('a name already used in the folder keeps the name field open, says so and sends nothing', async () => {
   const server = await openCreateWindow(created, {
-    alsoListed: [{ kind: 'document', docName: 'notes/plan' }],
+    alsoListed: [{ kind: 'document', docName: 'notes/plan.md' }],
   });
 
   await newItemIn('notes', 'New file');
@@ -439,7 +438,7 @@ test('a name already used in the folder keeps the name field open, says so and s
 
 const TALL_NOTES_DOCUMENTS: readonly ListedItem[] = Array.from({ length: 40 }, (_, index) => ({
   kind: 'document' as const,
-  docName: `notes/a-${String(index).padStart(2, '0')}`,
+  docName: `notes/a-${String(index).padStart(2, '0')}.md`,
 }));
 
 const TALL_NOTES_WINDOW = {
@@ -511,7 +510,7 @@ test('a wheel over the Files tree while a file is being renamed scrolls its row 
 
 const TALL_ROOT_DOCUMENTS: readonly ListedItem[] = Array.from({ length: 40 }, (_, index) => ({
   kind: 'document' as const,
-  docName: `z-${String(index).padStart(2, '0')}`,
+  docName: `z-${String(index).padStart(2, '0')}.md`,
 }));
 
 test('Rename from the app menu on the open document, while the Files tree is scrolled away from its focused row and focus is outside the tree, shows the name field before any key', async () => {
@@ -546,7 +545,7 @@ test('Rename from the app menu on the open document, while the Files tree is scr
 test('Enter on a new file name already used, while its field is scrolled out of view, says so and brings the reopened field back into view', async () => {
   const server = await openCreateWindow(created, {
     ...TALL_NOTES_WINDOW,
-    alsoListed: [{ kind: 'document', docName: 'notes/plan' }, ...TALL_NOTES_DOCUMENTS],
+    alsoListed: [{ kind: 'document', docName: 'notes/plan.md' }, ...TALL_NOTES_DOCUMENTS],
   });
 
   await newItemIn('notes', 'New file');
@@ -672,7 +671,7 @@ test.for([
 
 test('clicking the folder while a new file in it has a name already used keeps the folder open and the name field reachable', async () => {
   const server = await openCreateWindow(created, {
-    alsoListed: [{ kind: 'document', docName: 'notes/plan' }],
+    alsoListed: [{ kind: 'document', docName: 'notes/plan.md' }],
   });
 
   await newItemIn('notes', 'New file');
@@ -688,7 +687,7 @@ test('clicking the folder while a new file in it has a name already used keeps t
 test('clicking the sticky folder header while a new file below it has a name already used keeps the folder open and the name field reachable', async () => {
   const server = await openCreateWindow(created, {
     ...TALL_NOTES_WINDOW,
-    alsoListed: [{ kind: 'document', docName: 'notes/plan' }, ...TALL_NOTES_DOCUMENTS],
+    alsoListed: [{ kind: 'document', docName: 'notes/plan.md' }, ...TALL_NOTES_DOCUMENTS],
   });
 
   await newItemIn('notes', 'New file');

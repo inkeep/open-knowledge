@@ -23,8 +23,8 @@ afterAll(async () => {
 
 describe('.mdx extension end-to-end', () => {
   test('watcher picks up a .mdx file and CRDT mirrors its content', async () => {
-    const docName = `mdx-read-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.mdx`);
+    const docName = `mdx-read-${crypto.randomUUID()}.mdx`;
+    const filePath = join(server.contentDir, docName);
     writeFileSync(filePath, '# Hello from MDX\n\nInitial MDX content.\n', 'utf-8');
     await wait(500);
 
@@ -38,9 +38,10 @@ describe('.mdx extension end-to-end', () => {
   });
 
   test('collision: when both .md and .mdx exist, .mdx wins and agent write targets .mdx', async () => {
-    const docName = `mdx-collision-${crypto.randomUUID()}`;
-    const mdPath = join(server.contentDir, `${docName}.md`);
-    const mdxPath = join(server.contentDir, `${docName}.mdx`);
+    const stem = `mdx-collision-${crypto.randomUUID()}`;
+    const docName = `${stem}.mdx`;
+    const mdPath = join(server.contentDir, `${stem}.md`);
+    const mdxPath = join(server.contentDir, docName);
 
     writeFileSync(mdPath, '# MD content\n', 'utf-8');
     writeFileSync(mdxPath, '# MDX content\n', 'utf-8');
@@ -53,7 +54,6 @@ describe('.mdx extension end-to-end', () => {
 
       await agentWriteMd(server.port, '\n\nCollision append.\n', {
         docName,
-        extension: '.mdx',
         position: 'append',
       });
       await wait(800);
@@ -68,9 +68,10 @@ describe('.mdx extension end-to-end', () => {
   });
 
   test('agent write to a .mdx-backed docName writes back to the .mdx file', async () => {
-    const docName = `mdx-writeback-${crypto.randomUUID()}`;
-    const mdxPath = join(server.contentDir, `${docName}.mdx`);
-    const mdPath = join(server.contentDir, `${docName}.md`);
+    const stem = `mdx-writeback-${crypto.randomUUID()}`;
+    const docName = `${stem}.mdx`;
+    const mdxPath = join(server.contentDir, docName);
+    const mdPath = join(server.contentDir, `${stem}.md`);
     writeFileSync(mdxPath, '# Seed\n', 'utf-8');
     await wait(500);
 
@@ -80,7 +81,6 @@ describe('.mdx extension end-to-end', () => {
 
       await agentWriteMd(server.port, '\n\nAppended by agent.\n', {
         docName,
-        extension: '.mdx',
         position: 'append',
       });
 

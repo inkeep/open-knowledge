@@ -1,6 +1,6 @@
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { BrainApplication } from '../brain-application.ts';
-import { createDocExtensions } from '../doc-extensions.ts';
 import { boundFolderIdentityForTest } from '../folder-sync/bound-folder-identity.test-helper.ts';
 import { uploadedAsset } from '../mcp/brain/tools/uploaded-asset.test-helper.ts';
 import { operationError } from '../public-api/operations.ts';
@@ -12,11 +12,9 @@ import { createBrainDocument, createBrainFolder, createBrainPage } from './creat
 import { deleteBrainPath } from './delete.ts';
 import { type ImportedFileUpload, importBrainDocument } from './import.ts';
 
-const docExtensions = createDocExtensions();
-
 function page(application: Partial<BrainApplication>): PageWrite {
   return {
-    application: { docExtensions, signal: () => {}, ...application } as BrainApplication,
+    application: { signal: () => {}, ...application } as BrainApplication,
     attribution: { actor: 'person', session: 's', summary: undefined },
     writerKey: 'person',
     requestId: 'request-1',
@@ -39,12 +37,12 @@ function mapped(error: unknown) {
 
 describe('page write refusals', () => {
   test.each([
-    { path: 'notes/plan.md', docName: 'notes/plan', docExt: '.md' as const },
-    { path: 'notes/plan.mdx', docName: 'notes/plan', docExt: '.mdx' as const },
-    { path: 'scripts/run.sh', docName: 'scripts/run.sh', docExt: '' as const },
-  ])('an imported document returns the exact catalog extension for $path', async (expected) => {
+    { path: 'notes/plan.md', docName: 'notes/plan.md' },
+    { path: 'notes/plan.mdx', docName: 'notes/plan.mdx' },
+    { path: 'scripts/run.sh', docName: 'scripts/run.sh' },
+  ])('an imported document returns its exact catalog path for $path', async (expected) => {
     const id = parseDocId('created');
-    const created = vi.fn(async (name: string) => ({ ok: true as const, id, name }));
+    const created = vi.fn(async (path: DocumentPath) => ({ ok: true as const, id, path }));
     const result = await importBrainDocument(
       page({
         createDocumentWithContent: created,
@@ -153,9 +151,9 @@ describe('page write refusals', () => {
     const next = parseDocId('numbered');
     const result = await importBrainDocument(
       page({
-        createDocumentWithContent: async (name) =>
-          name === 'plan' ? { ok: false, reason: 'duplicate' } : { ok: true, name, id: next },
-        docRegistry: { idForName: () => current } as BrainApplication['docRegistry'],
+        createDocumentWithContent: async (path) =>
+          path === 'plan.md' ? { ok: false, reason: 'duplicate' } : { ok: true, path, id: next },
+        docRegistry: { idForPath: () => current } as BrainApplication['docRegistry'],
         documentReadService: {
           readDoc: async () => {
             current = parseDocId('replacement');
@@ -175,7 +173,7 @@ describe('page write refusals', () => {
     const result = await importBrainDocument(
       page({
         createDocumentWithContent: async () => ({ ok: false, reason: 'duplicate' }),
-        docRegistry: { idForName: () => current } as BrainApplication['docRegistry'],
+        docRegistry: { idForPath: () => current } as BrainApplication['docRegistry'],
         documentReadService: {
           readDoc: async () => ({ ok: true, content: 'Plan', docExt: '.md', lifecycle: null }),
         } as BrainApplication['documentReadService'],
@@ -194,10 +192,10 @@ describe('page write refusals', () => {
   test('an import numbers an exact link encountered at write time', async () => {
     const result = await importBrainDocument(
       page({
-        createDocumentWithContent: async (name) =>
-          name === 'alias'
+        createDocumentWithContent: async (path) =>
+          path === 'alias.md'
             ? { ok: false, reason: 'case-clash', clashesWith: 'alias.md' }
-            : { ok: true, id: parseDocId('numbered-alias'), name },
+            : { ok: true, id: parseDocId('numbered-alias'), path },
         docRegistry: {} as BrainApplication['docRegistry'],
       }),
       { path: 'alias.md', bytes: new TextEncoder().encode('# Notes') },
@@ -246,18 +244,13 @@ describe('page write refusals', () => {
     expect(mapped(document)).toMatchObject({ code: 'DOC_ALREADY_EXISTS' });
   });
 
-  test('a dotted markdown path creates the document named by its inner suffix', async () => {
+  test('a dotted markdown path creates the document under its full path', async () => {
     const createDocument = vi.fn(async () => ({ ok: true as const }));
     const created = await createBrainPage(page({ createDocument }), {
       path: 'notes/beta.md.md',
     });
-    expect(created).toEqual({ docName: 'notes/beta.md' });
-    expect(createDocument).toHaveBeenCalledWith(
-      'notes/beta.md',
-      '.md',
-      expect.anything(),
-      undefined,
-    );
+    expect(created).toEqual({ docName: 'notes/beta.md.md' });
+    expect(createDocument).toHaveBeenCalledWith('notes/beta.md.md', expect.anything(), undefined);
   });
 
   test('initial content on an unsupported backend is refused without creating an empty page', async () => {
@@ -298,10 +291,10 @@ describe('page write refusals', () => {
   });
 
   test('a strict create stores an empty bare text file under its exact name', async () => {
-    const createDocumentWithContent = vi.fn(async (name: string) => ({
+    const createDocumentWithContent = vi.fn(async (path: DocumentPath) => ({
       ok: true as const,
       id: parseDocId('new-file'),
-      name,
+      path,
     }));
     await createBrainDocument(page({ createDocumentWithContent }), {
       path: 'tools/Makefile',
@@ -309,7 +302,6 @@ describe('page write refusals', () => {
     });
     expect(createDocumentWithContent).toHaveBeenCalledWith(
       'tools/Makefile',
-      '',
       expect.anything(),
       '',
       undefined,
@@ -352,7 +344,6 @@ describe('page write refusals', () => {
 
     expect(createDocument).toHaveBeenCalledWith(
       'tools/new.py',
-      '',
       expect.objectContaining({ actor: 'person', session: 's' }),
       undefined,
     );
@@ -382,8 +373,7 @@ describe('page write refusals', () => {
       { path: 'notes/a', content: '# Initial\n' },
     );
     expect(createDocumentWithContent).toHaveBeenCalledWith(
-      'notes/a',
-      expect.anything(),
+      'notes/a.md',
       expect.anything(),
       '# Initial\n',
       authority,

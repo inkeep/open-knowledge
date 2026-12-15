@@ -73,10 +73,10 @@ function heldThenUnanswered(): { answer: Answer; release: () => void } {
 
 function renamedTo(from: string, to: string): Respond {
   return (listed, request) => {
-    const at = listed.findIndex((item) => item.id === request.id && item.path === `${from}.md`);
-    if (at < 0) throw new Error(`Expected a move of ${from}.md`);
-    listed[at] = fixtureFileItem('document', `${to}.md`, request.id);
-    return fileMovedAnswer(request, `${to}.md`);
+    const at = listed.findIndex((item) => item.id === request.id && item.path === from);
+    if (at < 0) throw new Error(`Expected a move of ${from}`);
+    listed[at] = fixtureFileItem('document', to, request.id);
+    return fileMovedAnswer(request, to);
   };
 }
 
@@ -110,7 +110,7 @@ async function openSideBySideWindow({
   const server: SideBySideServer = { duplicates: [], moves: [], creates: [] };
   const revision = () => JSON.stringify(listed.map((item) => item.path));
   await openPaneWindow({
-    documents: ['source', 'other'],
+    documents: ['source.md', 'other.md'],
     answerRequest: (url, init) => {
       const method = init?.method ?? 'GET';
       const namespace = parseNamespaceRequest(url.href, init);
@@ -213,7 +213,7 @@ test('while a rename waits for its answer, another page can be duplicated and it
   await expect
     .poll(() => server.duplicates)
     .toEqual([{ kind: 'document', id: fixtureId('document', 'other.md') }]);
-  pending.release(renamedTo('source', 'renamed'));
+  pending.release(renamedTo('source.md', 'renamed.md'));
   await expect.element(row('renamed.md')).toBeVisible();
   await expect.element(row('renamed.md')).not.toHaveAttribute('aria-busy');
 });
@@ -236,8 +236,8 @@ test('while a rename waits for its answer, another page can be renamed inline an
     id: fixtureId('document', 'other.md'),
     path: 'moved-aside.md',
   });
-  second.release(renamedTo('other', 'moved-aside'));
-  first.release(renamedTo('source', 'renamed'));
+  second.release(renamedTo('other.md', 'moved-aside.md'));
+  first.release(renamedTo('source.md', 'renamed.md'));
   await expect.element(row('moved-aside.md')).toBeVisible();
   await expect.element(row('renamed.md')).toBeVisible();
   await expect.element(row('moved-aside.md')).not.toHaveAttribute('aria-busy');
@@ -248,7 +248,7 @@ test('while a duplicate waits for its answer, a new file can be named in a folde
   const pending = held();
   const server = await openSideBySideWindow({
     duplicate: pending.answer,
-    create: () => Response.json({ docName: 'notes/plan', path: 'notes/plan.md' }),
+    create: () => Response.json({ docName: 'notes/plan.md', path: 'notes/plan.md' }),
   });
 
   await openRowMenu('source.md');
@@ -279,7 +279,7 @@ test('a row being renamed shows it is busy and offers no other change until its 
   await expect.element(menuItem('Duplicate')).toBeDisabled();
   await userEvent.keyboard('{Escape}');
 
-  pending.release(renamedTo('source', 'renamed'));
+  pending.release(renamedTo('source.md', 'renamed.md'));
 
   await expect.element(row('renamed.md')).not.toHaveAttribute('aria-busy');
   await openRowMenu('renamed.md');
@@ -319,7 +319,7 @@ test('renaming a page from its tab while it is being duplicated sends the rename
   const duplicating = held();
   const server = await openSideBySideWindow({
     duplicate: duplicating.answer,
-    move: (request, listed) => renamedTo('source', 'renamed')(listed, request),
+    move: (request, listed) => renamedTo('source.md', 'renamed.md')(listed, request),
   });
 
   await openRowMenu('source.md');
@@ -330,12 +330,14 @@ test('renaming a page from its tab while it is being duplicated sends the rename
   await renameSourceFromItsTab('renamed.md');
   await expect.element(row('source.md')).toHaveAttribute('aria-busy', 'true');
   expect(server.moves).toHaveLength(0);
+  expect(row('source copy.md').elements()).toHaveLength(0);
 
   duplicating.release((listed) => {
     listed.push(fixtureFileItem('document', 'source copy.md'));
     return fileDuplicatedAnswer('document', 'source copy.md');
   });
 
+  await expect.element(row('source copy.md')).toBeVisible();
   await expect.poll(() => server.moves).toHaveLength(1);
   await expect.element(row('renamed.md')).toBeVisible();
   await expect.element(row('source copy.md')).toBeVisible();
@@ -361,13 +363,13 @@ test('renaming the open page in the sidebar alone hands focus back to its editor
   await expect.element(page.getByText('A note in this brain.', { exact: true })).toBeVisible();
   await renameOpenSourceInline('renamed.md');
   await expect.poll(() => server.moves).toHaveLength(1);
-  open.release(renamedTo('source', 'renamed'));
+  open.release(renamedTo('source.md', 'renamed.md'));
   await expect.element(page.getByRole('button', { name: /^renamed(\.md)?$/ })).toBeVisible();
   await expect.poll(focusIsInAnEditor).toBe(true);
 });
 
 test.each([
-  ['the other rename is confirmed', renamedTo('other', 'moved-aside')],
+  ['the other rename is confirmed', renamedTo('other.md', 'moved-aside.md')],
   ['the other rename is refused', () => refused(NAME_TAKEN)],
 ] as const)(
   'renaming the open page while another page is being renamed still hands focus back to its editor when %s',
@@ -381,7 +383,7 @@ test.each([
     await expect.element(page.getByText('A note in this brain.', { exact: true })).toBeVisible();
 
     emitFileTreeMenuActionRename(
-      { kind: 'doc', target: 'other', docName: 'other' },
+      { kind: 'doc', target: 'other.md', docName: 'other.md' },
       'moved-aside.md',
     );
     await expect.poll(() => server.moves).toHaveLength(1);
@@ -393,7 +395,7 @@ test.each([
     await expect
       .element(row('other.md').or(row('moved-aside.md')))
       .not.toHaveAttribute('aria-busy');
-    open.release(renamedTo('source', 'renamed'));
+    open.release(renamedTo('source.md', 'renamed.md'));
 
     await expect.element(page.getByRole('button', { name: /^renamed(\.md)?$/ })).toBeVisible();
     await expect.poll(focusIsInAnEditor).toBe(true);
@@ -419,7 +421,7 @@ test('a delete asked for a page still being renamed says why it waits, can be ca
   await renameInline('other.md', 'moved-aside.md');
   await expect.poll(() => server.moves).toHaveLength(1);
 
-  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other', docName: 'other' });
+  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other.md', docName: 'other.md' });
   const { dialog, confirm } = deleteConfirmation();
   await expect.element(dialog.getByText(STILL_CHANGING, { exact: true })).toBeVisible();
   await expect.element(confirm).toBeDisabled();
@@ -428,7 +430,7 @@ test('a delete asked for a page still being renamed says why it waits, can be ca
   await userEvent.keyboard('{Escape}');
   await expect.element(dialog).not.toBeInTheDocument();
 
-  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other', docName: 'other' });
+  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other.md', docName: 'other.md' });
   await expect.element(confirm).toBeDisabled();
   pending.release(() => refused(NAME_TAKEN));
   await expect.element(confirm).toBeEnabled();
@@ -441,11 +443,11 @@ test('a delete asked for a page still being renamed does not offer to delete the
 
   await renameInline('other.md', 'moved-aside.md');
   await expect.poll(() => server.moves).toHaveLength(1);
-  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other', docName: 'other' });
+  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other.md', docName: 'other.md' });
   const { dialog, confirm } = deleteConfirmation();
   await expect.element(confirm).toBeDisabled();
 
-  pending.release(renamedTo('other', 'moved-aside'));
+  pending.release(renamedTo('other.md', 'moved-aside.md'));
 
   await expect.element(dialog.getByText(MOVED_MEANWHILE, { exact: true })).toBeVisible();
   await expect.element(confirm).toBeDisabled();
@@ -458,7 +460,7 @@ test('a folder holding a page being renamed shows it is busy until the rename is
   const server = await openSideBySideWindow({ move: pending.answer });
 
   emitFileTreeMenuActionRename(
-    { kind: 'doc', target: 'notes/draft', docName: 'notes/draft' },
+    { kind: 'doc', target: 'notes/draft.md', docName: 'notes/draft.md' },
     'draft-2.md',
   );
   await expect.poll(() => server.moves).toHaveLength(1);
@@ -466,7 +468,7 @@ test('a folder holding a page being renamed shows it is busy until the rename is
   await expect.element(row('notes')).toHaveAttribute('aria-busy', 'true');
   await expect.element(row('other.md')).not.toHaveAttribute('aria-busy');
 
-  pending.release(renamedTo('notes/draft', 'notes/draft-2'));
+  pending.release(renamedTo('notes/draft.md', 'notes/draft-2.md'));
 
   await expect.element(row('notes')).not.toHaveAttribute('aria-busy');
 });

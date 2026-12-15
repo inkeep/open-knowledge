@@ -94,7 +94,7 @@ const folder = newFile.folder.describe(
   'Optional. Brain folder to put the file in, such as `images`.',
 );
 const parentDocumentPath = newFile.parentDocumentPath.describe(
-  'Optional. Full path of the page the file belongs to, from the brain root, such as `notes/plan.md`, not a path on this computer.',
+  'Optional. Full path of the page the file belongs to, from the brain root, such as `notes/plan.md`, not a path on this computer. A path that names no page is refused, unless `folder` or `placement: parent_dir` places the file.',
 );
 const placement = newFile.placement.describe(
   'Optional, with `parentDocumentPath`. `parent_dir` puts the file beside the page and ignores the attachment folder setting.',

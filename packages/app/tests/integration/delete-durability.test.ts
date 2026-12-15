@@ -94,8 +94,8 @@ describe('delete/rename durability — in-flight edit at teardown', () => {
   });
 
   test('API delete during an in-flight edit stays deleted', async () => {
-    const docName = `del-armed-${crypto.randomUUID()}`;
-    const filePath = join(server.contentDir, `${docName}.md`);
+    const docName = `del-armed-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, docName);
     await writeMd(server.port, docName, '# Victim\n\nbody\n');
 
     const client = await createTestClient(server.port, docName);
@@ -121,10 +121,10 @@ describe('delete/rename durability — in-flight edit at teardown', () => {
   }, 40_000);
 
   test('API rename during an in-flight edit does not resurrect the old path', async () => {
-    const fromName = `ren-armed-${crypto.randomUUID()}`;
-    const toName = `ren-armed-${crypto.randomUUID()}`;
-    const fromPath = join(server.contentDir, `${fromName}.md`);
-    const toPath = join(server.contentDir, `${toName}.md`);
+    const fromName = `ren-armed-${crypto.randomUUID()}.md`;
+    const toName = `ren-armed-${crypto.randomUUID()}.md`;
+    const fromPath = join(server.contentDir, fromName);
+    const toPath = join(server.contentDir, toName);
     await writeMd(server.port, fromName, '# Migrant\n\nbody\n');
 
     const client = await createTestClient(server.port, fromName);
@@ -154,8 +154,8 @@ describe('delete/rename durability — in-flight edit at teardown', () => {
 describe('delete durability — across server restart with a stale client', () => {
   test('API delete survives a restart when a stale client reconnects', async () => {
     let rs: RestartableServer = await createRestartableServer();
-    const docName = `restart-del-${crypto.randomUUID()}`;
-    const filePath = join(rs.contentDir, `${docName}.md`);
+    const docName = `restart-del-${crypto.randomUUID()}.md`;
+    const filePath = join(rs.contentDir, docName);
     const marker = `cached-${crypto.randomUUID()}`;
     await writeMd(rs.port, docName, `# Cached\n\n${marker}\n`);
 
@@ -181,8 +181,8 @@ describe('delete durability — across server restart with a stale client', () =
     const contentDirHolder: { dir: string | null } = { dir: null };
     let rs: RestartableServer | null = await createRestartableServer({ keepContentDir: true });
     contentDirHolder.dir = rs.contentDir;
-    const oldName = `pre-restart-ren-${crypto.randomUUID()}`;
-    const newName = `pre-restart-ren-${crypto.randomUUID()}`;
+    const oldName = `pre-restart-ren-${crypto.randomUUID()}.md`;
+    const newName = `pre-restart-ren-${crypto.randomUUID()}.md`;
     try {
       await writeMd(rs.port, oldName, '# Migrant\n\nbody\n');
 
@@ -197,8 +197,8 @@ describe('delete durability — across server restart with a stale client', () =
         port,
       });
 
-      expect(existsSync(join(rs.contentDir, `${oldName}.md`))).toBe(false);
-      expect(existsSync(join(rs.contentDir, `${newName}.md`))).toBe(true);
+      expect(existsSync(join(rs.contentDir, oldName))).toBe(false);
+      expect(existsSync(join(rs.contentDir, newName))).toBe(true);
 
       const rejection = await expectAuthRejection(rs.port, oldName);
       expect(rejection.kind).toBe('rename-redirect');
@@ -213,8 +213,8 @@ describe('delete durability — across server restart with a stale client', () =
     const contentDirHolder: { dir: string | null } = { dir: null };
     let rs: RestartableServer | null = await createRestartableServer({ keepContentDir: true });
     contentDirHolder.dir = rs.contentDir;
-    const oldName = `downtime-recreate-${crypto.randomUUID()}`;
-    const newName = `downtime-recreate-${crypto.randomUUID()}`;
+    const oldName = `downtime-recreate-${crypto.randomUUID()}.md`;
+    const newName = `downtime-recreate-${crypto.randomUUID()}.md`;
     const recreatedMarker = `recreated-${crypto.randomUUID()}`;
     try {
       await writeMd(rs.port, oldName, '# Original\n\nbody\n');
@@ -223,10 +223,7 @@ describe('delete durability — across server restart with a stale client', () =
       await rs.shutdown();
       rs = null;
 
-      writeFileSync(
-        join(contentDirHolder.dir, `${oldName}.md`),
-        `# Recreated\n\n${recreatedMarker}\n`,
-      );
+      writeFileSync(join(contentDirHolder.dir, oldName), `# Recreated\n\n${recreatedMarker}\n`);
 
       rs = await createRestartableServer({
         contentDir: contentDirHolder.dir,
@@ -255,8 +252,8 @@ describe('delete durability — across server restart with a stale client', () =
 
   test('external rm during downtime survives the next start when a stale client reconnects', async () => {
     let rs: RestartableServer = await createRestartableServer();
-    const docName = `downtime-del-${crypto.randomUUID()}`;
-    const filePath = join(rs.contentDir, `${docName}.md`);
+    const docName = `downtime-del-${crypto.randomUUID()}.md`;
+    const filePath = join(rs.contentDir, docName);
     const marker = `cached-${crypto.randomUUID()}`;
     await writeMd(rs.port, docName, `# Cached\n\n${marker}\n`);
 

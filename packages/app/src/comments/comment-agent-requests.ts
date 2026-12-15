@@ -34,6 +34,7 @@ import {
 import { getBrainScopeSignal } from '@/lib/brain-scope';
 import type { CloudBrainRef } from '@/lib/data/clients/clients';
 import { documentLinkForCloudBrain, loadCloudBrainDocumentLinkAddress } from '@/lib/document-link';
+import { pageExtensionOf } from '@/lib/listed-entry';
 import { type BrainApiReadBinding, takeBrainApiReadBinding } from '@/lib/public-api-client';
 import { brainStorageScope } from '@/lib/storage-scope';
 import { toast } from '@/lib/toast';
@@ -227,7 +228,8 @@ async function launchAgent(
   const message: ChatMessage = {
     text: composeCommentRequestPrompt({
       threadId: thread.id,
-      docTitle: (brainSkillTabParts(docName) ?? tabParts(docName, '')).baseName,
+      docTitle: (brainSkillTabParts(docName) ?? tabParts(docName, pageExtensionOf(docName)))
+        .baseName,
       docLink:
         brain.cloudBrain === null
           ? null

@@ -13,7 +13,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes' }),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
 }));
 
 function heldUntilAborted(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -27,7 +27,7 @@ function renderPanel(activeTab: PanelTab, onActiveTabChange: (tab: PanelTab) => 
   renderWithI18n(
     <div className="h-[32rem]">
       <DocPanel
-        docName="notes"
+        docName="notes.md"
         isSourceMode={false}
         activeTab={activeTab}
         onActiveTabChange={onActiveTabChange}
@@ -38,7 +38,7 @@ function renderPanel(activeTab: PanelTab, onActiveTabChange: (tab: PanelTab) => 
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(heldUntilAborted));
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {

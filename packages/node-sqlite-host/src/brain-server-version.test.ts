@@ -2,7 +2,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fetchWebsiteSkill } from '@inkeep/openknowledge-core/server';
-import { localDocExtensions } from '@inkeep/openknowledge-server';
 import { createBrainRuntime } from '@inkeep/openknowledge-server/brain-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
@@ -29,7 +28,6 @@ test('the server facts read answers the version the runtime was started with', a
       projectId: brainId,
       runtimeVersion: '4.2.7-fixture',
       websiteTransport: { fetch: fetchWebsiteSkill },
-      docExtensions: localDocExtensions,
       storage,
       serverInstanceId: brainId,
       maxResidentDocuments: 4,

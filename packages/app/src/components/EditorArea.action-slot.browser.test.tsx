@@ -43,7 +43,7 @@ async function openBrainWindowWithTabs(
       });
     },
   });
-  const tab = page.getByRole('button', { name: `${activeDocument}.md`, exact: true });
+  const tab = page.getByRole('button', { name: activeDocument, exact: true });
   const element = await tab.findElement();
   expect(element.closest('[data-editor-tab-sortable]')?.getAttribute('aria-current')).toBe('page');
   return tab;
@@ -64,13 +64,13 @@ test('all thirteen tabs stay in place when Properties hides', async () => {
   onTestFinished(() => {
     vi.unstubAllGlobals();
   });
-  const documents = Array.from({ length: 13 }, (_, i) => `chapter-${i + 1}`);
+  const documents = Array.from({ length: 13 }, (_, i) => `chapter-${i + 1}.md`);
   await openBrainWindow({
     viewport: { width: 1900, height: 900 },
-    documents: [...documents, 'neighbor'],
+    documents: [...documents, 'neighbor.md'],
   });
-  for (const name of documents) {
-    await page.getByRole('treeitem', { name: `${name}.md`, exact: true }).dblClick();
+  for (const path of documents) {
+    await page.getByRole('treeitem', { name: path, exact: true }).dblClick();
   }
   await splitOffNeighbor(page.getByRole('button', { name: 'chapter-13.md', exact: true }));
   const panel = page.getByRole('button', { name: /^(Show|Hide) panel \(/ });
@@ -103,32 +103,19 @@ test('all thirteen tabs stay in place when Properties hides', async () => {
 });
 
 async function openCrowdedFilePane() {
-  const chapters = Array.from({ length: 10 }, (_, i) => `part-${i + 1}`);
+  const chapters = Array.from({ length: 10 }, (_, i) => `part-${i + 1}.md`);
   const textDocuments = ['plain.txt', 'settings.json'];
-  const documents = [...chapters, ...textDocuments, 'notes'];
-  const items = [...documents, 'neighbor'].map((docName) => ({
-    kind: 'document',
-    docName,
-    docExt: docName.includes('.') ? '' : '.md',
-    size: 1,
-    modified: null,
-  }));
+  const documents = [...chapters, ...textDocuments, 'notes.md'];
+  const items = [...documents, 'neighbor.md'].map((path) => documentItem(path, { size: 1 }));
   const restored = await openBrainWindowWithTabs(
     {
       viewport: { width: 1900, height: 900 },
-      documents: [...documents, 'neighbor'],
+      documents: [...documents, 'neighbor.md'],
       answerRequest: (url) =>
-        isFileListRequest(url)
-          ? Response.json(
-              filesListedAt(
-                items.map((item) => documentItem(item.docName + item.docExt, { size: 1 })),
-                url,
-              ),
-            )
-          : undefined,
+        isFileListRequest(url) ? Response.json(filesListedAt(items, url)) : undefined,
     },
     documents,
-    'notes',
+    'notes.md',
     textDocuments,
   );
   await splitOffNeighbor(restored);
@@ -267,22 +254,22 @@ const importedFrom = (source: string) => ({
 });
 
 test('a growing Studio move makes room, and its shorter result keeps the tabs still', async () => {
-  const skillDoc = '.claude/skills/review/SKILL';
-  const chapters = Array.from({ length: 12 }, (_, i) => `page-${i + 1}`);
+  const skillDoc = '.claude/skills/review/SKILL.md';
+  const chapters = Array.from({ length: 12 }, (_, i) => `page-${i + 1}.md`);
   let pending = Promise.withResolvers<Response>();
   onTestFinished(() => pending.resolve(Response.error()));
-  const skill = brainSkill({ path: `${skillDoc}.md`, hosts: ['claude'] });
+  const skill = brainSkill({ path: skillDoc, hosts: ['claude'] });
   const restored = await openBrainWindowWithTabs(
     {
       viewport: { width: 1900, height: 900 },
-      documents: [...chapters, skillDoc, 'neighbor'],
+      documents: [...chapters, skillDoc, 'neighbor.md'],
       answerRequest(url) {
         if (url.pathname.endsWith('/skills/review/move-to-agents')) return pending.promise;
         if (url.pathname.endsWith('/skills')) return skillList(skill);
       },
     },
     chapters,
-    'page-12',
+    'page-12.md',
   );
   await splitOffNeighbor(restored);
   window.location.hash = hashFromStudioDocName(skillDoc);
@@ -385,9 +372,9 @@ test('a growing Studio move makes room, and its shorter result keeps the tabs st
 });
 
 test('checking for and applying a skill update keeps the tabs in place', async () => {
-  const skillDoc = '.agents/skills/review/SKILL';
+  const skillDoc = '.agents/skills/review/SKILL.md';
   const source = 'example/field-kit';
-  const chapters = Array.from({ length: 12 }, (_, i) => `chapter-${i + 1}`);
+  const chapters = Array.from({ length: 12 }, (_, i) => `chapter-${i + 1}.md`);
   const check = Promise.withResolvers<void>();
   onTestFinished(() => check.resolve());
   let available = true;
@@ -413,11 +400,11 @@ test('checking for and applying a skill update keeps the tabs in place', async (
         return applied;
       }
       if (url.pathname.endsWith('/skills'))
-        return skillList(brainSkill({ path: `${skillDoc}.md`, origin: importedFrom(source) }));
+        return skillList(brainSkill({ path: skillDoc, origin: importedFrom(source) }));
     },
   });
-  for (const name of chapters) {
-    await page.getByRole('treeitem', { name: `${name}.md`, exact: true }).dblClick();
+  for (const path of chapters) {
+    await page.getByRole('treeitem', { name: path, exact: true }).dblClick();
   }
   window.location.hash = hashFromStudioDocName(skillDoc);
   const group = page.getByRole('group', { name: 'pane 1 review' });
@@ -451,12 +438,12 @@ test('checking for and applying a skill update keeps the tabs in place', async (
 });
 
 test('an up-to-date imported skill gives its Update room back once the pane resizes', async () => {
-  const skillDoc = '.agents/skills/review/SKILL';
+  const skillDoc = '.agents/skills/review/SKILL.md';
   const source = 'example/field-kit';
   let answered = false;
   await openBrainWindow({
     viewport: { width: 1440, height: 900 },
-    documents: ['notes', skillDoc],
+    documents: ['notes.md', skillDoc],
     answerRequest: (url) => {
       if (url.pathname.endsWith('/skills/review/upstream')) {
         answered = true;
@@ -468,7 +455,7 @@ test('an up-to-date imported skill gives its Update room back once the pane resi
         });
       }
       if (url.pathname.endsWith('/skills'))
-        return skillList(brainSkill({ path: `${skillDoc}.md`, origin: importedFrom(source) }));
+        return skillList(brainSkill({ path: skillDoc, origin: importedFrom(source) }));
     },
   });
   window.location.hash = hashFromStudioDocName(skillDoc);

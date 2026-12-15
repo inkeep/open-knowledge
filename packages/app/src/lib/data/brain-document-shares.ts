@@ -6,7 +6,7 @@ import { retryTransientOnceWhileOnline } from '@/lib/data/resource-error';
 import { readKey, type SettingsLayerScope } from '@/lib/data/settings-keys';
 import { readPagesRestartingOnConflict } from '@/lib/data/settings-reads';
 import type { SettingsWriteClients } from '@/lib/data/settings-write';
-import { documentNameParts } from '@/lib/listed-entry';
+import { pageTitleOf } from '@/lib/listed-entry';
 import { documentAccess } from '@/lib/share/share-reads';
 import { compareTimes } from '@/lib/time';
 
@@ -64,11 +64,11 @@ export function peopleWithSharedFiles(
   const newestFirst = shares.toSorted((left, right) => compareTimes(right.sharedAt, left.sharedAt));
   for (const share of newestFirst) {
     const entry = people.get(share.person.userId) ?? { person: share.person, files: [] };
-    const { docName: path } = documentNameParts(share.document);
+    const { path } = share.document;
     entry.files.push({
       documentId: share.document.id,
       grantVersion: share.grantVersion,
-      name: path.split('/').at(-1) ?? path,
+      name: pageTitleOf(path),
       path,
       role: share.role,
       sharedBy: share.sharedBy,

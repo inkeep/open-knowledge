@@ -41,7 +41,7 @@ async function startOverUnreadableAbsence(
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-backoff-folder-')));
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-backoff-state-')));
   const workspaceId = `absence-backoff-${crypto.randomUUID()}`;
-  const docId = `${workspaceId}-unreadable`;
+  const docId = `${workspaceId}-unreadable.md`;
   const dbPath = join(stateDir, 'custody.db');
   const events: DaemonEvent[] = [];
   let coordinator: SyncCoordinator | undefined;
@@ -125,8 +125,8 @@ async function startOverBoundAbsence(
 ) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-bound-folder-')));
   const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-bound-state-')));
-  const docName = `absence-bound-${crypto.randomUUID()}`;
-  const relPath = `${docName}.md`;
+  const docName = `absence-bound-${crypto.randomUUID()}.md`;
+  const relPath = docName;
   const target = join(folder, relPath);
   const base = '# Absence\n\nThe base paragraph.\n';
   let coordinator: SyncCoordinator | undefined;

@@ -49,7 +49,7 @@ function mountWithExternalLink(url: string): {
     content: `<p><a href="${url}">go</a></p>`,
     extensions: [
       StarterKit.configure({ link: false }),
-      InternalLink.configure({ docName: 'notes/test' }),
+      InternalLink.configure({ docName: 'notes/test.md' }),
     ],
   });
   liveEditors.add(editor);

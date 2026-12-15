@@ -10,9 +10,11 @@ import {
   isBrainMutationResponse,
   routeBrainMutation,
   test,
+  waitForActiveEditor,
   waitForActiveProviderSynced,
   waitForSlashMenuFirstOption,
 } from './_helpers';
+import { testDocumentPath } from './_helpers/test-document-path.ts';
 
 const ownedContentPaths: string[] = [];
 
@@ -29,8 +31,8 @@ const EMPTY_SCENE = JSON.stringify({
 });
 
 async function insertExcalidraw(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
-  await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
+  await page.goto(`/#/${testDocumentPath(docName)}`);
+  await waitForActiveEditor(page, docName);
   await waitForActiveProviderSynced(page);
   await focusEditor(page);
   await page.keyboard.type('/excalidraw');
@@ -57,7 +59,7 @@ async function currentHash(page: Page): Promise<string> {
 }
 
 async function readSource(page: Page, baseURL: string, pageName: string): Promise<string> {
-  const response = await page.request.get(documentContentUrl(`${pageName}.md`, baseURL), {
+  const response = await page.request.get(documentContentUrl(testDocumentPath(pageName), baseURL), {
     headers: { 'openknowledge-connection-type': 'browser' },
   });
   expect(response.ok()).toBe(true);
@@ -96,7 +98,7 @@ test('EXCALIDRAW-NEW-FROM-PANEL: New board creates the next free board name in t
   workerServer,
 }) => {
   const folder = `boards-${randomUUID().slice(0, 8)}`;
-  const docName = `${folder}/plan`;
+  const docName = `${folder}/plan.mdx`;
   const taken = `${folder}/plan-board.excalidraw`;
   const board = `${folder}/plan-board-2.excalidraw`;
   await api.seedDocs([{ name: docName, markdown: '' }]);
@@ -254,7 +256,7 @@ test('EXCALIDRAW-OPEN-DRAWN: the open button on a drawn board opens its canvas',
     }),
   );
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${testDocumentPath(docName)}`);
   await waitForActiveProviderSynced(page);
   await expect(page.getByTestId('excalidraw-embed-snapshot')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('excalidraw-embed-open').click();

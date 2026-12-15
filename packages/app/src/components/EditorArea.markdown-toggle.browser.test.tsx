@@ -6,7 +6,7 @@ import { openBrainWindow } from './brain-window.test-helper';
 test('one Markdown editor toggle switches both panes and reflects the keyboard shortcut', async () => {
   await openBrainWindow({
     viewport: { width: 1440, height: 900 },
-    documents: ['first', 'second'],
+    documents: ['first.md', 'second.md'],
   });
   const tree = page.getByRole('tree');
   await tree.getByRole('treeitem', { name: 'first.md', exact: true }).dblClick();
@@ -64,7 +64,7 @@ test('one Markdown editor toggle switches both panes and reflects the keyboard s
 test('a disconnected page can leave Markdown but needs a connection to enter it again', async () => {
   await openBrainWindow({
     viewport: { width: 1440, height: 900 },
-    documents: ['offline'],
+    documents: ['offline.md'],
   });
   await page.getByRole('treeitem', { name: 'offline.md', exact: true }).dblClick();
   const toggle = page.getByRole('button', { name: 'Markdown editor', exact: true });

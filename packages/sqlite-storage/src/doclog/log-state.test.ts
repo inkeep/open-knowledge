@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocId, LeaseHandle } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -51,10 +53,12 @@ function nextUpdate(doc: string, text: string): Uint8Array {
   return Y.encodeStateAsUpdate(ydoc, before);
 }
 
-async function created(name: string): Promise<{ readonly doc: DocId; readonly epoch: string }> {
+async function created(
+  name: DocumentPath,
+): Promise<{ readonly doc: DocId; readonly epoch: string }> {
   const result = await storage.docRegistry.create(name);
   if (!result.ok) throw new Error(`create ${name} failed: ${result.reason}`);
-  const epoch = storage.docRegistry.currentEpochForName(name);
+  const epoch = storage.docRegistry.currentEpochForPath(name);
   if (epoch === undefined) throw new Error(`no epoch for ${name}`);
   return { doc: result.id, epoch };
 }
@@ -85,8 +89,8 @@ async function expectStoredHeads(expected: Record<string, number>): Promise<void
 }
 
 test('a single append, a batch append and an atomic multi-document append each leave the stored head at the highest seq', async () => {
-  const notes = await created('notes');
-  const guide = await created('guide');
+  const notes = await created(storedDocumentPath('notes.md'));
+  const guide = await created(storedDocumentPath('guide.md'));
 
   await appender.append(update(notes, '# Notes\n'), 'fail-fast');
   await expectStoredHeads({ [notes.doc]: 1 });
@@ -109,8 +113,7 @@ test('creating a document with initial content sets its stored head to 1', async
   const seed = new Y.Doc();
   seed.getText('source').insert(0, '# Seeded\n');
   const result = await storage.docRegistry.createSeeded(
-    'seeded',
-    '.md',
+    storedDocumentPath('seeded.md'),
     { actor: 'agent-test', session: 'session-test', summary: undefined },
     Y.encodeStateAsUpdate(seed),
   );
@@ -121,7 +124,7 @@ test('creating a document with initial content sets its stored head to 1', async
 });
 
 test('a caller-sequenced insert advances the stored head, and a later append continues above it', async () => {
-  const notes = await created('notes');
+  const notes = await created(storedDocumentPath('notes.md'));
   await appender.append(update(notes, '# Notes\n'), 'fail-fast');
   await db.transaction((tx) =>
     insertUpdateFixture(tx, {
@@ -145,7 +148,7 @@ test('a caller-sequenced insert advances the stored head, and a later append con
 });
 
 test('a DocLog append takes the seq after the stored head even when every row has been pruned', async () => {
-  const notes = await created('notes');
+  const notes = await created(storedDocumentPath('notes.md'));
   await appender.append(update(notes, '# Notes\n'), 'fail-fast');
   await appender.append(update(notes, 'two\n'), 'fail-fast');
   await pruneLogThroughHead(db, { id: notes.doc, epoch: notes.epoch }, 2);

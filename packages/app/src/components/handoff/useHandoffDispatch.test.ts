@@ -474,13 +474,13 @@ describe('buildHandoffInput — shared surface helper (US-011)', () => {
 
   test('null workspace returns null', async () => {
     const { buildHandoffInput } = await import('./useHandoffDispatch');
-    expect(buildHandoffInput({ docName: 'specs/foo/SPEC', workspace: null })).toBeNull();
+    expect(buildHandoffInput({ docName: 'specs/foo/SPEC.md', workspace: null })).toBeNull();
   });
 
   test('POSIX: composes relativePath + brainDir + docPath', async () => {
     const { buildHandoffInput } = await import('./useHandoffDispatch');
     const input = buildHandoffInput({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       workspace: { contentDir: '/Users/tester/repo', pathSeparator: '/' },
     });
     expect(input).toEqual({
@@ -506,7 +506,7 @@ describe('buildHandoffInput — shared surface helper (US-011)', () => {
   test('Windows: rewrites relativePath slashes to backslash for docPath', async () => {
     const { buildHandoffInput } = await import('./useHandoffDispatch');
     const input = buildHandoffInput({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       workspace: { contentDir: 'C:\\repo', pathSeparator: '\\' },
     });
     expect(input?.docContext.relativePath).toBe('specs/foo/SPEC.md');
@@ -1077,7 +1077,7 @@ describe('buildSelectionHandoffInput — selection-scoped helper', () => {
     const { buildSelectionHandoffInput } = await import('./useHandoffDispatch');
     expect(
       buildSelectionHandoffInput({
-        docName: 'notes/today',
+        docName: 'notes/today.md',
         workspace: null,
         instruction: 'rewrite',
         selectionMarkdown: 'passage',
@@ -1089,7 +1089,7 @@ describe('buildSelectionHandoffInput — selection-scoped helper', () => {
     const { buildSelectionHandoffInput } = await import('./useHandoffDispatch');
     expect(
       buildSelectionHandoffInput({
-        docName: 'notes/today',
+        docName: 'notes/today.md',
         workspace: { contentDir: '/repo', pathSeparator: '/' },
         instruction: 'rewrite',
         selectionMarkdown: '',
@@ -1100,7 +1100,7 @@ describe('buildSelectionHandoffInput — selection-scoped helper', () => {
   test('POSIX: composes the selection payload + brainDir + absolute docPath', async () => {
     const { buildSelectionHandoffInput } = await import('./useHandoffDispatch');
     const input = buildSelectionHandoffInput({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       workspace: { contentDir: '/Users/tester/repo', pathSeparator: '/' },
       instruction: 'rewrite this passage',
       selectionMarkdown: 'The selected passage.',
@@ -1120,7 +1120,7 @@ describe('buildSelectionHandoffInput — selection-scoped helper', () => {
   test('Windows: docPath uses backslashes; selection.relativePath stays POSIX', async () => {
     const { buildSelectionHandoffInput } = await import('./useHandoffDispatch');
     const input = buildSelectionHandoffInput({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       workspace: { contentDir: 'C:\\repo', pathSeparator: '\\' },
       instruction: '',
       selectionMarkdown: 'passage',
@@ -1133,7 +1133,7 @@ describe('buildSelectionHandoffInput — selection-scoped helper', () => {
   test('empty instruction is allowed — passes through, not a null trigger', async () => {
     const { buildSelectionHandoffInput } = await import('./useHandoffDispatch');
     const input = buildSelectionHandoffInput({
-      docName: 'd',
+      docName: 'd.md',
       workspace: { contentDir: '/repo', pathSeparator: '/' },
       instruction: '',
       selectionMarkdown: 'passage',
@@ -1147,7 +1147,7 @@ describe('buildSelectionOrDocHandoffInput — selection/file fallback helper', (
   test('prefers selection scope when the serialized selection is non-empty', async () => {
     const { buildSelectionOrDocHandoffInput } = await import('./useHandoffDispatch');
     const input = buildSelectionOrDocHandoffInput({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       workspace: { contentDir: '/repo', pathSeparator: '/' },
       instruction: 'rewrite',
       selectionMarkdown: 'selected passage',
@@ -1165,7 +1165,7 @@ describe('buildSelectionOrDocHandoffInput — selection/file fallback helper', (
   test('falls back to file scope when the serialized selection is empty', async () => {
     const { buildSelectionOrDocHandoffInput } = await import('./useHandoffDispatch');
     const input = buildSelectionOrDocHandoffInput({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       workspace: { contentDir: '/repo', pathSeparator: '/' },
       instruction: 'rewrite',
       selectionMarkdown: '',
@@ -1486,7 +1486,7 @@ describe('buildAskHandoffInput — ask-scoped helper', () => {
     const { buildAskHandoffInput } = await import('./useHandoffDispatch');
     expect(
       buildAskHandoffInput({
-        docName: 'notes/today',
+        docName: 'notes/today.md',
         workspace: null,
         instruction: 'condense this doc',
       }),
@@ -1507,7 +1507,7 @@ describe('buildAskHandoffInput — ask-scoped helper', () => {
   test('POSIX: composes the ask payload + brainDir + absolute docPath', async () => {
     const { buildAskHandoffInput } = await import('./useHandoffDispatch');
     const input = buildAskHandoffInput({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       workspace: { contentDir: '/Users/tester/repo', pathSeparator: '/' },
       instruction: 'condense this doc',
     });
@@ -1525,7 +1525,7 @@ describe('buildAskHandoffInput — ask-scoped helper', () => {
   test('Windows: docPath uses backslashes; ask.relativePath stays POSIX', async () => {
     const { buildAskHandoffInput } = await import('./useHandoffDispatch');
     const input = buildAskHandoffInput({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       workspace: { contentDir: 'C:\\repo', pathSeparator: '\\' },
       instruction: '',
     });
@@ -1537,7 +1537,7 @@ describe('buildAskHandoffInput — ask-scoped helper', () => {
   test('empty instruction is allowed — passes through, not a null trigger', async () => {
     const { buildAskHandoffInput } = await import('./useHandoffDispatch');
     const input = buildAskHandoffInput({
-      docName: 'd',
+      docName: 'd.md',
       workspace: { contentDir: '/repo', pathSeparator: '/' },
       instruction: '',
     });
@@ -1549,7 +1549,7 @@ describe('buildAskHandoffInput — ask-scoped helper', () => {
   test('sets docContext null and carries the instruction on `ask` (no file-scope leak)', async () => {
     const { buildAskHandoffInput } = await import('./useHandoffDispatch');
     const input = buildAskHandoffInput({
-      docName: 'notes/today',
+      docName: 'notes/today.md',
       workspace: { contentDir: '/repo', pathSeparator: '/' },
       instruction: 'do the thing',
     });
@@ -1718,7 +1718,7 @@ describe('runHandoffDispatch — ask scope', () => {
     const { composeAskPrompt } = await import('@inkeep/openknowledge-core');
     const deps = buildDeps();
     const input = buildAskHandoffInput({
-      docName: 'guides/style',
+      docName: 'guides/style.md',
       workspace: { contentDir: '/tmp/proj', pathSeparator: '/' },
       instruction: 'make a spec from this user story',
     });
@@ -1742,7 +1742,7 @@ describe('buildComposerHandoffInput — compose-scoped helper (US-002)', () => {
     const { buildComposerHandoffInput } = await import('./useHandoffDispatch');
     expect(
       buildComposerHandoffInput({
-        docName: 'notes/today',
+        docName: 'notes/today.md',
         workspace: null,
         instruction: 'summarize',
         mentions: [],
@@ -1768,10 +1768,10 @@ describe('buildComposerHandoffInput — compose-scoped helper (US-002)', () => {
     expect(input?.docPath).toBe('');
   });
 
-  test('non-null docName builds a doc-scope compose input with the .md relative path + absolute docPath', async () => {
+  test('non-null docName builds a doc-scope compose input with the document path + absolute docPath', async () => {
     const { buildComposerHandoffInput } = await import('./useHandoffDispatch');
     const input = buildComposerHandoffInput({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       workspace: { contentDir: '/repo', pathSeparator: '/' },
       instruction: 'tighten the intro',
       mentions: ['guides/style.md'],
@@ -1788,7 +1788,7 @@ describe('buildComposerHandoffInput — compose-scoped helper (US-002)', () => {
   test('docRelativePath overrides the fallback docName extension for compose input', async () => {
     const { buildComposerHandoffInput } = await import('./useHandoffDispatch');
     const input = buildComposerHandoffInput({
-      docName: 'specs/foo/SPEC',
+      docName: 'specs/foo/SPEC.md',
       docRelativePath: 'specs/foo/SPEC.mdx',
       workspace: { contentDir: '/repo', pathSeparator: '/' },
       instruction: 'tighten the intro',
@@ -1826,7 +1826,7 @@ describe('buildComposerHandoffInput — compose-scoped helper (US-002)', () => {
   test('docName takes precedence over folderRelativePath (doc scope wins)', async () => {
     const { buildComposerHandoffInput } = await import('./useHandoffDispatch');
     const input = buildComposerHandoffInput({
-      docName: 'notes/today',
+      docName: 'notes/today.md',
       folderRelativePath: 'specs/foo',
       workspace: { contentDir: '/repo', pathSeparator: '/' },
       instruction: 'tidy',
@@ -1838,7 +1838,7 @@ describe('buildComposerHandoffInput — compose-scoped helper (US-002)', () => {
   test('doc scope carries a provided selection; an omitted selection is absent', async () => {
     const { buildComposerHandoffInput } = await import('./useHandoffDispatch');
     const withSel = buildComposerHandoffInput({
-      docName: 'notes/today',
+      docName: 'notes/today.md',
       workspace: { contentDir: '/repo', pathSeparator: '/' },
       instruction: '',
       mentions: [],
@@ -1853,7 +1853,7 @@ describe('buildComposerHandoffInput — compose-scoped helper (US-002)', () => {
     });
 
     const noSel = buildComposerHandoffInput({
-      docName: 'notes/today',
+      docName: 'notes/today.md',
       workspace: { contentDir: '/repo', pathSeparator: '/' },
       instruction: '',
       mentions: [],

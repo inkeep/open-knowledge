@@ -24,7 +24,7 @@ import {
   isSelfRemoval,
   isSelfWrite,
   lastKnownHash,
-  pathToDocName,
+  pathToDocumentPath,
   reconcileFileIndexAfterFilterRebuild,
   registerRemoval,
   registerWrite,
@@ -36,7 +36,6 @@ import {
   updateLastKnownHash,
   writeTracker,
 } from './file-watcher';
-import { localDocExtensions } from './local-doc-extensions.ts';
 import { getLogger } from './logger.ts';
 import {
   getWatcherDecisionRingSnapshot,
@@ -139,21 +138,19 @@ describe('TTL eviction', () => {
   });
 });
 
-describe('pathToDocName', () => {
-  test('maps absolute path to document name', () => {
-    expect(pathToDocName('/app/content/test-fixture.md', '/app/content')).toBe('test-fixture');
+describe('pathToDocumentPath', () => {
+  test('maps absolute path to document path', () => {
+    expect(pathToDocumentPath('/app/content/test-fixture.md', '/app/content')).toBe(
+      'test-fixture.md',
+    );
   });
 
   test('handles nested paths', () => {
-    expect(pathToDocName('/app/content/docs/guide.md', '/app/content')).toBe('docs/guide');
+    expect(pathToDocumentPath('/app/content/docs/guide.md', '/app/content')).toBe('docs/guide.md');
   });
 
-  test('strips .mdx extension', () => {
-    expect(pathToDocName('/app/content/component.mdx', '/app/content')).toBe('component');
-  });
-
-  test('strips .mdx from nested paths', () => {
-    expect(pathToDocName('/app/content/docs/guide.mdx', '/app/content')).toBe('docs/guide');
+  test('keeps the .mdx extension', () => {
+    expect(pathToDocumentPath('/app/content/component.mdx', '/app/content')).toBe('component.mdx');
   });
 });
 
@@ -489,7 +486,7 @@ describe('an outside write in the same batch as an own save', () => {
     );
 
     expect(dispatched).toHaveLength(1);
-    expect(dispatched[0]).toMatchObject({ kind: 'update', docName: 'merged', content: outside });
+    expect(dispatched[0]).toMatchObject({ kind: 'update', docName: 'merged.md', content: outside });
     expect(
       getWatcherDecisionRingSnapshot().filter(
         (record) => record.decision === 'outside-write-over-own-write',
@@ -529,7 +526,7 @@ describe('an outside write in the same batch as an own save', () => {
 
     expect(dispatched.at(-1)).toMatchObject({
       kind: 'create',
-      docName: 'recreated',
+      docName: 'recreated.md',
       content: outside,
     });
     expect(
@@ -609,7 +606,7 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('update');
     if (events[0].kind === 'update') {
-      expect(events[0].docName).toBe('doc');
+      expect(events[0].docName).toBe('doc.md');
       expect(events[0].content).toBe('# Updated\n');
     }
   });
@@ -633,7 +630,7 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('create');
     if (events[0].kind === 'create') {
-      expect(events[0].docName).toBe('empty');
+      expect(events[0].docName).toBe('empty.md');
       expect(events[0].content).toBe('');
     }
   });
@@ -647,7 +644,7 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('update');
     if (events[0].kind === 'update') {
-      expect(events[0].docName).toBe('cleared');
+      expect(events[0].docName).toBe('cleared.md');
       expect(events[0].content).toBe('');
     }
   });
@@ -660,7 +657,7 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('delete');
     if (events[0].kind === 'delete') {
-      expect(events[0].docName).toBe('gone');
+      expect(events[0].docName).toBe('gone.md');
     }
   });
 
@@ -684,8 +681,8 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('rename');
     if (events[0].kind === 'rename') {
-      expect(events[0].oldDocName).toBe('old-name');
-      expect(events[0].newDocName).toBe('new-name');
+      expect(events[0].oldDocName).toBe('old-name.md');
+      expect(events[0].newDocName).toBe('new-name.md');
       expect(events[0].content).toBe(content);
     }
   });
@@ -699,7 +696,7 @@ describe('classifyEvents', () => {
     const indexWith = (size: number, modified: string) =>
       new Map<string, FileIndexEntry>([
         [
-          'removed',
+          'removed.md',
           {
             kind: 'markdown',
             canonicalPath: removed,
@@ -810,7 +807,7 @@ describe('classifyEvents', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('create');
     if (events[0].kind === 'create') {
-      expect(events[0].docName).toBe('docs/guide');
+      expect(events[0].docName).toBe('docs/guide.md');
     }
   });
 });
@@ -840,11 +837,11 @@ describe('startWatcher file index', () => {
     try {
       const index = handle.getFileIndex();
       expect(index.size).toBe(2);
-      expect(index.has('readme')).toBe(true);
-      expect(index.has('docs/guide')).toBe(true);
+      expect(index.has('readme.md')).toBe(true);
+      expect(index.has('docs/guide.md')).toBe(true);
       expect(index.has('script')).toBe(false);
 
-      const entry = index.get('readme');
+      const entry = index.get('readme.md');
       expect(entry).toBeTruthy();
       expect(entry?.size).toBeGreaterThan(0);
       expect(entry?.modified).toBeTruthy();
@@ -864,35 +861,13 @@ describe('startWatcher file index', () => {
     const handle = await startWatcher(contentDir, async () => {});
     try {
       const index = handle.getFileIndex();
-      expect(index.get('with-meta')?.title).toBe('Meta Title');
-      expect(index.get('with-meta')?.icon).toBe('📝');
-      expect(index.get('heading-only')?.title).toBe('Heading Title');
-      expect(index.get('heading-only')?.icon).toBeUndefined();
-      expect(index.get('plain')?.title).toBe('plain');
+      expect(index.get('with-meta.md')?.title).toBe('Meta Title');
+      expect(index.get('with-meta.md')?.icon).toBe('📝');
+      expect(index.get('heading-only.md')?.title).toBe('Heading Title');
+      expect(index.get('heading-only.md')?.icon).toBeUndefined();
+      expect(index.get('plain.md')?.title).toBe('plain');
     } finally {
       await handle.unsubscribe();
-    }
-  });
-
-  test('a standalone watcher owns learned extension casing without mutating the module catalog', async () => {
-    const upperName = 'StandaloneUppercaseOwner';
-    const mixedName = 'StandaloneMixedOwner';
-    localDocExtensions.forgetDocExtension(upperName);
-    localDocExtensions.forgetDocExtension(mixedName);
-    writeFileSync(resolve(contentDir, `${upperName}.MD`), '# Upper\n');
-    writeFileSync(resolve(contentDir, `${mixedName}.MdX`), '# Mixed\n');
-
-    const handle = await startWatcher(contentDir, async () => {});
-    try {
-      const index = handle.getFileIndex();
-      expect(index.get(upperName)?.canonicalPath.endsWith(`/${upperName}.MD`)).toBe(true);
-      expect(index.get(mixedName)?.canonicalPath.endsWith(`/${mixedName}.MdX`)).toBe(true);
-      expect(localDocExtensions.getDocExtension(upperName)).toBe('.md');
-      expect(localDocExtensions.getDocExtension(mixedName)).toBe('.md');
-    } finally {
-      await handle.unsubscribe();
-      localDocExtensions.forgetDocExtension(upperName);
-      localDocExtensions.forgetDocExtension(mixedName);
     }
   });
 
@@ -912,8 +887,8 @@ describe('startWatcher file index', () => {
     try {
       const index = handle.getFileIndex();
       expect(index.size).toBe(1);
-      expect(index.has('docs/guide')).toBe(true);
-      expect(index.has('dist/output')).toBe(false);
+      expect(index.has('docs/guide.md')).toBe(true);
+      expect(index.has('dist/output.md')).toBe(false);
     } finally {
       await handle.unsubscribe();
     }
@@ -934,8 +909,8 @@ describe('startWatcher file index', () => {
     try {
       const index = handle.getFileIndex();
       expect(index.size).toBe(1);
-      expect(index.has('readme')).toBe(true);
-      expect(index.has('archive/old')).toBe(false);
+      expect(index.has('readme.md')).toBe(true);
+      expect(index.has('archive/old.md')).toBe(false);
     } finally {
       await handle.unsubscribe();
     }
@@ -946,56 +921,56 @@ describe('startWatcher file index', () => {
     const event = {
       kind: 'create' as const,
       path: resolve(contentDir, 'new-file.md'),
-      docName: 'new-file',
+      docName: 'new-file.md',
       content: '# New File\n',
     };
-    updateFileIndex(event, index, localDocExtensions);
-    expect(index.has('new-file')).toBe(true);
-    expect(index.get('new-file')?.size).toBe(Buffer.byteLength('# New File\n', 'utf-8'));
-    expect(index.get('new-file')?.modified).toBeTruthy();
+    updateFileIndex(event, index);
+    expect(index.has('new-file.md')).toBe(true);
+    expect(index.get('new-file.md')?.size).toBe(Buffer.byteLength('# New File\n', 'utf-8'));
+    expect(index.get('new-file.md')?.modified).toBeTruthy();
   });
 
   test('file index removes entry on delete event', () => {
-    const index = new Map([['existing', { size: 10, modified: new Date().toISOString() }]]);
+    const index = new Map([['existing.md', { size: 10, modified: new Date().toISOString() }]]);
     const event = {
       kind: 'delete' as const,
       path: resolve(contentDir, 'existing.md'),
-      docName: 'existing',
+      docName: 'existing.md',
     };
-    updateFileIndex(event, index, localDocExtensions);
-    expect(index.has('existing')).toBe(false);
+    updateFileIndex(event, index);
+    expect(index.has('existing.md')).toBe(false);
   });
 
   test('file index updates size/modified on update event', () => {
     const oldModified = '2020-01-01T00:00:00.000Z';
-    const index = new Map([['doc', { size: 5, modified: oldModified }]]);
+    const index = new Map([['doc.md', { size: 5, modified: oldModified }]]);
     const event = {
       kind: 'update' as const,
       path: resolve(contentDir, 'doc.md'),
-      docName: 'doc',
+      docName: 'doc.md',
       content: '# Updated content with more text\n',
     };
-    updateFileIndex(event, index, localDocExtensions);
-    expect(index.get('doc')?.size).toBe(
+    updateFileIndex(event, index);
+    expect(index.get('doc.md')?.size).toBe(
       Buffer.byteLength('# Updated content with more text\n', 'utf-8'),
     );
-    expect(index.get('doc')?.modified).not.toBe(oldModified);
+    expect(index.get('doc.md')?.modified).not.toBe(oldModified);
   });
 
   test('file index handles rename event', () => {
-    const index = new Map([['old-name', { size: 10, modified: new Date().toISOString() }]]);
+    const index = new Map([['old-name.md', { size: 10, modified: new Date().toISOString() }]]);
     const event = {
       kind: 'rename' as const,
       oldPath: resolve(contentDir, 'old-name.md'),
       newPath: resolve(contentDir, 'new-name.md'),
-      oldDocName: 'old-name',
-      newDocName: 'new-name',
+      oldDocName: 'old-name.md',
+      newDocName: 'new-name.md',
       content: '# Renamed\n',
     };
-    updateFileIndex(event, index, localDocExtensions);
-    expect(index.has('old-name')).toBe(false);
-    expect(index.has('new-name')).toBe(true);
-    expect(index.get('new-name')?.size).toBe(Buffer.byteLength('# Renamed\n', 'utf-8'));
+    updateFileIndex(event, index);
+    expect(index.has('old-name.md')).toBe(false);
+    expect(index.has('new-name.md')).toBe(true);
+    expect(index.get('new-name.md')?.size).toBe(Buffer.byteLength('# Renamed\n', 'utf-8'));
   });
 
   test('file index caches title + icon on create/update/rename/conflict events', () => {
@@ -1005,55 +980,51 @@ describe('startWatcher file index', () => {
       {
         kind: 'create' as const,
         path: resolve(contentDir, 'doc.md'),
-        docName: 'doc',
+        docName: 'doc.md',
         content: '---\ntitle: Created\nicon: 🚀\n---\n\nBody\n',
       },
       index,
-      localDocExtensions,
     );
-    expect(index.get('doc')?.title).toBe('Created');
-    expect(index.get('doc')?.icon).toBe('🚀');
+    expect(index.get('doc.md')?.title).toBe('Created');
+    expect(index.get('doc.md')?.icon).toBe('🚀');
 
     updateFileIndex(
       {
         kind: 'update' as const,
         path: resolve(contentDir, 'doc.md'),
-        docName: 'doc',
+        docName: 'doc.md',
         content: '# Edited Title\n',
       },
       index,
-      localDocExtensions,
     );
-    expect(index.get('doc')?.title).toBe('Edited Title');
-    expect(index.get('doc')?.icon).toBeUndefined();
+    expect(index.get('doc.md')?.title).toBe('Edited Title');
+    expect(index.get('doc.md')?.icon).toBeUndefined();
 
     updateFileIndex(
       {
         kind: 'rename' as const,
         oldPath: resolve(contentDir, 'doc.md'),
         newPath: resolve(contentDir, 'renamed.md'),
-        oldDocName: 'doc',
-        newDocName: 'renamed',
+        oldDocName: 'doc.md',
+        newDocName: 'renamed.md',
         content: '---\ntitle: Renamed Title\nicon: 🔖\n---\n\nBody\n',
       },
       index,
-      localDocExtensions,
     );
-    expect(index.get('renamed')?.title).toBe('Renamed Title');
-    expect(index.get('renamed')?.icon).toBe('🔖');
+    expect(index.get('renamed.md')?.title).toBe('Renamed Title');
+    expect(index.get('renamed.md')?.icon).toBe('🔖');
 
     updateFileIndex(
       {
         kind: 'conflict' as const,
         path: resolve(contentDir, 'renamed.md'),
-        docName: 'renamed',
+        docName: 'renamed.md',
         content: '---\ntitle: Conflicted\nicon: ⚠️\n---\n<<<<<<< HEAD\na\n=======\nb\n>>>>>>> x\n',
       },
       index,
-      localDocExtensions,
     );
-    expect(index.get('renamed')?.title).toBe('Conflicted');
-    expect(index.get('renamed')?.icon).toBe('⚠️');
+    expect(index.get('renamed.md')?.title).toBe('Conflicted');
+    expect(index.get('renamed.md')?.icon).toBe('⚠️');
   });
 
   test('getFileIndex returns empty map when no .md files exist', async () => {
@@ -1077,16 +1048,16 @@ describe('startWatcher file index', () => {
 
     const handle = await startWatcher(contentDir, async () => {}, filter);
     try {
-      expect(handle.getFileIndex().has('keep')).toBe(true);
-      expect(handle.getFileIndex().has('hide-me')).toBe(true);
+      expect(handle.getFileIndex().has('keep.md')).toBe(true);
+      expect(handle.getFileIndex().has('hide-me.md')).toBe(true);
 
       writeFileSync(resolve(tmpDir, '.gitignore'), 'hide-me.md\n');
       await filter.rebuildIgnorePatterns();
 
       const pruned = handle.pruneFileIndexNowExcluded();
       expect(pruned).toBe(1);
-      expect(handle.getFileIndex().has('keep')).toBe(true);
-      expect(handle.getFileIndex().has('hide-me')).toBe(false);
+      expect(handle.getFileIndex().has('keep.md')).toBe(true);
+      expect(handle.getFileIndex().has('hide-me.md')).toBe(false);
     } finally {
       await handle.unsubscribe();
     }
@@ -1130,13 +1101,13 @@ describe('startWatcher file index', () => {
 
     const handle = await startWatcher(contentDir, async () => {}, filter);
     try {
-      expect(handle.getFileIndex().has('keep')).toBe(true);
+      expect(handle.getFileIndex().has('keep.md')).toBe(true);
 
       writeFileSync(resolve(tmpDir, '.gitignore'), 'something-else.md\n');
       await filter.rebuildIgnorePatterns();
 
       expect(handle.pruneFileIndexNowExcluded()).toBe(0);
-      expect(handle.getFileIndex().has('keep')).toBe(true);
+      expect(handle.getFileIndex().has('keep.md')).toBe(true);
     } finally {
       await handle.unsubscribe();
     }
@@ -1251,8 +1222,8 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
     const filter = createContentFilter({ projectDir: tmpDir, contentDir });
     const handle = await startWatcher(contentDir, async () => {}, filter);
     try {
-      expect(handle.getFileIndex().has('keep')).toBe(true);
-      expect(handle.getFileIndex().has('hide-me')).toBe(false);
+      expect(handle.getFileIndex().has('keep.md')).toBe(true);
+      expect(handle.getFileIndex().has('hide-me.md')).toBe(false);
 
       writeFileSync(resolve(tmpDir, '.gitignore'), '');
       const result = await filter.rebuildIgnorePatterns();
@@ -1261,8 +1232,8 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
       const { prunedFiles, prunedFolders } = await reconcileFileIndexAfterFilterRebuild(handle);
       expect(prunedFiles).toBe(0);
       expect(prunedFolders).toBe(0);
-      expect(handle.getFileIndex().has('hide-me')).toBe(true);
-      expect(handle.getFileIndex().has('keep')).toBe(true);
+      expect(handle.getFileIndex().has('hide-me.md')).toBe(true);
+      expect(handle.getFileIndex().has('keep.md')).toBe(true);
     } finally {
       await handle.unsubscribe();
     }
@@ -1276,8 +1247,8 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
     const filter = createContentFilter({ projectDir: tmpDir, contentDir });
     const handle = await startWatcher(contentDir, async () => {}, filter);
     try {
-      expect(handle.getFileIndex().has('keep')).toBe(true);
-      expect(handle.getFileIndex().has('will-hide')).toBe(true);
+      expect(handle.getFileIndex().has('keep.md')).toBe(true);
+      expect(handle.getFileIndex().has('will-hide.md')).toBe(true);
 
       writeFileSync(resolve(tmpDir, '.gitignore'), 'will-hide.md\n');
       const result = await filter.rebuildIgnorePatterns();
@@ -1286,8 +1257,8 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
       const { prunedFiles, prunedFolders } = await reconcileFileIndexAfterFilterRebuild(handle);
       expect(prunedFiles).toBe(1);
       expect(prunedFolders).toBe(0);
-      expect(handle.getFileIndex().has('will-hide')).toBe(false);
-      expect(handle.getFileIndex().has('keep')).toBe(true);
+      expect(handle.getFileIndex().has('will-hide.md')).toBe(false);
+      expect(handle.getFileIndex().has('keep.md')).toBe(true);
     } finally {
       await handle.unsubscribe();
     }
@@ -1304,8 +1275,8 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
     try {
       expect(handle.getFolderIndex().has('archive')).toBe(false);
       expect(handle.getFolderIndex().has('archive/sub')).toBe(false);
-      expect(handle.getFileIndex().has('archive/sub/old')).toBe(false);
-      expect(handle.getFileIndex().has('keep')).toBe(true);
+      expect(handle.getFileIndex().has('archive/sub/old.md')).toBe(false);
+      expect(handle.getFileIndex().has('keep.md')).toBe(true);
 
       writeFileSync(resolve(tmpDir, '.gitignore'), '');
       const result = await filter.rebuildIgnorePatterns();
@@ -1314,7 +1285,7 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
       await reconcileFileIndexAfterFilterRebuild(handle);
       expect(handle.getFolderIndex().has('archive')).toBe(true);
       expect(handle.getFolderIndex().has('archive/sub')).toBe(true);
-      expect(handle.getFileIndex().has('archive/sub/old')).toBe(true);
+      expect(handle.getFileIndex().has('archive/sub/old.md')).toBe(true);
     } finally {
       await handle.unsubscribe();
     }
@@ -1332,7 +1303,7 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
       const { prunedFiles, prunedFolders } = await reconcileFileIndexAfterFilterRebuild(handle);
       expect(prunedFiles).toBe(0);
       expect(prunedFolders).toBe(0);
-      expect(handle.getFileIndex().has('keep')).toBe(true);
+      expect(handle.getFileIndex().has('keep.md')).toBe(true);
     } finally {
       await handle.unsubscribe();
     }
@@ -1346,8 +1317,8 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
     const filter = createContentFilter({ projectDir: tmpDir, contentDir });
     const handle = await startWatcher(contentDir, async () => {}, filter);
     try {
-      expect(handle.getFileIndex().has('will-hide')).toBe(true);
-      expect(handle.getFileIndex().has('was-hidden')).toBe(false);
+      expect(handle.getFileIndex().has('will-hide.md')).toBe(true);
+      expect(handle.getFileIndex().has('was-hidden.md')).toBe(false);
 
       writeFileSync(resolve(tmpDir, '.gitignore'), 'will-hide.md\n');
       const result = await filter.rebuildIgnorePatterns();
@@ -1355,8 +1326,8 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
 
       const { prunedFiles } = await reconcileFileIndexAfterFilterRebuild(handle);
       expect(prunedFiles).toBe(1);
-      expect(handle.getFileIndex().has('will-hide')).toBe(false);
-      expect(handle.getFileIndex().has('was-hidden')).toBe(true);
+      expect(handle.getFileIndex().has('will-hide.md')).toBe(false);
+      expect(handle.getFileIndex().has('was-hidden.md')).toBe(true);
     } finally {
       await handle.unsubscribe();
     }
@@ -1604,7 +1575,7 @@ describe('file-watcher ContentFilter refcount hooks', () => {
         collected.push(event);
       },
     );
-    expect(fileIndex.has('notes/nested/note')).toBe(true);
+    expect(fileIndex.has('notes/nested/note.md')).toBe(true);
 
     collected.length = 0;
     await rm(notesDir, { recursive: true, force: true });
@@ -1619,9 +1590,9 @@ describe('file-watcher ContentFilter refcount hooks', () => {
       },
     );
 
-    expect(fileIndex.has('notes/nested/note')).toBe(false);
+    expect(fileIndex.has('notes/nested/note.md')).toBe(false);
     expect(collected).toContainEqual(
-      expect.objectContaining({ kind: 'delete', docName: 'notes/nested/note' }),
+      expect.objectContaining({ kind: 'delete', docName: 'notes/nested/note.md' }),
     );
     expect(collected).toContainEqual(
       expect.objectContaining({ kind: 'folder-delete', relativePath: 'notes' }),
@@ -1716,11 +1687,11 @@ describe('file-watcher ContentFilter refcount hooks', () => {
     );
 
     expect(folderIndex.has('.scratch-notes')).toBe(true);
-    expect(fileIndex.has('.scratch-notes/hidden-note')).toBe(true);
+    expect(fileIndex.has('.scratch-notes/hidden-note.md')).toBe(true);
     expect(collected).toContainEqual(
       expect.objectContaining({
         kind: 'create',
-        docName: '.scratch-notes/hidden-note',
+        docName: '.scratch-notes/hidden-note.md',
         content: '# Hidden note\n',
       }),
     );
@@ -1747,9 +1718,9 @@ describe('file-watcher ContentFilter refcount hooks', () => {
       },
     );
 
-    expect(fileIndex.has('outer/inner/deep-note')).toBe(true);
+    expect(fileIndex.has('outer/inner/deep-note.md')).toBe(true);
     expect(collected).toContainEqual(
-      expect.objectContaining({ kind: 'create', docName: 'outer/inner/deep-note' }),
+      expect.objectContaining({ kind: 'create', docName: 'outer/inner/deep-note.md' }),
     );
     expect(fileIndex.get('outer/data.json')?.kind).toBe('file');
     expect(collected).toContainEqual(
@@ -1781,7 +1752,7 @@ describe('file-watcher ContentFilter refcount hooks', () => {
     );
 
     const creates = collected.filter(
-      (e) => e.kind === 'create' && e.docName === 'batch-notes/note',
+      (e) => e.kind === 'create' && e.docName === 'batch-notes/note.md',
     );
     expect(creates).toHaveLength(1);
   });
@@ -1808,7 +1779,7 @@ describe('file-watcher ContentFilter refcount hooks', () => {
       },
     );
 
-    expect(fileIndex.has('self-notes/own-write')).toBe(true);
+    expect(fileIndex.has('self-notes/own-write.md')).toBe(true);
     expect(collected.filter((e) => e.kind === 'create')).toHaveLength(0);
   });
 
@@ -1836,12 +1807,12 @@ describe('file-watcher ContentFilter refcount hooks', () => {
       },
     );
 
-    expect(fileIndex.has('pack/note')).toBe(true);
+    expect(fileIndex.has('pack/note.md')).toBe(true);
     expect(fileIndex.has('pack/vendor/data.json')).toBe(false);
-    expect(fileIndex.has('pack/vendor/hidden')).toBe(false);
+    expect(fileIndex.has('pack/vendor/hidden.md')).toBe(false);
     expect(collected.some((e) => e.kind === 'file-create')).toBe(false);
     expect(collected.filter((e) => e.kind === 'create').map((e) => e.docName)).toEqual([
-      'pack/note',
+      'pack/note.md',
     ]);
   });
 
@@ -1867,10 +1838,10 @@ describe('file-watcher ContentFilter refcount hooks', () => {
       },
     );
 
-    expect(fileIndex.has('linked/real')).toBe(true);
-    expect(fileIndex.has('linked/alias')).toBe(false);
+    expect(fileIndex.has('linked/real.md')).toBe(true);
+    expect(fileIndex.has('linked/alias.md')).toBe(false);
     expect(collected.filter((e) => e.kind === 'create').map((e) => e.docName)).toEqual([
-      'linked/real',
+      'linked/real.md',
     ]);
   });
 });
@@ -1901,14 +1872,14 @@ describe('startWatcher symlink handling', () => {
       const index = handle.getFileIndex();
       const aliasMap = handle.getAliasMap();
 
-      expect(index.has('target')).toBe(true);
-      expect(aliasMap.get('link')).toBe('target');
+      expect(index.has('target.md')).toBe(true);
+      expect(aliasMap.get('link.md')).toBe('target.md');
 
-      const entry = index.get('target');
+      const entry = index.get('target.md');
       expect(entry).toBeTruthy();
       expect(entry?.canonicalPath).toBe(targetPath);
       expect(entry?.inode).toMatch(/^\d+:[1-9]\d*$/);
-      expect(entry?.aliases).toContain('link');
+      expect(entry?.aliases).toContain('link.md');
     } finally {
       await handle.unsubscribe();
     }
@@ -1930,10 +1901,10 @@ describe('startWatcher symlink handling', () => {
       expect(folderAliasIndex.get('aliasB')).toBe('canonical');
 
       const index = handle.getFileIndex();
-      expect(index.has('canonical/note')).toBe(true);
-      expect(index.has('canonical/sub/deep')).toBe(true);
-      expect(index.has('aliasA/note')).toBe(false);
-      expect(index.has('aliasB/sub/deep')).toBe(false);
+      expect(index.has('canonical/note.md')).toBe(true);
+      expect(index.has('canonical/sub/deep.md')).toBe(true);
+      expect(index.has('aliasA/note.md')).toBe(false);
+      expect(index.has('aliasB/sub/deep.md')).toBe(false);
 
       const folderIndex = handle.getFolderIndex();
       expect(folderIndex.has('canonical')).toBe(true);
@@ -1953,9 +1924,9 @@ describe('startWatcher symlink handling', () => {
     const handle = await startWatcher(contentDir, async () => {});
     try {
       const index = handle.getFileIndex();
-      expect(index.has('good')).toBe(true);
-      expect(index.has('broken')).toBe(false);
-      expect(index.has('nonexistent')).toBe(false);
+      expect(index.has('good.md')).toBe(true);
+      expect(index.has('broken.md')).toBe(false);
+      expect(index.has('nonexistent.md')).toBe(false);
     } finally {
       await handle.unsubscribe();
     }
@@ -1974,8 +1945,8 @@ describe('startWatcher symlink handling', () => {
     const handle = await startWatcher(contentDir, async () => {});
     try {
       const index = handle.getFileIndex();
-      expect(index.has('safe')).toBe(true);
-      expect(index.has('escape')).toBe(false);
+      expect(index.has('safe.md')).toBe(true);
+      expect(index.has('escape.md')).toBe(false);
     } finally {
       await handle.unsubscribe();
     }
@@ -2120,9 +2091,9 @@ describe('startWatcher symlink handling', () => {
     expect(collected).toHaveLength(1);
     expect(collected[0].kind).toBe('create');
     if (collected[0].kind === 'create') {
-      expect(collected[0].docName).toBe('real-target');
+      expect(collected[0].docName).toBe('real-target.md');
     }
-    expect(aliasMap.get('alias')).toBe('real-target');
+    expect(aliasMap.get('alias.md')).toBe('real-target.md');
   });
 
   test('skips symlink-to-excluded-dir (node_modules inside contentDir) during startup walk', async () => {
@@ -2145,9 +2116,9 @@ describe('startWatcher symlink handling', () => {
     const handle = await startWatcher(contentDir, async () => {}, filter);
     try {
       const index = handle.getFileIndex();
-      expect(index.has('docs')).toBe(true);
-      expect(index.has('node_modules/README')).toBe(false);
-      expect(index.has('packages/foo/node_modules/README')).toBe(false);
+      expect(index.has('docs.md')).toBe(true);
+      expect(index.has('node_modules/README.md')).toBe(false);
+      expect(index.has('packages/foo/node_modules/README.md')).toBe(false);
     } finally {
       await handle.unsubscribe();
     }
@@ -2166,7 +2137,7 @@ describe('startWatcher symlink handling', () => {
     const handle = await startWatcher(contentDir, async () => {});
     try {
       const index = handle.getFileIndex();
-      expect(index.has('dir-a/file')).toBe(true);
+      expect(index.has('dir-a/file.md')).toBe(true);
     } finally {
       await handle.unsubscribe();
     }
@@ -2177,7 +2148,7 @@ describe('startWatcher symlink handling', () => {
 
     const handle = await startWatcher(contentDir, async () => {});
     try {
-      const entry = handle.getFileIndex().get('regular');
+      const entry = handle.getFileIndex().get('regular.md');
       expect(entry).toBeTruthy();
       expect(entry?.canonicalPath).toBe(resolve(contentDir, 'regular.md'));
       expect(entry?.inode).toMatch(/^\d+:[1-9]\d*$/);
@@ -2193,7 +2164,7 @@ describe('startWatcher symlink handling', () => {
     writeFileSync(targetPath, '# Target\n');
     symlinkSync(targetPath, linkPath);
 
-    const aliasMap = new Map([['link', 'target']]);
+    const aliasMap = new Map([['link.md', 'target.md']]);
     updateLastKnownHash(linkPath, contentHash('# Target\n'));
 
     writeFileSync(targetPath, '# Updated\n');
@@ -2208,7 +2179,7 @@ describe('startWatcher symlink handling', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('update');
     if (events[0].kind === 'update') {
-      expect(events[0].docName).toBe('target');
+      expect(events[0].docName).toBe('target.md');
     }
   });
 
@@ -2244,9 +2215,9 @@ describe('startWatcher symlink handling', () => {
     expect(events).toHaveLength(1);
     expect(events[0].kind).toBe('create');
     if (events[0].kind === 'create') {
-      expect(events[0].docName).toBe('new-target');
+      expect(events[0].docName).toBe('new-target.md');
     }
-    expect(aliasMap.get('new-link')).toBe('new-target');
+    expect(aliasMap.get('new-link.md')).toBe('new-target.md');
   });
 
   test('classifyEvents re-resolves a repointed symlink and updates aliasMap', async () => {
@@ -2257,7 +2228,7 @@ describe('startWatcher symlink handling', () => {
     writeFileSync(newTargetPath, '# Fresh\n');
     symlinkSync(newTargetPath, aliasPath);
 
-    const aliasMap = new Map<string, string>([['alias', 'old-target']]);
+    const aliasMap = new Map<string, string>([['alias.md', 'old-target.md']]);
 
     const events = await classifyEvents(
       [{ type: 'update', path: aliasPath }],
@@ -2268,9 +2239,9 @@ describe('startWatcher symlink handling', () => {
 
     expect(events).toHaveLength(1);
     if (events[0].kind === 'update') {
-      expect(events[0].docName).toBe('fresh-target');
+      expect(events[0].docName).toBe('fresh-target.md');
     }
-    expect(aliasMap.get('alias')).toBe('fresh-target');
+    expect(aliasMap.get('alias.md')).toBe('fresh-target.md');
   });
 });
 
@@ -2401,9 +2372,9 @@ describe('structural-ignore discovery feeds the parcel prefix list', () => {
       forceBackend: 'chokidar',
     });
     try {
-      expect([...watcher.getFileIndex().keys()]).toContain('notes/keep');
+      expect([...watcher.getFileIndex().keys()]).toContain('notes/keep.md');
       expect([...watcher.getFileIndex().keys()]).not.toContain(
-        'packages/app/node_modules/pkg/index',
+        'packages/app/node_modules/pkg/index.md',
       );
       expect([...watcher.getStructuralIgnoreDirs()].sort()).toEqual([
         'docs/lib/.git',
@@ -2519,7 +2490,7 @@ describe('file index canonical path after a real rename', () => {
       writeFileSync(oldPath, body, 'utf-8');
 
       const seeded = await seedIndexFromStartupWalk();
-      expect(seeded.fileIndex.get(`z/${stem}`)?.canonicalPath).toBe(oldPath);
+      expect(seeded.fileIndex.get(`z/${stem}${ext}`)?.canonicalPath).toBe(oldPath);
 
       declareLastKnownContent(oldPath);
       renameSync(oldPath, newPath);
@@ -2530,8 +2501,8 @@ describe('file index canonical path after a real rename', () => {
       ]);
 
       expect(dispatched.filter((event) => event.kind === 'rename')).toHaveLength(1);
-      expect(seeded.fileIndex.has(`z/${stem}`)).toBe(false);
-      const entry = seeded.fileIndex.get(`f/${stem}`);
+      expect(seeded.fileIndex.has(`z/${stem}${ext}`)).toBe(false);
+      const entry = seeded.fileIndex.get(`f/${stem}${ext}`);
       expect(entry).toBeDefined();
       expect(readOrErrnoCode(entry?.canonicalPath ?? '')).toBe(body);
       expect(entry?.canonicalPath).toBe(newPath);
@@ -2549,7 +2520,7 @@ describe('file index canonical path after a real rename', () => {
     writeFileSync(originPath, body, 'utf-8');
 
     const seeded = await seedIndexFromStartupWalk();
-    expect(seeded.fileIndex.get('real/keeper')?.canonicalPath).toBe(keeperPath);
+    expect(seeded.fileIndex.get('real/keeper.md')?.canonicalPath).toBe(keeperPath);
 
     declareLastKnownContent(originPath);
     unlinkSync(originPath);
@@ -2561,7 +2532,7 @@ describe('file index canonical path after a real rename', () => {
     ]);
 
     expect(dispatched.filter((event) => event.kind === 'rename')).toHaveLength(1);
-    const entry = seeded.fileIndex.get('real/keeper');
+    const entry = seeded.fileIndex.get('real/keeper.md');
     expect(entry).toBeDefined();
     expect(readOrErrnoCode(entry?.canonicalPath ?? '')).toBe(body);
     expect(entry?.canonicalPath).toBe(keeperPath);

@@ -63,8 +63,8 @@ describe('rawMdxFallback multi-client Y.Item identity (US-011, M8, Q5)', () => {
   beforeEach(async () => {
     await testReset(server.port);
     await wait(300);
-    clientA = await createTestClient(server.port, 'test-doc');
-    clientB = await createTestClient(server.port, 'test-doc');
+    clientA = await createTestClient(server.port, 'test-doc.md');
+    clientB = await createTestClient(server.port, 'test-doc.md');
   });
 
   afterEach(async () => {

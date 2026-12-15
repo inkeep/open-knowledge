@@ -87,8 +87,8 @@ test('closing spawning editor leaves sibling editor connected; idle-shutdown fir
   }
   const { port, lockPath } = server;
 
-  const docA = `idle-multi-a-${crypto.randomUUID()}`;
-  const docB = `idle-multi-b-${crypto.randomUUID()}`;
+  const docA = `idle-multi-a-${crypto.randomUUID()}.md`;
+  const docB = `idle-multi-b-${crypto.randomUUID()}.md`;
   const yDocA = new Y.Doc();
   const yDocB = new Y.Doc();
   const providerA = new HocuspocusProvider({

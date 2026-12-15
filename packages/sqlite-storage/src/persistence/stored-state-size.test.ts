@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { DocId, DocName } from '@inkeep/openknowledge-server/storage-runtime';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { DocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { NULL_ARCHIVE } from '../archive/archive.ts';
@@ -34,10 +36,10 @@ afterEach(() => {
   db.close();
 });
 
-async function createdSegment(name: string): Promise<Segment> {
+async function createdSegment(name: DocumentPath): Promise<Segment> {
   const created = await registry.create(name);
   if (!created.ok) throw new Error(`create ${name} failed: ${created.reason}`);
-  const epoch = registry.currentEpochForName(created.name);
+  const epoch = registry.currentEpochForPath(created.path);
   if (epoch === undefined) throw new Error(`no epoch for ${name}`);
   return { docId: created.id, epoch };
 }
@@ -102,7 +104,7 @@ function sizeOf(segment: Segment, throughSeq = Number.MAX_SAFE_INTEGER) {
 const WORDS = ['alpha ', 'beta ', 'gamma ', 'delta ', 'epsilon ', 'zeta '];
 
 test('a document with a keyframe counts the keyframe and only the updates after it', async () => {
-  const segment = await createdSegment('keyframe-and-tail');
+  const segment = await createdSegment(storedDocumentPath('keyframe-and-tail.md'));
   const history = typedHistory(WORDS);
   await storeUpdates(segment, history.updates);
   const keyframe = history.stateAfter[3];
@@ -119,7 +121,7 @@ test('a document with a keyframe counts the keyframe and only the updates after 
 });
 
 test('a document with no keyframe counts every update from the start', async () => {
-  const segment = await createdSegment('updates-only');
+  const segment = await createdSegment(storedDocumentPath('updates-only.md'));
   const history = typedHistory(WORDS);
   await storeUpdates(segment, history.updates);
 
@@ -132,7 +134,7 @@ test('a document with no keyframe counts every update from the start', async () 
 });
 
 test('a bound below the head uses the latest keyframe at or below it and stops at the bound', async () => {
-  const segment = await createdSegment('bounded');
+  const segment = await createdSegment(storedDocumentPath('bounded.md'));
   const history = typedHistory(WORDS);
   await storeUpdates(segment, history.updates);
   const early = history.stateAfter[1];
@@ -151,7 +153,7 @@ test('a bound below the head uses the latest keyframe at or below it and stops a
 });
 
 test('the size read and a rebuild read the same rows', async () => {
-  const segment = await createdSegment('agrees-with-replay');
+  const segment = await createdSegment(storedDocumentPath('agrees-with-replay.md'));
   const history = typedHistory(WORDS);
   await storeUpdates(segment, history.updates);
   const keyframe = history.stateAfter[2];
@@ -182,8 +184,8 @@ test('the size read and a rebuild read the same rows', async () => {
 });
 
 test("a document's size counts none of another document's rows or an earlier epoch's", async () => {
-  const segment = await createdSegment('measured');
-  const other = await createdSegment('neighbour');
+  const segment = await createdSegment(storedDocumentPath('measured.md'));
+  const other = await createdSegment(storedDocumentPath('neighbour.md'));
   const history = typedHistory(WORDS);
   const otherHistory = typedHistory([...WORDS, ...WORDS]);
   const otherKeyframe = otherHistory.stateAfter[8];
@@ -202,7 +204,7 @@ test("a document's size counts none of another document's rows or an earlier epo
 });
 
 test('the size read never selects a stored payload', async () => {
-  const segment = await createdSegment('no-payload-read');
+  const segment = await createdSegment(storedDocumentPath('no-payload-read.md'));
   const history = typedHistory(WORDS);
   await storeUpdates(segment, history.updates);
   const keyframe = history.stateAfter[2];
@@ -233,7 +235,7 @@ test('the size read never selects a stored payload', async () => {
   }
 });
 
-function storedSizeThroughPersistence(name: DocName) {
+function storedSizeThroughPersistence(name: DocumentPath) {
   const persistence = createSqlitePersistence({
     archivedReads: new ArchivedReadGate(),
     archive: NULL_ARCHIVE,
@@ -246,7 +248,7 @@ function storedSizeThroughPersistence(name: DocName) {
 }
 
 test('the persistence reports the stored size of a page it knows by name', async () => {
-  const segment = await createdSegment('known-page');
+  const segment = await createdSegment(storedDocumentPath('known-page.md'));
   const history = typedHistory(WORDS);
   await storeUpdates(segment, history.updates);
   const keyframe = history.stateAfter[1];
@@ -254,7 +256,7 @@ test('the persistence reports the stored size of a page it knows by name', async
   await storeKeyframe(segment, 2, keyframe);
 
   const tail = history.updates.slice(2);
-  expect(await storedSizeThroughPersistence('known-page')).toEqual({
+  expect(await storedSizeThroughPersistence(storedDocumentPath('known-page.md'))).toEqual({
     keyframe: { uptoSeq: 2, bytes: keyframe.byteLength },
     tailRows: tail.length,
     tailBytes: byteSum(tail),
@@ -263,7 +265,9 @@ test('the persistence reports the stored size of a page it knows by name', async
 });
 
 test('the persistence reports no stored size for a page it has never stored', async () => {
-  await createdSegment('some-other-page');
+  await createdSegment(storedDocumentPath('some-other-page.md'));
 
-  expect(await storedSizeThroughPersistence('never-created')).toBeUndefined();
+  expect(
+    await storedSizeThroughPersistence(storedDocumentPath('never-created.md')),
+  ).toBeUndefined();
 });

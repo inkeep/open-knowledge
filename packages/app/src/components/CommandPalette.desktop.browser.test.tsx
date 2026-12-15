@@ -538,7 +538,7 @@ describe('CommandPalette DOM behavior', () => {
   test('the outdated-server hint stays while the next query searches and leaves once a search succeeds', async () => {
     const bridge = showLocalBrainWindow();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    pages = new Set(['arch-notes', 'archive']);
+    pages = new Set(['arch-notes.md', 'archive.md']);
     const held: Array<(response: Response) => void> = [];
     let holdSearches = false;
     answerSearches(() => {
@@ -569,7 +569,7 @@ describe('CommandPalette DOM behavior', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('command-palette-search-hint-server-outdated')).toBeNull(),
     );
-    expect(screen.getByTestId('command-palette-nav-file-archive')).not.toBeNull();
+    expect(screen.getByTestId('command-palette-nav-file-archive.md')).not.toBeNull();
   });
 
   test('a dynamic block leads with its strongest row, not its source order', async () => {

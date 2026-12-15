@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { uploadOverV1 } from '@inkeep/openknowledge-server/testing';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { createTestServer, type TestServer } from '../test-harness';
+import { createTestServer, recheckLocalFiles, type TestServer } from '../test-harness';
 
 let server: TestServer;
 const base = () => `http://127.0.0.1:${server.port}`;
@@ -107,6 +107,7 @@ beforeAll(async () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'guide.md'), '# Guide\n');
   }
+  await recheckLocalFiles(server);
 }, HARNESS_BOOT_TIMEOUT_MS);
 
 afterAll(async () => {

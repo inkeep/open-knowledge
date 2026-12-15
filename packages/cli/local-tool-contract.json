@@ -4008,6 +4008,9 @@
           "--json": {
             "type": "boolean"
           },
+          "--no-op.includeSourceLinks": {
+            "type": "boolean"
+          },
           "--no-op.includeTotalCount": {
             "type": "boolean"
           },
@@ -4016,6 +4019,9 @@
           },
           "--op.cursor": {
             "type": "string"
+          },
+          "--op.includeSourceLinks": {
+            "type": "boolean"
           },
           "--op.includeTotalCount": {
             "type": "boolean"
@@ -4167,6 +4173,9 @@
           "--json": {
             "type": "boolean"
           },
+          "--no-op.includeSourceLinks": {
+            "type": "boolean"
+          },
           "--no-op.includeTotalCount": {
             "type": "boolean"
           },
@@ -4175,6 +4184,9 @@
           },
           "--op.cursor": {
             "type": "string"
+          },
+          "--op.includeSourceLinks": {
+            "type": "boolean"
           },
           "--op.includeTotalCount": {
             "type": "boolean"
@@ -29713,6 +29725,9 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "includeSourceLinks": {
+                    "type": "boolean"
+                  },
                   "includeTotalCount": {
                     "type": "boolean"
                   },
@@ -30230,6 +30245,34 @@
                         "path": {
                           "minLength": 1,
                           "type": "string"
+                        },
+                        "sourceLinks": {
+                          "items": {
+                            "additionalProperties": true,
+                            "properties": {
+                              "form": {
+                                "examples": [
+                                  "wiki",
+                                  "markdown"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "wiki",
+                                  "markdown"
+                                ]
+                              },
+                              "text": {
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "form",
+                              "text"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "target": {
                           "minLength": 1,
@@ -74549,10 +74592,10 @@
     "cli invitations resend": "da4c4b1553b0ffde",
     "cli invitations revoke": "6c97282e5a0cd030",
     "cli invitations update": "22fc5caf98d0220d",
-    "cli links": "5c1219d81312f3c0",
+    "cli links": "76452764ed195ec9",
     "cli links list_backlinks": "5f8e211da65d51b4",
     "cli links list_dead": "2a1f9a96b94dbd8d",
-    "cli links list_forward": "64f491b2e6ac221b",
+    "cli links list_forward": "b66d994b045d770d",
     "cli links list_hubs": "0c8a5cfcff51e5cf",
     "cli links list_orphans": "e6918bd5048b08e5",
     "cli login": "899a42bf5e26822e",
@@ -74652,10 +74695,10 @@
     "mcp account": "8acaddb950e802f7",
     "mcp brains": "867c37e759fd2598",
     "mcp bug_report": "232cc2782ca24523",
-    "mcp comments": "9cd4fde53f631e95",
+    "mcp comments": "1a99326231be48a3",
     "mcp exec": "c5aa6ba87f006bd9",
     "mcp invitations": "8ee74e026e29780c",
-    "mcp links": "4fe0befd8a93cb0e",
+    "mcp links": "36785d75f698f12f",
     "mcp members": "2b17f3f1f3c4589a",
     "mcp properties": "5be1b1ccbdb37661",
     "mcp publish": "b28e462ce75d396a",
@@ -74668,7 +74711,7 @@
     "mcp skill_registry": "5a69df41da91c14f",
     "mcp skills": "80cc2b141772d768",
     "mcp trash": "aee5040e0349710d",
-    "mcp upload": "4380abc98e695819",
+    "mcp upload": "f96b1c6c6c34871a",
     "mcp versions": "2117cc5e8e3cfafa",
     "mcp workspaces": "c3dbcf82d1171a4f"
   },
@@ -74862,28 +74905,28 @@
       "output": "f123c0e6782ef3e0"
     },
     "cli links": {
-      "input": "cc9f25aed1f7ff1b",
-      "output": "86d3cbd4ddcf310b"
+      "input": "d662cde9e0984fbc",
+      "output": "28c8b927dc3a5dda"
     },
     "cli links list_backlinks": {
       "input": "5af5f3d3bfe7b20d",
-      "output": "86d3cbd4ddcf310b"
+      "output": "28c8b927dc3a5dda"
     },
     "cli links list_dead": {
       "input": "e12bd14bde9aadac",
-      "output": "86d3cbd4ddcf310b"
+      "output": "28c8b927dc3a5dda"
     },
     "cli links list_forward": {
-      "input": "55579f5f37421934",
-      "output": "86d3cbd4ddcf310b"
+      "input": "34e08e80f968391e",
+      "output": "28c8b927dc3a5dda"
     },
     "cli links list_hubs": {
       "input": "3d867a854e9be8aa",
-      "output": "86d3cbd4ddcf310b"
+      "output": "28c8b927dc3a5dda"
     },
     "cli links list_orphans": {
       "input": "4fd689b84830ec06",
-      "output": "86d3cbd4ddcf310b"
+      "output": "28c8b927dc3a5dda"
     },
     "cli members": {
       "input": "58b29f6c35788710",

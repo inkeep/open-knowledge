@@ -1,15 +1,12 @@
 import { buildPagesBySlugIndex, toWikiLinkSlug } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { createBrainAssetInventory } from './brain-asset-inventory.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import {
   computeWriteAdvisoryLinks,
   registryWriteAdvisoryTargets,
   type WriteAdvisoryLink,
   type WriteAdvisoryTargets,
 } from './write-advisory-links.ts';
-
-const docExtensions = createDocExtensions();
 
 const NO_TARGETS: WriteAdvisoryTargets = {
   fileExists: null,
@@ -38,19 +35,18 @@ describe('computeWriteAdvisoryLinks', () => {
   test("a code, config or diagram document's link forms are never reported as broken links", () => {
     const md = 'See [x](missing-target.md), [[missing-page]] and ![](missing.png).\n';
     expect(
-      computeWriteAdvisoryLinks(docExtensions, md, 'notes', new Set<string>(), NOTHING_TRACKED)
-        .length,
+      computeWriteAdvisoryLinks(md, 'notes.md', new Set<string>(), NOTHING_TRACKED).length,
     ).toBeGreaterThan(0);
     for (const docName of ['src/app.ts', 'config.json', 'diagrams/flow.mmd']) {
-      expect(
-        computeWriteAdvisoryLinks(docExtensions, md, docName, new Set<string>(), NOTHING_TRACKED),
-      ).toEqual([]);
+      expect(computeWriteAdvisoryLinks(md, docName, new Set<string>(), NOTHING_TRACKED)).toEqual(
+        [],
+      );
     }
   });
 
   test('a folder oracle exempts wiki and inline links to existing folders (both planes)', () => {
     const md = 'See [[assets]] and [dir](./assets) and [[missing-folder]].';
-    const links = computeWriteAdvisoryLinks(docExtensions, md, 'notes', new Set<string>(), {
+    const links = computeWriteAdvisoryLinks(md, 'notes.md', new Set<string>(), {
       ...NO_TARGETS,
       folderExists: (folderPath) => folderPath === 'assets',
     });
@@ -60,10 +56,9 @@ describe('computeWriteAdvisoryLinks', () => {
   test('NFC links to NFD documents and folders are not advisory', () => {
     const md = 'See [r](people/Ren\u00e9.md), [[people/Ren\u00e9]] and [dir](Ren\u00e9).';
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       md,
-      'notes',
-      new Set(['people/Rene\u0301', 'Rene\u0301/inner']),
+      'notes.md',
+      new Set(['people/Rene\u0301.md', 'Rene\u0301/inner.md']),
       { ...NOTHING_TRACKED, fileExists: fileOracle() },
     );
     expect(links).toEqual([]);
@@ -72,7 +67,7 @@ describe('computeWriteAdvisoryLinks', () => {
   test('a wiki asset target resolves across folder case through the wiki file resolver', () => {
     const md = 'See ![[pics/deep/x.png]], [[PICS/Deep/X.png]] and ![[pics/deep/nope.png]].\n';
     const tracked: Record<string, string> = { 'pics/deep/x.png': 'Pics/Deep/x.png' };
-    const links = computeWriteAdvisoryLinks(docExtensions, md, 'notes', new Set<string>(), {
+    const links = computeWriteAdvisoryLinks(md, 'notes.md', new Set<string>(), {
       ...NOTHING_TRACKED,
       fileExists: fileOracle('Pics/Deep/x.png'),
       resolveWikiFile: (rel) => tracked[rel.toLowerCase()],
@@ -84,7 +79,7 @@ describe('computeWriteAdvisoryLinks', () => {
     const md = ['See [guide](./guide) and [data](./data.csv).', 'A [[Ghost]] wiki reference.'].join(
       '\n',
     );
-    const links = computeWriteAdvisoryLinks(docExtensions, md, 'notes', new Set<string>(), {
+    const links = computeWriteAdvisoryLinks(md, 'notes.md', new Set<string>(), {
       ...NOTHING_TRACKED,
       fileExists: fileOracle(),
     });
@@ -98,9 +93,8 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('adds a missing Markdown image as a file finding with local-target evidence', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '![logo](./logo.png)\n',
-      'notes',
+      'notes.md',
       new Set<string>(),
       {
         ...NOTHING_TRACKED,
@@ -127,9 +121,8 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('retains the unavailable-image warning without flagging a plain link to its existing file', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '[source](./dist/logo.png)\n![image](./dist/logo.png)\n',
-      'notes',
+      'notes.md',
       new Set<string>(),
       {
         ...NOTHING_TRACKED,
@@ -158,9 +151,8 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('adds a missing HTML img source as an html-img image finding', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '<img src="./banner.png" alt="banner">\n',
-      'notes',
+      'notes.md',
       new Set<string>(),
       { ...NOTHING_TRACKED, fileExists: fileOracle() },
     );
@@ -178,7 +170,7 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('adds a reference-style target once, pointing at its shared definition', () => {
     const md = ['See [the spec][spec] and [again][spec].', '', '[spec]: ./spec.pdf'].join('\n');
-    const links = computeWriteAdvisoryLinks(docExtensions, md, 'notes', new Set<string>(), {
+    const links = computeWriteAdvisoryLinks(md, 'notes.md', new Set<string>(), {
       ...NOTHING_TRACKED,
       fileExists: fileOracle(),
     });
@@ -206,17 +198,13 @@ describe('computeWriteAdvisoryLinks', () => {
     { layout: 'next line', definition: '[^guide]:\n[source](https://example.com/source)' },
   ])('does not report external links after a footnote definition ($layout)', ({ definition }) => {
     const md = ['See the source.[^guide]', '', definition].join('\n');
-    expect(computeWriteAdvisoryLinks(docExtensions, md, 'notes/page', [], NOTHING_TRACKED)).toEqual(
-      [],
-    );
+    expect(computeWriteAdvisoryLinks(md, 'notes/page.md', [], NOTHING_TRACKED)).toEqual([]);
   });
 
   test('reports the target of a missing link inside a footnote', () => {
     const md = 'See the source.[^guide]\n\n[^guide]: [source](missing.md)\n';
-    expect(
-      computeWriteAdvisoryLinks(docExtensions, md, 'notes/page', [], NOTHING_TRACKED),
-    ).toMatchObject([
-      { href: 'missing.md', resolvedTo: 'notes/missing', reason: 'no_such_document' },
+    expect(computeWriteAdvisoryLinks(md, 'notes/page.md', [], NOTHING_TRACKED)).toMatchObject([
+      { href: 'missing.md', resolvedTo: 'notes/missing.md', reason: 'no_such_document' },
     ]);
   });
 
@@ -236,12 +224,10 @@ describe('computeWriteAdvisoryLinks', () => {
     'reports missing ordinary caret-led reference targets ($layout)',
     ({ reference, definition }) => {
       const md = [reference, '', definition].join('\n');
-      expect(
-        computeWriteAdvisoryLinks(docExtensions, md, 'notes/page', [], NOTHING_TRACKED),
-      ).toMatchObject([
+      expect(computeWriteAdvisoryLinks(md, 'notes/page.md', [], NOTHING_TRACKED)).toMatchObject([
         {
           href: './missing.md',
-          resolvedTo: 'notes/missing',
+          resolvedTo: 'notes/missing.md',
           reason: 'no_such_document',
           localTarget: { sourceForm: 'markdown-reference' },
         },
@@ -251,7 +237,7 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('preserves a reference-style document fallback target without blessing it exact', () => {
     const md = ['See [the guide][guide].', '', '[guide]: guide'].join('\n');
-    const links = computeWriteAdvisoryLinks(docExtensions, md, 'source', new Set(['Guide']), {
+    const links = computeWriteAdvisoryLinks(md, 'source.md', new Set(['Guide.md']), {
       ...NOTHING_TRACKED,
       fileExists: fileOracle(),
     });
@@ -269,7 +255,7 @@ describe('computeWriteAdvisoryLinks', () => {
           resolvedTarget: 'guide',
           reason: 'no_such_document',
           resolutionMethod: 'tolerant',
-          fallbackTarget: 'Guide',
+          fallbackTarget: 'Guide.md',
           definition: { line: 2, label: 'guide' },
         },
       },
@@ -279,38 +265,30 @@ describe('computeWriteAdvisoryLinks', () => {
   test('two documents sharing a wiki slug give the fallback target the slug index picks, in either creation order', () => {
     const fallbackFor = (docs: readonly string[]) =>
       computeWriteAdvisoryLinks(
-        docExtensions,
         ['See [the notes][notes].', '', '[notes]: guide_notes'].join('\n'),
-        'source',
+        'source.md',
         Object.freeze([...docs]),
         { ...NOTHING_TRACKED, fileExists: fileOracle() },
       ).map((link) => link.localTarget?.fallbackTarget);
     const indexed = buildPagesBySlugIndex(new Set(['guide notes', 'Guide-Notes']), toWikiLinkSlug);
 
     expect(indexed.get('guide-notes')).toBe('Guide-Notes');
-    expect(fallbackFor(['guide notes', 'Guide-Notes'])).toEqual(['Guide-Notes']);
-    expect(fallbackFor(['Guide-Notes', 'guide notes'])).toEqual(['Guide-Notes']);
+    expect(fallbackFor(['guide notes.md', 'Guide-Notes.md'])).toEqual(['Guide-Notes.md']);
+    expect(fallbackFor(['Guide-Notes.md', 'guide notes.md'])).toEqual(['Guide-Notes.md']);
   });
 
   test('does not report an image whose target exists', () => {
-    const links = computeWriteAdvisoryLinks(
-      docExtensions,
-      '![ok](./ok.png)\n',
-      'notes',
-      new Set<string>(),
-      {
-        ...NOTHING_TRACKED,
-        fileExists: fileOracle('ok.png'),
-      },
-    );
+    const links = computeWriteAdvisoryLinks('![ok](./ok.png)\n', 'notes.md', new Set<string>(), {
+      ...NOTHING_TRACKED,
+      fileExists: fileOracle('ok.png'),
+    });
     expect(links).toEqual([]);
   });
 
   test('reports a root-escaping image as unresolvable (path arithmetic, oracle-independent)', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '![out](../../../out.png)\n',
-      'notes',
+      'notes.md',
       new Set<string>(),
       { ...NOTHING_TRACKED, fileExists: fileOracle('anything') },
     );
@@ -334,9 +312,8 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('preserves distinct link and image repair sites sharing one href', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '[x](./both.png) and ![y](./both.png)\n',
-      'notes',
+      'notes.md',
       new Set<string>(),
       { ...NOTHING_TRACKED, fileExists: fileOracle() },
     );
@@ -351,9 +328,8 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('a badge link reports the outer link and nested image without a synthetic duplicate', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '[![badge](./badge.png)](./target.md)',
-      'notes',
+      'notes.md',
       new Set<string>(),
       { ...NOTHING_TRACKED, fileExists: fileOracle() },
     );
@@ -373,7 +349,7 @@ describe('computeWriteAdvisoryLinks', () => {
     ].join('\n');
 
     expect(
-      computeWriteAdvisoryLinks(docExtensions, markdown, 'notes', new Set<string>(), {
+      computeWriteAdvisoryLinks(markdown, 'notes.md', new Set<string>(), {
         ...NOTHING_TRACKED,
         fileExists: fileOracle(),
       }),
@@ -384,7 +360,7 @@ describe('computeWriteAdvisoryLinks', () => {
     const md = ['[a][one] and [b][two]', '', '[one]: ./missing.pdf', '[two]: ./missing.pdf'].join(
       '\n',
     );
-    const links = computeWriteAdvisoryLinks(docExtensions, md, 'notes', new Set<string>(), {
+    const links = computeWriteAdvisoryLinks(md, 'notes.md', new Set<string>(), {
       ...NOTHING_TRACKED,
       fileExists: fileOracle(),
     });
@@ -398,7 +374,7 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('dedups repeated uses of the same shared reference definition', () => {
     const md = '[a][same] and [b][same]\n\n[same]: ./missing.pdf';
-    const links = computeWriteAdvisoryLinks(docExtensions, md, 'notes', new Set<string>(), {
+    const links = computeWriteAdvisoryLinks(md, 'notes.md', new Set<string>(), {
       ...NOTHING_TRACKED,
       fileExists: fileOracle(),
     });
@@ -408,24 +384,17 @@ describe('computeWriteAdvisoryLinks', () => {
   });
 
   test('does not re-report an inline document link the graph scan already covered', () => {
-    const links = computeWriteAdvisoryLinks(
-      docExtensions,
-      '[guide](./guide)\n',
-      'notes',
-      new Set<string>(),
-      {
-        ...NOTHING_TRACKED,
-        fileExists: fileOracle(),
-      },
-    );
+    const links = computeWriteAdvisoryLinks('[guide](./guide)\n', 'notes.md', new Set<string>(), {
+      ...NOTHING_TRACKED,
+      fileExists: fileOracle(),
+    });
     expect(links).toEqual([{ href: './guide', resolvedTo: 'guide', reason: 'no_such_document' }]);
   });
 
   test('without a filesystem oracle, judges only document links that cannot name a file', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '[g](./g), [m](./Makefile), [r][g], [[w]], <Mirror src="m" /> and ![i](./i.png)\n\n[g]: ./g\n',
-      'notes',
+      'notes.md',
       new Set<string>(),
       { ...NOTHING_TRACKED, fileExists: null },
     );
@@ -437,9 +406,8 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('without a file check, abstains on every link that may name a file', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '[g](./g) and ![i](./i.png) and [[Ghost]]\n',
-      'notes',
+      'notes.md',
       new Set<string>(),
       { ...NOTHING_TRACKED, fileExists: null },
     );
@@ -448,9 +416,8 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('without a folder check, abstains on missing documents but keeps file findings', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '[g](./g) and ![i](./i.png) and [[Ghost]]\n',
-      'notes',
+      'notes.md',
       new Set<string>(),
       { ...NOTHING_TRACKED, folderExists: null },
     );
@@ -459,10 +426,9 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('does not report a resolved link/image mix (all targets exist)', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '[home](./home.md) and ![pic](./pic.png)\n',
-      'notes',
-      new Set(['home']),
+      'notes.md',
+      new Set(['home.md']),
       { ...NOTHING_TRACKED, fileExists: fileOracle('pic.png') },
     );
     expect(links).toEqual([]);
@@ -470,9 +436,8 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('a JSX src-ref to a missing board survives the inline-href reconciliation filter', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '<Excalidraw src="board.excalidraw" />\n',
-      'notes/index',
+      'notes/index.md',
       new Set<string>(),
       { ...NOTHING_TRACKED, fileExists: fileOracle() },
     );
@@ -488,10 +453,9 @@ describe('computeWriteAdvisoryLinks', () => {
 
   test('a JSX src-ref to an existing board reports nothing', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '<Excalidraw src="board.excalidraw" /> and <Mirror src="api-spec" anchor="x" />\n',
-      'notes/index',
-      new Set(['api-spec']),
+      'notes/index.md',
+      new Set(['api-spec.md']),
       { ...NOTHING_TRACKED, fileExists: fileOracle('notes/board.excalidraw') },
     );
     expect(links).toEqual([]);
@@ -501,7 +465,7 @@ describe('computeWriteAdvisoryLinks', () => {
     const md = ['<!-- [b](board.excalidraw) -->', '<Excalidraw src="board.excalidraw" />', ''].join(
       '\n',
     );
-    const links = computeWriteAdvisoryLinks(docExtensions, md, 'notes/index', new Set<string>(), {
+    const links = computeWriteAdvisoryLinks(md, 'notes/index.md', new Set<string>(), {
       ...NOTHING_TRACKED,
       fileExists: fileOracle(),
     });
@@ -555,9 +519,8 @@ describe('registryWriteAdvisoryTargets', () => {
 
   test('a wiki embed naming an asset that is not there is a missing file', () => {
     const advisories = computeWriteAdvisoryLinks(
-      docExtensions,
       'See ![[gone.png]], ![[images/gone.png]], ![[Logo.png]] and ![[images/Logo.png]].\n',
-      'notes/m',
+      'notes/m.md',
       [],
       registryWriteAdvisoryTargets(registry),
     );
@@ -585,13 +548,13 @@ describe('registryWriteAdvisoryTargets', () => {
     });
     const targets = registryWriteAdvisoryTargets({ folderGraph: () => graph });
     const embeds: Array<[string, string]> = [
-      ['cat.png', 'notes/m'],
-      ['cat.png', 'top'],
-      ['CAT.PNG', 'notes/m'],
-      ['dog.png', 'notes/m'],
-      ['Café.png', 'top'],
-      ['gone.png', 'top'],
-      ['late.png', 'notes/m'],
+      ['cat.png', 'notes/m.md'],
+      ['cat.png', 'top.md'],
+      ['CAT.PNG', 'notes/m.md'],
+      ['dog.png', 'notes/m.md'],
+      ['Café.png', 'top.md'],
+      ['gone.png', 'top.md'],
+      ['late.png', 'notes/m.md'],
     ];
     expect(embeds.map(([name, source]) => targets.resolveFileByBasename?.(name, source))).toEqual(
       embeds.map(([name, source]) => inventory.resolveFileByBasename(name, source)),
@@ -612,31 +575,26 @@ describe('registryWriteAdvisoryTargets', () => {
   test('a wiki embed does not resolve to a page or code document by its file name', () => {
     const withCatalog = {
       ...registry,
-      catalogSnapshot: () => [
-        { id: 'd1', name: 'src/probe.py', suffix: '.py', canonicalPath: 'src/probe.py' },
-      ],
+      catalogSnapshot: () => [{ id: 'd1', path: 'src/probe.py' }],
     } as unknown as Parameters<typeof registryWriteAdvisoryTargets>[0];
     const targets = registryWriteAdvisoryTargets(withCatalog);
-    expect(targets.resolveFileByBasename?.('probe.py', 'notes/m')).toBeUndefined();
+    expect(targets.resolveFileByBasename?.('probe.py', 'notes/m.md')).toBeUndefined();
     expect(targets.resolveWikiFile?.('src/probe.py')).toBeUndefined();
-    expect(targets.resolveFileByBasename?.('Logo.png', 'notes/m')).toBe('images/Logo.png');
+    expect(targets.resolveFileByBasename?.('Logo.png', 'notes/m.md')).toBe('images/Logo.png');
     expect(targets.resolveWikiFile?.('images/Logo.png')).toBe('images/Logo.png');
   });
 
   test('an editable code document in the catalog is an existing file target', () => {
     const withCatalog = {
       ...registry,
-      catalogSnapshot: () => [
-        { id: 'd1', name: 'src/probe.py', suffix: '.py', canonicalPath: 'src/probe.py' },
-      ],
+      catalogSnapshot: () => [{ id: 'd1', path: 'src/probe.py' }],
     } as unknown as Parameters<typeof registryWriteAdvisoryTargets>[0];
     const targets = registryWriteAdvisoryTargets(withCatalog);
     expect(targets.fileExists?.('src/probe.py')).toBe(true);
     expect(
       computeWriteAdvisoryLinks(
-        docExtensions,
         '[probe](../src/probe.py) and [gone](../src/gone.py)\n',
-        'wiki/m',
+        'wiki/m.md',
         ['src/probe.py'],
         targets,
       ).map((link) => link.href),
@@ -651,7 +609,7 @@ test('a JSX reference to an excluded board answers excluded in brokenLinks, and 
     fileExcluded: (rel: string) => rel === 'ig.excalidraw',
   };
   expect(
-    computeWriteAdvisoryLinks(docExtensions, md, 'notes', ['notes'], targets).map((link) => [
+    computeWriteAdvisoryLinks(md, 'notes.md', ['notes.md'], targets).map((link) => [
       link.href,
       link.reason,
     ]),
@@ -665,9 +623,8 @@ describe('file targets that exist but are excluded by ignore rules (PRD-8896)', 
   test('reports excluded on both the graph plane and the evidence plane; missing stays no_such_asset', () => {
     const excluded = new Set(['ig.png']);
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '[d](./ig.png)\n![e](./ig.png)\n[m](./missing.png)\n',
-      'notes',
+      'notes.md',
       new Set<string>(),
       { ...NOTHING_TRACKED, fileExists: fileOracle(), fileExcluded: (rel) => excluded.has(rel) },
     );
@@ -693,9 +650,8 @@ describe('file targets that exist but are excluded by ignore rules (PRD-8896)', 
 
   test('a Markdown link naming no document is judged as the file it names', () => {
     const links = computeWriteAdvisoryLinks(
-      docExtensions,
       '[m](./Makefile), [n](./ignored/NOTICE) and [g](./gone)\n',
-      'notes',
+      'notes.md',
       new Set<string>(),
       {
         ...NOTHING_TRACKED,
@@ -710,17 +666,11 @@ describe('file targets that exist but are excluded by ignore rules (PRD-8896)', 
   });
 
   test('without the exclusion probe a file missing from the list gets no verdict', () => {
-    const links = computeWriteAdvisoryLinks(
-      docExtensions,
-      '[d](./ig.png)\n',
-      'notes',
-      new Set<string>(),
-      {
-        ...NOTHING_TRACKED,
-        fileExcluded: null,
-        imagePathExcluded: null,
-      },
-    );
+    const links = computeWriteAdvisoryLinks('[d](./ig.png)\n', 'notes.md', new Set<string>(), {
+      ...NOTHING_TRACKED,
+      fileExcluded: null,
+      imagePathExcluded: null,
+    });
     expect(links).toEqual([]);
   });
 });
@@ -755,7 +705,7 @@ describe('a null capability gives the targets it judges no verdict, never missin
   for (const [capability, md, expectedHrefs, knownTargets = NOTHING_TRACKED] of rows) {
     test(`${capability}: null withholds the verdict that requires it`, () => {
       const hrefs = (targets: WriteAdvisoryTargets): string[] =>
-        computeWriteAdvisoryLinks(docExtensions, md, 'notes', new Set<string>(), targets).map(
+        computeWriteAdvisoryLinks(md, 'notes.md', new Set<string>(), targets).map(
           (link) => link.href,
         );
       expect(hrefs(knownTargets)).toEqual(expectedHrefs);

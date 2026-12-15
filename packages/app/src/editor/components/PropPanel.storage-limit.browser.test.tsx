@@ -1,5 +1,4 @@
 import { ALLOWED_IMAGE_MIME_TYPES } from '@inkeep/openknowledge-core/constants/upload';
-import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -17,8 +16,8 @@ import {
   setFileOpsCapabilities,
 } from '@/lib/file-ops-capability-store';
 import { toast } from '@/lib/toast';
+import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
-import { documentIndexOf } from '../document-index';
 import {
   assetBytes,
   installTestCloudUploadQueue,
@@ -26,7 +25,7 @@ import {
   uploadRefusal,
 } from '../image-upload/cloud-lifecycle.test-helper.ts';
 import { __resetCloudUploadQueueForTests } from '../image-upload/cloud-upload-queue.ts';
-import { __resetPageListCacheForTests, setPageListCache } from '../page-list-cache';
+import { __resetPageListCacheForTests } from '../page-list-cache';
 import type { JsxComponentDescriptor } from '../registry/types.ts';
 
 const pageList = pageListDouble({ assetPaths: new Set() });
@@ -71,15 +70,7 @@ const descriptor: JsxComponentDescriptor = {
 
 function listOpenNote() {
   __resetPageListCacheForTests();
-  setPageListCache({
-    pages: new Set(['docs/note']),
-    folderPaths: new Set(),
-    pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(
-      new Map([['docs/note', storedDocumentPath('docs/note.md')]]),
-      true,
-    ),
-  });
+  publishListedDocuments(['docs/note.md']);
 }
 
 beforeEach(() => {

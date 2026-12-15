@@ -33,7 +33,6 @@ vi.mock('@/lib/documents-fetch', () => ({
         size: 12,
         modified: new Date().toISOString(),
         isSymlink: false,
-        canonicalDocName: null,
         targetPath: null,
       })),
       request: 1,

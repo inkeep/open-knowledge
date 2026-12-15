@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   LinkIndexBuildingError,
   setRuntimeLoggerFactory,
@@ -66,17 +68,16 @@ afterEach(async () => {
   db.close();
 });
 
-async function createPage(name: string, text: string, suffix: '.md' | '.mdx' = '.md') {
+async function createPage(path: DocumentPath, text: string) {
   const source = new Y.Doc();
   source.getText('source').insert(0, text);
   const created = await storage.docRegistry.createSeeded(
-    name,
-    suffix,
+    path,
     attribution,
     Y.encodeStateAsUpdate(source),
   );
   source.destroy();
-  if (!created.ok) throw new Error(`creating ${name} failed: ${JSON.stringify(created)}`);
+  if (!created.ok) throw new Error(`creating ${path} failed: ${JSON.stringify(created)}`);
   return created.id;
 }
 
@@ -95,14 +96,18 @@ async function settle(passes = 20): Promise<void> {
 async function renameDeleteAndRecreate(): Promise<void> {
   const renamed = await storage.docRegistry.rename?.({
     scope: 'doc',
-    from: 'a',
-    to: 'f',
+    from: storedDocumentPath('a.md'),
+    to: storedDocumentPath('f.md'),
     attribution,
   });
   if (!renamed?.ok) throw new Error('renaming a failed');
-  const deleted = await storage.docRegistry.delete?.({ scope: 'doc', name: 'c', attribution });
+  const deleted = await storage.docRegistry.delete?.({
+    scope: 'doc',
+    path: storedDocumentPath('c.md'),
+    attribution,
+  });
   if (!deleted?.ok) throw new Error('deleting c failed');
-  await createPage('a', '# New A\n\nStill [[missing]].\n');
+  await createPage(storedDocumentPath('a.md'), '# New A\n\nStill [[missing]].\n');
   await settle();
 }
 
@@ -128,10 +133,13 @@ function graphChangingOnFirstPause() {
 }
 
 async function seedPages(): Promise<void> {
-  await createPage('a', '# A\n\nTo [[b]], [[c]], [[missing]] and [Site](https://example.com).\n');
-  await createPage('b', '# B\n\nTo [[c]] and [[d]].\n');
-  await createPage('c', '# C\n\nBack to [[a]].\n');
-  await createPage('d', '# D\n\nBack to [[a]] and [[missing]].\n');
+  await createPage(
+    storedDocumentPath('a.md'),
+    '# A\n\nTo [[b]], [[c]], [[missing]] and [Site](https://example.com).\n',
+  );
+  await createPage(storedDocumentPath('b.md'), '# B\n\nTo [[c]] and [[d]].\n');
+  await createPage(storedDocumentPath('c.md'), '# C\n\nBack to [[a]].\n');
+  await createPage(storedDocumentPath('d.md'), '# D\n\nBack to [[a]] and [[missing]].\n');
   await settle();
 }
 
@@ -159,7 +167,7 @@ test('a stored graph groups pages by YAML cluster values with inline comments', 
     delta: '---\ncluster: Coast\n---\n\n# Delta\n',
   };
   for (const [name, markdown] of Object.entries(pages)) {
-    await createPage(name, markdown);
+    await createPage(storedDocumentPath(`${name}.md`), markdown);
   }
   await settle();
 
@@ -168,76 +176,82 @@ test('a stored graph groups pages by YAML cluster values with inline comments', 
   const clusters = Object.fromEntries(resolvedClusters(nodes));
 
   expect(clusters).toEqual({
-    'tide-survey': 'Coast',
-    'tide-table': 'Coast',
-    beacon: 'Coast # 1',
-    buoy: 'Coast # 2',
-    delta: 'Coast',
+    'tide-survey.md': 'Coast',
+    'tide-table.md': 'Coast',
+    'beacon.md': 'Coast # 1',
+    'buoy.md': 'Coast # 2',
+    'delta.md': 'Coast',
   });
 });
 
 test('a stored graph distinguishes inline cluster text from YAML quoting and comments', async () => {
-  await createPage('annotated', "---\ncluster: 'Sailor''s #2' # note\n---\n\n[[literal]]\n");
-  await createPage('literal', "---\ncluster: 'Sailor''s #2'\n---\n");
-  await createPage('plain', "---\ncluster: Sailor's#2 # note\n---\n");
-  await createPage('ungrouped', '---\ncluster: # note\n---\n');
+  await createPage(
+    storedDocumentPath('annotated.md'),
+    "---\ncluster: 'Sailor''s #2' # note\n---\n\n[[literal]]\n",
+  );
+  await createPage(storedDocumentPath('literal.md'), "---\ncluster: 'Sailor''s #2'\n---\n");
+  await createPage(storedDocumentPath('plain.md'), "---\ncluster: Sailor's#2 # note\n---\n");
+  await createPage(storedDocumentPath('ungrouped.md'), '---\ncluster: # note\n---\n');
   await settle();
 
   const { nodes } = await createStoredLinkGraph(storedLinkReads(db, brainId)).graph({});
   const clusters = resolvedClusters(nodes);
   expect(Object.fromEntries(clusters)).toEqual({
-    annotated: "Sailor's #2",
-    literal: "Sailor's #2",
-    plain: "Sailor's#2",
-    ungrouped: null,
+    'annotated.md': "Sailor's #2",
+    'literal.md': "Sailor's #2",
+    'plain.md': "Sailor's#2",
+    'ungrouped.md': null,
   });
 });
 
 test('a stored graph groups numeric, anchored and tagged cluster values without their comments', async () => {
-  await createPage('first-quarter', '---\ncluster: 2024 # q1\n---\n\n[[second-quarter]]\n');
-  await createPage('second-quarter', '---\ncluster: 2024 # q2\n---\n');
-  await createPage('year', '---\ncluster: 2024\n---\n');
-  await createPage('anchored', '---\ncluster: &coast Coast # note\n---\n');
-  await createPage('tagged', '---\ncluster: !!str Coast # note\n---\n');
-  await createPage('plain', '---\ncluster: Coast\n---\n');
+  await createPage(
+    storedDocumentPath('first-quarter.md'),
+    '---\ncluster: 2024 # q1\n---\n\n[[second-quarter]]\n',
+  );
+  await createPage(storedDocumentPath('second-quarter.md'), '---\ncluster: 2024 # q2\n---\n');
+  await createPage(storedDocumentPath('year.md'), '---\ncluster: 2024\n---\n');
+  await createPage(storedDocumentPath('anchored.md'), '---\ncluster: &coast Coast # note\n---\n');
+  await createPage(storedDocumentPath('tagged.md'), '---\ncluster: !!str Coast # note\n---\n');
+  await createPage(storedDocumentPath('plain.md'), '---\ncluster: Coast\n---\n');
   await settle();
 
   const { nodes } = await createStoredLinkGraph(storedLinkReads(db, brainId)).graph({});
   const clusters = resolvedClusters(nodes);
   expect(Object.fromEntries(clusters)).toEqual({
-    'first-quarter': '2024',
-    'second-quarter': '2024',
-    year: '2024',
-    anchored: 'Coast',
-    tagged: 'Coast',
-    plain: 'Coast',
+    'first-quarter.md': '2024',
+    'second-quarter.md': '2024',
+    'year.md': '2024',
+    'anchored.md': 'Coast',
+    'tagged.md': 'Coast',
+    'plain.md': 'Coast',
   });
 });
 
 test('a stored graph groups numeric, boolean and null cluster values by the value Properties shows', async () => {
-  await createPage('signed', '---\ncluster: +2024 # q3\n---\n\n[[year]]\n');
-  await createPage('year', '---\ncluster: 2024\n---\n');
-  await createPage('hex', '---\ncluster: 0x10 # note\n---\n');
-  await createPage('sixteen', '---\ncluster: 16\n---\n');
-  await createPage('quoted-hex', '---\ncluster: "0x10"\n---\n');
-  await createPage('capitalized', '---\ncluster: True # flag\n---\n');
-  await createPage('lowercase', '---\ncluster: true\n---\n');
-  await createPage('unassigned', '---\ncluster: null # unassigned\n---\n');
-  await createPage('quoted-null', '---\ncluster: "null"\n---\n');
+  await createPage(storedDocumentPath('signed.md'), '---\ncluster: +2024 # q3\n---\n\n[[year]]\n');
+  await createPage(storedDocumentPath('year.md'), '---\ncluster: 2024\n---\n');
+  await createPage(storedDocumentPath('hex.md'), '---\ncluster: 0x10 # note\n---\n');
+  await createPage(storedDocumentPath('sixteen.md'), '---\ncluster: 16\n---\n');
+  await createPage(storedDocumentPath('quoted-hex.md'), '---\ncluster: "0x10"\n---\n');
+  await createPage(storedDocumentPath('capitalized.md'), '---\ncluster: True # flag\n---\n');
+  await createPage(storedDocumentPath('lowercase.md'), '---\ncluster: true\n---\n');
+  await createPage(storedDocumentPath('unassigned.md'), '---\ncluster: null # unassigned\n---\n');
+  await createPage(storedDocumentPath('quoted-null.md'), '---\ncluster: "null"\n---\n');
   await settle();
 
   const { nodes } = await createStoredLinkGraph(storedLinkReads(db, brainId)).graph({});
   const clusters = resolvedClusters(nodes);
   expect(Object.fromEntries(clusters)).toEqual({
-    signed: '2024',
-    year: '2024',
-    hex: '16',
-    sixteen: '16',
-    'quoted-hex': '0x10',
-    capitalized: 'true',
-    lowercase: 'true',
-    unassigned: null,
-    'quoted-null': 'null',
+    'signed.md': '2024',
+    'year.md': '2024',
+    'hex.md': '16',
+    'sixteen.md': '16',
+    'quoted-hex.md': '0x10',
+    'capitalized.md': 'true',
+    'lowercase.md': 'true',
+    'unassigned.md': null,
+    'quoted-null.md': 'null',
   });
 });
 
@@ -250,10 +264,10 @@ test('a whole graph read across chunks stays well formed when pages are renamed,
     true,
   );
   expect(graph.nodes.map(nodeSummary)).toEqual([
-    ['a', 'A'],
-    ['b', 'B'],
-    ['c', 'missing'],
-    ['d', 'D'],
+    ['a.md', 'A'],
+    ['b.md', 'B'],
+    ['c.md', 'missing'],
+    ['d.md', 'D'],
     ['external:https://example.com', 'Site'],
     ['missing', 'missing'],
   ]);
@@ -262,14 +276,14 @@ test('a whole graph read across chunks stays well formed when pages are renamed,
       .map((link) => `${link.from} -> ${link.to}`)
       .sort((left, right) => left.localeCompare(right)),
   ).toEqual([
-    'a -> b',
-    'a -> c',
-    'a -> external:https://example.com',
-    'a -> missing',
-    'b -> c',
-    'b -> d',
-    'd -> a',
-    'd -> missing',
+    'a.md -> b.md',
+    'a.md -> c.md',
+    'a.md -> external:https://example.com',
+    'a.md -> missing',
+    'b.md -> c.md',
+    'b.md -> d.md',
+    'd.md -> a.md',
+    'd.md -> missing',
   ]);
 });
 
@@ -302,7 +316,10 @@ test.each([
   'a $read read refuses as building when a rename window opens between its chunks',
   async ({ run }) => {
     for (let index = 0; index < PAST_ONE_CHUNK; index++)
-      await createPage(`p-${index}`, `# P ${index}\n\nTo [[gone-${index}]].\n`);
+      await createPage(
+        storedDocumentPath(`p-${index}.md`),
+        `# P ${index}\n\nTo [[gone-${index}]].\n`,
+      );
     await settle(200);
     const source = storedLinkReads(db, brainId);
     let pauses = 0;
@@ -330,19 +347,20 @@ test.each([
 
 test('a neighborhood read across its degree reads stays well formed when pages are renamed, deleted and recreated between them', async () => {
   await seedPages();
-  const graph = await graphChangingOnFirstPause().graph({ docName: 'a', degrees: 2 });
+  const graph = await graphChangingOnFirstPause().graph({ docName: 'a.md', degrees: 2 });
   const keys = graph.nodes.map((node) => node.key);
   expect(new Set(keys).size).toBe(keys.length);
   expect(graph.links.every((link) => keys.includes(link.from) && keys.includes(link.to))).toBe(
     true,
   );
   expect(graph.nodes.map(nodeSummary)).toEqual([
-    ['a', 'A'],
-    ['b', 'B'],
-    ['c', 'C'],
-    ['d', 'D'],
+    ['a.md', 'A'],
+    ['b.md', 'B'],
+    ['c', 'missing'],
+    ['c.md', 'C'],
+    ['d.md', 'D'],
     ['external:https://example.com', 'Site'],
-    ['f', 'A'],
+    ['f.md', 'A'],
     ['missing', 'missing'],
   ]);
   expect(
@@ -350,30 +368,39 @@ test('a neighborhood read across its degree reads stays well formed when pages a
       .map((link) => `${link.from} -> ${link.to}`)
       .sort((left, right) => left.localeCompare(right)),
   ).toEqual([
-    'a -> b',
-    'a -> c',
-    'a -> external:https://example.com',
-    'a -> missing',
-    'b -> c',
-    'b -> d',
-    'd -> a',
-    'd -> missing',
-    'f -> b',
-    'f -> c',
-    'f -> external:https://example.com',
-    'f -> missing',
+    'a.md -> b.md',
+    'a.md -> c.md',
+    'a.md -> external:https://example.com',
+    'a.md -> missing',
+    'b.md -> c',
+    'b.md -> d.md',
+    'd.md -> a.md',
+    'd.md -> missing',
+    'f.md -> b.md',
+    'f.md -> c',
+    'f.md -> external:https://example.com',
+    'f.md -> missing',
   ]);
 });
 
 test('backlinks, orphans and tagged documents read a page at a time after a path, and tags after a name, in byte order', async () => {
-  await createPage('hub', '# Hub\n');
+  await createPage(storedDocumentPath('hub.md'), '# Hub\n');
   for (const name of ['beta', 'Zeta', 'alpha', 'gamma'])
-    await createPage(name, `---\ntags: [shared, shared/${name}]\n---\n# ${name}\n\nTo [[hub]].\n`);
-  await createPage('lonely-a', '# Lonely A\n');
-  await createPage('Lonely-b', '# Lonely B\n');
-  await createPage('note', '---\ntags: [drafts]\n---\n# Note\n\nTo [[target]].\n');
-  await createPage('note-draft', '---\ntags: [drafts]\n---\n# Draft\n\nTo [[target]].\n');
-  await createPage('target', '# Target\n\nTo [[hub]].\n');
+    await createPage(
+      storedDocumentPath(`${name}.md`),
+      `---\ntags: [shared, shared/${name}]\n---\n# ${name}\n\nTo [[hub]].\n`,
+    );
+  await createPage(storedDocumentPath('lonely-a.md'), '# Lonely A\n');
+  await createPage(storedDocumentPath('Lonely-b.md'), '# Lonely B\n');
+  await createPage(
+    storedDocumentPath('note.md'),
+    '---\ntags: [drafts]\n---\n# Note\n\nTo [[target]].\n',
+  );
+  await createPage(
+    storedDocumentPath('note-draft.md'),
+    '---\ntags: [drafts]\n---\n# Draft\n\nTo [[target]].\n',
+  );
+  await createPage(storedDocumentPath('target.md'), '# Target\n\nTo [[hub]].\n');
   await settle();
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
   const walk = async (read: (page: NamePage) => Promise<string[]>) => {
@@ -390,12 +417,12 @@ test('backlinks, orphans and tagged documents read a page at a time after a path
   };
   expect(
     await walk(async (page) =>
-      (await reads.backlinksPage('hub', page)).items.map((row) => row.name),
+      (await reads.backlinksPage('hub.md', page)).items.map((row) => row.name),
     ),
   ).toEqual([['Zeta.md', 'alpha.md'], ['beta.md', 'gamma.md'], ['target.md']]);
   expect(
     await walk(async (page) =>
-      (await reads.backlinksPage('target', page)).items.map((row) => row.name),
+      (await reads.backlinksPage('target.md', page)).items.map((row) => row.name),
     ),
   ).toEqual([['note-draft.md', 'note.md']]);
   expect(
@@ -430,20 +457,19 @@ test('backlinks, orphans and tagged documents read a page at a time after a path
 });
 
 test('a page renamed from .md to .mdx moves to its new path in backlink order once the link tables settle', async () => {
-  await createPage('target', '# Target\n');
-  await createPage('a', '# A\n\nTo [[target]].\n');
-  await createPage('a.md', '# A dot md\n\nTo [[target]].\n');
+  await createPage(storedDocumentPath('target.md'), '# Target\n');
+  await createPage(storedDocumentPath('a.md'), '# A\n\nTo [[target]].\n');
+  await createPage(storedDocumentPath('a.md.md'), '# A dot md\n\nTo [[target]].\n');
   await settle();
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
   const backlinks = async () =>
-    (await reads.backlinksPage('target', { limit: 10 })).items.map((row) => row.name);
+    (await reads.backlinksPage('target.md', { limit: 10 })).items.map((row) => row.name);
   expect(await backlinks()).toEqual(['a.md', 'a.md.md']);
 
   const renamed = await storage.docRegistry.rename?.({
     scope: 'doc',
-    from: 'a',
-    to: 'a',
-    suffix: '.mdx',
+    from: storedDocumentPath('a.md'),
+    to: storedDocumentPath('a.mdx'),
     attribution,
   });
   if (!renamed?.ok) throw new Error(`renaming a failed: ${JSON.stringify(renamed)}`);
@@ -454,14 +480,14 @@ test('a page renamed from .md to .mdx moves to its new path in backlink order on
 
 test('a page after a path too long for the cursor finds it by its prefix, and refuses once it is gone', async () => {
   const long = `notes/${'x'.repeat(300)}`;
-  await createPage('hub', '# Hub\n');
+  await createPage(storedDocumentPath('hub.md'), '# Hub\n');
   for (const name of ['alpha', long, `${long}-tail`, 'zulu'])
-    await createPage(name, `# Page\n\nTo [[hub]].\n`);
+    await createPage(storedDocumentPath(`${name}.md`), `# Page\n\nTo [[hub]].\n`);
   await settle();
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
   const prefix = long.slice(0, 120);
   const sources = async (isLast: (path: string) => boolean) =>
-    (await reads.backlinksPage('hub', { limit: 10, position: { prefix, isLast } })).items.map(
+    (await reads.backlinksPage('hub.md', { limit: 10, position: { prefix, isLast } })).items.map(
       (row) => row.name,
     );
   expect(await sources((path) => path === `${long}-tail.md`)).toEqual([`${long}.md`, 'zulu.md']);
@@ -476,46 +502,54 @@ test('hubs read the ranking a page at a time after a count and name', async () =
   const ranked = async (limit: number, after?: { count: number; docName: string }) =>
     (await reads.hubs(limit, after)).items.map(({ target, count }) => [target, count]);
   expect(await ranked(10)).toEqual([
-    ['a', 2],
-    ['c', 2],
+    ['a.md', 2],
+    ['c.md', 2],
     ['missing', 2],
-    ['b', 1],
-    ['d', 1],
+    ['b.md', 1],
+    ['d.md', 1],
   ]);
   expect(await ranked(2)).toEqual([
-    ['a', 2],
-    ['c', 2],
+    ['a.md', 2],
+    ['c.md', 2],
   ]);
-  expect(await ranked(2, { count: 2, docName: 'c' })).toEqual([
+  expect(await ranked(2, { count: 2, docName: 'c.md' })).toEqual([
     ['missing', 2],
-    ['b', 1],
+    ['b.md', 1],
   ]);
-  expect(await ranked(2, { count: 1, docName: 'b' })).toEqual([['d', 1]]);
+  expect(await ranked(2, { count: 1, docName: 'b.md' })).toEqual([['d.md', 1]]);
   expect(await ranked(2, { count: 3, docName: 'zzz' })).toEqual([
-    ['a', 2],
-    ['c', 2],
+    ['a.md', 2],
+    ['c.md', 2],
   ]);
 });
 
 test('hubs keep ties in byte order a page at a time, and find a long boundary name by its prefix', async () => {
   const long = `notes/${'x'.repeat(300)}`;
-  for (const name of ['Zeta', 'alpha', long]) await createPage(name, `# ${name}\n`);
-  await createPage('r1', `# R1\n\nTo [[Zeta]], [[alpha]] and [[${long}]].\n`);
+  for (const name of ['Zeta', 'alpha', long])
+    await createPage(storedDocumentPath(`${name}.md`), `# ${name}\n`);
+  await createPage(
+    storedDocumentPath('r1.md'),
+    `# R1\n\nTo [[Zeta]], [[alpha]] and [[${long}]].\n`,
+  );
   await settle();
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
   const names = async (limit: number, after?: Parameters<typeof reads.hubs>[1]) =>
     (await reads.hubs(limit, after)).items.map(({ target }) => target);
-  expect(await names(10)).toEqual(['Zeta', 'alpha', long]);
-  expect(await names(1, { count: 1, docName: 'Zeta' })).toEqual(['alpha']);
+  expect(await names(10)).toEqual(['Zeta.md', 'alpha.md', `${long}.md`]);
+  expect(await names(1, { count: 1, docName: 'Zeta.md' })).toEqual(['alpha.md']);
   expect(
-    await names(5, { count: 1, prefix: long.slice(0, 100), isLast: (name) => name === long }),
+    await names(5, {
+      count: 1,
+      prefix: long.slice(0, 100),
+      isLast: (name) => name === `${long}.md`,
+    }),
   ).toEqual([]);
-  expect(await names(5, { count: 1, prefix: 'Ze', isLast: (name) => name === 'Zeta' })).toEqual([
-    'alpha',
-    long,
+  expect(await names(5, { count: 1, prefix: 'Ze', isLast: (name) => name === 'Zeta.md' })).toEqual([
+    'alpha.md',
+    `${long}.md`,
   ]);
   await expect(
-    names(5, { count: 1, prefix: 'Ze', isLast: (name) => name === 'Zebra' }),
+    names(5, { count: 1, prefix: 'Ze', isLast: (name) => name === 'Zebra.md' }),
   ).rejects.toThrow('List again from the first page.');
 });
 
@@ -548,14 +582,17 @@ test('backlink counts for repeated and respelled names answer every key with one
 });
 
 test('backlink counts answer both spellings of one page and count a skill reference that links its own skill once', async () => {
-  await createPage('cafe\u0301', '# Cafe\n');
-  await createPage('menu', '# Menu\n\nSee [[caf\u00e9]].\n');
-  await createPage('.agents/skills/demo/SKILL', '# Demo\n');
+  await createPage(storedDocumentPath('cafe\u0301.md'), '# Cafe\n');
+  await createPage(storedDocumentPath('menu.md'), '# Menu\n\nSee [[caf\u00e9]].\n');
+  await createPage(storedDocumentPath('.agents/skills/demo/SKILL.md'), '# Demo\n');
   await createPage(
-    '.agents/skills/demo/references/guide',
+    storedDocumentPath('.agents/skills/demo/references/guide.md'),
     '# Guide\n\nBack to [[.agents/skills/demo/SKILL]].\n',
   );
-  await createPage('notes', '# Notes\n\nUses [[.agents/skills/demo/SKILL]].\n');
+  await createPage(
+    storedDocumentPath('notes.md'),
+    '# Notes\n\nUses [[.agents/skills/demo/SKILL]].\n',
+  );
   await settle();
   const counts = await readWhenLinkTablesReady(db, (tx) =>
     linkTablesReader(tx, brainId).backlinkCounts([
@@ -572,9 +609,9 @@ test('backlink counts answer both spellings of one page and count a skill refere
 });
 
 test('external body links appear in Outgoing on their source page and in its neighbour’s graph', async () => {
-  await createPage('index', '[Source](source.md)\n');
+  await createPage(storedDocumentPath('index.md'), '[Source](source.md)\n');
   await createPage(
-    'source',
+    storedDocumentPath('source.md'),
     [
       '---',
       'homepage: https://example.org/metadata',
@@ -597,9 +634,9 @@ test('external body links appear in Outgoing on their source page and in its nei
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  const fromIndex = await reads.forwardLinks('index');
+  const fromIndex = await reads.forwardLinks('index.md');
   expect(fromIndex.items).toMatchObject([
-    { kind: 'document', target: 'source', path: 'source.md' },
+    { kind: 'document', target: 'source.md', path: 'source.md' },
   ]);
 
   const urls = [
@@ -611,14 +648,14 @@ test('external body links appear in Outgoing on their source page and in its nei
     'https://example.org/typed',
     'https://example.org/wiki',
   ];
-  const outgoing = await reads.forwardLinks('source');
+  const outgoing = await reads.forwardLinks('source.md');
   expect.soft(outgoing.items).toMatchObject(urls.map((url) => ({ kind: 'external', url })));
 
-  const graph = await reads.graph({ docName: 'index', degrees: 2 });
+  const graph = await reads.graph({ docName: 'index.md', degrees: 2 });
   const externalNodes = graph.nodes.filter((node) => node.kind === 'external');
   expect.soft(externalNodes.map((node) => node.url).sort()).toEqual(urls);
   for (const node of externalNodes) {
-    expect(graph.links).toContainEqual({ from: 'source', to: node.key });
+    expect(graph.links).toContainEqual({ from: 'source.md', to: node.key });
   }
 });
 
@@ -626,9 +663,11 @@ test('external body links missing from a previously built index are recovered wi
   const control = 'https://example.org/control';
   const missing = 'https://example.org/citation';
   const markdown = `# Atlas\n\n[Control](${control}) and ${missing}\n`;
-  await createPage('atlas', markdown);
+  await createPage(storedDocumentPath('atlas.md'), markdown);
   await settle();
-  const before = await storage.collaborationPersistence.readStoredHead('atlas');
+  const before = await storage.collaborationPersistence.readStoredHead(
+    storedDocumentPath('atlas.md'),
+  );
   expect(before).toMatchObject({ ok: true, content: markdown });
 
   await db.transaction((tx) => {
@@ -639,8 +678,10 @@ test('external body links missing from a previously built index are recovered wi
 
   await settle();
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  const outgoing = await reads.forwardLinks('atlas');
-  expect(await storage.collaborationPersistence.readStoredHead('atlas')).toEqual(before);
+  const outgoing = await reads.forwardLinks('atlas.md');
+  expect(
+    await storage.collaborationPersistence.readStoredHead(storedDocumentPath('atlas.md')),
+  ).toEqual(before);
   expect(outgoing.items).toMatchObject([
     { kind: 'external', url: missing },
     { kind: 'external', url: control },
@@ -648,37 +689,43 @@ test('external body links missing from a previously built index are recovered wi
 });
 
 test('a stored graph recovers cluster names from a previously built index without a page edit', async () => {
-  await createPage('survey', '---\ncluster: Coast # note\n---\n\n# Survey\n\n[[beacon]]\n');
-  await createPage('beacon', '---\ncluster: "Coast # note"\n---\n\n# Beacon\n');
+  await createPage(
+    storedDocumentPath('survey.md'),
+    '---\ncluster: Coast # note\n---\n\n# Survey\n\n[[beacon]]\n',
+  );
+  await createPage(
+    storedDocumentPath('beacon.md'),
+    '---\ncluster: "Coast # note"\n---\n\n# Beacon\n',
+  );
   await settle();
 
   const oldMetadata = JSON.stringify({ cluster: 'Coast # note' });
   await db.transaction((tx) => {
     tx.query("UPDATE lg_state SET value = '9.4' WHERE key = 'built_version'");
-    tx.query("UPDATE lg_doc SET meta = ? WHERE name IN ('survey', 'beacon')", [oldMetadata]);
+    tx.query("UPDATE lg_doc SET meta = ? WHERE name IN ('survey.md', 'beacon.md')", [oldMetadata]);
   });
   const marker = await db.query("SELECT value FROM lg_state WHERE key = 'built_version'");
   expect(marker.rows).toEqual([{ value: '9.4' }]);
   const legacy = await db.query('SELECT name FROM lg_doc WHERE meta = ? ORDER BY name', [
     oldMetadata,
   ]);
-  expect(legacy.rows).toEqual([{ name: 'beacon' }, { name: 'survey' }]);
+  expect(legacy.rows).toEqual([{ name: 'beacon.md' }, { name: 'survey.md' }]);
 
   await settle();
   const { nodes } = await createStoredLinkGraph(storedLinkReads(db, brainId)).graph({});
   const clusters = resolvedClusters(nodes);
   expect(Object.fromEntries(clusters)).toEqual({
-    beacon: 'Coast # note',
-    survey: 'Coast',
+    'beacon.md': 'Coast # note',
+    'survey.md': 'Coast',
   });
 });
 
 test('external body links use the HTTP destination of a www literal in prose', async () => {
-  await createPage('manual', 'Read www.example.org/manual.\n');
+  await createPage(storedDocumentPath('manual.md'), 'Read www.example.org/manual.\n');
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  const outgoing = await reads.forwardLinks('manual');
+  const outgoing = await reads.forwardLinks('manual.md');
   expect(outgoing.items).toMatchObject([
     { kind: 'external', url: 'http://www.example.org/manual' },
   ]);
@@ -686,7 +733,7 @@ test('external body links use the HTTP destination of a www literal in prose', a
 
 test('external body links keep the named destination and exclude unlinked prose and images', async () => {
   await createPage(
-    'manual',
+    storedDocumentPath('manual.md'),
     [
       '[Manual](https://example.org/manual) and https://example.org/manual',
       '',
@@ -700,7 +747,7 @@ test('external body links keep the named destination and exclude unlinked prose 
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  const outgoing = await reads.forwardLinks('manual');
+  const outgoing = await reads.forwardLinks('manual.md');
   expect(outgoing.items).toEqual([
     { kind: 'external', url: 'https://example.org/manual', title: 'Manual' },
   ]);
@@ -708,7 +755,7 @@ test('external body links keep the named destination and exclude unlinked prose 
 
 test('external body links follow rendered prose across inline and block components', async () => {
   await createPage(
-    'contexts',
+    storedDocumentPath('contexts.md'),
     [
       '<Callout title="Note">See https://example.org/inline</Callout>',
       '',
@@ -726,7 +773,7 @@ test('external body links follow rendered prose across inline and block componen
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  const outgoing = await reads.forwardLinks('contexts');
+  const outgoing = await reads.forwardLinks('contexts.md');
   expect(outgoing.items).toMatchObject([
     { kind: 'external', url: 'https://example.org/block' },
     { kind: 'external', url: 'https://example.org/prose' },
@@ -734,18 +781,21 @@ test('external body links follow rendered prose across inline and block componen
 });
 
 test('external body links retain the last label for a repeated reference on one page', async () => {
-  await createPage('notes', '[Early][site]\n\n[Late][site]\n\n[site]: https://example.org/notes\n');
+  await createPage(
+    storedDocumentPath('notes.md'),
+    '[Early][site]\n\n[Late][site]\n\n[site]: https://example.org/notes\n',
+  );
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  expect((await reads.forwardLinks('notes')).items).toEqual([
+  expect((await reads.forwardLinks('notes.md')).items).toEqual([
     { kind: 'external', url: 'https://example.org/notes', title: 'Late' },
   ]);
 });
 
 test('external body links keep the web destination of a referenced link around an image', async () => {
   await createPage(
-    'status',
+    storedDocumentPath('status.md'),
     [
       '[![Build status](https://example.org/badge.svg)][ci] and ![Logo](https://example.org/logo.png)',
       '',
@@ -755,58 +805,67 @@ test('external body links keep the web destination of a referenced link around a
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  expect((await reads.forwardLinks('status')).items).toMatchObject([
+  expect((await reads.forwardLinks('status.md')).items).toMatchObject([
     { kind: 'external', url: 'https://ci.example.org/build', title: 'Build status' },
   ]);
 });
 
 test('external body links include a used reference whose definition escapes its scheme', async () => {
   await createPage(
-    'guide',
+    storedDocumentPath('guide.md'),
     '[Guide][ref] and https\\://example.org/plain\n\n[ref]: https\\://example.org/guide\n',
   );
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  expect((await reads.forwardLinks('guide')).items).toEqual([
+  expect((await reads.forwardLinks('guide.md')).items).toEqual([
     { kind: 'external', url: 'https://example.org/guide', title: 'Guide' },
   ]);
 });
 
 test('external body links retain the last label for adjacent references to one URL', async () => {
   await createPage(
-    'adjacent',
+    storedDocumentPath('adjacent.md'),
     '[Early][a][Late][b]\n\n[a]: https://example.org/notes\n[b]: https://example.org/notes\n',
   );
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  expect((await reads.forwardLinks('adjacent')).items).toEqual([
+  expect((await reads.forwardLinks('adjacent.md')).items).toEqual([
     { kind: 'external', url: 'https://example.org/notes', title: 'Late' },
   ]);
 });
 
 test('external body links retain the last label when an image link and a text link reuse one reference', async () => {
   await createPage(
-    'badges',
+    storedDocumentPath('badges.md'),
     '[![Build](https://example.org/badge.svg)][ci][Logs][ci]\n\n[ci]: https://ci.example.org/build\n',
   );
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  expect((await reads.forwardLinks('badges')).items).toEqual([
+  expect((await reads.forwardLinks('badges.md')).items).toEqual([
     { kind: 'external', url: 'https://ci.example.org/build', title: 'Logs' },
   ]);
 });
 
 test('external body links separate the words of a link label around a hard break as a soft break does', async () => {
-  await createPage('soft', '[Release\nnotes][ref]\n\n[ref]: https://example.org/notes\n');
-  await createPage('backslash', '[Release\\\nnotes][ref]\n\n[ref]: https://example.org/notes\n');
-  await createPage('spaces', '[Release  \nnotes][ref]\n\n[ref]: https://example.org/notes\n');
+  await createPage(
+    storedDocumentPath('soft.md'),
+    '[Release\nnotes][ref]\n\n[ref]: https://example.org/notes\n',
+  );
+  await createPage(
+    storedDocumentPath('backslash.md'),
+    '[Release\\\nnotes][ref]\n\n[ref]: https://example.org/notes\n',
+  );
+  await createPage(
+    storedDocumentPath('spaces.md'),
+    '[Release  \nnotes][ref]\n\n[ref]: https://example.org/notes\n',
+  );
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  const soft = (await reads.forwardLinks('soft')).items;
+  const soft = (await reads.forwardLinks('soft.md')).items;
   expect(soft).toEqual([
     {
       kind: 'external',
@@ -814,13 +873,13 @@ test('external body links separate the words of a link label around a hard break
       title: expect.stringMatching(/^Release\s+notes$/),
     },
   ]);
-  expect((await reads.forwardLinks('backslash')).items).toEqual(soft);
-  expect((await reads.forwardLinks('spaces')).items).toEqual(soft);
+  expect((await reads.forwardLinks('backslash.md')).items).toEqual(soft);
+  expect((await reads.forwardLinks('spaces.md')).items).toEqual(soft);
 });
 
 test('external body links include a wrapped use of a reference whose definition escapes its scheme', async () => {
   await createPage(
-    'wrapped',
+    storedDocumentPath('wrapped.md'),
     [
       'See [Install',
       'guide][ref] here and ![Logo][logo].',
@@ -833,7 +892,7 @@ test('external body links include a wrapped use of a reference whose definition 
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  expect((await reads.forwardLinks('wrapped')).items).toEqual([
+  expect((await reads.forwardLinks('wrapped.md')).items).toEqual([
     {
       kind: 'external',
       url: 'https://example.org/guide',
@@ -844,25 +903,28 @@ test('external body links include a wrapped use of a reference whose definition 
 
 test('external body links include a list-continuation use of a reference whose definition escapes its scheme', async () => {
   await createPage(
-    'continued',
+    storedDocumentPath('continued.md'),
     '- item\n\n    [Install guide][ref]\n\n[ref]: https\\://example.org/guide\n',
   );
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  expect((await reads.forwardLinks('continued')).items).toEqual([
+  expect((await reads.forwardLinks('continued.md')).items).toEqual([
     { kind: 'external', url: 'https://example.org/guide', title: 'Install guide' },
   ]);
 });
 
 test('a link to a folder with trailing slashes reads as the folder, and a target with a long run of slashes inside reads as missing without stalling', async () => {
   const slashRun = `a${'/'.repeat(200_000)}b`;
-  await createPage('guides/setup', '# Setup\n');
-  await createPage('hub', `# Hub\n\nSee [[guides//]] and [[${slashRun}]].\n`);
+  await createPage(storedDocumentPath('guides/setup.md'), '# Setup\n');
+  await createPage(
+    storedDocumentPath('hub.md'),
+    `# Hub\n\nSee [[guides//]] and [[${slashRun}]].\n`,
+  );
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  const { items } = await reads.forwardLinks('hub');
+  const { items } = await reads.forwardLinks('hub.md');
 
   expect(items).toEqual([
     expect.objectContaining({ kind: 'missing_document', target: slashRun }),
@@ -870,42 +932,73 @@ test('a link to a folder with trailing slashes reads as the folder, and a target
   ]);
 }, 15_000);
 
-test('forward links and dead links agree on a source whose stored links went stale', async () => {
-  await createPage('present', '# Present\n');
-  await createPage('gone', '# Gone\n');
-  await createPage('hub', '# Hub\n\nSee [[present]], [[gone]] and [[later]].\n');
-  await createPage('later', '# Later\n');
+test('forward links keep each authored reference with the page it resolved to before sharing filters apply', async () => {
+  await createPage(storedDocumentPath('a/plan.md'), '# First\n');
+  await createPage(storedDocumentPath('b/plan.md'), '# Second\n');
+  await createPage(storedDocumentPath('guide.v2.md'), '# Guide\n');
+  await createPage(
+    storedDocumentPath('source.md'),
+    '[[plan]] [[b/plan]] [second](./b/plan.md) [[plan]] [[image.png]] [[guide.v2]]\n',
+  );
   await settle();
-  await db.query("UPDATE lg_edge SET target_id = NULL WHERE target = 'later'");
+
+  const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
+  const { items } = await reads.forwardLinks('source.md', { references: true });
+  expect(items).toMatchObject([
+    { path: 'a/plan.md', sourceLinks: [{ form: 'wiki', text: 'plan' }] },
+    {
+      path: 'b/plan.md',
+      sourceLinks: [
+        { form: 'wiki', text: 'b/plan' },
+        { form: 'markdown', text: './b/plan.md' },
+      ],
+    },
+    { path: 'guide.v2.md', sourceLinks: [{ form: 'wiki', text: 'guide.v2' }] },
+  ]);
+});
+
+test('forward links and dead links agree on a source whose stored links went stale', async () => {
+  await createPage(storedDocumentPath('present.md'), '# Present\n');
+  await createPage(storedDocumentPath('gone.md'), '# Gone\n');
+  await createPage(
+    storedDocumentPath('hub.md'),
+    '# Hub\n\nSee [[present]], [[gone]] and [[later]].\n',
+  );
+  await createPage(storedDocumentPath('later.md'), '# Later\n');
+  await settle();
+  await db.query("UPDATE lg_edge SET target_id = NULL WHERE target = 'later.md'");
   await db.query(
-    "UPDATE lg_edge SET target_id = (SELECT max(id) + 1000 FROM lg_doc) WHERE target = 'gone'",
+    "UPDATE lg_edge SET target_id = (SELECT max(id) + 1000 FROM lg_doc) WHERE target = 'gone.md'",
   );
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  const forward = (await reads.forwardLinks('hub')).items.map((row) => [
+  const forward = (await reads.forwardLinks('hub.md')).items.map((row) => [
     row.kind,
     'target' in row ? row.target : row.url,
   ]);
-  const dead = (await reads.deadLinks(['hub'])).items.map((row) => row.target).sort();
+  const dead = (await reads.deadLinks(['hub.md'])).items.map((row) => row.target).sort();
 
   expect(forward).toEqual([
-    ['missing_document', 'gone'],
-    ['missing_document', 'later'],
-    ['document', 'present'],
+    ['missing_document', 'gone.md'],
+    ['missing_document', 'later.md'],
+    ['document', 'present.md'],
   ]);
-  expect(dead).toEqual(['gone', 'later']);
+  expect(dead).toEqual(['gone.md', 'later.md']);
 });
 
 test('an .mdx document is named by its .mdx path, and a tag read answers each document by its own ID', async () => {
-  const notes = await createPage('notes', '---\ntags: [topic]\n---\n# Notes\n', '.mdx');
-  await createPage('index', '# Index\n\nSee [[notes]].\n');
+  const notes = await createPage(
+    storedDocumentPath('notes.mdx'),
+    '---\ntags: [topic]\n---\n# Notes\n',
+  );
+  await createPage(storedDocumentPath('index.md'), '# Index\n\nSee [[notes]].\n');
   await settle();
 
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  expect((await reads.forwardLinks('index')).items).toEqual([
+  expect((await reads.forwardLinks('index.md')).items).toEqual([
     expect.objectContaining({
       kind: 'document',
-      target: 'notes',
+      target: 'notes.mdx',
       id: notes,
       path: 'notes.mdx',
     }),

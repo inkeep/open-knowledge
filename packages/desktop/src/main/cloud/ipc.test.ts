@@ -495,21 +495,21 @@ describe('ok:cloud:dispatch recovery kinds', () => {
     const rig = makeRig();
 
     await expect(
-      rig.dispatch({ kind: 'folder-retry-doc', brainUrl: BRAIN, docName: 'a' }),
+      rig.dispatch({ kind: 'folder-retry-doc', brainUrl: BRAIN, path: 'a.md' }),
     ).resolves.toEqual({ kind: 'folder-retry-doc', result: { ok: true } });
     await expect(
-      rig.dispatch({ kind: 'folder-repair-doc', brainUrl: BRAIN, docName: 'a' }),
+      rig.dispatch({ kind: 'folder-repair-doc', brainUrl: BRAIN, path: 'a.md' }),
     ).resolves.toEqual({ kind: 'folder-repair-doc', result: { ok: true } });
     await expect(
       rig.dispatch({
         kind: 'folder-resolve-doc',
         brainUrl: BRAIN,
-        docName: 'plan',
+        path: 'plan.md',
         resolution: { strategy: 'mine' },
       }),
     ).resolves.toEqual({ kind: 'folder-resolve-doc', result: { ok: true } });
     await expect(
-      rig.dispatch({ kind: 'folder-conflict-content', brainUrl: BRAIN, docName: 'plan' }),
+      rig.dispatch({ kind: 'folder-conflict-content', brainUrl: BRAIN, path: 'plan.md' }),
     ).resolves.toEqual({ kind: 'folder-conflict-content', result: null });
     await expect(rig.dispatch({ kind: 'folder-history', brainUrl: BRAIN })).resolves.toEqual({
       kind: 'folder-history',
@@ -565,17 +565,17 @@ describe('ok:cloud:dispatch recovery kinds', () => {
   test('the document and resolution reach the manager unchanged', async () => {
     const rig = makeRig();
 
-    await rig.dispatch({ kind: 'folder-retry-doc', brainUrl: BRAIN, docName: 'notes/a' });
+    await rig.dispatch({ kind: 'folder-retry-doc', brainUrl: BRAIN, path: 'notes/a.md' });
     await rig.dispatch({
       kind: 'folder-resolve-doc',
       brainUrl: BRAIN,
-      docName: 'plan',
+      path: 'plan.md',
       resolution: { strategy: 'content', content: '# merged' },
     });
 
-    expect(rig.calls).toContain(`retry-doc:${BRAIN}:notes/a`);
+    expect(rig.calls).toContain(`retry-doc:${BRAIN}:notes/a.md`);
     expect(rig.calls).toContain(
-      'resolve-doc:plan:{"strategy":"content","content":"# merged"}:(none)',
+      'resolve-doc:plan.md:{"strategy":"content","content":"# merged"}:(none)',
     );
   });
 
@@ -585,12 +585,12 @@ describe('ok:cloud:dispatch recovery kinds', () => {
     await rig.dispatch({
       kind: 'folder-resolve-doc',
       brainUrl: BRAIN,
-      docName: 'plan',
+      path: 'plan.md',
       resolution: { strategy: 'mine' },
       revision: 'r7',
     });
 
-    expect(rig.calls).toContain('resolve-doc:plan:{"strategy":"mine"}:r7');
+    expect(rig.calls).toContain('resolve-doc:plan.md:{"strategy":"mine"}:r7');
   });
 });
 
@@ -652,7 +652,7 @@ describe('ok:cloud:dispatch folder review and staging kinds', () => {
       itemKey: 'op-1',
       conflictId: 'notes/plan',
       conflictRevision: 'r3',
-      docName: 'plan',
+      path: 'plan.md',
       rowId: 'a7',
       resolution: { strategy: 'mine' as const },
       strategy: 'mine' as const,

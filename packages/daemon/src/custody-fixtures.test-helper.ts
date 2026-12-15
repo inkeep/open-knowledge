@@ -115,7 +115,9 @@ export function underCurrentNames(rows: StoredRows): StoredRows {
         ...Object.fromEntries(
           Object.entries(row).map(([column, value]) => [
             CURRENT_COLUMN_NAMES[column] ?? column,
-            value,
+            table === 'asset_link' && column === 'doc_name' && value === "'notes/Plan'"
+              ? "'notes/Plan.md'"
+              : value,
           ]),
         ),
       })),

@@ -10,7 +10,7 @@ test('diskContent reads once per tick and returns the bytes that satisfied the p
   const outcomes: Array<string | Error> = [missing(), 'Typed\n', missing(), 'Typed text\n'];
   const reads: string[] = [];
   expect(
-    await diskContent({ contentDir }, 'page', ['Typed text'], (readPath) => {
+    await diskContent({ contentDir }, 'page.md', ['Typed text'], (readPath) => {
       reads.push(readPath);
       const outcome = outcomes.shift();
       if (outcome === undefined) throw new Error('read past the scripted outcomes');
@@ -25,7 +25,7 @@ test('diskContent propagates a non-ENOENT read error after one read', async () =
   const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
   let reads = 0;
   await expect(
-    diskContent({ contentDir: tmpdir() }, 'page', ['Typed text'], () => {
+    diskContent({ contentDir: tmpdir() }, 'page.md', ['Typed text'], () => {
       reads += 1;
       throw denied;
     }),

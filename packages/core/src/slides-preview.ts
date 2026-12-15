@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DocumentPathSchema } from './document-path.ts';
 import {
   SLIDE_ASSET_LIMITS,
   SLIDE_IMAGE_EXTENSIONS,
@@ -45,7 +46,7 @@ export const SlidePreviewSourceSchema = z.strictObject({
   docId: identity,
   epoch: identity,
   seq: z.number().int().min(-1),
-  name: z.string().min(1).max(1024),
+  name: DocumentPathSchema.max(1024),
   content: z.string().max(1_000_000),
   assets: z.array(SlidePreviewAssetSchema).max(SLIDE_ASSET_LIMITS.count),
 });

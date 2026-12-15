@@ -1,8 +1,7 @@
 import { isReservedConfigSegment } from '@inkeep/openknowledge-core/constants/openknowledge-dir';
+import { newPagePath } from '@inkeep/openknowledge-core/document-path';
 import type { UploadAssetSuccess } from '@inkeep/openknowledge-core/schemas/api';
 import type { ContextMenuItem, FileTreeDropTarget } from '@pierre/trees';
-import { documentEditorKind } from '@/components/document-editor-kind';
-import { getFileExtension } from '@/components/file-tree-rename-validation';
 import {
   type DocumentEntry,
   type FileEntry,
@@ -11,55 +10,15 @@ import {
   isFolderEntry,
 } from '@/components/file-tree-utils';
 import { createdFileName, nextFreeName } from '@/lib/create-page';
+import { isPagePath, pageExtensionOf } from '@/lib/listed-entry';
 import { OK_SIDEBAR_DRAG_MIME } from '@/lib/sidebar-drag';
-
-const DEFAULT_TREE_EXTENSION = '.md';
-const TREE_EXTENSION_PATTERN = /\.(md|mdx)$/i;
-
-export function docNameToTreePath(docName: string, docExt?: string): string {
-  if (TREE_EXTENSION_PATTERN.test(docName) || documentEditorKind(docName, docExt) !== 'markdown') {
-    return docName;
-  }
-  return `${docName}${docExt ?? DEFAULT_TREE_EXTENSION}`;
-}
-
-export function treeFilePathToDocName(treePath: string): string {
-  return stripTrailingSlash(treePath).replace(TREE_EXTENSION_PATTERN, '');
-}
-
-export function treeFilePathToDocumentDocName(
-  treePath: string,
-  documents: readonly FileEntry[],
-): string {
-  const normalized = stripTrailingSlash(treePath);
-  const exact = findDocumentByTreePath(normalized, documents);
-  if (exact) return exact.docName;
-  const extensionless = treeFilePathToDocName(normalized);
-  const collidingEntry = documents.find((entry) => {
-    const entryTreePath = fileEntryToTreePath(entry);
-    return (
-      entryTreePath !== normalized &&
-      TREE_EXTENSION_PATTERN.test(entryTreePath) &&
-      treeFilePathToDocName(entryTreePath) === extensionless
-    );
-  });
-  return collidingEntry && TREE_EXTENSION_PATTERN.test(normalized) ? normalized : extensionless;
-}
 
 function findDocumentByTreePath(
   treePath: string,
   documents: readonly FileEntry[],
 ): DocumentEntry | undefined {
-  const stemExtensions = markdownStemExtensions(documents);
-  return (
-    documents.find(
-      (entry): entry is DocumentEntry =>
-        isDocumentEntry(entry) && collectionTreePath(entry, stemExtensions) === treePath,
-    ) ??
-    documents.find(
-      (entry): entry is DocumentEntry =>
-        isDocumentEntry(entry) && fileEntryToTreePath(entry) === treePath,
-    )
+  return documents.find(
+    (entry): entry is DocumentEntry => isDocumentEntry(entry) && entry.docName === treePath,
   );
 }
 
@@ -67,23 +26,12 @@ export function findEntryByTreePath(
   treePath: string,
   documents: readonly FileEntry[],
 ): FileEntry | undefined {
-  const stemExtensions = markdownStemExtensions(documents);
-  return (
-    documents.find((entry) => collectionTreePath(entry, stemExtensions) === treePath) ??
-    documents.find((entry) => fileEntryToTreePath(entry) === treePath)
-  );
+  return documents.find((entry) => fileEntryToTreePath(entry) === treePath);
 }
 
 export function fileEntryToTreePath(entry: FileEntry): string {
   if (isFolderEntry(entry)) return folderPathToTreeDirectoryPath(entry.path);
-  return isAssetEntry(entry)
-    ? (entry.treePath ?? entry.path)
-    : docNameToTreePath(entry.docName, entry.docExt);
-}
-
-function detectTreePathExtension(treePath: string): string | undefined {
-  const match = stripTrailingSlash(treePath).match(TREE_EXTENSION_PATTERN);
-  return match ? `.${match[1].toLowerCase()}` : undefined;
+  return isAssetEntry(entry) ? (entry.treePath ?? entry.path) : entry.docName;
 }
 
 export function treeDirectoryPathToFolderPath(treePath: string): string {
@@ -95,52 +43,11 @@ export function folderPathToTreeDirectoryPath(folderPath: string): string {
   return trimmed ? `${trimmed}/` : '';
 }
 
-export function treePathToAppPath(treePath: string): string {
-  return treePath.endsWith('/')
-    ? treeDirectoryPathToFolderPath(treePath)
-    : treeFilePathToDocName(treePath);
-}
-
-function markdownStemExtensions(documents: readonly FileEntry[]): Map<string, ReadonlySet<string>> {
-  const byStem = new Map<string, Set<string>>();
-  for (const entry of documents) {
-    if (!isDocumentEntry(entry)) continue;
-    const match = entry.docName.match(TREE_EXTENSION_PATTERN);
-    if (!match) continue;
-    const stem = entry.docName.slice(0, -match[0].length);
-    const extensions = byStem.get(stem);
-    if (extensions) extensions.add(match[0]);
-    else byStem.set(stem, new Set([match[0]]));
-  }
-  return byStem;
-}
-
-function collectionTreePath(
-  entry: FileEntry,
-  stemExtensions: ReadonlyMap<string, ReadonlySet<string>>,
-): string {
-  const treePath = fileEntryToTreePath(entry);
-  if (!isDocumentEntry(entry)) return treePath;
-  const match = entry.docName.match(TREE_EXTENSION_PATTERN);
-  if (!match) return treePath;
-  const stem = entry.docName.slice(0, -match[0].length);
-  if ((stemExtensions.get(stem)?.size ?? 0) > 1) return treePath;
-  return `${entry.docName}${entry.docExt ?? DEFAULT_TREE_EXTENSION}`;
-}
-
-export function collectionTreePathOf(
-  documents: readonly FileEntry[],
-): (entry: FileEntry) => string {
-  const stemExtensions = markdownStemExtensions(documents);
-  return (entry) => collectionTreePath(entry, stemExtensions);
-}
-
 export function documentsToTreePaths(documents: readonly FileEntry[]): string[] {
-  const treePathOf = collectionTreePathOf(documents);
   const seen = new Set<string>();
   const paths: string[] = [];
   for (const entry of documents) {
-    const path = treePathOf(entry);
+    const path = fileEntryToTreePath(entry);
     if (seen.has(path)) continue;
     seen.add(path);
     paths.push(path);
@@ -176,7 +83,7 @@ export function collectTreeFolderPathsFromDocuments(documents: readonly FileEntr
 
 export function computeTreeAncestorPaths(path: string | null): string[] {
   if (!path) return [];
-  const normalized = stripTrailingSlash(path.replace(TREE_EXTENSION_PATTERN, ''));
+  const normalized = stripTrailingSlash(path);
   const segments = normalized.split('/').filter(Boolean);
   const ancestors: string[] = [];
   const folderSegmentCount = path.endsWith('/') ? segments.length : segments.length - 1;
@@ -184,21 +91,6 @@ export function computeTreeAncestorPaths(path: string | null): string[] {
     ancestors.push(`${segments.slice(0, i).join('/')}/`);
   }
   return ancestors;
-}
-
-function resolveFileDocExt(
-  treePath: string,
-  docName: string,
-  documents: readonly FileEntry[],
-): string | undefined {
-  const regexExt = detectTreePathExtension(treePath);
-  if (regexExt) return regexExt;
-  const entry = documents.find(
-    (candidate): candidate is DocumentEntry =>
-      isDocumentEntry(candidate) && candidate.docName === docName,
-  );
-  if (entry) return entry.docExt ?? DEFAULT_TREE_EXTENSION;
-  return getTreeBasename(treePath).includes('.') ? undefined : DEFAULT_TREE_EXTENSION;
 }
 
 export function resolveExtensionlessAssetPath(
@@ -218,85 +110,53 @@ export function resolveExtensionlessAssetPath(
   return candidates.length === 1 ? candidates[0].path : null;
 }
 
-function resolveAssetTargetPath(
-  treePath: string,
-  appPath: string,
-  documents: readonly FileEntry[],
-): string | null {
-  if (detectTreePathExtension(treePath)) return null;
+function resolveAssetTargetPath(treePath: string, documents: readonly FileEntry[]): string | null {
+  if (isPagePath(treePath)) return null;
   const direct = documents.find(
     (candidate): candidate is Extract<FileEntry, { kind: 'asset' }> =>
-      isAssetEntry(candidate) && candidate.path === appPath,
+      isAssetEntry(candidate) && candidate.path === treePath,
   );
   if (direct) return direct.path;
-
-  const basename = getTreeBasename(treePath);
-  if (basename.includes('.')) return appPath;
-  return resolveExtensionlessAssetPath(appPath, documents);
+  if (getTreeBasename(treePath).includes('.')) return treePath;
+  return resolveExtensionlessAssetPath(treePath, documents);
 }
 
-type FileTreeTargetWithTreePath = {
+interface FileTreeTargetWithTreePath {
+  kind: 'folder' | 'file' | 'asset';
   name: string;
   path: string;
   treePath: string;
-} & (
-  | { kind: 'folder'; docExt?: undefined }
-  | { kind: 'file'; docExt?: string }
-  | { kind: 'asset'; docExt?: undefined }
-);
+}
 
 export function treeItemToTarget(
   item: ContextMenuItem,
   documents: readonly FileEntry[],
 ): FileTreeTargetWithTreePath {
-  const isFolder = item.kind === 'directory';
-  const appPath = isFolder
-    ? treeDirectoryPathToFolderPath(item.path)
-    : treeFilePathToDocumentDocName(item.path, documents);
-  if (isFolder) {
+  const name = stripTrailingSlash(getTreeBasename(item.path));
+  if (item.kind === 'directory') {
     return {
       kind: 'folder',
-      name: stripTrailingSlash(getTreeBasename(item.path)).replace(TREE_EXTENSION_PATTERN, ''),
-      path: appPath,
-      treePath: normalizeTreePathForKind(item.path, true),
+      name,
+      path: treeDirectoryPathToFolderPath(item.path),
+      treePath: folderPathToTreeDirectoryPath(item.path),
     };
   }
-  const exactDocument = findDocumentByTreePath(item.path, documents);
-  if (exactDocument) {
-    return {
-      kind: 'file',
-      name: stripTrailingSlash(getTreeBasename(item.path)).replace(TREE_EXTENSION_PATTERN, ''),
-      path: exactDocument.docName,
-      treePath: item.path,
-      docExt: resolveFileDocExt(item.path, exactDocument.docName, documents),
-    };
+  if (findDocumentByTreePath(item.path, documents) === undefined) {
+    const assetPath = resolveAssetTargetPath(item.path, documents);
+    if (assetPath) {
+      return {
+        kind: 'asset',
+        name: getTreeBasename(assetPath),
+        path: assetPath,
+        treePath: assetPath,
+      };
+    }
   }
-  const assetPath = resolveAssetTargetPath(item.path, appPath, documents);
-  if (assetPath) {
-    return {
-      kind: 'asset',
-      name: stripTrailingSlash(getTreeBasename(assetPath)),
-      path: assetPath,
-      treePath: assetPath,
-    };
-  }
-  const docExt = resolveFileDocExt(item.path, appPath, documents);
-  return {
-    kind: 'file',
-    name: stripTrailingSlash(getTreeBasename(item.path)).replace(TREE_EXTENSION_PATTERN, ''),
-    path: appPath,
-    treePath: normalizeTreePathForKind(item.path, false),
-    docExt,
-  };
+  return { kind: 'file', name, path: item.path, treePath: item.path };
 }
 
 export function relativePathForTreeItem(item: ContextMenuItem): string {
   return item.kind === 'directory' ? treeDirectoryPathToFolderPath(item.path) : item.path;
-}
-
-export function normalizeTreePathForKind(path: string, isFolder: boolean): string {
-  if (isFolder) return folderPathToTreeDirectoryPath(path);
-  return TREE_EXTENSION_PATTERN.test(path) ? path : `${path}${DEFAULT_TREE_EXTENSION}`;
 }
 
 export function createTreePlaceholder(
@@ -306,13 +166,16 @@ export function createTreePlaceholder(
 ): { addPath: string; renamePath: string } {
   const parent = folderPathToTreeDirectoryPath(parentFolderPath);
   if (kind === 'file') {
-    const pageNames = existingTreePaths.flatMap((path) =>
-      TREE_EXTENSION_PATTERN.test(path) ? [path.replace(TREE_EXTENSION_PATTERN, '')] : [],
+    const pageStems = existingTreePaths.flatMap((path) => {
+      const extension = pageExtensionOf(path);
+      return extension === '' ? [] : [path.slice(0, -extension.length)];
+    });
+    const candidate = newPagePath(
+      nextFreeName(
+        pageStems,
+        (attempt) => `${parent}Untitled${attempt === 1 ? '' : ` ${attempt}`}`,
+      ),
     );
-    const candidate = `${nextFreeName(
-      pageNames,
-      (attempt) => `${parent}Untitled${attempt === 1 ? '' : ` ${attempt}`}`,
-    )}${DEFAULT_TREE_EXTENSION}`;
     return { addPath: candidate, renamePath: candidate };
   }
   const existing = new Set(existingTreePaths);
@@ -327,21 +190,13 @@ export function createTreePlaceholder(
   throw new Error('Could not allocate a unique tree placeholder');
 }
 
-export function createPagePathFromTreeDestination(
-  kind: 'file' | 'folder',
-  destinationTreePath: string,
-): string {
-  if (kind === 'file') return normalizeTreePathForKind(destinationTreePath, false);
-  return `${treeDirectoryPathToFolderPath(destinationTreePath)}/index${DEFAULT_TREE_EXTENSION}`;
-}
-
 export function namedPlaceholderDestination(
   placeholderTreePath: string,
   destinationTreePath: string,
 ): string {
   const slash = destinationTreePath.lastIndexOf('/');
   const pageExtension =
-    getFileExtension(placeholderTreePath).toLowerCase() === '.mdx' ? '.mdx' : '.md';
+    pageExtensionOf(placeholderTreePath).toLowerCase() === '.mdx' ? '.mdx' : '.md';
   return `${destinationTreePath.slice(0, slash + 1)}${createdFileName(
     destinationTreePath.slice(slash + 1),
     pageExtension,
@@ -360,9 +215,8 @@ export function parentFolderPathForTreeItemDropTarget(treePath: string, isFolder
   if (isFolder) {
     return treeDirectoryPathToFolderPath(folderPathToTreeDirectoryPath(treePath));
   }
-  const appPath = treeFilePathToDocName(treePath);
-  const slash = appPath.lastIndexOf('/');
-  return slash === -1 ? '' : appPath.slice(0, slash);
+  const slash = treePath.lastIndexOf('/');
+  return slash === -1 ? '' : treePath.slice(0, slash);
 }
 
 export function uploadParentDocNameForFolderDrop(
@@ -415,6 +269,6 @@ function getTreeBasename(path: string): string {
   return path.endsWith('/') ? `${basename}/` : basename;
 }
 
-function stripTrailingSlash(path: string): string {
+export function stripTrailingSlash(path: string): string {
   return path.endsWith('/') ? path.slice(0, -1) : path;
 }

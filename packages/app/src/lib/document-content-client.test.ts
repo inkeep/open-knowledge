@@ -3,7 +3,6 @@ import { __resetPageListCacheForTests } from '@/editor/page-list-cache';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
 import { readDocumentContent } from '@/lib/document-content-client';
 import { brainApiQuery, brainApiRoute } from '@/test-utils/brain-api-fetch.test-helper';
-import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 
 const BRAIN_ID = 'project-1';
 
@@ -33,26 +32,11 @@ afterEach(() => {
 });
 
 describe('readDocumentContent', () => {
-  test('reads each document with one request to the path the listing names', async () => {
-    publishListedDocuments({
-      'guides/setup': 'guides/setup.mdx',
-      'pair/foo.md': 'pair/foo.md',
-      'pair/foo.mdx': 'pair/foo.mdx',
-      'beta.md': 'beta.md.md',
-    });
-    expect(await readDocumentContent('guides/setup', 'test')).toBe('# guides/setup.mdx\n');
+  test('reads each document at its path with one request, before any listing names it', async () => {
+    expect(await readDocumentContent('guides/setup.mdx', 'test')).toBe('# guides/setup.mdx\n');
     expect(await readDocumentContent('pair/foo.md', 'test')).toBe('# pair/foo.md\n');
     expect(await readDocumentContent('pair/foo.mdx', 'test')).toBe('# pair/foo.mdx\n');
-    expect(await readDocumentContent('beta.md', 'test')).toBe('# beta.md.md\n');
+    expect(await readDocumentContent('beta.md.md', 'test')).toBe('# beta.md.md\n');
     expect(readPaths).toEqual(['guides/setup.mdx', 'pair/foo.md', 'pair/foo.mdx', 'beta.md.md']);
-  });
-
-  test('a name the listing does not hold fails as a missing document without a request', async () => {
-    publishListedDocuments({ 'guides/setup': 'guides/setup.mdx' });
-    await expect(readDocumentContent('guides/other', 'test')).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      data: { resource: 'document' },
-    });
-    expect(readPaths).toEqual([]);
   });
 });

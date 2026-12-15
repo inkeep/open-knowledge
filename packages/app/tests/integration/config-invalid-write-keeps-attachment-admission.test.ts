@@ -3,7 +3,12 @@ import { join } from 'node:path';
 import { uploadOverV1 } from '@inkeep/openknowledge-server/testing';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { readBrainListing } from '../brain-listing.test-helper';
-import { createTestServer, pollUntil, type TestServer } from './test-harness';
+import {
+  awaitFileWatcherIndexed,
+  createTestServer,
+  pollUntil,
+  type TestServer,
+} from './test-harness';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIABQABNjN9GQAAAABJRElEQrkJggg==',
@@ -28,6 +33,7 @@ describe('an invalid external config write keeps uploads placed, and the Node se
     });
     mkdirSync(join(srv.contentDir, 'docs'), { recursive: true });
     writeFileSync(join(srv.contentDir, 'docs', 'guide.md'), '# Guide\n', 'utf-8');
+    await awaitFileWatcherIndexed(srv, 'docs/guide.md');
   }, 40_000);
 
   afterAll(async () => {

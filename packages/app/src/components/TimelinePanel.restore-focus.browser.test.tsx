@@ -25,7 +25,7 @@ function renderTimeline() {
   renderWithI18n(
     <TooltipProvider>
       <div className="h-[32rem]">
-        <TimelineContent docName="notes" onScreen />
+        <TimelineContent docName="notes.md" onScreen />
       </div>
     </TooltipProvider>,
   );
@@ -42,7 +42,7 @@ async function restoreButtons() {
 beforeEach(() => {
   rollback = createRollbackHarness();
   vi.stubGlobal('fetch', rollback.answer);
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
 });
 
 afterEach(() => {

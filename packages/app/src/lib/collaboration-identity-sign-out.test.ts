@@ -46,7 +46,7 @@ test('another tab signing out withdraws before local recovery and navigates only
   const unbind = bindCollaborationIdentity(session);
   const provider = session.createProvider({
     token: BROWSER_TOKEN,
-    name: `logout-${crypto.randomUUID()}`,
+    name: `logout-${crypto.randomUUID()}.md`,
   });
   let finishSave = () => {};
   const save = vi.fn(() => {

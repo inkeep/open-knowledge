@@ -16,7 +16,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes' }),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
 }));
 vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
@@ -42,10 +42,10 @@ function stubHistory(entries: TimelineEntry[]) {
 }
 
 function renderTimeline() {
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
   renderWithI18n(
     <DocPanel
-      docName="notes"
+      docName="notes.md"
       isSourceMode={false}
       activeTab="timeline"
       onActiveTabChange={() => {}}

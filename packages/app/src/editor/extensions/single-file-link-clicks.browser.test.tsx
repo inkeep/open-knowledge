@@ -561,18 +561,16 @@ describe('what a desktop single-file window says about a linked file', () => {
 
   test.each([
     { outcome: 'blocked', says: "setup can't be opened from here." },
-    { outcome: 'not-found', says: "Couldn't find setup.md." },
-    { outcome: 'failed', says: "Couldn't open setup.md." },
+    { outcome: 'not-found', says: "Couldn't find setup." },
+    { outcome: 'failed', says: "Couldn't open setup." },
   ] as const)(
-    'an extensionless link that ends $outcome says "$says"',
+    'an extensionless Markdown link names the file as written, without a progress message, and one that ends $outcome says "$says"',
     async ({ outcome, says }) => {
       const held = heldOutcome();
       const link = mountNote(markdownLink('setup'));
 
       await userEvent.click(link.element);
-      await waitFor(() =>
-        expect(shownNotices().map(({ title }) => title)).toEqual(['Opening setup.md…']),
-      );
+      expect(shownNotices().map(({ title }) => title)).toEqual([]);
       held.settle(outcome);
 
       await waitFor(() => expect(shownNotices().map(({ title }) => title)).toEqual([says]));
@@ -582,7 +580,7 @@ describe('what a desktop single-file window says about a linked file', () => {
   test.each([
     {
       outcome: 'not-found',
-      content: markdownLink('../docs/My%20Plan'),
+      content: markdownLink('../docs/My%20Plan.md'),
       says: "Couldn't find My Plan.md.",
     },
     {
@@ -593,12 +591,12 @@ describe('what a desktop single-file window says about a linked file', () => {
     {
       outcome: 'failed',
       content: wikiLink('packing-list'),
-      says: "Couldn't open packing-list.md.",
+      says: "Couldn't open packing-list.",
     },
     {
       outcome: 'not-found',
       content: wikiLink('Why? Because'),
-      says: "Couldn't find Why? Because.md.",
+      says: "Couldn't find Why? Because.",
     },
   ] as const)(
     'a Markdown link that ends $outcome replaces the progress message',

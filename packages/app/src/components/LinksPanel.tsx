@@ -5,10 +5,7 @@ import { parseCloudPageLink } from '@inkeep/openknowledge-core/cloud-desktop-lin
 import { isExcalidrawDocFile } from '@inkeep/openknowledge-core/constants/upload';
 import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import { knownRows } from '@inkeep/openknowledge-core/public-api';
-import type {
-  ForwardLinkAssetReference,
-  KnownForwardLinkEntry,
-} from '@inkeep/openknowledge-core/schemas/api';
+import type { ForwardLinkAssetReference } from '@inkeep/openknowledge-core/schemas/api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   ArrowUpRight,
@@ -57,8 +54,8 @@ import {
 import { useResourceQuery } from '@/lib/data/resource';
 import { backlinks as backlinksResource } from '@/lib/data/resources/backlinks';
 import { forwardLinks } from '@/lib/data/resources/forward-links';
-import { filePathToDocName, hashFromDocPath, hashFromFolderPath } from '@/lib/doc-hash';
-import { docNameToDialogSeed } from '@/lib/doc-paths';
+import { hashFromDocPath, hashFromFolderPath } from '@/lib/doc-hash';
+import { missingTargetDialogSeed } from '@/lib/doc-paths';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
 import { useLinkIndexBuilding } from '@/lib/link-index-building';
 import { isShownBrainFileAddress } from '@/lib/own-link-hand-off';
@@ -408,9 +405,9 @@ function ForwardLinksSection({
     try {
       await createPageFromSeedAndUpdate(seed, {
         addPage,
-        onCreated: (createdDocName, createdPath) => {
-          onDestinationRequested?.(createdDocName);
-          writeCreatedPageHash(createdDocName, createdPath, scopeGeneration);
+        onCreated: (createdPath) => {
+          onDestinationRequested?.(createdPath);
+          writeCreatedPageHash(createdPath, scopeGeneration);
         },
       });
       setCreatingKey(null);
@@ -420,7 +417,7 @@ function ForwardLinksSection({
     }
   }
 
-  function renderRow(link: KnownForwardLinkEntry) {
+  function renderRow(link: (typeof links)[number]) {
     if (link.kind === 'external') {
       const titleIsUrl = link.title === link.url;
       const opensLocally = isShownBrainFileAddress(link.url);
@@ -483,7 +480,7 @@ function ForwardLinksSection({
 
     if (link.kind === 'missing_document') {
       const linkTitle = path;
-      const seed = docNameToDialogSeed(link.target);
+      const seed = missingTargetDialogSeed(link.target);
       return (
         <LinkRow
           key={key}
@@ -511,7 +508,7 @@ function ForwardLinksSection({
       <LinkRow
         key={key}
         icon={<File className="size-3.5" />}
-        title={link.title === filePathToDocName(link.path) ? compactDocPath(link.path) : link.title}
+        title={link.title === link.target ? compactDocPath(link.path) : link.title}
         path={compactDocPath(link.path)}
         titleHover={link.path}
         anchor={link.anchor}

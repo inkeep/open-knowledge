@@ -112,7 +112,7 @@ describe('a note asked with a passage', () => {
         { userId: DANA, start: 4, end: 15 },
         { userId: DANA, start: 17, end: 28 },
         { kind: 'agent', agentId: 'codex-acp', start: 33, end: 38 },
-        { kind: 'file', target: 'notes/plan', extension: '.md', start: 45, end: 49 },
+        { kind: 'file', target: 'notes/plan.md', start: 45, end: 49 },
       ],
     });
 

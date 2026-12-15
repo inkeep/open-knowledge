@@ -139,8 +139,7 @@ export function createSkillPathLinksSourceExtension(docName: string): Extension 
         event.preventDefault();
         const hit = getSkillNameSnapshot()?.get(slug);
         if (hit !== undefined) {
-          const hash = skillRefNavHashForHit(slug, hit, isStudioDoc(docName) ? 'studio' : 'plain');
-          if (hash !== null) pushRoute(hash);
+          pushRoute(skillRefNavHashForHit(slug, hit, isStudioDoc(docName) ? 'studio' : 'plain'));
         } else {
           requestSkillsDockExpanded();
         }

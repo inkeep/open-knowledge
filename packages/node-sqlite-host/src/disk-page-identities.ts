@@ -1,7 +1,7 @@
 import { type BigIntStats, constants, lstatSync } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isDocumentOverOpenByteLimit } from '@inkeep/openknowledge-core';
+import { type DocumentPath, isDocumentOverOpenByteLimit } from '@inkeep/openknowledge-core';
 import { fileSignature } from '@inkeep/openknowledge-local-brain';
 import {
   extractPageIcon,
@@ -27,7 +27,10 @@ interface IdentitySample {
 
 const readable = (stats: BigIntStats): boolean => stats.isFile() && stats.nlink === 1n;
 
-async function readIdentity(path: string, docName: string): Promise<IdentitySample | undefined> {
+async function readIdentity(
+  path: string,
+  documentPath: string,
+): Promise<IdentitySample | undefined> {
   const handle = await open(path, READ_FLAGS);
   try {
     const stats = await handle.stat({ bigint: true });
@@ -54,7 +57,7 @@ async function readIdentity(path: string, docName: string): Promise<IdentitySamp
       signature,
       cacheable,
       identity: {
-        title: extractPageTitle(content, docName),
+        title: extractPageTitle(content, documentPath),
         size,
         ...(icon === undefined ? {} : { icon }),
       },
@@ -66,28 +69,28 @@ async function readIdentity(path: string, docName: string): Promise<IdentitySamp
 
 export function createDiskPageIdentityReader(
   contentDir: string,
-  relPathOf: (docName: string) => string | undefined,
-): (docNames: readonly string[]) => Promise<ReadonlyMap<string, DiskPageIdentity>> {
+  relPathOf: (documentPath: DocumentPath) => string | undefined,
+): (paths: readonly DocumentPath[]) => Promise<ReadonlyMap<DocumentPath, DiskPageIdentity>> {
   const log = getLogger('local-folder-host');
   const cache = new Map<
-    string,
+    DocumentPath,
     Pick<IdentitySample, 'signature' | 'identity'> & { readonly relPath: string }
   >();
-  const warned = new Set<string>();
-  const unreadable = (docName: string, error: unknown): undefined => {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && !warned.has(docName)) {
-      warned.add(docName);
+  const warned = new Set<DocumentPath>();
+  const unreadable = (documentPath: DocumentPath, error: unknown): undefined => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && !warned.has(documentPath)) {
+      warned.add(documentPath);
       log.warn(
-        { err: error, docName },
+        { err: error, documentPath },
         'A listed page kept its stored title and size because its file could not be read; the next listing tries again',
       );
     }
     return undefined;
   };
-  const identify = async (docName: string): Promise<DiskPageIdentity | undefined> => {
-    const relPath = relPathOf(docName);
+  const identify = async (documentPath: DocumentPath): Promise<DiskPageIdentity | undefined> => {
+    const relPath = relPathOf(documentPath);
     if (relPath === undefined) {
-      cache.delete(docName);
+      cache.delete(documentPath);
       return undefined;
     }
     const path = join(contentDir, relPath);
@@ -95,22 +98,22 @@ export function createDiskPageIdentityReader(
     try {
       stats = await lstat(path, { bigint: true });
     } catch (error) {
-      cache.delete(docName);
-      return unreadable(docName, error);
+      cache.delete(documentPath);
+      return unreadable(documentPath, error);
     }
     if (!readable(stats)) return undefined;
     const signature = fileSignature(stats);
-    const cached = cache.get(docName);
+    const cached = cache.get(documentPath);
     if (cached?.relPath === relPath && cached.signature === signature) return cached.identity;
     let sample: IdentitySample | undefined;
     try {
-      sample = await readIdentity(path, docName);
+      sample = await readIdentity(path, documentPath);
     } catch (error) {
-      cache.delete(docName);
-      return unreadable(docName, error);
+      cache.delete(documentPath);
+      return unreadable(documentPath, error);
     }
     if (sample === undefined) {
-      cache.delete(docName);
+      cache.delete(documentPath);
       return undefined;
     }
     const { signature: observedSignature } = sample;
@@ -118,7 +121,7 @@ export function createDiskPageIdentityReader(
       ? {
           ...sample.identity,
           isCurrent: () => {
-            if (relPathOf(docName) !== relPath) return false;
+            if (relPathOf(documentPath) !== relPath) return false;
             try {
               const current = lstatSync(path, { bigint: true, throwIfNoEntry: false });
               return (
@@ -127,30 +130,31 @@ export function createDiskPageIdentityReader(
                 fileSignature(current) === observedSignature
               );
             } catch (error) {
-              unreadable(docName, error);
+              unreadable(documentPath, error);
               return false;
             }
           },
         }
       : sample.identity;
-    warned.delete(docName);
-    if (sample.cacheable) cache.set(docName, { relPath, signature: observedSignature, identity });
-    else cache.delete(docName);
+    warned.delete(documentPath);
+    if (sample.cacheable)
+      cache.set(documentPath, { relPath, signature: observedSignature, identity });
+    else cache.delete(documentPath);
     return identity;
   };
-  return async (docNames) => {
-    const identities = new Map<string, DiskPageIdentity>();
+  return async (paths) => {
+    const identities = new Map<DocumentPath, DiskPageIdentity>();
     let next = 0;
     const readNext = async (): Promise<void> => {
-      for (let index = next++; index < docNames.length; index = next++) {
-        const docName = docNames[index];
-        if (docName === undefined) continue;
-        const identity = await identify(docName);
-        if (identity !== undefined) identities.set(docName, identity);
+      for (let index = next++; index < paths.length; index = next++) {
+        const documentPath = paths[index];
+        if (documentPath === undefined) continue;
+        const identity = await identify(documentPath);
+        if (identity !== undefined) identities.set(documentPath, identity);
       }
     };
     await Promise.all(
-      Array.from({ length: Math.min(DISK_READ_CONCURRENCY, docNames.length) }, readNext),
+      Array.from({ length: Math.min(DISK_READ_CONCURRENCY, paths.length) }, readNext),
     );
     return identities;
   };

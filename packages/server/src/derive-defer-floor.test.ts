@@ -12,7 +12,6 @@ import {
   DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE,
 } from './bridge-loss-detector.ts';
 import { applyCommittedPublication } from './committed-publication.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { createFileIntakeDeriveLossObserver } from './file-intake-derive-loss.ts';
 import {
   type LossCaptureEvent,
@@ -141,7 +140,7 @@ describe('loss record after a derive-timing defer', () => {
   });
 
   test('agent append: the dropped deferred keystroke is recorded as a detector trip', async () => {
-    const h = await createFloorHarness('floor-agent-append');
+    const h = await createFloorHarness('floor-agent-append.md');
     try {
       h.stageDeferredKeystroke();
 
@@ -156,7 +155,7 @@ describe('loss record after a derive-timing defer', () => {
   });
 
   test('agent replace: the dropped deferred keystroke is recorded as a detector trip', async () => {
-    const h = await createFloorHarness('floor-agent-replace');
+    const h = await createFloorHarness('floor-agent-replace.md');
     try {
       h.stageDeferredKeystroke();
 
@@ -171,7 +170,7 @@ describe('loss record after a derive-timing defer', () => {
   });
 
   test('agent undo of a single frame: the dropped deferred keystroke is recorded as a detector trip', async () => {
-    const h = await createFloorHarness('floor-agent-undo');
+    const h = await createFloorHarness('floor-agent-undo.md');
     try {
       h.wired.agentWrite('Agent appended line.', 'append');
       expect(h.wired.ytextString()).toContain('Agent appended line.');
@@ -198,7 +197,7 @@ describe('loss record after a derive-timing defer', () => {
     let removedBeforeLossWriteFinished = false;
     let eventBeforeRemove: LossCaptureEvent | undefined;
     let h: FloorHarness;
-    h = await createFloorHarness('floor-agent-undo-loss-append', {
+    h = await createFloorHarness('floor-agent-undo-loss-append.md', {
       afterWiredCleanup: wiredCleaned.resolve,
       beforeRemove: async () => {
         removedBeforeLossWriteFinished = !appendFinished;
@@ -250,7 +249,7 @@ describe('loss record after a derive-timing defer', () => {
   });
 
   test('folder file intake: the dropped deferred keystroke is recorded as a detector trip', async () => {
-    const h = await createFloorHarness('floor-file-intake');
+    const h = await createFloorHarness('floor-file-intake.md');
     try {
       h.stageDeferredKeystroke();
 
@@ -266,13 +265,7 @@ describe('loss record after a derive-timing defer', () => {
       );
       expect(observer).toBeDefined();
       observer?.observe(() =>
-        applyCommittedPublication(
-          h.wired.doc,
-          h.docName,
-          committed,
-          createDocExtensions(),
-          undefined,
-        ),
+        applyCommittedPublication(h.wired.doc, h.docName, committed, undefined),
       );
       observer?.settle();
 

@@ -5,12 +5,14 @@ import {
   parseExternalSkillDocName,
   parseManagedArtifactName,
 } from '@inkeep/openknowledge-core/constants/cc1';
+import { textSiblingOfPage } from '@inkeep/openknowledge-core/constants/upload';
 import type { OkDesktopWindowKind } from '@inkeep/openknowledge-core/desktop-bridge';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ScopedStorageScope } from '@inkeep/openknowledge-core/names';
 import type {
   DocumentListEntry,
   RenamedAssetMapping,
+  RenamedDocMapping,
   SkillScope,
 } from '@inkeep/openknowledge-core/schemas/api';
 import { randomUUID } from '@inkeep/openknowledge-core/utils/random-uuid';
@@ -24,6 +26,7 @@ import {
   type SkillPreviewFlavor,
   type SkillPreviewHashTarget,
 } from '@/lib/doc-hash';
+import { isPagePath, pageExtensionOf } from '@/lib/listed-entry';
 import { parseBrainSkillContentDocName } from '@/lib/managed-artifact-doc-name';
 import { skillDisplayName } from '@/lib/skill-scope';
 import type { DocumentIndex } from './document-index';
@@ -69,19 +72,11 @@ interface KnownTabTargets {
 }
 
 const NO_PATHS: ReadonlySet<string> = new Set<string>();
-const EDITOR_TAB_SESSION_BASE = 'editor-tabs-v2';
+const EDITOR_TAB_SESSION_BASE = 'editor-tabs-v3';
 const FOLDER_TAB_PREFIX = '\u0000folder:';
 const ASSET_TAB_PREFIX = '\u0000asset:';
 const SKILL_FILE_TAB_PREFIX = '\u0000skill-file:';
 const SKILL_PREVIEW_TAB_PREFIX = '\u0000skill-preview:';
-
-const MARKDOWN_TAB_EXTENSION_PATTERN = /\.(md|mdx)$/i;
-
-function pageNameOfRenamedFilePath(path: string): string | null {
-  if (!MARKDOWN_TAB_EXTENSION_PATTERN.test(path)) return null;
-  const stem = path.replace(MARKDOWN_TAB_EXTENSION_PATTERN, '');
-  return stem.length > 0 && !stem.endsWith('/') ? stem : null;
-}
 
 function canonicalTabId(tabId: string): string {
   const parsed = parseEditorTabId(tabId);
@@ -349,41 +344,29 @@ export function brainSkillTabParts(docName: string): TabParts | null {
   return { baseName: display, extension: '', label: display, prefix: '' };
 }
 
-export function tabParts(docName: string, docExt: string): TabParts {
-  const extSkill = parseExternalSkillDocName(docName);
+export function tabParts(path: string, docExt: string): TabParts {
+  const extSkill = parseExternalSkillDocName(path);
   if (extSkill) {
     const display = extSkill.rel
       ? (extSkill.rel.split('/').pop() ?? extSkill.rel)
       : skillDisplayName(extSkill.name);
     return { baseName: display, extension: '', label: display, prefix: '' };
   }
-  const slash = docName.lastIndexOf('/');
-  const baseName = slash < 0 ? docName : docName.slice(slash + 1);
-  const extension =
-    MARKDOWN_TAB_EXTENSION_PATTERN.test(docExt) && MARKDOWN_TAB_EXTENSION_PATTERN.test(baseName)
-      ? ''
-      : docExt;
-  const label = `${baseName}${extension}`;
-  if (slash < 0) return { baseName, extension, label, prefix: '' };
+  const slash = path.lastIndexOf('/');
+  const leaf = slash < 0 ? path : path.slice(slash + 1);
+  const prefix = slash < 0 ? '' : `${path.slice(0, slash)}/`;
+  if (docExt === '/') return { baseName: leaf, extension: docExt, label: `${leaf}/`, prefix };
+  const extension = docExt === '' ? '' : pageExtensionOf(leaf);
   return {
-    baseName,
+    baseName: leaf.slice(0, leaf.length - extension.length),
     extension,
-    label,
-    prefix: `${docName.slice(0, slash)}/`,
+    label: leaf,
+    prefix,
   };
-}
-
-export function documentTabExtension(docName: string, listedExtension: string | undefined): string {
-  return listedExtension ?? (documentEditorKind(docName) === 'markdown' ? '.md' : '');
-}
-
-export function hidesDocumentTabExtension(docExt: string): boolean {
-  return docExt === '' || docExt === '.md' || docExt === '.mdx';
 }
 
 export function getDocumentTabFolderHints(
   panes: readonly { openTabs: readonly string[] }[],
-  pageMeta: ReadonlyMap<string, { docExt?: string }>,
   studioDocNames: ReadonlySet<string>,
 ): ReadonlyMap<string, string> {
   const foldersByLabel = new Map<string, Map<string, string>>();
@@ -398,12 +381,10 @@ export function getDocumentTabFolderHints(
         continue;
       }
       const { docName } = tab;
-      const docExt = documentTabExtension(docName, pageMeta.get(docName)?.docExt);
-      const parts = tabParts(docName, docExt);
-      const label = hidesDocumentTabExtension(docExt) ? parts.baseName : parts.label;
-      const folders = foldersByLabel.get(label) ?? new Map<string, string>();
+      const parts = tabParts(docName, pageExtensionOf(docName));
+      const folders = foldersByLabel.get(parts.baseName) ?? new Map<string, string>();
       folders.set(docName, parts.prefix.slice(0, -1));
-      foldersByLabel.set(label, folders);
+      foldersByLabel.set(parts.baseName, folders);
     }
   }
 
@@ -690,11 +671,15 @@ export function textDocumentsTakenByPages(
     pageExtensions: ReadonlyMap<string, string>;
   },
 ): ReadonlySet<string> {
+  const textSiblings = new Set<string>();
+  for (const path of listing.pageExtensions.keys()) {
+    const sibling = textSiblingOfPage(path);
+    if (sibling !== undefined) textSiblings.add(sibling);
+  }
   const taken = new Set<string>();
-  for (const docName of openedAsText) {
-    const extension = listing.pageExtensions.get(docName);
-    if (extension === undefined || openedDocumentKind(docName, extension) !== 'page') continue;
-    if (isListedFilePath(docName, listing)) taken.add(docName);
+  for (const path of openedAsText) {
+    if (!textSiblings.has(path) || listing.pageExtensions.has(path)) continue;
+    if (isListedFilePath(path, listing)) taken.add(path);
   }
   return taken;
 }
@@ -784,7 +769,7 @@ export function reconcileTabWithKnownTargets(
 
 export function remapOpenTabs(
   tabs: readonly string[],
-  mappings: readonly { fromDocName: string; toDocName: string }[],
+  mappings: readonly RenamedDocMapping[],
   limit: number,
   folderMappings: readonly RenamedFolderMapping[] = [],
   pinnedTabIds: readonly string[] = [],
@@ -793,18 +778,16 @@ export function remapOpenTabs(
   if (mappings.length === 0 && folderMappings.length === 0 && assetMappings.length === 0) {
     return normalizeOpenTabs(tabs, limit);
   }
-  const bySource = new Map(mappings.map((entry) => [entry.fromDocName, entry.toDocName]));
+  const bySource = new Map(mappings.map((entry) => [entry.fromPath, entry.toPath]));
   const docToAssetBySource = new Map(
-    assetMappings.flatMap((entry) => {
-      const sourceDocName = pageNameOfRenamedFilePath(entry.fromPath);
-      return sourceDocName ? [[sourceDocName, entry.toPath] as const] : [];
-    }),
+    assetMappings.flatMap((entry) =>
+      isPagePath(entry.fromPath) ? [[entry.fromPath, entry.toPath] as const] : [],
+    ),
   );
   const assetToDocBySource = new Map(
-    assetMappings.flatMap((entry) => {
-      const targetDocName = pageNameOfRenamedFilePath(entry.toPath);
-      return targetDocName ? [[entry.fromPath, targetDocName] as const] : [];
-    }),
+    assetMappings.flatMap((entry) =>
+      isPagePath(entry.toPath) ? [[entry.fromPath, entry.toPath] as const] : [],
+    ),
   );
   const remapAssetPath = (assetPath: string) =>
     remapPathForAssetRenames(remapPathForFolderRenames(assetPath, folderMappings), assetMappings);
@@ -855,7 +838,7 @@ export function remapOpenTabs(
 
 export function remapVisibleTabsForRename(
   currentOrder: readonly string[],
-  renamed: readonly { fromDocName: string; toDocName: string }[],
+  renamed: readonly RenamedDocMapping[],
   renamedFolders: readonly RenamedFolderMapping[] = [],
   renamedAssets: readonly RenamedAssetMapping[] = [],
 ): string[] {

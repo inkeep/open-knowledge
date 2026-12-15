@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { docNameToRelativePath, joinBrainPath } from './brain-paths';
+import { joinBrainPath } from './brain-paths';
 
 describe('joinBrainPath', () => {
   test('POSIX: joins with forward slash', () => {
@@ -26,24 +26,5 @@ describe('joinBrainPath', () => {
 
   test('POSIX: preserves literal backslash inside a relative path segment', () => {
     expect(joinBrainPath('/home/a', 'weird\\name.md', '/')).toBe('/home/a/weird\\name.md');
-  });
-});
-
-describe('docNameToRelativePath', () => {
-  test('appends .md extension', () => {
-    expect(docNameToRelativePath('specs/foo/SPEC')).toBe('specs/foo/SPEC.md');
-  });
-
-  test('handles root-level docName', () => {
-    expect(docNameToRelativePath('README')).toBe('README.md');
-  });
-
-  test('preserves nested forward slashes', () => {
-    expect(docNameToRelativePath('a/b/c/d')).toBe('a/b/c/d.md');
-  });
-
-  test('preserves extension-qualified markdown paths', () => {
-    expect(docNameToRelativePath('specs/foo/SPEC.md')).toBe('specs/foo/SPEC.md');
-    expect(docNameToRelativePath('specs/foo/SPEC.mdx')).toBe('specs/foo/SPEC.mdx');
   });
 });

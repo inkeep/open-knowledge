@@ -10,10 +10,7 @@ import {
 } from './agent-sessions.ts';
 import { composeAndWriteRawBody } from './bridge-intake.ts';
 import { type DeriveLossObservation, detectPairedIntakeLoss } from './bridge-loss-detector.ts';
-import { createDocExtensions } from './doc-extensions.ts';
 import { mdManager, schema } from './md-manager.ts';
-
-const docExtensions = createDocExtensions();
 
 const BLOCKS = [
   '## Entry heading',
@@ -87,7 +84,6 @@ function write(
 ): void {
   target.transact(() => {
     applyAgentMarkdownWrite(
-      docExtensions,
       target,
       markdown,
       position,
@@ -270,7 +266,6 @@ describe('agent append cost', () => {
       return parsedInputs(() => {
         staged.transact(() => {
           applyAgentMarkdownWrite(
-            docExtensions,
             {
               kind: 'staged',
               document: stagedDocument,

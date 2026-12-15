@@ -16,6 +16,7 @@ import {
 import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { GIT_INDEX_LOCK } from '@inkeep/openknowledge-core/git-repository';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
@@ -2037,7 +2038,7 @@ test('an unreadable projected file raises a dismissible document notice', async 
   expect({ status: listed.status, body: listing }).toMatchObject({
     status: 200,
     body: {
-      items: [{ path: 'welcome.md', kind: 'save_held', cause: 'not_utf8' }],
+      items: [{ path: 'welcome.md', file: 'welcome.md', kind: 'save_held', cause: 'not_utf8' }],
     },
   });
   const notices = (listing as { items: { id: string }[] }).items;
@@ -2050,17 +2051,6 @@ test('an unreadable projected file raises a dismissible document notice', async 
     status: 200,
     body: { dismissed: false },
   });
-  for (const path of ['welcome', 'welcome.mdx']) {
-    const otherPath = await postJson(`${host.url}/v1/local/doc-notices/dismiss`, {
-      path,
-      id: notices[0].id,
-    });
-    expect({ path, status: otherPath.status, body: await json(otherPath) }).toEqual({
-      path,
-      status: 200,
-      body: { dismissed: false },
-    });
-  }
   const dismissed = await fetch(`${host.url}/v1/local/doc-notices/dismiss`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
@@ -2085,7 +2075,7 @@ test('a kept-version notice is listed and dismissed under the name its document 
   await host.opening;
   await host.localBrain.files.close();
   const { db, projectId: brainId } = host.localBrain.project;
-  const docId = host.localBrain.storage.docRegistry.idForName('welcome');
+  const docId = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('welcome.md'));
   if (docId === undefined) throw new Error('Welcome fixture document was not imported');
   await db.query(
     'INSERT INTO notice (workspace_id, doc_id, actor, reason, detail, created_seq) VALUES (?, ?, ?, ?, ?, NULL)',
@@ -2095,7 +2085,7 @@ test('a kept-version notice is listed and dismissed under the name its document 
       'local-file-sync',
       'document-version-kept',
       JSON.stringify({
-        docName: 'welcome',
+        docName: 'welcome.md',
         file: 'welcome.md',
         firstAt: '2026-10-27T00:00:00.000Z',
         lastAt: '2026-10-27T00:00:00.000Z',
@@ -2120,6 +2110,7 @@ test('a kept-version notice is listed and dismissed under the name its document 
       items: [
         {
           path: 'guide/welcome.md',
+          file: 'guide/welcome.md',
           kind: 'both_kept',
           createdAt: '2026-10-27T00:00:00.000Z',
         },
@@ -2230,8 +2221,9 @@ test('notice failures do not replace committed file sync work and retry next pas
       { err: expect.any(Error) },
       'Store document notices could not be updated after a file sync pass',
     );
-    const committed =
-      await host.localBrain.storage.collaborationPersistence.readStoredHead('committed');
+    const committed = await host.localBrain.storage.collaborationPersistence.readStoredHead(
+      storedDocumentPath('committed.md'),
+    );
     expect(committed.ok).toBe(true);
     if (committed.ok) expect(committed.content).toContain('# Committed');
 
@@ -2258,7 +2250,7 @@ test('notice failures do not replace committed file sync work and retry next pas
     });
     expect(response.status).toBe(200);
     expect(await json(response)).toMatchObject({
-      items: [{ path: 'held.md', cause: 'not_utf8' }],
+      items: [{ path: 'held.md', file: 'held.md', cause: 'not_utf8' }],
     });
   } finally {
     inventoryGate.armed = false;
@@ -2358,7 +2350,7 @@ test('refresh imports only the named external edit through the request before wa
   await host.opening;
   await host.localBrain.files.reconcile();
   const persistence = host.localBrain.storage.collaborationPersistence;
-  const otherBefore = await persistence.readStoredHead('other');
+  const otherBefore = await persistence.readStoredHead(storedDocumentPath('other.md'));
   expect(otherBefore.ok).toBe(true);
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -2380,14 +2372,14 @@ test('refresh imports only the named external edit through the request before wa
       body: { found: 1 },
     });
     await reached.promise;
-    const after = await persistence.readStoredHead('welcome');
+    const after = await persistence.readStoredHead(storedDocumentPath('welcome.md'));
     expect(after.ok).toBe(true);
     if (after.ok) expect(after.content).toContain('Changed from disk');
-    expect(await persistence.readStoredHead('other')).toEqual(otherBefore);
+    expect(await persistence.readStoredHead(storedDocumentPath('other.md'))).toEqual(otherBefore);
     release.resolve();
     inventoryGate.armed = false;
     await host.localBrain.files.reconcile();
-    const watched = await persistence.readStoredHead('other');
+    const watched = await persistence.readStoredHead(storedDocumentPath('other.md'));
     expect(watched.ok).toBe(true);
     if (watched.ok) expect(watched.content).toContain('Unrequested edit');
   } finally {
@@ -2409,7 +2401,7 @@ test('refresh skips a held mapped document and imports the independent requested
   held = true;
   await writeFile(join(folder, 'blocked.md'), '# Pending\n');
   await host.localBrain.files.reconcile();
-  const blockedId = host.localBrain.storage.docRegistry.idForName('blocked');
+  const blockedId = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('blocked.md'));
   if (blockedId === undefined) throw new Error('Blocked fixture document was not imported');
   expect(
     (
@@ -2421,7 +2413,7 @@ test('refresh skips a held mapped document and imports the independent requested
     ).state,
   ).toBe('pending');
   const persistence = host.localBrain.storage.collaborationPersistence;
-  const blockedBefore = await persistence.readStoredHead('blocked');
+  const blockedBefore = await persistence.readStoredHead(storedDocumentPath('blocked.md'));
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   inventoryGate.reached = () => reached.resolve();
@@ -2442,14 +2434,16 @@ test('refresh skips a held mapped document and imports the independent requested
       body: { found: 1 },
     });
     await reached.promise;
-    expect(await persistence.readStoredHead('blocked')).toEqual(blockedBefore);
-    const welcome = await persistence.readStoredHead('welcome');
+    expect(await persistence.readStoredHead(storedDocumentPath('blocked.md'))).toEqual(
+      blockedBefore,
+    );
+    const welcome = await persistence.readStoredHead(storedDocumentPath('welcome.md'));
     expect(welcome.ok).toBe(true);
     if (welcome.ok) expect(welcome.content).toContain('Independent edit');
     release.resolve();
     inventoryGate.armed = false;
     await host.localBrain.files.reconcile();
-    const watched = await persistence.readStoredHead('blocked');
+    const watched = await persistence.readStoredHead(storedDocumentPath('blocked.md'));
     expect(watched.ok).toBe(true);
     if (watched.ok) expect(watched.content).toContain('Still held');
   } finally {
@@ -2468,7 +2462,7 @@ test('refresh records a rejected unreadable name separately from an independent 
   await host.opening;
   await host.localBrain.files.reconcile();
   const persistence = host.localBrain.storage.collaborationPersistence;
-  const otherBefore = await persistence.readStoredHead('other');
+  const otherBefore = await persistence.readStoredHead(storedDocumentPath('other.md'));
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   inventoryGate.reached = () => reached.resolve();
@@ -2490,8 +2484,8 @@ test('refresh records a rejected unreadable name separately from an independent 
       body: { found: 1 },
     });
     await reached.promise;
-    expect(await persistence.readStoredHead('other')).toEqual(otherBefore);
-    const welcome = await persistence.readStoredHead('welcome');
+    expect(await persistence.readStoredHead(storedDocumentPath('other.md'))).toEqual(otherBefore);
+    const welcome = await persistence.readStoredHead(storedDocumentPath('welcome.md'));
     expect(welcome.ok).toBe(true);
     if (welcome.ok) expect(welcome.content).toContain('Independent edit');
     expect(warnings).toHaveBeenCalledWith(
@@ -2521,8 +2515,8 @@ test('refresh classifies a mapped tombstone as unmapped without changing its pen
   });
   await host.opening;
   await host.localBrain.files.reconcile();
-  await host.localBrain.files.flushDocument('blocked');
-  const id = host.localBrain.storage.docRegistry.idForName('blocked');
+  await host.localBrain.files.flushDocument(storedDocumentPath('blocked.md'));
+  const id = host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('blocked.md'));
   if (id === undefined) throw new Error('Blocked fixture document was not imported');
   const db = host.localBrain.project.db;
   const beforeDeletion = await LocalProjectionJournal.status(
@@ -2541,7 +2535,7 @@ test('refresh classifies a mapped tombstone as unmapped without changing its pen
     ).rows[0]?.deleted_at,
   ).toBeNull();
   await db.query('UPDATE docs SET deleted_at = ? WHERE doc_id = ?', [Date.now(), id]);
-  expect(host.localBrain.storage.docRegistry.idForName('blocked')).toBe(id);
+  expect(host.localBrain.storage.docRegistry.idForPath(storedDocumentPath('blocked.md'))).toBe(id);
   const binding = (
     await db.query<{ binding_id: string; generation: string; binding_epoch: number }>(
       "SELECT binding_id, generation, binding_epoch FROM local_projection_bindings WHERE state = 'active'",
@@ -2609,16 +2603,25 @@ test('a refresh path names its document only with the exact extension the docume
   await host.opening;
   await host.localBrain.files.reconcile();
   const files = host.localBrain.files;
-  expect(await files.recheckDocuments(['notes/plan.md', 'config', 'absent.md'])).toEqual({
+  expect(
+    await files.recheckDocuments(['notes/plan.md', 'config', 'absent.md'].map(storedDocumentPath)),
+  ).toEqual({
     checked: 0,
     found: 0,
   });
-  expect(await files.recheckDocuments(['notes/plan.mdx', 'config.yaml', 'welcome.md'])).toEqual({
+  expect(
+    await files.recheckDocuments(
+      ['notes/plan.mdx', 'config.yaml', 'welcome.md'].map(storedDocumentPath),
+    ),
+  ).toEqual({
     checked: 3,
     found: 0,
   });
-  expect(await files.recheckDocuments(['README.MD'])).toEqual({ checked: 1, found: 0 });
-  expect(await files.recheckDocuments(['README.md', 'README.MD'])).toEqual({
+  expect(await files.recheckDocuments(['README.MD'].map(storedDocumentPath))).toEqual({
+    checked: 1,
+    found: 0,
+  });
+  expect(await files.recheckDocuments(['README.md', 'README.MD'].map(storedDocumentPath))).toEqual({
     checked: 1,
     found: 0,
   });
@@ -2649,7 +2652,9 @@ test('refresh deduplicates requested names without scanning unrelated aliased fi
       body: { found: 1 },
     });
     await reached.promise;
-    const head = await host.localBrain.storage.collaborationPersistence.readStoredHead('welcome');
+    const head = await host.localBrain.storage.collaborationPersistence.readStoredHead(
+      storedDocumentPath('welcome.md'),
+    );
     expect(head.ok).toBe(true);
     if (head.ok) expect(head.content).toContain('Requested edit');
     expect(await readFile(join(folder, 'unrelated.md'), 'utf8')).toBe('# Unrelated\n');
@@ -2670,7 +2675,7 @@ test('a later requested page with a second hard link is left out while an earlie
   await host.opening;
   await link(join(folder, 'blocked.md'), join(folder, 'blocked-alias.md'));
   const persistence = host.localBrain.storage.collaborationPersistence;
-  const blockedBefore = await persistence.readStoredHead('blocked');
+  const blockedBefore = await persistence.readStoredHead(storedDocumentPath('blocked.md'));
   inventoryGate.beforeTargetedInventory = () => {
     writeFileSync(join(folder, 'welcome.md'), '# Valid but not yet imported\n');
   };
@@ -2684,9 +2689,11 @@ test('a later requested page with a second hard link is left out while an earlie
       status: 200,
       body: { found: 1 },
     });
-    const welcome = await persistence.readStoredHead('welcome');
+    const welcome = await persistence.readStoredHead(storedDocumentPath('welcome.md'));
     expect(welcome.ok && welcome.content).toContain('Valid but not yet imported');
-    expect(await persistence.readStoredHead('blocked')).toEqual(blockedBefore);
+    expect(await persistence.readStoredHead(storedDocumentPath('blocked.md'))).toEqual(
+      blockedBefore,
+    );
   } finally {
     inventoryGate.beforeTargetedInventory = undefined;
   }
@@ -2695,7 +2702,7 @@ test('a later requested page with a second hard link is left out while an earlie
 test('refresh leaves a requested page with a second hard link out without changing its stored head', async () => {
   const { host, folder } = await boot();
   const persistence = host.localBrain.storage.collaborationPersistence;
-  const before = await persistence.readStoredHead('welcome');
+  const before = await persistence.readStoredHead(storedDocumentPath('welcome.md'));
   expect(before.ok).toBe(true);
   await link(join(folder, 'welcome.md'), join(folder, 'welcome-alias.md'));
 
@@ -2708,7 +2715,7 @@ test('refresh leaves a requested page with a second hard link out without changi
     status: 200,
     body: { found: 0 },
   });
-  const after = await persistence.readStoredHead('welcome');
+  const after = await persistence.readStoredHead(storedDocumentPath('welcome.md'));
   expect(after).toEqual(before);
   expect(await readFile(join(folder, 'welcome.md'), 'utf8')).toBe('# Welcome\n');
 });
@@ -2889,7 +2896,7 @@ test('a mapped file made unreadable while down appears in the first reopened lis
   expect({ status: response.status, body: await json(response) }).toMatchObject({
     status: 200,
     body: {
-      items: [{ path: 'welcome.md', kind: 'save_held', cause: 'not_utf8' }],
+      items: [{ path: 'welcome.md', file: 'welcome.md', kind: 'save_held', cause: 'not_utf8' }],
     },
   });
 });

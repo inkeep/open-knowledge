@@ -1,4 +1,7 @@
-import { DocumentListEntrySchema } from '@inkeep/openknowledge-core/schemas/api';
+import {
+  DocumentListEntrySchema,
+  type RenamedDocMapping,
+} from '@inkeep/openknowledge-core/schemas/api';
 import { cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -12,12 +15,12 @@ import type { FileEntry } from './file-tree-utils';
 
 const MODIFIED = '2026-11-15T00:00:00.000Z';
 
-function page(docName: string): FileEntry {
+function page(path: string): FileEntry {
   return {
     kind: 'document',
-    docName,
+    docName: path,
     docExt: '.md',
-    path: `${docName}.md`,
+    path,
     size: 1,
     modified: MODIFIED,
   };
@@ -110,7 +113,7 @@ function parentOf(path: string): string {
 }
 
 function moveFolder(fromPath: string, toPath: string) {
-  const renamed: { fromDocName: string; toDocName: string }[] = [];
+  const renamed: RenamedDocMapping[] = [];
   const moved = (path: string) =>
     path.startsWith(`${fromPath}/`) ? `${toPath}${path.slice(fromPath.length)}` : path;
   scenario.project = scenario.project.map((entry) => {
@@ -121,7 +124,7 @@ function moveFolder(fromPath: string, toPath: string) {
     if (entry.kind !== 'document') return entry;
     const toDocName = moved(entry.docName);
     if (toDocName === entry.docName) return entry;
-    renamed.push({ fromDocName: entry.docName, toDocName });
+    renamed.push({ fromPath: entry.docName, toPath: toDocName });
     return { ...entry, docName: toDocName };
   });
   return renamed;
@@ -138,7 +141,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     scenario.moveRequests += 1;
     scenario.listingsRead = 0;
     if (scenario.holdDestination !== null && scenario.moveRequests === 1)
-      scenario.project = [...scenario.project, page('Projects/refreshed')];
+      scenario.project = [...scenario.project, page('Projects/refreshed.md')];
     emitDocumentsChanged(['files'], { dirs: [parentOf(body.fromPath), parentOf(body.toPath)] });
     if (!scenario.releaseMoves)
       await new Promise<void>((resolve) => scenario.heldMoves.push(resolve));
@@ -173,7 +176,7 @@ async function countedWhenRead(response: Response): Promise<Response> {
 }
 
 beforeEach(() => {
-  scenario.activeDoc = 'Projects/alpha/notes/alpha-note';
+  scenario.activeDoc = 'Projects/alpha/notes/alpha-note.md';
   scenario.project = [
     folder('Projects'),
     folder('Projects/alpha'),
@@ -181,9 +184,9 @@ beforeEach(() => {
     folder('Projects/beta'),
     folder('Projects/beta/notes'),
     folder('Archive'),
-    page('Projects/alpha/notes/alpha-note'),
-    page('Projects/beta/notes/beta-note'),
-    page('Archive/keep'),
+    page('Projects/alpha/notes/alpha-note.md'),
+    page('Projects/beta/notes/beta-note.md'),
+    page('Archive/keep.md'),
   ];
   scenario.heldMoves = [];
   scenario.moveRequests = 0;
@@ -362,7 +365,7 @@ describe('dragging expanded folders onto another folder', () => {
 
     await userEvent.click(row('Archive/beta/'));
     await waitFor(() => expect(row('Archive/beta/').getAttribute('aria-expanded')).toBe('false'));
-    scenario.project = [...scenario.project, page('Archive/fresh')];
+    scenario.project = [...scenario.project, page('Archive/fresh.md')];
     emitDocumentsChanged(['files'], { dirs: ['Archive'] });
     await waitFor(() => row('Archive/fresh.md'), LISTING_TIMEOUT);
 

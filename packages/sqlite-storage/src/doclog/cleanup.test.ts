@@ -1,5 +1,6 @@
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
-import type { DocTombstone } from '@inkeep/openknowledge-server/storage-runtime';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ARCHIVE_UNAVAILABLE } from '../archive/archive.ts';
 import type { MemoryArchive } from '../archive/memory-archive.test-helper.ts';
@@ -66,7 +67,7 @@ function run<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
   return fixture.db.transaction((tx) => tx.query<T>(sql, [...params]).rows);
 }
 
-async function page(name: string, edits: number): Promise<SealDoc> {
+async function page(name: DocumentPath, edits: number): Promise<SealDoc> {
   const doc = await createSealDoc(fixture, name);
   for (let edit = 1; edit <= edits; edit++) {
     await appendEdit(
@@ -82,16 +83,21 @@ async function page(name: string, edits: number): Promise<SealDoc> {
   return doc;
 }
 
-async function deleteAt(scope: DocTombstone['scope'], name: string, at: number) {
+type DeleteTarget =
+  | { readonly scope: 'doc'; readonly path: DocumentPath }
+  | { readonly scope: 'subtree'; readonly path: string };
+
+async function deleteAt(target: DeleteTarget, at: number) {
   now = at;
-  const deleted = await fixture.registry.delete({ scope, name, attribution });
-  if (!deleted.ok || deleted.tombstone === undefined) throw new Error(`delete ${name} failed`);
+  const deleted = await fixture.registry.delete({ ...target, attribution });
+  if (!deleted.ok || deleted.tombstone === undefined)
+    throw new Error(`delete ${target.path} failed`);
   return deleted.tombstone;
 }
 
-async function deletedAndDue(name: string, edits: number): Promise<SealDoc> {
+async function deletedAndDue(name: DocumentPath, edits: number): Promise<SealDoc> {
   const doc = await page(name, edits);
-  await deleteAt('doc', name, now);
+  await deleteAt({ scope: 'doc', path: name }, now);
   now += WINDOW;
   return doc;
 }
@@ -223,8 +229,8 @@ const erasedPage = {
 describe('due pages', () => {
   test('a deleted page is skipped by a pass inside its window and erased by the first pass after it ends', async () => {
     await open();
-    const doc = await page('notes', 3);
-    await deleteAt('doc', 'notes', T0 + 10);
+    const doc = await page(storedDocumentPath('notes.md'), 3);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('notes.md') }, T0 + 10);
 
     now = T0 + 10 + WINDOW - 1;
     expect(await pass()).toEqual({ run: { outcome: 'idle' }, dueAt: T0 + 10 + WINDOW });
@@ -245,9 +251,9 @@ describe('due pages', () => {
 
   test('a folder delete makes every page in it due, oldest tombstone first', async () => {
     await open();
-    const monday = await page('trip/monday', 2);
-    const tuesday = await page('trip/tuesday', 2);
-    await deleteAt('subtree', 'trip', T0 + 10);
+    const monday = await page(storedDocumentPath('trip/monday.md'), 2);
+    const tuesday = await page(storedDocumentPath('trip/tuesday.md'), 2);
+    await deleteAt({ scope: 'subtree', path: 'trip' }, T0 + 10);
     now = T0 + 10 + WINDOW;
 
     const passes = await passUntilIdle();
@@ -270,8 +276,8 @@ describe('due pages', () => {
 
   test('a page deleted ten windows before any pass ran is erased by the first pass, and its restore then finds nothing', async () => {
     await open();
-    const doc = await page('old', 2);
-    const tombstone = await deleteAt('doc', 'old', T0 + 10);
+    const doc = await page(storedDocumentPath('old.md'), 2);
+    const tombstone = await deleteAt({ scope: 'doc', path: storedDocumentPath('old.md') }, T0 + 10);
     now = T0 + 10 + 10 * WINDOW;
 
     expect((await pass()).run).toMatchObject({ outcome: 'ran', run: { outcome: 'erased' } });
@@ -283,8 +289,8 @@ describe('due pages', () => {
 
   test('a page waiting on a backoff is skipped until its retry time, which is the wake time', async () => {
     await open();
-    const doc = await page('waiting', 2);
-    await deleteAt('doc', 'waiting', T0 + 10);
+    const doc = await page(storedDocumentPath('waiting.md'), 2);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('waiting.md') }, T0 + 10);
     now = T0 + 10 + WINDOW;
     await run('INSERT INTO doc_cleanup (doc_id, failures, retry_at) VALUES ($1, 1, $2)', [
       doc.docId,
@@ -298,10 +304,10 @@ describe('due pages', () => {
 
   test('the wake time is the earliest of the next window end and the next retry time', async () => {
     await open();
-    const retrying = await page('retrying', 1);
-    await page('tombstone', 1);
-    await deleteAt('doc', 'retrying', T0 + 10);
-    await deleteAt('doc', 'tombstone', T0 + 50_000);
+    const retrying = await page(storedDocumentPath('retrying.md'), 1);
+    await page(storedDocumentPath('tombstone.md'), 1);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('retrying.md') }, T0 + 10);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('tombstone.md') }, T0 + 50_000);
     await run('INSERT INTO doc_cleanup (doc_id, retry_at) VALUES ($1, $2)', [
       retrying.docId,
       T0 + 70_000,
@@ -316,7 +322,7 @@ describe('due pages', () => {
 
   test('a brain with live pages and no tombstones has nothing due before or after a pass', async () => {
     await open();
-    await page('live', 1);
+    await page(storedDocumentPath('live.md'), 1);
 
     expect(await dueAt()).toBeNull();
     expect(await pass()).toEqual({ run: { outcome: 'idle' }, dueAt: null });
@@ -331,8 +337,8 @@ describe('due pages', () => {
 
   test('a page whose tombstone cleared between the pick and the job inserts no job row', async () => {
     await open();
-    const doc = await page('revived', 2);
-    await deleteAt('doc', 'revived', T0 + 10);
+    const doc = await page(storedDocumentPath('revived.md'), 2);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('revived.md') }, T0 + 10);
     now = T0 + 10 + WINDOW;
     let revived = false;
     const db: CleanupPassOptions['db'] = {
@@ -360,7 +366,7 @@ describe('due pages', () => {
 
   test('a direct run on a parked job whose retry time has not come is idle and leaves the park in place', async () => {
     await open();
-    const doc = await deletedAndDue('held', 1);
+    const doc = await deletedAndDue(storedDocumentPath('held.md'), 1);
     await run(
       'INSERT INTO doc_cleanup (doc_id, parked, failures, retry_at) VALUES ($1, $2, 1, $3)',
       [doc.docId, 'object-missing', now + 1],
@@ -377,8 +383,8 @@ describe('due pages', () => {
 
   test('a page inside its window gets no job row from a direct run either', async () => {
     await open();
-    const doc = await page('fresh', 1);
-    await deleteAt('doc', 'fresh', T0 + 10);
+    const doc = await page(storedDocumentPath('fresh.md'), 1);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('fresh.md') }, T0 + 10);
     now = T0 + 10 + WINDOW - 1;
 
     expect(await cleanup(doc)).toEqual({ outcome: 'idle', reason: 'not-due' });
@@ -388,7 +394,7 @@ describe('due pages', () => {
 
 test('erasing a page deletes its rebuild guard state', async () => {
   await open();
-  const doc = await deletedAndDue('heavy', 1);
+  const doc = await deletedAndDue(storedDocumentPath('heavy.md'), 1);
   const forgotten: string[] = [];
   const guard: RebuildGuard = {
     check: () => undefined,
@@ -406,11 +412,20 @@ test('erasing a page deletes its rebuild guard state', async () => {
 describe('the stored wake time', () => {
   test('the alarm source reads the schedule row, the deletions since it and job rows only by key', async () => {
     await open();
-    for (const name of ['old-1', 'old-2', 'old-3']) await deletedAndDue(name, 1);
+    for (const name of [
+      storedDocumentPath('old-1.md'),
+      storedDocumentPath('old-2.md'),
+      storedDocumentPath('old-3.md'),
+    ])
+      await deletedAndDue(name, 1);
     await passUntilIdle();
-    for (const name of ['waiting-1', 'waiting-2', 'waiting-3']) {
+    for (const name of [
+      storedDocumentPath('waiting-1.md'),
+      storedDocumentPath('waiting-2.md'),
+      storedDocumentPath('waiting-3.md'),
+    ]) {
       await page(name, 1);
-      await deleteAt('doc', name, now);
+      await deleteAt({ scope: 'doc', path: name }, now);
     }
     expect((await pass()).run).toEqual({ outcome: 'idle' });
     expect(await alarmDueAt()).toBe(await dueAt());
@@ -449,8 +464,8 @@ describe('the stored wake time', () => {
 
   test('after a pass inside a fresh tombstone window, the alarm wakes at the window end', async () => {
     await open();
-    await page('fresh', 1);
-    await deleteAt('doc', 'fresh', T0 + 10);
+    await page(storedDocumentPath('fresh.md'), 1);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('fresh.md') }, T0 + 10);
     now = T0 + 20;
 
     expect(await wakeAfterPass(await pass())).toEqual({
@@ -462,7 +477,7 @@ describe('the stored wake time', () => {
 
   test('after a pass that backs off, the alarm wakes at the retry time', async () => {
     await open();
-    await deletedAndDue('outage', 2);
+    await deletedAndDue(storedDocumentPath('outage.md'), 2);
     const crashed = await pass({
       onStep: (step) => {
         if (step === 'started') throw new Error('crash');
@@ -478,7 +493,7 @@ describe('the stored wake time', () => {
 
   test('after a pass that parks a page, the alarm wakes at the held retry time', async () => {
     await open();
-    const doc = await deletedAndDue('erroring', 2);
+    const doc = await deletedAndDue(storedDocumentPath('erroring.md'), 2);
     await run('INSERT INTO doc_cleanup (doc_id, failures, errors) VALUES ($1, 2, 2)', [doc.docId]);
     const parked = await pass({
       onStep: (step) => {
@@ -496,7 +511,7 @@ describe('the stored wake time', () => {
 
   test('after a pass that progresses part-way, the alarm wakes immediately', async () => {
     await open();
-    await deletedAndDue('big', 6);
+    await deletedAndDue(storedDocumentPath('big.md'), 6);
     const settings = {
       ...DEFAULT_CLEANUP_SETTINGS,
       maxRunBytes: 1,
@@ -516,7 +531,7 @@ describe('the stored wake time', () => {
 
   test('after the pass that purges the last page, the alarm has nothing to wake for', async () => {
     await open();
-    await deletedAndDue('gone', 2);
+    await deletedAndDue(storedDocumentPath('gone.md'), 2);
 
     const passes = await passUntilIdle();
 
@@ -533,20 +548,20 @@ describe('the stored wake time', () => {
     expect(await pass()).toEqual({ run: { outcome: 'idle' }, dueAt: null });
     expect(await schedule()).toEqual([{ dueAt: null, computedAt: T0 }]);
 
-    await page('same-instant', 1);
-    await deleteAt('doc', 'same-instant', T0);
+    await page(storedDocumentPath('same-instant.md'), 1);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('same-instant.md') }, T0);
     expect(await alarmDueAt()).toBe(T0 + WINDOW);
 
-    await page('later', 1);
-    await deleteAt('doc', 'later', T0 + 500);
+    await page(storedDocumentPath('later.md'), 1);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('later.md') }, T0 + 500);
     expect(await alarmDueAt()).toBe(T0 + WINDOW);
     expect(await schedule()).toEqual([{ dueAt: null, computedAt: T0 }]);
   });
 
   test('with no schedule row the alarm still finds old tombstones, and the first pass writes the row', async () => {
     await open();
-    await page('old', 1);
-    await deleteAt('doc', 'old', T0 + 10);
+    await page(storedDocumentPath('old.md'), 1);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('old.md') }, T0 + 10);
     now = T0 + 20;
 
     expect(await schedule()).toEqual([]);
@@ -559,8 +574,8 @@ describe('the stored wake time', () => {
 
   test('a repeat idle pass with nothing changed leaves the schedule row as the last write left it', async () => {
     await open();
-    await page('waiting', 1);
-    await deleteAt('doc', 'waiting', T0 + 10);
+    await page(storedDocumentPath('waiting.md'), 1);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('waiting.md') }, T0 + 10);
     now = T0 + 20;
     await pass();
     expect(await schedule()).toEqual([{ dueAt: T0 + 10 + WINDOW, computedAt: T0 + 20 }]);
@@ -574,8 +589,8 @@ describe('the stored wake time', () => {
 
   test('an import wipe clears the schedule row', async () => {
     await open();
-    await page('wiped', 1);
-    await deleteAt('doc', 'wiped', T0 + 10);
+    await page(storedDocumentPath('wiped.md'), 1);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('wiped.md') }, T0 + 10);
     await pass();
     expect(await schedule()).toHaveLength(1);
 
@@ -587,8 +602,11 @@ describe('the stored wake time', () => {
 
   test('a page restored inside its window leaves an early wake, and the next pass is idle and clears it', async () => {
     await open();
-    await page('restored', 1);
-    const tombstone = await deleteAt('doc', 'restored', T0 + 10);
+    await page(storedDocumentPath('restored.md'), 1);
+    const tombstone = await deleteAt(
+      { scope: 'doc', path: storedDocumentPath('restored.md') },
+      T0 + 10,
+    );
     now = T0 + 20;
     await pass();
     now = T0 + 30;
@@ -611,10 +629,10 @@ describe('crashes and parking', () => {
 
   test.each(steps)('a crash right after %s resumes and erases the page', async (crashAt) => {
     await open();
-    const doc = await page('crashy', 4);
+    const doc = await page(storedDocumentPath('crashy.md'), 4);
     await keyframeAt(doc, 2);
     await keyframeAt(doc, 4);
-    await deleteAt('doc', 'crashy', now);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('crashy.md') }, now);
     now += WINDOW;
 
     const settings = { ...DEFAULT_CLEANUP_SETTINGS, maxBatchRows: 2 };
@@ -641,7 +659,7 @@ describe('crashes and parking', () => {
 
   test('three thrown errors in a row park the page as repeated-errors, retried on the held curve', async () => {
     await open();
-    const doc = await deletedAndDue('erroring', 2);
+    const doc = await deletedAndDue(storedDocumentPath('erroring.md'), 2);
     const crash = {
       onStep: (step: CleanupStep) => {
         if (step === 'started') throw new Error('crash');
@@ -679,7 +697,7 @@ describe('crashes and parking', () => {
 
   test('a lease that moved before a batch refuses the erase and deletes nothing', async () => {
     await open();
-    const doc = await deletedAndDue('fenced', 2);
+    const doc = await deletedAndDue(storedDocumentPath('fenced.md'), 2);
 
     const result = await cleanup(doc, {
       onStep: async (step) => {
@@ -697,7 +715,7 @@ describe('crashes and parking', () => {
 
   test('an import wipe while a job is in flight refuses the erase as stale without throwing', async () => {
     await open();
-    const doc = await deletedAndDue('wiped', 2);
+    const doc = await deletedAndDue(storedDocumentPath('wiped.md'), 2);
 
     const result = await pass({
       onStep: async (step) => {
@@ -727,15 +745,20 @@ describe('the cleanup counts', () => {
 
   test('count one page in each state', async () => {
     await open();
-    await page('due', 1);
-    const inProgress = await page('in-progress', 1);
-    const errored = await page('errored', 1);
-    const erased = await page('erased', 1);
-    await page('waiting', 1);
-    for (const name of ['due', 'in-progress', 'errored', 'erased']) {
-      await deleteAt('doc', name, T0 + 10);
+    await page(storedDocumentPath('due.md'), 1);
+    const inProgress = await page(storedDocumentPath('in-progress.md'), 1);
+    const errored = await page(storedDocumentPath('errored.md'), 1);
+    const erased = await page(storedDocumentPath('erased.md'), 1);
+    await page(storedDocumentPath('waiting.md'), 1);
+    for (const name of [
+      storedDocumentPath('due.md'),
+      storedDocumentPath('in-progress.md'),
+      storedDocumentPath('errored.md'),
+      storedDocumentPath('erased.md'),
+    ]) {
+      await deleteAt({ scope: 'doc', path: name }, T0 + 10);
     }
-    await deleteAt('doc', 'waiting', T0 + 20);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('waiting.md') }, T0 + 20);
     now = T0 + 10 + WINDOW;
     for (const [doc, parked] of [
       [inProgress, null],
@@ -757,7 +780,7 @@ describe('the cleanup counts', () => {
 describe('the stored Markdown of a deleted page', () => {
   const CANARY = 'canary-7f3c1a';
 
-  async function mirroredPage(name: string, text: string): Promise<SealDoc> {
+  async function mirroredPage(name: DocumentPath, text: string): Promise<SealDoc> {
     const doc = await createSealDoc(fixture, name);
     await appendEdit(fixture, doc, (source) => source.getText('source').insert(0, text), {
       at: now,
@@ -785,9 +808,12 @@ describe('the stored Markdown of a deleted page', () => {
 
   test('an erased page keeps none of its stored Markdown', async () => {
     await open();
-    const doc = await mirroredPage('secret', `# ${CANARY}\n\nSee [[elsewhere]] for ${CANARY}.\n`);
+    const doc = await mirroredPage(
+      storedDocumentPath('secret.md'),
+      `# ${CANARY}\n\nSee [[elsewhere]] for ${CANARY}.\n`,
+    );
     expect(await storedMarkdown(doc)).toEqual({ heads: 1, chunks: 1, canaryChunks: 1 });
-    await deleteAt('doc', 'secret', now);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('secret.md') }, now);
     now += WINDOW;
 
     expect((await pass()).run).toMatchObject({ outcome: 'ran', run: { outcome: 'erased' } });
@@ -797,12 +823,12 @@ describe('the stored Markdown of a deleted page', () => {
 
   test('a page recreated at the deleted page’s path stores only its own text', async () => {
     await open();
-    const old = await mirroredPage('notes', `${CANARY} old text\n`);
-    await deleteAt('doc', 'notes', now);
+    const old = await mirroredPage(storedDocumentPath('notes.md'), `${CANARY} old text\n`);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('notes.md') }, now);
     now += WINDOW;
     await passUntilIdle();
 
-    const recreated = await mirroredPage('notes', 'fresh text\n');
+    const recreated = await mirroredPage(storedDocumentPath('notes.md'), 'fresh text\n');
 
     expect(recreated.docId).not.toBe(old.docId);
     expect(await storedMarkdown(old)).toEqual(gone);
@@ -811,8 +837,8 @@ describe('the stored Markdown of a deleted page', () => {
 
   test('a page whose erase is held up by an archive outage loses its stored Markdown anyway', async () => {
     await open();
-    const doc = await mirroredPage('stuck', `${CANARY} stuck text\n`);
-    await deleteAt('doc', 'stuck', now);
+    const doc = await mirroredPage(storedDocumentPath('stuck.md'), `${CANARY} stuck text\n`);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('stuck.md') }, now);
     now += WINDOW;
 
     const held = await pass({ archive: { deletePrefix: async () => ARCHIVE_UNAVAILABLE } });
@@ -836,11 +862,11 @@ describe('the trash lifetime', () => {
 
   test('a page deleted outside the trash is erased by a pass at its delete time', async () => {
     await openCloud();
-    const doc = await page('gone', 2);
+    const doc = await page(storedDocumentPath('gone.md'), 2);
     now = T0 + 10;
     const deleted = await fixture.registry.delete({
       scope: 'doc',
-      name: 'gone',
+      path: storedDocumentPath('gone.md'),
       attribution,
       permanent: true,
     });
@@ -857,8 +883,8 @@ describe('the trash lifetime', () => {
 
   test('a trashed page waits until its restorable time before cleanup', async () => {
     await openCloud();
-    await page('notes', 2);
-    await deleteAt('doc', 'notes', T0 + 10);
+    await page(storedDocumentPath('notes.md'), 2);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('notes.md') }, T0 + 10);
 
     expect(await fixture.db.transaction((tx) => readCleanupDue(tx))).toBe(
       T0 + 10 + CLOUD_TRASH_LIFETIME_MS,
@@ -871,8 +897,8 @@ describe('the trash lifetime', () => {
 
   test('deleting an entry for good makes its page due at that moment, and the next pass erases it', async () => {
     await openCloud();
-    const doc = await page('notes', 2);
-    await deleteAt('doc', 'notes', T0 + 10);
+    const doc = await page(storedDocumentPath('notes.md'), 2);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('notes.md') }, T0 + 10);
     const entryId = await onlyEntry();
     now = T0 + 20;
     expect((await pass()).run.outcome).toBe('idle');
@@ -905,10 +931,10 @@ describe('the trash lifetime', () => {
 
   test('emptying the trash makes every trashed page due at once, and the passes erase them all', async () => {
     await openCloud();
-    const one = await page('one', 2);
-    const two = await page('two', 2);
-    await deleteAt('doc', 'one', T0 + 10);
-    await deleteAt('doc', 'two', T0 + 20);
+    const one = await page(storedDocumentPath('one.md'), 2);
+    const two = await page(storedDocumentPath('two.md'), 2);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('one.md') }, T0 + 10);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('two.md') }, T0 + 20);
     now = T0 + 30;
     expect((await pass()).run.outcome).toBe('idle');
 

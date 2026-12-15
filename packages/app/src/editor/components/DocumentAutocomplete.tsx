@@ -1,7 +1,7 @@
 import { isMarkdownDocFile } from '@inkeep/openknowledge-core/constants/upload';
+import { resolveName } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { useLingui } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
-import { stripExt } from '@/components/extension-picker-utils';
 import { useOptionalPageList } from '@/components/PageListContext';
 import { assetFileName } from '@/lib/asset-file-name';
 import { useMirrorSourceFiles } from './mirror-source-pages.ts';
@@ -21,15 +21,11 @@ export function DocumentAutocomplete({
     const docExt = pageList?.pageMeta.get(docName)?.docExt;
     return docExt === undefined ? isMarkdownDocFile(docName) : docExt !== '';
   };
-  const fileOf = (docName: string): string =>
-    `${docName}${pageList?.pageMeta.get(docName)?.docExt ?? ''}`;
   const offered = (docName: string) =>
     holdsMarkdown(docName) &&
-    (mirrorSourceFiles === null || mirrorSourceFiles.has(fileOf(docName)) || docName === value);
-  const listedName = (text: string): string | undefined => {
-    const path = pathTyped(text);
-    return [path, stripExt(path)].find((name) => pageList?.pages.has(name));
-  };
+    (mirrorSourceFiles === null || mirrorSourceFiles.has(docName) || docName === value);
+  const listedName = (text: string): string | undefined =>
+    pageList === null ? undefined : resolveName(pageList.pages, pathTyped(text));
 
   return (
     <SuggestionInput

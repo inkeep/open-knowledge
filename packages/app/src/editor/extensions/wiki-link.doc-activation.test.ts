@@ -70,7 +70,7 @@ function mountWikiLink(target: string): {
   const editor = new Editor({
     element: host,
     content: `<p><span data-wiki-link data-target="${target}"></span></p>`,
-    extensions: [StarterKit, WikiLink.configure({ docName: 'index' })],
+    extensions: [StarterKit, WikiLink.configure({ docName: 'index.md' })],
   });
   liveEditors.add(editor);
 
@@ -138,19 +138,17 @@ describe('WYSIWYG wiki-link activation', () => {
 
 describe('WYSIWYG activation preserves Markdown target identity', () => {
   test.each([
-    ['notes/beta.md', ['notes/beta', 'notes/beta-md'], 'notes/beta.md'],
-    ['NOTES/BETA.MDX', ['notes/beta', 'notes/beta-mdx'], 'notes/beta.md'],
-    ['beta.md', ['notes/beta', 'beta-md'], 'notes/beta.md'],
-    ['x.md', ['x', 'x.md'], 'x.md.md'],
-    ['x.md.md', ['x', 'x.md'], 'x.md.md'],
-    ['fallback.md', ['fallback-md'], 'fallback-md.md'],
-  ] satisfies Array<[string, string[], string]>)('%s opens %s', (target, docNames, expected) => {
-    const pages = new Set(docNames);
+    ['notes/beta.md', ['notes/beta.md', 'notes/beta-md.md'], 'notes/beta.md'],
+    ['NOTES/BETA.MDX', ['notes/beta.md', 'notes/beta-mdx.md'], 'notes/beta.md'],
+    ['beta.md', ['notes/beta.md', 'beta-md.md'], 'notes/beta.md'],
+    ['x.md', ['x.md', 'x.md.md'], 'x.md'],
+    ['x.md.md', ['x.md', 'x.md.md'], 'x.md.md'],
+    ['fallback.md', ['fallback-md.md'], 'fallback-md.md'],
+  ] satisfies Array<[string, string[], string]>)('%s opens %s', (target, paths, expected) => {
+    const pages = new Set(paths);
     setPageListCache({
       pages,
-      documentIndex: listedAt(
-        Object.fromEntries(docNames.map((docName) => [docName, `${docName}.md`])),
-      ),
+      documentIndex: listedAt(Object.fromEntries(paths.map((path) => [path, path]))),
       folderPaths: new Set(),
       pagesBySlug: buildPagesBySlugIndex(pages, toWikiLinkSlug),
       pagesByBasename: buildPagesByBasenameIndex(pages, toWikiLinkSlug),

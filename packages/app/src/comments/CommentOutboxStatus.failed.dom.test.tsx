@@ -1170,16 +1170,16 @@ test('a fallback reply keeps its document and root context through Remove and Un
     />,
   );
   const card = await screen.findByRole('article', {
-    name: /Reply notes\/decisions “Published root”.*Recoverable reply/,
+    name: /Reply notes\/decisions\.md “Published root”.*Recoverable reply/,
   });
   fireEvent.click(within(card).getByRole('button', { name: 'Remove' }));
   const removed = await screen.findByRole('article', {
-    name: 'Reply notes/decisions “Published root” Removed from this device.',
+    name: 'Reply notes/decisions.md “Published root” Removed from this device.',
   });
   fireEvent.click(within(removed).getByRole('button', { name: 'Undo' }));
   expect(
     await screen.findByRole('article', {
-      name: /Reply notes\/decisions “Published root”.*Recoverable reply/,
+      name: /Reply notes\/decisions\.md “Published root”.*Recoverable reply/,
     }),
   ).toBeTruthy();
   expect(await listCommentOutbox(session)).toHaveLength(1);

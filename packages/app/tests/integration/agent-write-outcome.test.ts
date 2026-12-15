@@ -65,7 +65,7 @@ async function seedAndOpen(
   server: TestServer,
   docName: string,
 ): Promise<{ client: TestClient; file: string }> {
-  const file = join(server.contentDir, `${docName}.md`);
+  const file = join(server.contentDir, docName);
   await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
   await pollUntil(() => disk(file) === SEED, 10_000, 25);
   const client = await open(server, docName);
@@ -86,7 +86,7 @@ async function undoLast(server: TestServer, docName: string, written: Answer): P
 async function seedMermaid(
   server: TestServer,
 ): Promise<{ docName: string; file: string; write: (markdown: string) => Promise<Answer> }> {
-  const docName = `diagrams/outcome-${randomUUID()}.mmd`;
+  const docName = `diagrams/outcome-${randomUUID()}.mmd.md`;
   const file = join(server.contentDir, docName);
   mkdirSync(join(server.contentDir, 'diagrams'), { recursive: true });
   writeFileSync(file, 'graph TD\n  A-->B\n');
@@ -122,7 +122,7 @@ async function patch(
 }
 
 function holdSave(docName: string): void {
-  publication.hold(`${docName}.md`);
+  publication.hold(docName);
 }
 
 function disk(file: string): string | null {
@@ -153,18 +153,18 @@ function liveText(server: TestServer, docName: string): string {
 describe('every agent write answers its outcome, whether it is saved, and the next step', () => {
   test('a plain write is applied and saved, with nothing further to do', async () => {
     const server = await boot();
-    const docName = `outcome-applied-${randomUUID()}`;
+    const docName = `outcome-applied-${randomUUID()}.md`;
     const answer = await write(server, docName, '# Applied\n\nAlpha.\n', 'replace');
     expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({ outcome: 'applied', saved: true, nextStep: 'none' });
     expectInClosedSets(answer);
-    expect(disk(join(server.contentDir, `${docName}.md`))).toBe('# Applied\n\nAlpha.\n');
+    expect(disk(join(server.contentDir, docName))).toBe('# Applied\n\nAlpha.\n');
   }, 60_000);
 
   test('a write over an outside edit to another block is merged first, saved, and asks for a re-read', async () => {
     const server = await boot();
-    const docName = `outcome-merged-${randomUUID()}`;
-    publication.holdIntake(`${docName}.md`);
+    const docName = `outcome-merged-${randomUUID()}.md`;
+    publication.holdIntake(docName);
     const { file } = await seedAndOpen(server, docName);
     writeFileSync(file, '# Doc\n\nfirst paragraph\n\nsecond paragraph, edited outside\n');
 
@@ -182,10 +182,10 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
 
   test('a write over a block changed here and outside keeps both, is saved, and a re-read returns both versions', async () => {
     const server = await boot();
-    const docName = `outcome-both-${randomUUID()}`;
-    publication.holdIntake(`${docName}.md`);
+    const docName = `outcome-both-${randomUUID()}.md`;
+    publication.holdIntake(docName);
     const { client, file } = await seedAndOpen(server, docName);
-    publication.hold(`${docName}.md`);
+    publication.hold(docName);
     client.doc.transact(() => {
       const at = client.ytext.toString().indexOf('first paragraph');
       client.ytext.insert(at + 'first paragraph'.length, ', edited here');
@@ -200,7 +200,7 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
     expectInClosedSets(answer);
     expect(disk(file)).toContain('agent line');
 
-    const reread = await fetchDocumentContent(server.port, `${docName}.md`);
+    const reread = await fetchDocumentContent(server.port, docName);
     const { content } = (await reread.json()) as { content: string };
     expect(content).toContain('first paragraph, edited here');
     expect(content).toContain('first paragraph, edited outside');
@@ -208,7 +208,7 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
 
   test('a replace refused by a recent edit is not saved and says to retry', async () => {
     const server = await boot();
-    const docName = `outcome-refused-${randomUUID()}`;
+    const docName = `outcome-refused-${randomUUID()}.md`;
     const { client, file } = await seedAndOpen(server, docName);
     client.doc.transact(() => {
       client.ytext.insert(client.ytext.length, '\ntyped by a person\n');
@@ -219,7 +219,7 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
     expect(answer.status).toBe(409);
     expect(answer.body).toMatchObject({
       code: 'CONCURRENT_OVERWRITE_REFUSED',
-      data: { file: `${docName}.md` },
+      data: { file: docName },
     });
     await pollUntil(() => disk(file) !== null, 10_000, 25, 'the file to be in place');
     expect(disk(file)).not.toContain('Replacement');
@@ -227,7 +227,7 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
 
   test('a write whose save is held is in the document, not saved, and asks for a re-read', async () => {
     const server = await boot();
-    const docName = `outcome-held-${randomUUID()}`;
+    const docName = `outcome-held-${randomUUID()}.md`;
     const { file } = await seedAndOpen(server, docName);
     holdSave(docName);
 
@@ -247,7 +247,7 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
 describe('what each refusal and each kind of document reports', () => {
   test('a patch to a path with no document is refused with retry, to send again at the right path', async () => {
     const server = await boot();
-    const answer = await patch(server, `outcome-missing-${randomUUID()}`, 'a', 'b');
+    const answer = await patch(server, `outcome-missing-${randomUUID()}.md`, 'a', 'b');
     expect(answer.status).toBe(404);
     expect(answer.body).toMatchObject({
       code: 'NOT_FOUND',
@@ -353,10 +353,10 @@ describe('what each refusal and each kind of document reports', () => {
 
   test('a page created under a template name is refused as a reserved name', async () => {
     const server = await boot();
-    const name = `daily-${randomUUID()}`;
+    const name = `daily-${randomUUID()}.md`;
     const answer = await answerOf(
       await createPageRequest(server, {
-        path: `__template__/notes/${name}.md`,
+        path: `__template__/notes/${name}`,
         content: '# Daily\n',
       }),
     );
@@ -369,8 +369,8 @@ describe('what each refusal and each kind of document reports', () => {
 describe('an agent write whose own save meets an outside change', () => {
   test('is merged first when the save merges a change the pre-write merge read as unchanged', async () => {
     const server = await boot();
-    const docName = `outcome-save-merged-${randomUUID()}`;
-    publication.holdIntake(`${docName}.md`);
+    const docName = `outcome-save-merged-${randomUUID()}.md`;
+    publication.holdIntake(docName);
     const { file } = await seedAndOpen(server, docName);
     writeFileSync(file, '# Doc\n\nfirst paragraph   \n\nsecond paragraph\n');
 
@@ -386,8 +386,8 @@ describe('an agent write whose own save meets an outside change', () => {
 
   test('keeps both when the save finds the edited block also changed outside', async () => {
     const server = await boot();
-    const docName = `outcome-save-both-${randomUUID()}`;
-    publication.holdIntake(`${docName}.md`);
+    const docName = `outcome-save-both-${randomUUID()}.md`;
+    publication.holdIntake(docName);
     const { file } = await seedAndOpen(server, docName);
     writeFileSync(file, '# Doc\n\nfirst paragraph   \n\nsecond paragraph\n');
 
@@ -410,9 +410,9 @@ describe('an agent write whose own save meets an outside change', () => {
 
   test('takes in a file that appeared under a document with no file of its own, and is merged first and saved', async () => {
     const server = await boot();
-    const docName = `outcome-replaced-${randomUUID()}`;
-    const file = join(server.contentDir, `${docName}.md`);
-    publication.holdIntake(`${docName}.md`);
+    const docName = `outcome-replaced-${randomUUID()}.md`;
+    const file = join(server.contentDir, docName);
+    publication.holdIntake(docName);
     await open(server, docName);
     expect(liveText(server, docName)).toBe('');
     writeFileSync(file, '# From another tool\n');
@@ -429,8 +429,8 @@ describe('an agent write whose own save meets an outside change', () => {
 
   test('an undo whose save merges an outside edit to another block is merged first and saved before it answers', async () => {
     const server = await boot();
-    const docName = `outcome-undo-merged-${randomUUID()}`;
-    publication.holdIntake(`${docName}.md`);
+    const docName = `outcome-undo-merged-${randomUUID()}.md`;
+    publication.holdIntake(docName);
     const { file } = await seedAndOpen(server, docName);
     const written = await append(server, docName, '\nagent line\n');
     expect(written.body).toMatchObject({ outcome: 'applied', saved: true });
@@ -456,11 +456,11 @@ describe('an agent write whose own save meets an outside change', () => {
 describe('a held save on a document with no file of its own', () => {
   test('lands the write in the document with its save held, whether a file appeared outside or none exists, and leaves the outside file as it is', async () => {
     const server = await boot();
-    const withFile = `outcome-nobase-file-${randomUUID()}`;
-    publication.holdIntake(`${withFile}.md`);
+    const withFile = `outcome-nobase-file-${randomUUID()}.md`;
+    publication.holdIntake(withFile);
     await open(server, withFile);
     expect(liveText(server, withFile)).toBe('');
-    writeFileSync(join(server.contentDir, `${withFile}.md`), '# From another tool\n');
+    writeFileSync(join(server.contentDir, withFile), '# From another tool\n');
     holdSave(withFile);
     const refused = await append(server, withFile, '\nagent line\n');
     expect(refused.status).toBe(200);
@@ -470,9 +470,9 @@ describe('a held save on a document with no file of its own', () => {
       nextStep: 're_read',
     });
     expect(liveText(server, withFile)).toBe('# From another tool\n\nagent line\n');
-    expect(disk(join(server.contentDir, `${withFile}.md`))).toBe('# From another tool\n');
+    expect(disk(join(server.contentDir, withFile))).toBe('# From another tool\n');
 
-    const noFile = `outcome-nobase-new-${randomUUID()}`;
+    const noFile = `outcome-nobase-new-${randomUUID()}.md`;
     await open(server, noFile);
     holdSave(noFile);
     const held = await append(server, noFile, '\nagent line\n');

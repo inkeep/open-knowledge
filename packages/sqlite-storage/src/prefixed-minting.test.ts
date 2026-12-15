@@ -1,4 +1,5 @@
 import { LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { generateResourceId, parseResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { afterEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -66,13 +67,13 @@ test('a brn_ brain mints prefixed rows and its documents load, edit and reload u
   const { db, storage, projectId: brainId } = await openPrefixedBrain();
   expect(kindOf(brainId)).toBe('brain');
 
-  const created = await storage.docRegistry.create('notes/plan');
+  const created = await storage.docRegistry.create(storedDocumentPath('notes/plan.md'));
   if (!created.ok) throw new Error('could not create notes/plan');
-  const docId = storage.docRegistry.idForName('notes/plan');
+  const docId = storage.docRegistry.idForPath(storedDocumentPath('notes/plan.md'));
   expect(kindOf(docId)).toBe('document');
 
   const persistence = storage.collaborationPersistence;
-  const resident = await load(persistence, 'notes/plan');
+  const resident = await load(persistence, 'notes/plan.md');
   expect(resident.getMap('lifecycle').get(LINEAGE_DOC_ID_KEY)).toBe(docId);
 
   const typist = new Y.Doc();
@@ -82,14 +83,14 @@ test('a brn_ brain mints prefixed rows and its documents load, edit and reload u
   await persistence.extension.beforeSync?.({
     type: YJS_UPDATE,
     payload: Y.encodeStateAsUpdate(typist, Y.encodeStateVector(resident)),
-    documentName: 'notes/plan',
+    documentName: 'notes/plan.md',
     document: resident,
     context: SOCKET_EDITOR_CONTEXT,
     connection: { readOnly: false },
   } as unknown as SyncPayload);
   await persistence.drain?.(5000);
 
-  const reloaded = await load(persistence, 'notes/plan');
+  const reloaded = await load(persistence, 'notes/plan.md');
   expect(reloaded.getText('source').toString()).toBe('launch date');
   expect(reloaded.getMap('lifecycle').get(LINEAGE_DOC_ID_KEY)).toBe(docId);
 
@@ -104,8 +105,8 @@ test('a brn_ brain mints prefixed rows and its documents load, edit and reload u
 
   const renamed = await storage.docRegistry.rename({
     scope: 'doc',
-    from: 'notes/plan',
-    to: 'notes/roadmap',
+    from: storedDocumentPath('notes/plan.md'),
+    to: storedDocumentPath('notes/roadmap.md'),
     attribution: { actor: 'agent-test', session: 'session-test', summary: undefined },
   });
   if (!renamed.ok) throw new Error('could not rename notes/plan');
@@ -159,7 +160,7 @@ test('a new file, its folder and its first version get ast_, fld_ and aver_ ids'
 
 test('a new comment thread and its first message get thr_ and cmt_ ids', async () => {
   const { db, storage, projectId: brainId } = await openPrefixedBrain();
-  const doc = await storage.docRegistry.create('notes');
+  const doc = await storage.docRegistry.create(storedDocumentPath('notes.md'));
   if (!doc.ok) throw new Error('could not create notes');
   await db.query('INSERT INTO principals(principal_id, source) VALUES(?, ?)', ['member-1', 'test']);
   const store = createCommentsService({ db, workspaceId: brainId });

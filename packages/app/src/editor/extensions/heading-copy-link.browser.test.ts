@@ -1,9 +1,6 @@
-import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { afterEach, expect, test, vi } from 'vitest';
-import { documentIndexOf } from '@/editor/document-index';
-import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
 import { copyLinkForHash } from '@/lib/document-link';
 import { HeadingAnchors } from './heading-anchors';
 import { HeadingCopyLink } from './heading-copy-link';
@@ -15,7 +12,6 @@ const editors: Editor[] = [];
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
   document.body.replaceChildren();
-  __resetPageListCacheForTests();
   vi.mocked(copyLinkForHash).mockClear();
 });
 
@@ -33,34 +29,14 @@ function clickHeadingLink(docName: string): void {
   marker.click();
 }
 
-test('the copy link of a listed page heading addresses the page file and the heading', () => {
-  setPageListCache({
-    pages: new Set(['guides/setup']),
-    folderPaths: new Set(),
-    pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(
-      new Map([['guides/setup', storedDocumentPath('guides/setup.md')]]),
-      true,
-    ),
-  });
-
-  clickHeadingLink('guides/setup');
+test('the copy link of a page heading addresses the page file and the heading', () => {
+  clickHeadingLink('guides/setup.md');
 
   expect(copyLinkForHash).toHaveBeenCalledExactlyOnceWith('#/guides/setup.md#intro');
 });
 
-test('the copy link of a page the listing does not hold copies nothing', () => {
-  setPageListCache({
-    pages: new Set(['guides/setup']),
-    folderPaths: new Set(),
-    pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(
-      new Map([['guides/setup', storedDocumentPath('guides/setup.md')]]),
-      true,
-    ),
-  });
+test('the copy link of a page the listing has not named yet addresses its own file', () => {
+  clickHeadingLink('drafts/unlisted.mdx');
 
-  clickHeadingLink('drafts/unlisted');
-
-  expect(copyLinkForHash).not.toHaveBeenCalled();
+  expect(copyLinkForHash).toHaveBeenCalledExactlyOnceWith('#/drafts/unlisted.mdx#intro');
 });

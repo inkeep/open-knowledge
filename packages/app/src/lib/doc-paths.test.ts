@@ -1,45 +1,30 @@
 import { describe, expect, test } from 'vitest';
-import { docNameToDialogSeed, docNameToMarkdownPath, normalizeDocNameInput } from './doc-paths';
+import { missingTargetDialogSeed, normalizeDocPathInput } from './doc-paths';
 
-describe('normalizeDocNameInput', () => {
-  test('trims and removes relative prefixes and markdown extensions', () => {
-    expect(normalizeDocNameInput('  ./guides/install.mdx  ')).toBe('guides/install');
-    expect(normalizeDocNameInput('/notes/today.md')).toBe('notes/today');
+describe('normalizeDocPathInput', () => {
+  test('trims and removes relative prefixes, keeping the extension', () => {
+    expect(normalizeDocPathInput('  ./guides/install.mdx  ')).toBe('guides/install.mdx');
+    expect(normalizeDocPathInput('/notes/today.md')).toBe('notes/today.md');
   });
 });
 
-describe('docNameToMarkdownPath', () => {
-  test('appends .md to normalized doc names', () => {
-    expect(docNameToMarkdownPath('guides/install')).toBe('guides/install.md');
-  });
-
-  test('preserves extension-qualified markdown paths', () => {
-    expect(docNameToMarkdownPath('./guides/install.md')).toBe('guides/install.md');
-    expect(docNameToMarkdownPath('./guides/install.mdx')).toBe('guides/install.mdx');
-  });
-
-  test('falls back to untitled.md for empty input', () => {
-    expect(docNameToMarkdownPath('   ')).toBe('untitled.md');
-  });
-});
-
-describe('docNameToDialogSeed', () => {
-  test('returns parent directory and suggested filename for nested docs', () => {
-    expect(docNameToDialogSeed('./guides/install.mdx')).toEqual({
+describe('missingTargetDialogSeed', () => {
+  test('returns the parent directory and keeps the extension a link names', () => {
+    expect(missingTargetDialogSeed('./guides/install.mdx')).toEqual({
       initialDir: 'guides',
-      suggestedName: 'install.md',
+      suggestedName: 'install.mdx',
     });
   });
 
   test('returns root defaults for empty input', () => {
-    expect(docNameToDialogSeed('')).toEqual({
+    expect(missingTargetDialogSeed('')).toEqual({
       initialDir: '',
       suggestedName: 'untitled.md',
     });
   });
 
-  test('keeps root-level docs in the current directory', () => {
-    expect(docNameToDialogSeed('readme')).toEqual({
+  test('gives a link that names no extension the default page extension', () => {
+    expect(missingTargetDialogSeed('readme')).toEqual({
       initialDir: '',
       suggestedName: 'readme.md',
     });

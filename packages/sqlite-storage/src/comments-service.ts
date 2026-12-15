@@ -1,4 +1,4 @@
-import { SUPPORTED_DOC_EXTENSIONS } from '@inkeep/openknowledge-core';
+import { resolveWikiLinkTargetIn } from '@inkeep/openknowledge-core';
 import { BRAIN_FULL_AGENT_MESSAGE } from '@inkeep/openknowledge-core/cloud-constants';
 import {
   COMMENT_BODY_MAX_LENGTH,
@@ -47,7 +47,7 @@ import type { BrainDb, BrainTransaction, Synchronous } from './db/contract.ts';
 import { isCapacityFailure } from './db/errors.ts';
 import { principals, ROOT_PARENT_SENTINEL } from './db/schema.ts';
 import { writerColumns } from './doclog/writer-columns.ts';
-import { docFileSuffix, splitDocFileName } from './registry/catalog/names.ts';
+import { SqlLinkTargetCatalog } from './link-tables/catalog.ts';
 
 type StoredThread = ReturnType<typeof decodeListedThread>;
 
@@ -201,22 +201,12 @@ function storedThreadCredit(tx: BrainTransaction, threadId: string): StoredCredi
   );
 }
 
-interface MentionedDocument {
-  readonly docName: string;
-  readonly path: string;
-}
+type MentionedFile = Pick<Extract<CommentTokenPart, { kind: 'file' }>, 'format' | 'target'>;
 
-const mentionedDocumentsByTransaction = new WeakMap<
-  BrainTransaction,
-  Map<string, MentionedDocument | undefined>
->();
+const mentionedDocumentsByTransaction = new WeakMap<BrainTransaction, Map<string, string | null>>();
 
-function lookupMentionedDocument(
-  tx: BrainTransaction,
-  target: string,
-  workspaceId: string,
-): MentionedDocument | undefined {
-  const segments = target.split('/');
+function documentAtPath(tx: BrainTransaction, path: string, workspaceId: string): string | null {
+  const segments = path.split('/');
   const leaf = segments.pop() ?? '';
   let parent = ROOT_PARENT_SENTINEL;
   for (const segment of segments) {
@@ -226,36 +216,44 @@ function lookupMentionedDocument(
          AND name = ? AND deleted_at IS NULL`,
       [workspaceId, parent, segment],
     ).rows[0];
-    if (folder === undefined) return undefined;
+    if (folder === undefined) return null;
     parent = folder.folderId;
   }
-  const names = [leaf, ...SUPPORTED_DOC_EXTENSIONS.map((suffix) => `${leaf}${suffix}`)];
-  const docs = tx.query<{ name: string }>(
-    `SELECT name FROM docs
+  const found = tx.query(
+    `SELECT 1 FROM docs
      WHERE brain_id = ? AND coalesce(parent_folder_id, '${ROOT_PARENT_SENTINEL}') = ?
-       AND name IN (${names.map(() => '?').join(', ')}) AND deleted_at IS NULL`,
-    [workspaceId, parent, ...names],
-  ).rows;
-  const folderPath = segments.join('/');
-  const inFolder = (name: string) => (folderPath === '' ? name : `${folderPath}/${name}`);
-  const document = (fileName: string): MentionedDocument => ({
-    docName: inFolder(splitDocFileName(fileName).leaf),
-    path: inFolder(fileName),
-  });
-  const byFileName = docs.find((doc) => doc.name === leaf && docFileSuffix(doc.name) !== '');
-  if (byFileName !== undefined) return document(byFileName.name);
-  const byDocName = docs.find((doc) => splitDocFileName(doc.name).leaf === leaf);
-  return byDocName === undefined ? undefined : document(byDocName.name);
+       AND name = ? AND deleted_at IS NULL`,
+    [workspaceId, parent, leaf],
+  ).rowCount;
+  return found > 0 ? path : null;
 }
 
-function resolveMentionedDocument(tx: BrainTransaction, target: string, workspaceId: string) {
+function lookupMentionedDocument(
+  tx: BrainTransaction,
+  file: MentionedFile,
+  workspaceId: string,
+): string | null {
+  if (file.format === 'markdown') return documentAtPath(tx, file.target, workspaceId);
+  const linked = resolveWikiLinkTargetIn(file.target, new SqlLinkTargetCatalog(tx, workspaceId));
+  return linked === undefined ? null : documentAtPath(tx, linked, workspaceId);
+}
+
+function resolveMentionedDocument(
+  tx: BrainTransaction,
+  file: MentionedFile,
+  workspaceId: string,
+): string | null {
   let resolved = mentionedDocumentsByTransaction.get(tx);
   if (resolved === undefined) {
     resolved = new Map();
     mentionedDocumentsByTransaction.set(tx, resolved);
   }
-  if (!resolved.has(target)) resolved.set(target, lookupMentionedDocument(tx, target, workspaceId));
-  return resolved.get(target);
+  const key = `${file.format}:${file.target}`;
+  const known = resolved.get(key);
+  if (known !== undefined) return known;
+  const found = lookupMentionedDocument(tx, file, workspaceId);
+  resolved.set(key, found);
+  return found;
 }
 
 function projectedCommentText(part: CommentTokenPart): string {
@@ -325,8 +323,7 @@ function decodeMessage(
   const documents = new Map<string, { path: string | null }>();
   for (const part of parts) {
     if (part.kind !== 'file' || documents.has(part.target)) continue;
-    const document = resolveMentionedDocument(tx, part.target, workspaceId);
-    documents.set(part.target, { path: document?.path ?? null });
+    documents.set(part.target, { path: resolveMentionedDocument(tx, part, workspaceId) });
   }
   return {
     ...message,
@@ -566,7 +563,7 @@ function acceptMentions(
     }
     if (mentionScope === 'document') return null;
     if (mention.kind === 'file') {
-      if (resolveMentionedDocument(tx, mention.target, workspaceId) === undefined) return null;
+      if (resolveMentionedDocument(tx, mention, workspaceId) === null) return null;
       continue;
     }
     if (!mentionable.has(mention.userId)) return null;

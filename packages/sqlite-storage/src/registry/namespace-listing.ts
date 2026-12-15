@@ -1,11 +1,11 @@
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   CatalogSnapshotEntry,
-  DocName,
   FolderNode,
   RecordedTimes,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import { assetEtagOf, assetStoredLeafOf } from './asset-records.ts';
-import { filenameOf, folderOf } from './catalog/names.ts';
+import { folderOf } from './catalog/names.ts';
 import type { NamespaceReplica } from './namespace-replica.ts';
 
 export function joinFolderPath(folder: string, leaf: string): string {
@@ -18,9 +18,7 @@ export function catalogSnapshotOf(replica: NamespaceReplica): CatalogSnapshotEnt
     if (node.kind === 'doc') {
       entries.push({
         id: node.id,
-        name: path,
-        suffix: node.suffix,
-        canonicalPath: filenameOf(node, path),
+        path: storedDocumentPath(path),
         ...(node.executable ? { executable: true } : {}),
       });
     }
@@ -30,7 +28,7 @@ export function catalogSnapshotOf(replica: NamespaceReplica): CatalogSnapshotEnt
 
 export function recordedTimesOf(replica: NamespaceReplica): RecordedTimes {
   const folders = new Map<string, number>();
-  const documents = new Map<DocName, number>();
+  const documents = new Map<DocumentPath, number>();
   const files = new Map<string, number>();
   const folderPaths = new Map<string | null, string>([[null, '']]);
   for (const { node, path } of replica.walk()) {
@@ -38,7 +36,7 @@ export function recordedTimesOf(replica: NamespaceReplica): RecordedTimes {
       if (node.createdAt !== undefined) folders.set(path, node.createdAt);
       folderPaths.set(node.folderId, path);
     } else if (node.createdAt !== undefined) {
-      documents.set(path, node.createdAt);
+      documents.set(storedDocumentPath(path), node.createdAt);
     }
   }
   for (const [folderId, folderPath] of folderPaths) {
@@ -59,7 +57,7 @@ export function recordedTimesOf(replica: NamespaceReplica): RecordedTimes {
 export function folderGraphOf(replica: NamespaceReplica): FolderNode[] {
   interface GraphEntry {
     childFolders: Set<string>;
-    docs: DocName[];
+    docs: DocumentPath[];
     folderId: string | null;
   }
   const nodes = new Map<string, GraphEntry>();
@@ -78,7 +76,7 @@ export function folderGraphOf(replica: NamespaceReplica): FolderNode[] {
       nodeAt(path).folderId = node.folderId;
       nodeAt(folderOf(path)).childFolders.add(path);
     } else {
-      nodeAt(folderOf(path)).docs.push(path);
+      nodeAt(folderOf(path)).docs.push(storedDocumentPath(path));
     }
   }
 

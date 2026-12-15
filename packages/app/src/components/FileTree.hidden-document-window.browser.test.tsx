@@ -6,25 +6,22 @@ import { namespaceListingResponse, parseNamespaceRequest } from './file-tree-nam
 import { openPaneWindow } from './pane-window.test-helper';
 
 async function openHiddenDocument() {
-  const hiddenDoc = '.drafts/outline';
-  const paths: Record<string, string> = {
-    note: 'note.md',
-    [hiddenDoc]: '.drafts/outline.mdx',
-    'work/plan': 'work/plan.md',
-  };
-  const names = Object.keys(paths);
-  const documents = names.map((docName) =>
+  const documents = [
+    { path: 'note.md', docExt: '.md' },
+    { path: '.drafts/outline.mdx', docExt: '.mdx' },
+    { path: 'work/plan.md', docExt: '.md' },
+  ].map(({ path, docExt }) =>
     DocumentListEntrySchema.parse({
       kind: 'document',
-      docName,
-      docExt: docName === hiddenDoc ? '.mdx' : '.md',
-      path: paths[docName],
+      docName: path,
+      docExt,
+      path,
       size: 1,
       modified: '2026-11-01T00:00:00.000Z',
     }),
   );
   await openPaneWindow({
-    documents: names,
+    documents: ['note.md', '.drafts/outline.mdx', 'work/plan.md'],
     answerRequest: (url, init) => {
       const request = parseNamespaceRequest(url.href, init);
       return request && namespaceListingResponse(request, documents);

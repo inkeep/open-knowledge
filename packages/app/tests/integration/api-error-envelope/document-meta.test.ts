@@ -71,7 +71,7 @@ describe('lookupDocument envelope', () => {
   });
 
   test('a reserved system path is refused with BAD_REQUEST', async () => {
-    const res = await fetchDocumentLookup(server.port, '__system__.md');
+    const res = await fetchDocumentLookup(server.port, '__system__');
     expect(res.status).toBe(400);
     expect(((await res.json()) as PublicApiErrorBody).code).toBe('RESERVED_DOC_NAME');
   });
@@ -116,12 +116,12 @@ describe('lookupDocument and lookupDocumentContent agree on status', () => {
     const absent = `absent-${randomUUID()}.md`;
     expect(await metaStatus(absent)).toBe(await documentStatus(absent));
 
-    expect(await metaStatus('__system__.md')).toBe(await documentStatus('__system__.md'));
+    expect(await metaStatus('__system__')).toBe(await documentStatus('__system__'));
   });
 
   test('status stays in agreement across a create then delete lifecycle', async () => {
-    const docName = `meta-agree-${randomUUID()}`;
-    const path = `${docName}.md`;
+    const docName = `meta-agree-${randomUUID()}.md`;
+    const path = docName;
 
     expect(await metaStatus(path)).toBe(404);
     expect(await documentStatus(path)).toBe(404);

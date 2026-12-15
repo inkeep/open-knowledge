@@ -14,7 +14,7 @@ import {
 
 const BODY = '# Plan\n\nRow the open editor shows.\n';
 
-const DOC_NAMES = ['plan', 'notes'] as const;
+const DOC_NAMES = ['plan.md', 'notes.md'] as const;
 const INDEX_TIMEOUT_MS = 15_000;
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -22,7 +22,7 @@ let server: TestServer;
 
 beforeEach(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ok-disk-removal-status-'));
-  for (const docName of DOC_NAMES) writeFileSync(join(dir, `${docName}.md`), BODY, 'utf-8');
+  for (const docName of DOC_NAMES) writeFileSync(join(dir, docName), BODY, 'utf-8');
   server = await createTestServer({ contentDir: dir });
   cleanups.push(() => server.cleanup());
   await Promise.all(
@@ -45,7 +45,7 @@ async function openFromDisk(docName: (typeof DOC_NAMES)[number]): Promise<TestCl
 }
 
 test('an open page renamed on disk tells its editor the new name', async () => {
-  const client = await openFromDisk('plan');
+  const client = await openFromDisk('plan.md');
   renameSync(join(server.contentDir, 'plan.md'), join(server.contentDir, 'plan-moved.md'));
   await pollUntil(
     () =>
@@ -55,11 +55,11 @@ test('an open page renamed on disk tells its editor the new name', async () => {
     100,
     'the renamed status and new name on the open editor',
   );
-  expect(client.doc.getMap('lifecycle').get('newPath')).toBe('plan-moved');
+  expect(client.doc.getMap('lifecycle').get('newPath')).toBe('plan-moved.md');
 });
 
 test('an open page deleted on disk tells its editor it was deleted', async () => {
-  const client = await openFromDisk('notes');
+  const client = await openFromDisk('notes.md');
   rmSync(join(server.contentDir, 'notes.md'));
   await pollUntil(
     () => client.doc.getMap('lifecycle').get('status') === 'deleted-upstream',

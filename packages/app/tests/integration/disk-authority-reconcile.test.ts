@@ -48,11 +48,11 @@ async function appendAfterOutOfBandEdit(): Promise<{
 }> {
   server = await createTestServer({ debounce: 50, maxDebounce: 200 });
   const { port, contentDir } = server;
-  const docName = `reconcile-append-${randomUUID()}`;
+  const docName = `reconcile-append-${randomUUID()}.md`;
   await agentWriteMd(port, '# V1 from agent\n\nbody-v1\n', { docName, position: 'replace' });
   await pollUntil(() => readTestDoc(contentDir, docName).includes('body-v1'));
   writeFileSync(
-    join(contentDir, `${docName}.md`),
+    join(contentDir, docName),
     '# V2 NATIVE OUT-OF-BAND EDIT\n\nbody-v2-native\n',
     'utf-8',
   );
@@ -83,7 +83,7 @@ function publicationBarrier() {
       },
     },
     hold(docName: string) {
-      path = `${docName}.md`;
+      path = docName;
       held = 0;
     },
     release() {
@@ -129,8 +129,8 @@ async function agentAppendOverClientAndDiskEdits(
     ...barrier.options,
   });
   const { port, contentDir } = server;
-  const docName = `${scene.prefix}-${randomUUID()}`;
-  const filePath = join(contentDir, `${docName}.md`);
+  const docName = `${scene.prefix}-${randomUUID()}.md`;
+  const filePath = join(contentDir, docName);
   writeFileSync(filePath, scene.seed, 'utf-8');
   let clients: TestClient[] = [];
   try {
@@ -210,8 +210,8 @@ describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit',
   test('edit_document find/replace: runs against the live (disk-reflecting) content', async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     const { port, contentDir } = server;
-    const docName = `reconcile-patch-${randomUUID()}`;
-    const filePath = join(contentDir, `${docName}.md`);
+    const docName = `reconcile-patch-${randomUUID()}.md`;
+    const filePath = join(contentDir, docName);
 
     await agentWriteMd(port, '# Doc\n\nBANANA here\n', { docName, position: 'replace' });
     await pollUntil(() => readTestDoc(contentDir, docName).includes('BANANA'));
@@ -229,8 +229,8 @@ describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit',
   test('edit_frontmatter: the native body edit is preserved while the FM patch applies', async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     const { port, contentDir } = server;
-    const docName = `reconcile-fm-${randomUUID()}`;
-    const filePath = join(contentDir, `${docName}.md`);
+    const docName = `reconcile-fm-${randomUUID()}.md`;
+    const filePath = join(contentDir, docName);
 
     await agentWriteMd(port, '# Doc\n\nbody-original\n', { docName, position: 'replace' });
     await pollUntil(() => readTestDoc(contentDir, docName).includes('body-original'));
@@ -273,8 +273,8 @@ describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit',
       ...barrier.options,
     });
     const { port, contentDir } = server;
-    const docName = `reconcile-watcher-first-${randomUUID()}`;
-    const filePath = join(contentDir, `${docName}.md`);
+    const docName = `reconcile-watcher-first-${randomUUID()}.md`;
+    const filePath = join(contentDir, docName);
 
     writeFileSync(filePath, '# Doc\n\nseed-body\n', 'utf-8');
 
@@ -373,7 +373,7 @@ describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit',
         if (s === undefined) throw new Error('the server is gone');
         const api = createLocalApiClient({ validation: 'except-outputs', origin: s.baseUrl });
         const { items: notices } = await api.docNotices.list({});
-        expect(notices.filter((notice) => notice.path === `${docName}.md`)).toEqual([]);
+        expect(notices.filter((notice) => notice.path === docName)).toEqual([]);
       },
     );
   });
@@ -381,16 +381,16 @@ describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit',
   test('rename: the renamed doc carries the newer out-of-band disk content', async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     const { port, contentDir } = server;
-    const fromDoc = `reconcile-rename-from-${randomUUID()}`;
-    const toDoc = `reconcile-rename-to-${randomUUID()}`;
-    const fromPath = join(contentDir, `${fromDoc}.md`);
+    const fromDoc = `reconcile-rename-from-${randomUUID()}.md`;
+    const toDoc = `reconcile-rename-to-${randomUUID()}.md`;
+    const fromPath = join(contentDir, fromDoc);
 
     await agentWriteMd(port, '# V1\n\nbody-v1\n', { docName: fromDoc, position: 'replace' });
     await pollUntil(() => readTestDoc(contentDir, fromDoc).includes('body-v1'));
 
     writeFileSync(fromPath, '# V2 NATIVE OUT-OF-BAND EDIT\n\nbody-v2-native\n', 'utf-8');
 
-    const res = await renamePath(port, `${fromDoc}.md`, `${toDoc}.md`);
+    const res = await renamePath(port, fromDoc, toDoc);
     expect(res.status).toBe(200);
 
     const after = readTestDoc(contentDir, toDoc);

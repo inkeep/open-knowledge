@@ -4759,6 +4759,9 @@ msgstr "無法開啟 {fileName}。"
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "無法開啟 {fileName}。請檢查與 OpenKnowledge 的連線後再試一次。"
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "無法開啟 {fileName}。有多個檔案符合這個名稱。請在連結中加上副檔名。"
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "無法開啟 {fileName}。請稍後再試。"
 
@@ -4851,9 +4854,6 @@ msgstr "無法讀取 {fileName}。"
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "無法讀取 {fileName}。它可能已被移動、刪除，或還沒下載完。請試著重新加入。"
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "無法讀取技能檔案，請稍後再試。"
 
 msgid "Couldn't read the spelling languages."
 msgstr "無法讀取拼字檢查語言。"
@@ -4998,6 +4998,9 @@ msgstr "無法送出回報"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "無法送出你的提示——請再試一次。"
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "無法擱置草稿。請再試一次。"
 
 msgid "Couldn't set up"
 msgstr "設定失敗"
@@ -12802,6 +12805,9 @@ msgstr "服務"
 msgid "Sessions"
 msgstr "工作階段"
 
+msgid "Set draft aside"
+msgstr "擱置草稿"
+
 msgid "Set up a workspace"
 msgstr "設定工作區"
 
@@ -14746,6 +14752,9 @@ msgstr "頁面與該版本不一致。如仍需要，請再次還原。"
 msgid "The page link is still being prepared."
 msgstr "頁面連結仍在準備中。"
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "加入此檔案的頁面已不存在。請重新開啟頁面並加入檔案。"
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "此頁面在此期間已重新發佈，因此仍然上線。"
 
@@ -16072,6 +16081,9 @@ msgstr "此版本已無法讀取。"
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "目前無法顯示這個版本：{reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "這個版本無法讀取已儲存的草稿。請先將它擱置，再繼續撰寫。草稿會保留在這部裝置上。"
 
 msgid "This version can't save to the cloud anymore"
 msgstr "此版本已無法儲存至雲端"

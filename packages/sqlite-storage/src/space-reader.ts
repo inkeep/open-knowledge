@@ -9,7 +9,6 @@ import {
 } from '@inkeep/openknowledge-server/storage-runtime';
 import type { BrainDb, BrainTransaction } from './db/contract.ts';
 import { EFFECTIVE_KEY } from './doclog/erase-assets.ts';
-import { splitDocFileName } from './registry/catalog/names.ts';
 
 export function textDocumentCounts(path: string): boolean {
   return !isSystemDoc(path) && parseBrainSkillBundleDoc(path)?.kind !== 'skill';
@@ -162,7 +161,7 @@ export function readCountedBreakdown(
 }
 
 function documentCounts(fileName: string): boolean {
-  return textDocumentCounts(splitDocFileName(fileName).leaf);
+  return textDocumentCounts(fileName);
 }
 
 function documentItem(row: LiveDocumentRow): BrainSpaceDocument {

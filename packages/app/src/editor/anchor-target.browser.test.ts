@@ -9,7 +9,7 @@ import { showSoleDocument } from './page-list-cache';
 let hideListedPage = () => {};
 
 beforeEach(() => {
-  hideListedPage = showSoleDocument('notes/p', storedDocumentPath('notes/p.md'));
+  hideListedPage = showSoleDocument('notes/p.md', storedDocumentPath('notes/p.md'));
 });
 
 afterEach(() => {
@@ -26,7 +26,7 @@ function mountHeading(id: string, text: string): HTMLElement {
 }
 
 function landingFor(href: string): HTMLElement | null {
-  const target = classifyMarkdownHref(href, 'notes/index');
+  const target = classifyMarkdownHref(href, 'notes/index.md');
   if (target?.kind !== 'doc') throw new Error(`not a page link: ${href}`);
   const hash = toMarkdownTargetHashHref(target);
   if (hash === null) throw new Error(`no address for the listed page: ${href}`);

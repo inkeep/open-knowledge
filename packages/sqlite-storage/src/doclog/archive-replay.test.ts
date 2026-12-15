@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { OBJECT_MAX_UNCOMPRESSED_BYTES } from '../archive/object-codec.ts';
 import { pruneArchive } from './archive-prune.ts';
@@ -76,7 +77,7 @@ async function fetchArchived(key: string): Promise<Uint8Array> {
 }
 
 async function historyWithAnchorsAndAFragmentedRow() {
-  const doc = await createSealDoc(fixture, 'replayed');
+  const doc = await createSealDoc(fixture, storedDocumentPath('replayed.md'));
   const texts = [''];
   for (const line of ['one ', 'two ', 'three ']) await write(doc, line, texts);
   await sealAll(doc);

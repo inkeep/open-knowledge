@@ -67,6 +67,7 @@ import {
   createConnectivityRetry,
   newConnectivityBackoff,
 } from '@/lib/connectivity-retry';
+import { pageTitleOf } from '@/lib/listed-entry';
 import { restartCollabServer, showServerRestartFailure } from '@/lib/restart-collab-server';
 
 interface ErrorCopy {
@@ -439,7 +440,7 @@ function CapacityWait({ error, canClaimFocus, onRecovered, announce, onLeave }: 
   const docName = error.docName;
   const announceWait = useEffectEvent(() => announce?.(summary));
   const recover = useEffectEvent((opened: boolean) => {
-    if (opened) announce?.(t`Opened ${docName.slice(docName.lastIndexOf('/') + 1)}`);
+    if (opened) announce?.(t`Opened ${pageTitleOf(docName)}`);
     onRecovered();
   });
   useEffect(() => {

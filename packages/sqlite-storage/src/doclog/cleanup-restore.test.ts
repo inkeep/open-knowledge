@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
 import { TEXT_ASSET_CLASS } from '@inkeep/openknowledge-core/asset-type';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocId, DocTombstone } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -73,20 +75,26 @@ async function deletedAtOf(docId: string): Promise<number | null> {
   return row?.deleted_at ?? null;
 }
 
-async function pageWithText(name: string, text: string) {
+async function pageWithText(name: DocumentPath, text: string) {
   const doc = await createSealDoc(fixture, name);
   await appendText(fixture, doc, [text]);
   return doc;
 }
 
-async function deleteAt(
-  scope: DocTombstone['scope'],
-  name: string,
-  at: number,
-): Promise<DocTombstone> {
+type DeleteTarget =
+  | { readonly scope: 'doc'; readonly path: DocumentPath }
+  | { readonly scope: 'subtree'; readonly path: string };
+
+const TRIP_TARGETS = {
+  doc: { scope: 'doc', path: storedDocumentPath('trip/notes.md') },
+  subtree: { scope: 'subtree', path: 'trip' },
+} as const satisfies Record<DocTombstone['scope'], DeleteTarget>;
+
+async function deleteAt(target: DeleteTarget, at: number): Promise<DocTombstone> {
   now = at;
-  const deleted = await fixture.registry.delete({ scope, name, attribution });
-  if (!deleted.ok || deleted.tombstone === undefined) throw new Error(`delete ${name} failed`);
+  const deleted = await fixture.registry.delete({ ...target, attribution });
+  if (!deleted.ok || deleted.tombstone === undefined)
+    throw new Error(`delete ${target.path} failed`);
   return deleted.tombstone;
 }
 
@@ -95,7 +103,7 @@ function restoreAt(tombstone: DocTombstone, at: number) {
   return fixture.registry.restoreDeleted({ tombstone, attribution });
 }
 
-async function readableText(name: string): Promise<string | undefined> {
+async function readableText(name: DocumentPath): Promise<string | undefined> {
   const lineage = fixture.registry.lookupForLoad(name);
   if (lineage === undefined) return undefined;
   const doc = new Y.Doc();
@@ -111,8 +119,8 @@ async function readableText(name: string): Promise<string | undefined> {
 describe('the undo window', () => {
   test('a deleted page restores one millisecond before its window ends and is refused at the end', async () => {
     await open({ deletedDocCleanup: true });
-    const page = await pageWithText('notes', 'kept text');
-    const first = await deleteAt('doc', 'notes', T0 + 10);
+    const page = await pageWithText(storedDocumentPath('notes.md'), 'kept text');
+    const first = await deleteAt({ scope: 'doc', path: storedDocumentPath('notes.md') }, T0 + 10);
     expect(first).toEqual({ scope: 'doc', id: page.docId, deletedAt: T0 + 10 });
     expect(restorableUntil({ deletedAt: T0 + 10, restorableUntil: null })).toBe(T0 + 10);
     expect(
@@ -121,40 +129,43 @@ describe('the undo window', () => {
 
     expect(await restoreAt(first, T0 + 10 + CLOUD_TRASH_LIFETIME_MS - 1)).toEqual({
       ok: true,
-      restored: [{ id: page.docId, name: 'notes' }],
+      restored: [{ id: page.docId, path: 'notes.md' }],
       state: 'restored',
     });
-    expect(await readableText('notes')).toBe('kept text');
+    expect(await readableText(storedDocumentPath('notes.md'))).toBe('kept text');
 
-    const second = await deleteAt('doc', 'notes', T0 + 20_000);
+    const second = await deleteAt(
+      { scope: 'doc', path: storedDocumentPath('notes.md') },
+      T0 + 20_000,
+    );
     expect(await restoreAt(second, T0 + 20_000 + CLOUD_TRASH_LIFETIME_MS)).toEqual({
       ok: false,
       reason: 'archived',
     });
-    expect(fixture.registry.lookupForLoad('notes')).toBeUndefined();
+    expect(fixture.registry.lookupForLoad(storedDocumentPath('notes.md'))).toBeUndefined();
     expect(await deletedAtOf(page.docId)).toBe(T0 + 20_000);
   });
 
   test('a deleted folder restores whole one millisecond before its window ends and stays wholly deleted at the end', async () => {
     await open({ deletedDocCleanup: true });
-    const monday = await pageWithText('trip/monday', 'monday text');
-    const tuesday = await pageWithText('trip/tuesday', 'tuesday text');
-    const first = await deleteAt('subtree', 'trip', T0 + 10);
+    const monday = await pageWithText(storedDocumentPath('trip/monday.md'), 'monday text');
+    const tuesday = await pageWithText(storedDocumentPath('trip/tuesday.md'), 'tuesday text');
+    const first = await deleteAt({ scope: 'subtree', path: 'trip' }, T0 + 10);
 
     expect(await restoreAt(first, T0 + 10 + CLOUD_TRASH_LIFETIME_MS - 1)).toEqual({
       ok: true,
       restored: [
-        { id: monday.docId, name: 'trip/monday' },
-        { id: tuesday.docId, name: 'trip/tuesday' },
+        { id: monday.docId, path: 'trip/monday.md' },
+        { id: tuesday.docId, path: 'trip/tuesday.md' },
       ],
       state: 'restored',
     });
-    expect([await readableText('trip/monday'), await readableText('trip/tuesday')]).toEqual([
-      'monday text',
-      'tuesday text',
-    ]);
+    expect([
+      await readableText(storedDocumentPath('trip/monday.md')),
+      await readableText(storedDocumentPath('trip/tuesday.md')),
+    ]).toEqual(['monday text', 'tuesday text']);
 
-    const second = await deleteAt('subtree', 'trip', T0 + 20_000);
+    const second = await deleteAt({ scope: 'subtree', path: 'trip' }, T0 + 20_000);
     expect(await restoreAt(second, T0 + 20_000 + CLOUD_TRASH_LIFETIME_MS)).toEqual({
       ok: false,
       reason: 'archived',
@@ -184,8 +195,8 @@ describe('the undo window', () => {
       `a ${scope} restore at the window end is refused when the cleanup job is $state`,
       async ({ prepare }) => {
         await open({ deletedDocCleanup: true });
-        const page = await pageWithText('trip/notes', 'kept text');
-        const tombstone = await deleteAt(scope, scope === 'doc' ? 'trip/notes' : 'trip', T0 + 10);
+        const page = await pageWithText(storedDocumentPath('trip/notes.md'), 'kept text');
+        const tombstone = await deleteAt(TRIP_TARGETS[scope], T0 + 10);
         now = T0 + 10 + CLOUD_TRASH_LIFETIME_MS;
         await prepare(page.docId);
 
@@ -202,8 +213,8 @@ describe('the undo window', () => {
     test(`a started cleanup job refuses a ${scope} restore inside the window without the backstop`, async () => {
       await open({ deletedDocCleanup: true });
       await run('DROP TRIGGER docs_restore_refused_after_cleanup');
-      const page = await pageWithText('trip/notes', 'kept text');
-      const tombstone = await deleteAt(scope, scope === 'doc' ? 'trip/notes' : 'trip', T0 + 10);
+      const page = await pageWithText(storedDocumentPath('trip/notes.md'), 'kept text');
+      const tombstone = await deleteAt(TRIP_TARGETS[scope], T0 + 10);
       await startJob(page.docId);
 
       expect(await restoreAt(tombstone, T0 + 11)).toEqual({ ok: false, reason: 'archived' });
@@ -213,8 +224,11 @@ describe('the undo window', () => {
 
   test('a page deleted long before any cleanup pass ran is refused after its window and stays deleted', async () => {
     await open({ deletedDocCleanup: true });
-    const page = await pageWithText('notes', 'kept text');
-    const tombstone = await deleteAt('doc', 'notes', T0 + 10);
+    const page = await pageWithText(storedDocumentPath('notes.md'), 'kept text');
+    const tombstone = await deleteAt(
+      { scope: 'doc', path: storedDocumentPath('notes.md') },
+      T0 + 10,
+    );
 
     expect(await restoreAt(tombstone, T0 + 10 + 10 * CLOUD_TRASH_LIFETIME_MS)).toEqual({
       ok: false,
@@ -227,26 +241,29 @@ describe('the undo window', () => {
 describe('with the host option off', () => {
   test('a restore after the window succeeds', async () => {
     await open();
-    const page = await pageWithText('notes', 'kept text');
-    const tombstone = await deleteAt('doc', 'notes', T0 + 10);
+    const page = await pageWithText(storedDocumentPath('notes.md'), 'kept text');
+    const tombstone = await deleteAt(
+      { scope: 'doc', path: storedDocumentPath('notes.md') },
+      T0 + 10,
+    );
 
     expect(await restoreAt(tombstone, T0 + 10 + 10 * CLOUD_TRASH_LIFETIME_MS)).toEqual({
       ok: true,
-      restored: [{ id: page.docId, name: 'notes' }],
+      restored: [{ id: page.docId, path: 'notes.md' }],
       state: 'restored',
     });
-    expect(await readableText('notes')).toBe('kept text');
+    expect(await readableText(storedDocumentPath('notes.md'))).toBe('kept text');
   });
 
   for (const scope of ['doc', 'subtree'] as const) {
     test(`a ${scope} restore of a page with a cleanup job is refused as archived by the backstop`, async () => {
       await open();
-      const page = await pageWithText('trip/notes', 'kept text');
-      const tombstone = await deleteAt(scope, scope === 'doc' ? 'trip/notes' : 'trip', T0 + 10);
+      const page = await pageWithText(storedDocumentPath('trip/notes.md'), 'kept text');
+      const tombstone = await deleteAt(TRIP_TARGETS[scope], T0 + 10);
       await startJob(page.docId);
 
       expect(await restoreAt(tombstone, T0 + 11)).toEqual({ ok: false, reason: 'archived' });
-      expect(fixture.registry.lookupForLoad('trip/notes')).toBeUndefined();
+      expect(fixture.registry.lookupForLoad(storedDocumentPath('trip/notes.md'))).toBeUndefined();
       expect(await deletedAtOf(page.docId)).toBe(T0 + 10);
     });
   }
@@ -265,8 +282,8 @@ describe('sqlRestoreDoc', () => {
 
   test('throws RestoreArchivedError for a page past its window and leaves it deleted', async () => {
     await open({ deletedDocCleanup: true });
-    const page = await pageWithText('notes', 'kept text');
-    await deleteAt('doc', 'notes', T0 + 10);
+    const page = await pageWithText(storedDocumentPath('notes.md'), 'kept text');
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('notes.md') }, T0 + 10);
 
     const refused = restoreDirectly(page.docId, T0 + 10 + CLOUD_TRASH_LIFETIME_MS);
     await expect(refused).rejects.toBeInstanceOf(RestoreArchivedError);
@@ -276,8 +293,8 @@ describe('sqlRestoreDoc', () => {
 
   test('throws RestoreArchivedError for a page with a cleanup job inside its window', async () => {
     await open({ deletedDocCleanup: true });
-    const page = await pageWithText('notes', 'kept text');
-    await deleteAt('doc', 'notes', T0 + 10);
+    const page = await pageWithText(storedDocumentPath('notes.md'), 'kept text');
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('notes.md') }, T0 + 10);
     await startJob(page.docId);
 
     await expect(restoreDirectly(page.docId, T0 + 11)).rejects.toBeInstanceOf(RestoreArchivedError);
@@ -285,8 +302,8 @@ describe('sqlRestoreDoc', () => {
 
   test('restores a page inside its window', async () => {
     await open({ deletedDocCleanup: true });
-    const page = await pageWithText('notes', 'kept text');
-    await deleteAt('doc', 'notes', T0 + 10);
+    const page = await pageWithText(storedDocumentPath('notes.md'), 'kept text');
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('notes.md') }, T0 + 10);
 
     await restoreDirectly(page.docId, T0 + 10 + CLOUD_TRASH_LIFETIME_MS - 1);
     expect(await deletedAtOf(page.docId)).toBeNull();
@@ -319,9 +336,9 @@ describe('swapping a stored file back into a deleted page', () => {
     },
   ) {
     await open(options.deletedDocCleanup === undefined ? {} : { deletedDocCleanup: true });
-    const created = await fixture.registry.create('config.json', '', attribution);
+    const created = await fixture.registry.create(storedDocumentPath('config.json'), attribution);
     if (!created.ok) throw new Error(`config.json was not created: ${created.reason}`);
-    await deleteAt('doc', 'config.json', T0 + 10);
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('config.json') }, T0 + 10);
     if (options.job === true) await startJob(created.id);
     now = at;
     const etag = await storeFile('config.json', '{}');
@@ -339,12 +356,12 @@ describe('swapping a stored file back into a deleted page', () => {
 
   test('refuses at once a page that was deleted outside the trash', async () => {
     await open({ deletedDocCleanup: true });
-    const created = await fixture.registry.create('config.json', '', attribution);
+    const created = await fixture.registry.create(storedDocumentPath('config.json'), attribution);
     if (!created.ok) throw new Error(`config.json was not created: ${created.reason}`);
     now = T0 + 10;
     const deleted = await fixture.registry.delete({
       scope: 'doc',
-      name: 'config.json',
+      path: storedDocumentPath('config.json'),
       attribution,
       permanent: true,
     });
@@ -382,7 +399,6 @@ describe('swapping a stored file back into a deleted page', () => {
     expect(result).toEqual({
       ok: true,
       id: docId,
-      name: 'config.json',
       path: 'config.json',
       state: 'restored',
     });
@@ -397,8 +413,8 @@ describe('restore backstop trigger', () => {
 
   test('clearing the tombstone of a page with a cleanup job aborts with the shared message', async () => {
     await open();
-    const page = await pageWithText('archived', 'kept text');
-    await deleteAt('doc', 'archived', T0 + 10);
+    const page = await pageWithText(storedDocumentPath('archived.md'), 'kept text');
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('archived.md') }, T0 + 10);
     await startJob(page.docId);
 
     const caught = await clearTombstone(page.docId).then(
@@ -416,8 +432,8 @@ describe('restore backstop trigger', () => {
 
   test('clearing the tombstone of a page with no cleanup job succeeds', async () => {
     await open();
-    const page = await pageWithText('restorable', 'kept text');
-    await deleteAt('doc', 'restorable', T0 + 10);
+    const page = await pageWithText(storedDocumentPath('restorable.md'), 'kept text');
+    await deleteAt({ scope: 'doc', path: storedDocumentPath('restorable.md') }, T0 + 10);
 
     await clearTombstone(page.docId);
     expect(await deletedAtOf(page.docId)).toBeNull();
@@ -426,8 +442,8 @@ describe('restore backstop trigger', () => {
 
 test('the import wipe clears cleanup jobs', async () => {
   await open();
-  const page = await pageWithText('wiped', 'kept text');
-  await deleteAt('doc', 'wiped', T0 + 10);
+  const page = await pageWithText(storedDocumentPath('wiped.md'), 'kept text');
+  await deleteAt({ scope: 'doc', path: storedDocumentPath('wiped.md') }, T0 + 10);
   await startJob(page.docId);
   const jobs = async () =>
     (await run<{ n: number }>('SELECT COUNT(*) AS n FROM doc_cleanup'))[0]?.n;

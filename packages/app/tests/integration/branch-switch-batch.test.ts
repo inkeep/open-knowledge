@@ -61,19 +61,19 @@ describe('typing while the folder is checked out on another branch', () => {
     });
     cleanups.push(() => server.shutdown());
     publication.hold('notes.md');
-    const client = await createTestClient(server.port, 'notes', { skipInvariantWatcher: true });
+    const client = await createTestClient(server.port, 'notes.md', { skipInvariantWatcher: true });
     cleanups.push(() => client.cleanup());
     await pollUntil(() => client.ytext.toString().includes('on main.'), 10_000, 25, 'the load');
     const liveText = () =>
-      server.hocuspocus.documents.get('notes')?.getText('source').toString() ?? '';
+      server.hocuspocus.documents.get('notes.md')?.getText('source').toString() ?? '';
     client.doc.transact(() => {
       const at = client.ytext.toString().indexOf('Shared line on main.');
       client.ytext.delete(at, 'Shared line on main.'.length);
       client.ytext.insert(at, 'Shared line on main, typed here.');
     });
     await pollUntil(() => liveText().includes('typed here'), 10_000, 25, 'the typing');
-    if (server.hocuspocus.debouncer.isDebounced('onStoreDocument-notes'))
-      await server.hocuspocus.debouncer.executeNow('onStoreDocument-notes');
+    if (server.hocuspocus.debouncer.isDebounced('onStoreDocument-notes.md'))
+      await server.hocuspocus.debouncer.executeNow('onStoreDocument-notes.md');
 
     git(contentDir, 'checkout feature');
     await pollUntil(
@@ -88,7 +88,7 @@ describe('typing while the folder is checked out on another branch', () => {
     expect(liveText()).toBe(TYPED_NOTES);
     expect(readFileSync(notes, 'utf-8')).toBe(FEATURE_NOTES);
     expect(
-      server.hocuspocus.documents.get('notes')?.getMap('lifecycle').get('status'),
+      server.hocuspocus.documents.get('notes.md')?.getMap('lifecycle').get('status'),
     ).toBeUndefined();
 
     git(contentDir, 'checkout main');

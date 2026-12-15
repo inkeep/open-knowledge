@@ -13,9 +13,9 @@ import { CustodyStore } from './custody-store.ts';
 
 const { later } = vi.hoisted(() => ({
   later: [
-    { tag: '0001_quarantine_note', sql: ['ALTER TABLE quarantine ADD COLUMN note TEXT'] },
+    { tag: '0002_quarantine_note', sql: ['ALTER TABLE quarantine ADD COLUMN note TEXT'] },
     {
-      tag: '0002_quarantine_note_index',
+      tag: '0003_quarantine_note_index',
       sql: [
         "UPDATE quarantine SET note = 'carried'",
         'CREATE UNIQUE INDEX idx_quarantine_note ON quarantine (note)',
@@ -48,15 +48,15 @@ const quarantineNotes = () =>
   withDatabase(path, (db) => db.prepare('SELECT doc_id, note FROM quarantine').all());
 
 test('a new folder and a beta folder both take every later migration, one version each', () => {
-  expect(custodyMigrations).toHaveLength(3);
+  expect(custodyMigrations).toHaveLength(4);
   CustodyStore.open(path).close();
-  expect(withDatabase(path, userVersion)).toBe(30);
+  expect(withDatabase(path, userVersion)).toBe(31);
   rmSync(path);
   writeCustody(path, fixtureSql('custody-v26-fresh'));
 
   CustodyStore.open(path).close();
 
-  expect(withDatabase(path, userVersion)).toBe(30);
+  expect(withDatabase(path, userVersion)).toBe(31);
   expect(quarantineNotes()).toEqual([
     { doc_id: '00000006-0000-4000-8000-000000000000', note: 'carried' },
   ]);
@@ -67,13 +67,13 @@ test('a later migration that fails keeps the ones before it, undoes its own work
   withDatabase(path, (db) => db.exec("INSERT INTO quarantine VALUES ('ws', 'doc', 'conflict')"));
 
   expect(() => CustodyStore.open(path)).toThrow(
-    'custody migration 30 (0002_quarantine_note_index) failed',
+    'custody migration 31 (0003_quarantine_note_index) failed',
   );
 
-  expect(withDatabase(path, userVersion)).toBe(29);
+  expect(withDatabase(path, userVersion)).toBe(30);
   expect(quarantineNotes().map((row) => row.note)).toEqual([null, null]);
   withDatabase(path, (db) => db.exec("DELETE FROM quarantine WHERE doc_id = 'doc'"));
   CustodyStore.open(path).close();
-  expect(withDatabase(path, userVersion)).toBe(30);
+  expect(withDatabase(path, userVersion)).toBe(31);
   expect(quarantineNotes().map((row) => row.note)).toEqual(['carried']);
 });

@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { preSquashLedger } from '../src/db/pre-squash-ledger.ts';
 import { appendText, createSealDoc, openSealFixture } from '../src/doclog/seal.test-helper.ts';
@@ -31,7 +32,7 @@ async function retiredBackup(ledger: typeof preSquashLedger) {
   await mkdir(backup);
   const fixture = await openSealFixture({ file: join(backup, 'project.sqlite') });
   try {
-    const page = await createSealDoc(fixture, 'draft');
+    const page = await createSealDoc(fixture, storedDocumentPath('draft.md'));
     onTestFinished(() => page.source.destroy());
     await appendText(fixture, page, ['Kept only in the old database']);
     await fixture.db.query('DELETE FROM __drizzle_migrations');

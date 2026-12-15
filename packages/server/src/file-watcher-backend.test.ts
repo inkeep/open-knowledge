@@ -61,10 +61,10 @@ describe('file watcher with an injected backend', () => {
     writeFileSync(file, '# Delivered\n');
     subscription.deliver([{ type: 'create', path: file }]);
     await until(
-      () => createsOf(events, 'delivered').length > 0,
+      () => createsOf(events, 'delivered.md').length > 0,
       'the delivered create to reach the callback',
     );
-    expect(handle.getFileIndex().has('delivered')).toBe(true);
+    expect(handle.getFileIndex().has('delivered.md')).toBe(true);
 
     await handle.unsubscribe();
     handle = undefined;
@@ -92,8 +92,8 @@ describe('file watcher with an injected backend', () => {
     expect(result.candidates).toBeGreaterThanOrEqual(1);
     expect(result.dispatched).toBeGreaterThanOrEqual(1);
     expect(pass.filter((event) => event.kind === 'create')).toHaveLength(result.dispatched);
-    expect(createsOf(pass, 'silent')).toHaveLength(1);
-    expect(handle.getFileIndex().has('silent')).toBe(true);
+    expect(createsOf(pass, 'silent.md')).toHaveLength(1);
+    expect(handle.getFileIndex().has('silent.md')).toBe(true);
 
     const again = await handle.recheck();
     expect(again).toEqual({ status: 'completed', candidates: 0, dispatched: 0 });
@@ -129,7 +129,7 @@ describe('file watcher with an injected backend', () => {
     writeFileSync(join(canonicalDir, 'after-error.md'), '# After\n');
     const result = await handle.recheck();
     expect(result.status).toBe('completed');
-    expect(createsOf(events, 'after-error')).toHaveLength(1);
+    expect(createsOf(events, 'after-error.md')).toHaveLength(1);
   });
 
   test('a rescan notice from the backend runs a recovery that finds undelivered writes', async () => {
@@ -147,10 +147,10 @@ describe('file watcher with an injected backend', () => {
     writeFileSync(join(canonicalDir, 'rescanned.md'), '# Rescanned\n');
     double.subscriptionFor(canonicalDir).rescan();
     await until(
-      () => createsOf(events, 'rescanned').length > 0,
+      () => createsOf(events, 'rescanned.md').length > 0,
       'the rescan recovery to deliver the create',
     );
-    expect(handle.getFileIndex().has('rescanned')).toBe(true);
+    expect(handle.getFileIndex().has('rescanned.md')).toBe(true);
   });
 });
 
@@ -202,7 +202,7 @@ describe('file watcher re-check on the chokidar backend', () => {
     const result = await handle.recheck();
     expect(result.status).toBe('completed');
     expect(result.dispatched).toBe(1);
-    expect(createsOf(events, 'chokidar')).toHaveLength(1);
+    expect(createsOf(events, 'chokidar.md')).toHaveLength(1);
 
     rawBatches.length = 0;
     clock.advance(CHOKIDAR_BATCH_WINDOW_MS);
@@ -214,6 +214,6 @@ describe('file watcher re-check on the chokidar backend', () => {
     const again = await handle.recheck();
     expect(again.status).toBe('completed');
     expect(again.candidates).toBe(0);
-    expect(createsOf(events, 'chokidar')).toHaveLength(1);
+    expect(createsOf(events, 'chokidar.md')).toHaveLength(1);
   });
 });

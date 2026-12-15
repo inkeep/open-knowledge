@@ -55,7 +55,7 @@ test('the file index keeps titles and descriptions without keeping each document
   });
   const retained = settledHeapBytes() - before;
 
-  const entry = handle.getFileIndex().get('doc-0007');
+  const entry = handle.getFileIndex().get('doc-0007.md');
   expect(entry?.title).toBe('Document title 7');
   expect(entry?.description).toBe('A description of document 7');
   expect(retained).toBeLessThan((DOCUMENT_COUNT * BODY_BYTES) / 4);

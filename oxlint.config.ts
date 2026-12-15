@@ -564,6 +564,7 @@ export default defineConfig({
     'ok/no-blocking-error-box': 'error',
     'ok/no-config-dir-literal': 'error',
     'ok/no-doclog-bypass': 'error',
+    'ok/no-document-name-guess': 'error',
     'ok/no-empty-jsx-expression': 'error',
     'ok/no-fixed-palette-color': 'error',
     'ok/no-hand-kept-operation-list': 'error',

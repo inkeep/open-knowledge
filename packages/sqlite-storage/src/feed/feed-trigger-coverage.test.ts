@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseDocId, setRuntimeLoggerFactory } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -503,8 +504,7 @@ async function seedFeedFixture(): Promise<FeedFixture> {
   seeds.push(seed);
   seed.getText('source').insert(0, 'covered body');
   const created = await storage.docRegistry.createSeeded(
-    'covered-note',
-    '.md',
+    storedDocumentPath('covered-note.md'),
     attribution,
     Y.encodeStateAsUpdate(seed),
   );

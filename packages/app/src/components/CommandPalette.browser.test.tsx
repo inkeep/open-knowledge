@@ -1733,14 +1733,14 @@ describe('NavigationItem path subtitle', () => {
     render(
       <>
         <NavigationItem
-          entry={{ kind: 'file' as const, path: 'notes/readme', name: 'readme' }}
+          entry={{ kind: 'file' as const, path: 'notes/readme.md', name: 'readme.md' }}
           onSelect={() => {}}
         />
         <NavigationItem
           entry={{
             kind: 'file' as const,
-            path: 'docs/component',
-            name: 'component',
+            path: 'docs/component.mdx',
+            name: 'component.mdx',
             docExt: '.mdx',
           }}
           onSelect={() => {}}
@@ -1796,11 +1796,11 @@ describe('NavigationItem path subtitle', () => {
       </>,
     );
 
-    const markdownRow = screen.getByTestId('command-palette-nav-file-notes/readme');
+    const markdownRow = screen.getByTestId('command-palette-nav-file-notes/readme.md');
     expect(markdownRow.querySelector('[data-testid="file-entry-icon-markdown"]')).not.toBeNull();
     expect(markdownRow.querySelector('[data-testid="file-entry-extension-badge"]')).toBeNull();
 
-    const mdxRow = screen.getByTestId('command-palette-nav-file-docs/component');
+    const mdxRow = screen.getByTestId('command-palette-nav-file-docs/component.mdx');
     expect(mdxRow.querySelector('[data-testid="file-entry-icon-markdown"]')).not.toBeNull();
     expect(mdxRow.textContent).toContain('MDX');
 

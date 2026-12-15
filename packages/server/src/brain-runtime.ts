@@ -13,6 +13,7 @@ import {
   declaredCloudAppVersion,
 } from '@inkeep/openknowledge-core/cloud-request-headers';
 import type { CollabLivenessMode } from '@inkeep/openknowledge-core/collaboration-liveness';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   FRAGMENT_FORMAT_VERSION,
   fragmentFormatNotice,
@@ -40,7 +41,6 @@ import {
   runExecCall,
 } from './bash/exec-call.ts';
 import { type BrainPermissionAccess, withBrainActionScope } from './brain-action-authority.ts';
-import { documentNameKeys } from './brain-admission.ts';
 import { type BrainApplication, createBrainApplication } from './brain-application.ts';
 import type { BrainAssetInventory } from './brain-asset-inventory.ts';
 import {
@@ -48,7 +48,7 @@ import {
   createBrainCollaboration,
   DocumentOpenFailedError,
 } from './brain-collaboration.ts';
-import { linkedPath, storedDocName } from './brain-document-name.ts';
+import { linkedPath, storedPath } from './brain-document-name.ts';
 import { createBrainHttp, servedApiRoutes } from './brain-http.ts';
 import {
   brainResidentUnload,
@@ -74,7 +74,6 @@ import {
   CC1Broadcaster,
   directoryScopeOf,
   isReservedForUserTree,
-  isStoredFileSessionDoc,
   isSystemDoc,
   SYSTEM_DOC_NAME,
 } from './cc1-broadcast.ts';
@@ -211,6 +210,7 @@ import {
   ResidentSlots,
 } from './resident-limit.ts';
 import { createResidentRetirementOwner, recordResidentUnloadCause } from './resident-retirement.ts';
+import { documentPathOfRoom, parseRoomName } from './room-name.ts';
 import { getLogger } from './runtime-logger.ts';
 import {
   bridgeConverges,
@@ -290,7 +290,6 @@ export {
 export { caseClashTitle } from './case-clash-refusal.ts';
 export { directoryScopeOf } from './cc1-broadcast.ts';
 export { pairedStagedWritePublisher } from './committed-publication.ts';
-export { createDocExtensions, type DocExtensions } from './doc-extensions.ts';
 export {
   boundFolderEvidence,
   type FolderSyncAdmission,
@@ -367,7 +366,6 @@ export {
 } from './stored-text-file-migration.ts';
 
 import type { UploadLimits } from '@inkeep/openknowledge-core/uploads';
-import type { DocExtensions } from './doc-extensions.ts';
 import type { DocumentEditIdempotency } from './public-api/document-edits.ts';
 import { createKeyedChanges, type KeyedChangeLedger } from './public-api/keyed-changes.ts';
 import type { ContentPathAdmission } from './server-content-policy.ts';
@@ -471,7 +469,6 @@ export interface BrainConnection {
 }
 
 export interface BrainRuntimeOptions {
-  readonly docExtensions: DocExtensions;
   readonly projectId?: string;
   readonly acceptLocalAlias?: boolean;
   readonly searchService?: SearchService;
@@ -500,7 +497,7 @@ export interface BrainRuntimeOptions {
   readonly collaborationTiming?: Pick<BrainCollaborationOptions, 'debounce' | 'maxDebounce'>;
   readonly maxResidentHeapBytes?: number;
   readonly localPageEditingLine?: boolean;
-  readonly renamedOnDiskTo?: (name: string) => string | undefined;
+  readonly renamedOnDiskTo?: (path: DocumentPath) => DocumentPath | undefined;
   readonly onResidentPressure?: (event: ResidentPressure) => void;
   readonly onLinkedLoadRefused?: () => void;
   readonly releasedDocumentGrace?: Pick<ReleasedDocumentGraceOptions, 'graceMs' | 'maxHeld'>;
@@ -557,10 +554,10 @@ export interface BrainRuntimeOptions {
   readonly folderSyncAssets?: FolderSyncAssetUploads;
   readonly folderSyncEnforcement?: FolderSyncEnforcement;
   readonly folderSyncClients?: ReadonlySet<string>;
-  readonly admitFromDisk?: (name: string) => Promise<void>;
+  readonly admitFromDisk?: (path: DocumentPath) => Promise<void>;
   readonly agentWriteDisk?: AgentWriteDisk;
   readonly firstEditPages?: {
-    readonly admits: (name: string) => boolean;
+    readonly admits: (path: DocumentPath) => boolean;
   };
   readonly notTextFiles?: {
     readonly holds: (name: string) => boolean;
@@ -572,7 +569,7 @@ export interface BrainRuntimeOptions {
   readonly localSkills?: LocalSkillHost;
   readonly skillProvenance?: StudioSkillProvenanceHost;
   readonly removedDocs?: RecentlyRemovedDocs | 'by-document-id';
-  readonly restoreDiskAck?: (documentName: string) => Promise<Uint8Array | undefined>;
+  readonly restoreDiskAck?: (path: DocumentPath) => Promise<Uint8Array | undefined>;
   readonly pageIdentityFallback?: DocumentItemReaderOptions['pageIdentityFallback'];
   readonly maintenanceAfter?: Promise<void>;
   readonly lossRing?: LossCaptureSink;
@@ -626,14 +623,6 @@ async function stopMaintenance(maintenance: Promise<void>, timeoutMs: number): P
   }
 }
 
-function markdownDocNames(
-  registry: Pick<StorageProviders['docRegistry'], 'catalogSnapshot' | 'list'>,
-): readonly string[] {
-  const catalog = registry.catalogSnapshot?.();
-  if (catalog === undefined) return registry.list();
-  return catalog.filter((entry) => entry.suffix !== '').map((entry) => entry.name);
-}
-
 function decoratedCatalogTrash(
   catalogTrash: CatalogTrash | undefined,
   localTrash: BrainLocalTrash | undefined,
@@ -645,7 +634,7 @@ function decoratedCatalogTrash(
 }
 
 export async function createBrainRuntime(options: BrainRuntimeOptions) {
-  const { docExtensions, storage, serverInstanceId } = options;
+  const { storage, serverInstanceId } = options;
   const fragmentFormat = options.fragmentFormat ?? FRAGMENT_FORMAT_VERSION;
   if (!Number.isSafeInteger(options.maxResidentDocuments) || options.maxResidentDocuments < 1)
     throw new Error('maxResidentDocuments must be a positive safe integer.');
@@ -661,12 +650,8 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
   const lease = await storage.lease.acquire();
   const startupCleanup: Array<() => unknown> = [];
   try {
-    for (const name of markdownDocNames(storage.docRegistry))
-      docExtensions.registerDocExtension(name, '.md');
-    const stopTrackingTextNames = docExtensions.trackCatalogTextDocumentNames(storage.docRegistry);
-    startupCleanup.push(stopTrackingTextNames);
-    const documentExists = (name: string): boolean =>
-      storage.docRegistry.idForName(name) !== undefined;
+    const documentExists = (name: DocumentPath): boolean =>
+      storage.docRegistry.idForPath(name) !== undefined;
     const hostDocuments = options.hostDocuments;
     const isHostOwned = (name: string) => ownedByHost(hostDocuments, name);
     const firstEditPages = options.firstEditPages;
@@ -677,12 +662,12 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         throw new Error('the project runtime has not started its exec queue');
       return runtimeExec();
     };
-    const admitsFirstEditPage = (name: string) =>
+    const admitsFirstEditPage = (name: DocumentPath) =>
       firstEditPages !== undefined &&
       createFirstEditPage !== undefined &&
       isAdmissibleDocumentName(name) &&
-      isPageDocumentName(docExtensions, name) &&
-      reservedPageNameRefusal(`${name}.md`, name) === undefined &&
+      isPageDocumentName(name) &&
+      reservedPageNameRefusal(name) === undefined &&
       !isHostOwned(name) &&
       storage.docRegistry.resolveDocSpelling?.(name) === undefined &&
       firstEditPages.admits(name);
@@ -744,7 +729,6 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
       admission,
       segmentRefusalCause: frameSegmentRefusalCause,
       persistence: routeHostOwnedDocuments(documentPersistence, hostDocuments),
-      canonicalizeName: docExtensions.canonicalDocName,
       quiet: true,
       ...options.collaborationTiming,
     });
@@ -784,7 +768,6 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         ? []
         : [
             createCollaborationSizeGuard(
-              docExtensions,
               () => residentSlots,
               admitDeferredFrameBeforeLocks(
                 hocuspocus,
@@ -798,10 +781,10 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
           ]),
       createDocLineageFrameGuard({
         lineageOf: (name) => {
-          const epoch = storage.docRegistry.currentEpochForName?.(name);
+          const epoch = storage.docRegistry.currentEpochForPath?.(name);
           return epoch === undefined
             ? undefined
-            : { epoch, docId: storage.docRegistry.idForName(name) };
+            : { epoch, docId: storage.docRegistry.idForPath(name) };
         },
       }),
     );
@@ -915,9 +898,9 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
       localPageEditingLine || options.maxResidentHeapBytes !== undefined
         ? DOCUMENT_OPEN_BYTE_LIMIT
         : null;
-    const assertStoredPageSize = async (name: string): Promise<void> => {
+    const assertStoredPageSize = async (name: DocumentPath): Promise<void> => {
       if (editorOpenByteLimit === null) return;
-      if (localPageEditingLine && !isPageDocumentName(docExtensions, name)) return;
+      if (localPageEditingLine && !isPageDocumentName(name)) return;
       const head = await storage.collaborationPersistence.readStoredHead(name);
       if (!head.ok) return;
       const size = documentSourceBytes(head.content);
@@ -960,8 +943,9 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         hocuspocus.loadingDocuments.has(name)
       )
         return createDocument(...args);
-      if (guardOpen === undefined) return attemptLoad(args, (body) => body());
-      const guarded = await guardOpen(name);
+      const path = documentPathOfRoom(name);
+      if (guardOpen === undefined || path === undefined) return attemptLoad(args, (body) => body());
+      const guarded = await guardOpen(path);
       if (guarded.kind === 'refused') throw openRefusal(name, guarded.reason);
       return attemptLoad(args, guarded.run);
     };
@@ -973,7 +957,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
       const [name] = args;
       let loading = false;
       const document = await admission
-        .run(admission.keysForName(name), 'load', () => {
+        .run(admission.keysForRoom(name), 'load', () => {
           loading = true;
           return loadDocument(...args);
         })
@@ -1011,9 +995,9 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         if (checkedLoads.get(name) === load) checkedLoads.delete(name);
       }
     };
-    const loadingCharge = async (name: string): Promise<number | undefined> => {
+    const loadingCharge = async (path: DocumentPath): Promise<number | undefined> => {
       if (options.maxResidentHeapBytes === undefined) return undefined;
-      const size = await storage.collaborationPersistence.readStoredStateSize?.(name);
+      const size = await storage.collaborationPersistence.readStoredStateSize?.(path);
       return size === undefined ? undefined : loadingHeapBytes(size.storedBytes);
     };
     const residentHeapOf = createResidentHeapMeter();
@@ -1212,7 +1196,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
     const embedRefresh =
       assetInventory &&
       onCatalogChange &&
-      createResidentEmbedRefresh(docExtensions, {
+      createResidentEmbedRefresh({
         onChange: onCatalogChange,
         assetPaths: assetInventory.fileTargets,
         residentDocuments: () => hocuspocus.documents,
@@ -1221,7 +1205,6 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
       });
     if (embedRefresh) startupCleanup.push(() => embedRefresh.close());
     const application = createBrainApplication({
-      docExtensions,
       readOnlySkillNames:
         options.localSkills === undefined
           ? HOSTED_READ_ONLY_SKILL_NAMES
@@ -1321,14 +1304,11 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         const frameOwner = connection === undefined ? undefined : admission.frameOwner(connection);
         if (
           frameOwner !== undefined &&
-          !documentNameKeys(docExtensions, admission, documentName).every((key) =>
-            frameOwner.covers(key),
-          )
+          !admission.keysForName(documentName).every((key) => frameOwner.covers(key))
         )
           return { ok: false, reason: 'unavailable' };
         const created = await createPage(
           documentName,
-          '.md',
           { ...writer, summary: undefined },
           authority,
           frameOwner,
@@ -1340,21 +1320,20 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
     hocuspocus.configuration.extensions.push(
       {
         async onCreateDocument({ documentName, context, socketId }) {
-          if (
-            documentName !== SYSTEM_DOC_NAME &&
-            (isReservedForUserTree(documentName) || isStoredFileSessionDoc(documentName)) &&
-            !isHostOwned(documentName)
-          )
+          const room = parseRoomName(documentName);
+          if (room.kind === 'system') return;
+          if (room.kind !== 'document' && !isHostOwned(documentName))
             throw new Error('Reserved document name.');
-          if (documentName === SYSTEM_DOC_NAME) return;
           const attempt = loadAttempts.get(documentName);
           if (attempt === undefined) throw new Error('Document load has no admission attempt.');
           if (residentSlots.isReserved(documentName)) {
             attempt.admitted = true;
             return;
           }
-          attempt.loadingBytes = await loadingCharge(documentName);
-          await assertStoredPageSize(documentName);
+          if (room.kind === 'document') {
+            attempt.loadingBytes = await loadingCharge(room.name);
+            await assertStoredPageSize(room.name);
+          }
           const admitted = (): boolean => {
             if (attempt.admitted) return true;
             if (residentSlots.loadWouldExceed(documentName)) return false;
@@ -1373,10 +1352,11 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
             throw new ResidentLimitError();
         },
         async afterLoadDocument({ documentName }) {
-          if (isSystemDoc(documentName) || options.restoreDiskAck === undefined) return;
+          const path = documentPathOfRoom(documentName);
+          if (path === undefined || options.restoreDiskAck === undefined) return;
           try {
-            const stateVector = await options.restoreDiskAck(documentName);
-            if (stateVector !== undefined) broadcaster.restoreDiskAck(documentName, stateVector);
+            const stateVector = await options.restoreDiskAck(path);
+            if (stateVector !== undefined) broadcaster.restoreDiskAck(path, stateVector);
           } catch (error) {
             getLogger('brain').warn(
               { err: error, documentName },
@@ -1524,19 +1504,23 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
               'The signed-in account does not match this editor.',
             );
           const name = payload.documentName;
+          const room = parseRoomName(name);
+          const path = room.kind === 'document' ? room.name : undefined;
           const fileConnection = boundConnection;
           if (fileConnection?.documentId === undefined) {
             runAppVersionFloorGuard(
-              name,
+              room,
               declaredCloudAppVersion((name) => headers[name]) ?? parsed?.clientRuntimeVersion,
               options.versionFloor,
             );
             if (recentlyRemovedDocs === undefined)
-              runDocumentIdClaimGuard(name, parsed?.expectedDocumentId, storage.docRegistry);
+              runDocumentIdClaimGuard(room, parsed?.expectedDocumentId, storage.docRegistry);
           } else {
-            if (isReservedForUserTree(name)) throw new Error('File access denied.');
-            if (storage.docRegistry.idForName(name) !== fileConnection.documentId) {
-              const target = storage.docRegistry.nameForId(parseDocId(fileConnection.documentId));
+            if (room.kind === 'system' || room.kind === 'managed-artifact')
+              throw new Error('File access denied.');
+            const heldId = path === undefined ? undefined : storage.docRegistry.idForPath(path);
+            if (heldId !== fileConnection.documentId) {
+              const target = storage.docRegistry.pathForId(parseDocId(fileConnection.documentId));
               if (target !== undefined) {
                 incrementAuthRenameRedirect();
                 setActiveSpanAttributes({ 'auth.reason': 'rename-redirect' });
@@ -1551,20 +1535,20 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
             payload.connectionConfig.readOnly = true;
           }
           if (
-            name !== SYSTEM_DOC_NAME &&
-            !documentExists(name) &&
-            linkedPath(storage.docRegistry, name) !== name
+            path !== undefined &&
+            !documentExists(path) &&
+            linkedPath(storage.docRegistry, path) !== path
           ) {
             incrementAuthLinkRedirect();
             setActiveSpanAttributes({ 'auth.reason': 'link-redirect' });
             throw new HocuspocusAuthRejection(
               'rename-redirect',
               'Opened through a link.',
-              storedDocName(storage.docRegistry, name),
+              storedPath(storage.docRegistry, path),
             );
           }
           const hostOwned = isHostOwned(name);
-          if (name !== SYSTEM_DOC_NAME && isReservedForUserTree(name) && !hostOwned)
+          if (room.kind === 'managed-artifact' && !hostOwned)
             throw new Error('Reserved document name.');
           const writer = resolveActor({
             principalId: resolution.principal.id,
@@ -1575,13 +1559,10 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
             setActiveSpanAttributes({ 'auth.reason': 'client-outdated' });
             throw new HocuspocusAuthRejection('client-outdated', writer.detail);
           }
-          if (
-            name !== SYSTEM_DOC_NAME &&
-            !hostOwned &&
-            options.admitFromDisk &&
-            !documentExists(name)
-          ) {
-            await options.admitFromDisk(name).catch((error: unknown) => {
+          const missing =
+            room.kind !== 'system' && !hostOwned && (path === undefined || !documentExists(path));
+          if (missing && path !== undefined && options.admitFromDisk) {
+            await options.admitFromDisk(path).catch((error: unknown) => {
               if (!(error instanceof BrainOpenRefusal)) throw error;
               const reason = error.opening
                 ? COLLABORATION_REJECTION.temporarilyUnavailable
@@ -1591,15 +1572,12 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
             });
             if (payload.connectionConfig.isCancelled?.()) throw new HocuspocusAuthCancellation();
           }
-          if (recentlyRemovedDocs !== undefined)
-            await runRemovalRedirectGuard(name, {
-              recentlyRemovedDocs,
-              resolveFilePath: (name) => name,
-              fileExists: documentExists,
-            });
+          if (recentlyRemovedDocs !== undefined && path !== undefined)
+            await runRemovalRedirectGuard(path, { recentlyRemovedDocs, documentExists });
           if (payload.connectionConfig.isCancelled?.()) throw new HocuspocusAuthCancellation();
-          const firstEditView = name !== SYSTEM_DOC_NAME && !hostOwned && !documentExists(name);
-          if (firstEditView && !admitsFirstEditPage(name)) {
+          const firstEditView =
+            room.kind !== 'system' && !hostOwned && (path === undefined || !documentExists(path));
+          if (firstEditView && (path === undefined || !admitsFirstEditPage(path))) {
             if (options.notTextFiles?.holds(name) === true) {
               setActiveSpanAttributes({ 'auth.reason': COLLABORATION_REJECTION.documentNotText });
               throw new HocuspocusAuthRejection(
@@ -1611,10 +1589,10 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
             setActiveSpanAttributes({ 'auth.reason': 'doc-deleted' });
             throw new HocuspocusAuthRejection('doc-deleted', 'Document not found.');
           }
-          runClientFormatGuard(name, parsed, fragmentFormat);
-          runDocLineageGuard(name, parsed?.expectedDocLineageEpoch, {
+          runClientFormatGuard(room, parsed, fragmentFormat);
+          runDocLineageGuard(room, parsed?.expectedDocLineageEpoch, {
             getLoadedDoc: (name) => hocuspocus.documents.get(name),
-            getDurableEpoch: (name) => storage.docRegistry.currentEpochForName?.(name),
+            getDurableEpoch: (path) => storage.docRegistry.currentEpochForPath?.(path),
           });
           const tabSessionId = parsed?.tabSessionId;
           const runId = resolution.principal.sessionId
@@ -1666,7 +1644,6 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         },
       },
       createServerObserverExtension({
-        docExtensions,
         mdManager,
         schema,
         ...embeds,
@@ -1695,7 +1672,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         ? undefined
         : brainResidentUnload(hocuspocus, sessionManager, residentClosing);
     const unloadResident = async (
-      name: string,
+      name: DocumentPath,
       removal?: ResidentRemoval,
       removed?: DocLifetime,
     ): Promise<void> => {
@@ -1710,7 +1687,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         await closeBrainDocuments(hocuspocus, sessionManager, [name]);
       });
     };
-    const unloadUnboundResident = async (name: string): Promise<void> => {
+    const unloadUnboundResident = async (name: DocumentPath): Promise<void> => {
       const document = hocuspocus.documents.get(name);
       if (document === undefined) return;
       await admission.run(admission.keysForResident(document, name), 'unload', async () => {
@@ -1720,7 +1697,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
     const stopPageLineCrossings = localPageEditingLine
       ? storage.changeSignal.subscribeMarkdownBytes?.(
           (name, bytes, previousBytes, replacedOversizedListing) => {
-            if (isReservedForUserTree(name) || !isPageDocumentName(docExtensions, name)) return;
+            if (!isPageDocumentName(name)) return;
             const over = isDocumentOverOpenByteLimit(bytes);
             if (
               over !== isDocumentOverOpenByteLimit(previousBytes) ||
@@ -1768,7 +1745,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
     runtimeExec = execDeps;
     const runSkillCommand = (request: ExecCallRequest) => runExecCall(execDeps(), request);
     const stopContentSignal = onAppended?.((docId) => {
-      const name = registry.nameForId(docId);
+      const name = registry.pathForId(docId);
       if (name !== undefined) broadcaster.noteContentChanged(name);
     });
     if (stopContentSignal) startupCleanup.push(stopContentSignal);
@@ -1794,7 +1771,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
       storage.skillCopyPlacements
         ? createSkillCopySync({
             ...skillCopyConversion,
-            nameForId: (id) => registry.nameForId(id),
+            pathForId: (id) => registry.pathForId(id),
             onAppended,
             onCatalogChange,
             placements: storage.skillCopyPlacements,
@@ -1854,14 +1831,10 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
       pageExists: pageExistsIn(application.docRegistry),
       ...(localPageEditingLine && {
         resolveLaggingPageIdentity: (facts, version, identity) => {
+          if (!isPageDocumentName(facts.path)) return identity;
+          const epoch = application.docRegistry.currentEpochForPath?.(facts.path);
           if (
-            isReservedForUserTree(facts.docName) ||
-            !isPageDocumentName(docExtensions, facts.docName)
-          )
-            return identity;
-          const epoch = application.docRegistry.currentEpochForName?.(facts.docName);
-          if (
-            application.docRegistry.idForName(facts.docName) !== facts.id ||
+            application.docRegistry.idForPath(facts.path) !== facts.id ||
             (epoch !== undefined && epoch !== version.epoch)
           )
             return undefined;
@@ -2033,7 +2006,6 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
               store: observeFolderSyncRevocations(storage.folderSync, folderSyncAdmission),
               execution: options.folderSyncExecution ?? NO_FOLDER_SYNC_EXECUTION,
               service: createRuntimeFolderSyncService({
-                docExtensions,
                 projectId: options.projectId ?? LOCAL_BRAIN_ALIAS,
                 store: storage.folderSync,
                 execution: options.folderSyncExecution ?? NO_FOLDER_SYNC_EXECUTION,
@@ -2182,7 +2154,6 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
             () => awarenessUpkeep?.destroy(),
             () => detachSettlement?.(),
             () => admission.destroy(),
-            () => stopTrackingTextNames(),
             () => lease.release(),
           ];
           for (const step of steps) {

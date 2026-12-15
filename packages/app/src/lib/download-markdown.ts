@@ -1,4 +1,5 @@
 import { stripNameForDownload } from '@inkeep/openknowledge-core/unsafe-name-characters';
+import { pageExtensionOf } from './listed-entry';
 
 const NAMELESS_DOWNLOAD = 'recovered';
 
@@ -13,15 +14,22 @@ function saveBlob(blob: Blob, fileName: string): void {
   URL.revokeObjectURL(url);
 }
 
-export function downloadMarkdown(docName: string, markdown: string, suffix = 'unsaved'): void {
+function leafOf(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+export function downloadMarkdown(path: string, markdown: string, suffix = 'unsaved'): void {
+  const leaf = leafOf(path);
+  const extension = pageExtensionOf(leaf);
   saveBlob(
     new Blob([markdown], { type: 'text/markdown;charset=utf-8' }),
-    `${docName.split('/').at(-1) ?? 'page'}-${suffix}.md`,
+    // oxlint-disable-next-line ok/no-document-name-guess -- names a downloaded Markdown copy on the person's disk, not a document
+    `${leaf.slice(0, leaf.length - extension.length)}-${suffix}${extension || '.md'}`,
   );
 }
 
 export function downloadRecoveredFile(filePath: string, text: string, suffix: string): void {
-  const leaf = filePath.split('/').at(-1) ?? 'file';
+  const leaf = leafOf(filePath);
   const dot = leaf.lastIndexOf('.');
   saveBlob(
     new Blob([text], { type: 'text/plain;charset=utf-8' }),

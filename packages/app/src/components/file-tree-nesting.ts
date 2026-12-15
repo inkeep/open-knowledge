@@ -1,4 +1,4 @@
-import { markdownTreeExtension } from './file-tree-path-helpers';
+import { isPagePath, pageExtensionOf } from '@/lib/listed-entry';
 
 export type NestedFileParents = ReadonlyMap<string, string>;
 
@@ -26,8 +26,8 @@ export function nestedFileParents(treePaths: readonly string[]): NestedFileParen
   const pagesByName = new Map<string, string[]>();
   for (const path of files) {
     const { folder, leaf } = splitTreePath(path);
-    const extension = markdownTreeExtension(leaf);
-    if (extension === null) continue;
+    const extension = pageExtensionOf(leaf);
+    if (extension === '') continue;
     const key = `${folder}${leaf.slice(0, -extension.length)}`;
     const pages = pagesByName.get(key);
     if (pages === undefined) pagesByName.set(key, [path]);
@@ -36,7 +36,7 @@ export function nestedFileParents(treePaths: readonly string[]): NestedFileParen
   const parents = new Map<string, string>();
   for (const path of files) {
     const { folder, leaf } = splitTreePath(path);
-    if (markdownTreeExtension(leaf) !== null) continue;
+    if (isPagePath(leaf)) continue;
     const pages = pagesByName.get(`${folder}${nameWithoutFinalExtension(leaf)}`);
     if (pages?.length === 1 && pages[0] !== undefined) parents.set(path, pages[0]);
   }

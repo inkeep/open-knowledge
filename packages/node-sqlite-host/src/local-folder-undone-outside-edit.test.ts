@@ -41,7 +41,7 @@ function editInApp(host: LocalFolderHost, addition: string): Promise<void> {
     const provider = new HocuspocusProvider({
       token: JSON.stringify({ clientConnectionType: 'browser' }),
       url: `${host.url.replace('http:', 'ws:')}/collab`,
-      name: 'doc',
+      name: 'doc.md',
       document,
       onSynced: () => {
         clearTimeout(timer);
@@ -110,7 +110,7 @@ test('a page deleted in the app while an outside edit holds it settles the delet
     conflicts: await openConflicts(host),
     unsettled: await unsettledObligations(host),
     file: await readFile(file, 'utf8'),
-    page: await documentText(host, 'doc'),
+    page: await documentText(host, 'doc.md'),
   }).toEqual({ conflicts: [], unsettled: [], file: EDITED_OUTSIDE, page: EDITED_OUTSIDE });
 });
 
@@ -146,9 +146,9 @@ function onDisk(path: string): Promise<string | null> {
   });
 }
 
-async function documentText(host: LocalFolderHost, docName: string): Promise<string> {
+async function documentText(host: LocalFolderHost, path: string): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status).toBe(200);
@@ -178,7 +178,7 @@ test('a page renamed while its file has an outside edit reaches its new name onc
     conflicts: await openConflicts(host),
     old: await onDisk(oldFile),
     renamed: await onDisk(newFile),
-    page: await documentText(host, 'renamed'),
+    page: await documentText(host, 'renamed.md'),
   }).toEqual({ conflicts: [], old: null, renamed: SAVED, page: SAVED });
 });
 
@@ -192,6 +192,6 @@ test('a page renamed while its file has an outside edit takes the edit in at its
     conflicts: await openConflicts(host),
     old: await onDisk(oldFile),
     renamed: await onDisk(newFile),
-    page: await documentText(host, 'renamed'),
+    page: await documentText(host, 'renamed.md'),
   }).toEqual({ conflicts: [], old: null, renamed: EDITED_OUTSIDE, page: EDITED_OUTSIDE });
 });

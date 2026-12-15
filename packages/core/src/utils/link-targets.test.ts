@@ -9,7 +9,7 @@ import {
   htmlAttributeUrl,
   resolveAssetBrainPath,
 } from './link-targets.ts';
-import { resolveInternalHref } from './resolve-internal-href.ts';
+import { resolveInternalHrefPath } from './resolve-internal-href.ts';
 
 describe('classifyMarkdownHref', () => {
   test('returns null for empty hrefs', () => {
@@ -17,9 +17,9 @@ describe('classifyMarkdownHref', () => {
   });
 
   test('classifies internal document hrefs', () => {
-    expect(classifyMarkdownHref('./guide.md#install', 'docs/index')).toEqual({
+    expect(classifyMarkdownHref('./guide.md#install', 'docs/index.md')).toEqual({
       kind: 'doc',
-      docName: 'docs/guide',
+      docName: 'docs/guide.md',
       anchor: 'install',
     });
   });
@@ -50,9 +50,9 @@ describe('classifyMarkdownHref', () => {
   });
 
   test('classifies root-absolute document hrefs as internal docs', () => {
-    expect(classifyMarkdownHref('/docs/guide.md#install', 'notes/readme')).toEqual({
+    expect(classifyMarkdownHref('/docs/guide.md#install', 'notes/readme.md')).toEqual({
       kind: 'doc',
-      docName: 'docs/guide',
+      docName: 'docs/guide.md',
       anchor: 'install',
     });
   });
@@ -103,8 +103,16 @@ describe('classifyMarkdownHref', () => {
     expect(resolveAssetBrainPath(href, 'notes/index', { literal: false })).toBe('notes/snippet.py');
   });
 
-  test('strips .mdx extension when resolving doc-link', () => {
-    expect(classifyMarkdownHref('./guide.mdx', 'docs/index')).toEqual({
+  test('a doc link names the file with the extension the link wrote', () => {
+    expect(classifyMarkdownHref('./guide.mdx', 'docs/index.md')).toEqual({
+      kind: 'doc',
+      docName: 'docs/guide.mdx',
+      anchor: null,
+    });
+  });
+
+  test('a doc link that writes no extension names the path as written', () => {
+    expect(classifyMarkdownHref('./guide', 'docs/index.md')).toEqual({
       kind: 'doc',
       docName: 'docs/guide',
       anchor: null,
@@ -128,39 +136,54 @@ describe('classifyMarkdownHref', () => {
   });
 
   test('skill bundle ref from a SKILL doc resolves into the skill dir (§8.2)', () => {
-    expect(classifyMarkdownHref('references/setup.md', '.openknowledge/skills/demo/SKILL')).toEqual(
-      {
-        kind: 'doc',
-        docName: '.openknowledge/skills/demo/references/setup',
-        anchor: null,
-      },
-    );
     expect(
-      classifyMarkdownHref('references/setup#usage', '.openknowledge/skills/demo/SKILL'),
+      classifyMarkdownHref('references/setup.md', '.openknowledge/skills/demo/SKILL.md'),
+    ).toEqual({
+      kind: 'doc',
+      docName: '.openknowledge/skills/demo/references/setup.md',
+      anchor: null,
+    });
+    expect(
+      classifyMarkdownHref('references/setup#usage', '.openknowledge/skills/demo/SKILL.md'),
     ).toEqual({
       kind: 'doc',
       docName: '.openknowledge/skills/demo/references/setup',
       anchor: 'usage',
     });
-    expect(classifyMarkdownHref('scripts/run', '.openknowledge/skills/demo/SKILL')).toEqual({
+    expect(classifyMarkdownHref('scripts/run', '.openknowledge/skills/demo/SKILL.md')).toEqual({
       kind: 'doc',
       docName: '.openknowledge/skills/demo/scripts/run',
       anchor: null,
     });
   });
 
-  test('decodes percent-escapes in doc hrefs', () => {
-    expect(classifyMarkdownHref('./Agent%20Memory.md', 'blogs/drafts/index')).toEqual({
+  test('a link from a global skill file names the linked file with its extension', () => {
+    expect(
+      classifyMarkdownHref('./deck.mdx#intro', '__skill__/global/demo/references/notes.md'),
+    ).toEqual({
       kind: 'doc',
-      docName: 'blogs/drafts/Agent Memory',
+      docName: '__skill__/global/demo/references/deck.mdx',
+      anchor: 'intro',
+    });
+    expect(classifyMarkdownHref('references/deck.mdx', '__skill__/global/demo')).toEqual({
+      kind: 'doc',
+      docName: '__skill__/global/demo/references/deck.mdx',
+      anchor: null,
+    });
+  });
+
+  test('decodes percent-escapes in doc hrefs', () => {
+    expect(classifyMarkdownHref('./Agent%20Memory.md', 'blogs/drafts/index.md')).toEqual({
+      kind: 'doc',
+      docName: 'blogs/drafts/Agent Memory.md',
       anchor: null,
     });
   });
 
   test('malformed escapes classify as a doc with the raw bytes, without throwing', () => {
-    expect(classifyMarkdownHref('./100%ZZ.md', 'docs/index')).toEqual({
+    expect(classifyMarkdownHref('./100%ZZ.md', 'docs/index.md')).toEqual({
       kind: 'doc',
-      docName: 'docs/100%ZZ',
+      docName: 'docs/100%ZZ.md',
       anchor: null,
     });
   });
@@ -335,35 +358,36 @@ describe('resolveAssetBrainPath', () => {
 
 describe('buildRelativeMarkdownHref', () => {
   test('builds same-directory hrefs with dot prefix', () => {
-    expect(buildRelativeMarkdownHref('notes/index', 'notes/guide', 'intro')).toBe(
+    expect(buildRelativeMarkdownHref('notes/index.md', 'notes/guide.md', 'intro')).toBe(
       './guide.md#intro',
     );
   });
 
   test('builds parent-relative hrefs across directories', () => {
-    expect(buildRelativeMarkdownHref('guides/nested/page', 'guides/install', null)).toBe(
+    expect(buildRelativeMarkdownHref('guides/nested/page.md', 'guides/install.md', null)).toBe(
       '../install.md',
     );
   });
 
-  test('honors a non-default extension for the target', () => {
-    expect(buildRelativeMarkdownHref('docs/index', 'docs/guide', null, '.mdx')).toBe('./guide.mdx');
+  test('writes the target path as given, whatever its extension', () => {
+    expect(buildRelativeMarkdownHref('docs/index.md', 'docs/guide.mdx')).toBe('./guide.mdx');
+    expect(buildRelativeMarkdownHref('docs/index.md', 'docs/README')).toBe('./README');
   });
 
   test('encodes a target name that cannot appear literally in a destination', () => {
-    expect(buildRelativeMarkdownHref('blogs/drafts/index', 'blogs/drafts/Agent Memory')).toBe(
+    expect(buildRelativeMarkdownHref('blogs/drafts/index.md', 'blogs/drafts/Agent Memory.md')).toBe(
       './Agent%20Memory.md',
     );
   });
 
   test('keeps traversal markers structural while encoding the name', () => {
-    expect(buildRelativeMarkdownHref('guides/nested/page', 'guides/Install Guide')).toBe(
+    expect(buildRelativeMarkdownHref('guides/nested/page.md', 'guides/Install Guide.md')).toBe(
       '../Install%20Guide.md',
     );
   });
 
   test('leaves the anchor byte-for-byte, matching the resolver', () => {
-    expect(buildRelativeMarkdownHref('notes/index', 'notes/My Doc', 'a b')).toBe(
+    expect(buildRelativeMarkdownHref('notes/index.md', 'notes/My Doc.md', 'a b')).toBe(
       './My%20Doc.md#a b',
     );
   });
@@ -371,9 +395,9 @@ describe('buildRelativeMarkdownHref', () => {
   test.each(['Agent Memory', 'team plan (draft) #1', 'Q&A', 'café', "it's here", '100% done'])(
     'round-trips %j back through the resolver',
     (name) => {
-      const href = buildRelativeMarkdownHref('blogs/drafts/index', `blogs/drafts/${name}`);
-      expect(resolveInternalHref(href, 'blogs/drafts/index')).toEqual({
-        docName: `blogs/drafts/${name}`,
+      const href = buildRelativeMarkdownHref('blogs/drafts/index.md', `blogs/drafts/${name}.md`);
+      expect(resolveInternalHrefPath(href, 'blogs/drafts/index.md')).toEqual({
+        docName: `blogs/drafts/${name}.md`,
         anchor: null,
       });
     },
@@ -381,30 +405,26 @@ describe('buildRelativeMarkdownHref', () => {
 });
 
 describe('buildAbsoluteMarkdownHref', () => {
-  test('builds a root-absolute href from an extension-less docName', () => {
-    expect(buildAbsoluteMarkdownHref('wiki/modules/tasks')).toBe('/wiki/modules/tasks.md');
+  test('builds a root-absolute href from a full path, adding no extension', () => {
+    expect(buildAbsoluteMarkdownHref('wiki/modules/tasks.md')).toBe('/wiki/modules/tasks.md');
+    expect(buildAbsoluteMarkdownHref('guides/widget.mdx')).toBe('/guides/widget.mdx');
+    expect(buildAbsoluteMarkdownHref('raw/LICENSE')).toBe('/raw/LICENSE');
   });
 
   test('appends an anchor when given', () => {
-    expect(buildAbsoluteMarkdownHref('docs/guide', '.md', 'install')).toBe(
-      '/docs/guide.md#install',
-    );
-  });
-
-  test('honors a non-default extension', () => {
-    expect(buildAbsoluteMarkdownHref('guides/widget', '.mdx')).toBe('/guides/widget.mdx');
+    expect(buildAbsoluteMarkdownHref('docs/guide.md', 'install')).toBe('/docs/guide.md#install');
   });
 
   test('encodes each segment while keeping `/` as hierarchy', () => {
-    expect(buildAbsoluteMarkdownHref('blogs/my drafts/Agent Memory')).toBe(
+    expect(buildAbsoluteMarkdownHref('blogs/my drafts/Agent Memory.md')).toBe(
       '/blogs/my%20drafts/Agent%20Memory.md',
     );
   });
 
-  test('round-trips a space-bearing name back through the resolver', () => {
-    const href = buildAbsoluteMarkdownHref('blogs/drafts/Agent Memory');
-    expect(resolveInternalHref(href, 'anywhere/else')).toEqual({
-      docName: 'blogs/drafts/Agent Memory',
+  test('round-trips a space-bearing path back through the resolver', () => {
+    const href = buildAbsoluteMarkdownHref('blogs/drafts/Agent Memory.md');
+    expect(resolveInternalHrefPath(href, 'anywhere/else.md')).toEqual({
+      docName: 'blogs/drafts/Agent Memory.md',
       anchor: null,
     });
   });
@@ -412,30 +432,30 @@ describe('buildAbsoluteMarkdownHref', () => {
 
 describe('/<skill-name> targets', () => {
   test('resolves to a sibling skill from a project skill body', () => {
-    expect(classifyMarkdownHref('/graphics', '.agents/skills/brand/SKILL')).toEqual({
+    expect(classifyMarkdownHref('/graphics', '.agents/skills/brand/SKILL.md')).toEqual({
       kind: 'doc',
-      docName: '.agents/skills/graphics/SKILL',
+      docName: '.agents/skills/graphics/SKILL.md',
       anchor: null,
     });
   });
 
   test('resolves from a bundle reference too, against the skill root', () => {
-    expect(classifyMarkdownHref('/gslides', '.claude/skills/brand/references/tone')).toEqual({
+    expect(classifyMarkdownHref('/gslides', '.claude/skills/brand/references/tone.md')).toEqual({
       kind: 'doc',
-      docName: '.claude/skills/gslides/SKILL',
+      docName: '.claude/skills/gslides/SKILL.md',
       anchor: null,
     });
   });
 
   test('a nested path is a path, not a skill name', () => {
-    const target = classifyMarkdownHref('/a/b', '.agents/skills/brand/SKILL');
-    expect(target?.kind === 'doc' ? target.docName : null).not.toBe('.agents/skills/a/SKILL');
+    const target = classifyMarkdownHref('/a/b', '.agents/skills/brand/SKILL.md');
+    expect(target?.kind === 'doc' ? target.docName : null).not.toBe('.agents/skills/a/SKILL.md');
   });
 
   test('a percent-encoded skill name still names the sibling skill', () => {
-    expect(classifyMarkdownHref('/my%20skill', '.agents/skills/brand/SKILL')).toEqual({
+    expect(classifyMarkdownHref('/my%20skill', '.agents/skills/brand/SKILL.md')).toEqual({
       kind: 'doc',
-      docName: '.agents/skills/my skill/SKILL',
+      docName: '.agents/skills/my skill/SKILL.md',
       anchor: null,
     });
   });
@@ -443,7 +463,7 @@ describe('/<skill-name> targets', () => {
   test('outside a skill it stays an ordinary path', () => {
     const target = classifyMarkdownHref('/graphics', 'notes/index');
     expect(target?.kind === 'doc' ? target.docName : null).not.toBe(
-      '.agents/skills/graphics/SKILL',
+      '.agents/skills/graphics/SKILL.md',
     );
   });
 });
@@ -451,19 +471,19 @@ describe('/<skill-name> targets', () => {
 describe('percent-encoded hrefs decode on every classify branch', () => {
   for (const scope of ['global', 'project'] as const) {
     test(`an encoded skill-bundle ref from a ${scope} SKILL.md decodes`, () => {
-      const base = skillFileLiveDocName(scope, 'demo', 'SKILL');
+      const base = skillFileLiveDocName(scope, 'demo', 'SKILL.md');
       expect(classifyMarkdownHref('references/my%20ref.md', base)).toEqual({
         kind: 'doc',
-        docName: skillFileLiveDocName(scope, 'demo', 'references/my ref'),
+        docName: skillFileLiveDocName(scope, 'demo', 'references/my ref.md'),
         anchor: null,
       });
     });
   }
 
   test('the anchor is returned verbatim, not decoded', () => {
-    expect(classifyMarkdownHref('./Agent%20Memory.md#section%20two', 'blogs/drafts/index')).toEqual(
-      { kind: 'doc', docName: 'blogs/drafts/Agent Memory', anchor: 'section%20two' },
-    );
+    expect(
+      classifyMarkdownHref('./Agent%20Memory.md#section%20two', 'blogs/drafts/index.md'),
+    ).toEqual({ kind: 'doc', docName: 'blogs/drafts/Agent Memory.md', anchor: 'section%20two' });
   });
 });
 

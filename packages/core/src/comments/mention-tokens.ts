@@ -2,11 +2,11 @@ import { toString as mdastText } from 'mdast-util-to-string';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
-import { stripMdExt } from '../constants/cc1.ts';
+import { fileNameTitle } from '../constants/doc-extensions.ts';
 import { isUserMentionId } from '../markdown/user-mention-id.ts';
 import { remarkWikiLink } from '../markdown/wiki-link-micromark.ts';
 import { buildAbsoluteMarkdownHref } from '../utils/link-targets.ts';
-import { resolveInternalHref } from '../utils/resolve-internal-href.ts';
+import { resolveInternalHrefPath } from '../utils/resolve-internal-href.ts';
 import { isAgentMentionId } from './agent-mention-id.ts';
 
 interface PersonTokenMention {
@@ -28,20 +28,21 @@ export type CommentTokenMention =
       readonly target: string;
       readonly alias?: string | null;
       readonly anchor?: string | null;
-      readonly extension?: '.md' | '.mdx';
       readonly start: number;
       readonly end: number;
     };
+
+export type CommentFileFormat = 'wiki' | 'markdown';
 
 export type CommentTokenPart =
   | { readonly kind: 'text'; readonly text: string }
   | {
       readonly kind: 'file';
       readonly text: string;
+      readonly format: CommentFileFormat;
       readonly target: string;
       readonly alias: string | null;
       readonly anchor: string | null;
-      readonly extension: '.md' | '.mdx';
     }
   | { readonly kind: 'mention'; readonly text: string; readonly userId: string }
   | { readonly kind: 'agent'; readonly text: string; readonly agentId: string };
@@ -95,10 +96,10 @@ export function parseCommentTokens(
       parts.push({
         kind: 'file',
         text: body.slice(file.start, file.end),
+        format: file.format,
         target: file.target,
         alias: file.alias,
         anchor: file.anchor,
-        extension: file.extension,
       });
       plain = '';
       cursor = file.end;
@@ -253,7 +254,6 @@ export function serializeCommentDraft(
               mention.target,
               body.slice(mention.start, mention.end),
               mention.anchor,
-              mention.extension,
             );
     cursor = mention.end;
   }
@@ -307,8 +307,7 @@ function commentMarkup(body: string) {
     target: string;
     alias: string | null;
     anchor: string | null;
-    extension: '.md' | '.mdx';
-    format: 'wiki' | 'markdown';
+    format: CommentFileFormat;
     destination?: { start: number; end: number };
   }[] = [];
   const tree = fileProcessor.parse(body);
@@ -330,14 +329,13 @@ function commentMarkup(body: string) {
         target: node.data.target,
         alias: node.data.alias,
         anchor: node.data.anchor,
-        extension: node.data.target.endsWith('.mdx') ? '.mdx' : '.md',
         format: 'wiki',
       });
   });
   visit(tree, 'link', (node) => {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
-    const resolved = resolveInternalHref(node.url, '');
+    const resolved = resolveInternalHrefPath(node.url, '');
     if (start === undefined || end === undefined || !resolved) return;
     const destination = markdownDestinationRange(
       body,
@@ -345,7 +343,6 @@ function commentMarkup(body: string) {
       node.children.at(-1)?.position?.end.offset ?? start + 1,
     );
     if (!destination) return;
-    const extension = /\.mdx(?:#|$)/i.test(node.url) ? '.mdx' : '.md';
     files.push({
       sourceTarget: node.url,
       start,
@@ -353,7 +350,6 @@ function commentMarkup(body: string) {
       target: resolved.docName,
       alias: mdastText(node),
       anchor: decodeCommentAnchor(resolved.anchor),
-      extension,
       format: 'markdown',
       destination,
     });
@@ -362,23 +358,25 @@ function commentMarkup(body: string) {
   return { files, codeRanges };
 }
 
+export function isCommentFileTarget(target: string): boolean {
+  return resolveInternalHrefPath(buildAbsoluteMarkdownHref(target), '')?.docName === target;
+}
+
 export function commentFileToken(
   target: string,
   alias?: string | null,
   anchor?: string | null,
-  extension: '.md' | '.mdx' = '.md',
 ): string {
-  const docName = stripMdExt(target);
-  const suffix = target.endsWith('.mdx') ? '.mdx' : extension;
   const normalizedAnchor = anchor ? normalizeCommentAnchor(anchor) : null;
-  const label = (alias || docName.split('/').at(-1) || docName).replace(/([\\[\]*_&<>`])/g, '\\$1');
-  const href = `${buildAbsoluteMarkdownHref(docName, suffix)}${normalizedAnchor ? `#${encodeCommentAnchor(normalizedAnchor)}` : ''}`;
+  const shown = alias || fileNameTitle(target.split('/').at(-1) ?? target) || target;
+  const label = shown.replace(/([\\[\]*_&<>`])/g, '\\$1');
+  const href = `${buildAbsoluteMarkdownHref(target)}${normalizedAnchor ? `#${encodeCommentAnchor(normalizedAnchor)}` : ''}`;
   const token = `[${label}](${href})`;
   const { files } = commentMarkup(token);
   if (
     files.length !== 1 ||
-    files[0]?.target !== docName ||
-    files[0]?.alias !== (alias || docName.split('/').at(-1) || docName) ||
+    files[0]?.target !== target ||
+    files[0]?.alias !== shown ||
     files[0]?.anchor !== normalizedAnchor
   )
     throw new Error('Invalid comment file target');
@@ -399,7 +397,7 @@ export function rewriteCommentFileLinks(
       const original = body.slice(destination.start, destination.end);
       const fragmentAt = original.indexOf('#');
       const fragment = fragmentAt < 0 ? '' : original.slice(fragmentAt);
-      const href = `${buildAbsoluteMarkdownHref(stripMdExt(target), file.extension)}${fragment}`;
+      const href = `${buildAbsoluteMarkdownHref(target)}${fragment}`;
       result = `${result.slice(0, destination.start)}${href}${result.slice(destination.end)}`;
       continue;
     }

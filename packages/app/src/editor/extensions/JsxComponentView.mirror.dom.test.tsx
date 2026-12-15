@@ -1,3 +1,4 @@
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { NodeViewProps } from '@tiptap/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -9,7 +10,9 @@ vi.doMock('@/lib/collaboration-session-context', () => ({
 
 vi.doMock('@/components/PageListContext', async (importOriginal) => {
   const { pageListDouble } = await import('@/components/page-list-double.test-helper');
-  const listed = pageListDouble({ pages: new Set(['pricing', '42']) });
+  const listed = pageListDouble({
+    pages: createTargetNamespace('document', ['pricing.md', '42.md']),
+  });
   return {
     ...(await importOriginal<typeof import('@/components/PageListContext')>()),
     useOptionalPageList: () => listed,

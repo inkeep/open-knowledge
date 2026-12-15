@@ -1,4 +1,4 @@
-import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { documentNotFoundError, publicApiCallNotSent } from '@inkeep/openknowledge-core/public-api';
 import type { DocumentIndex } from '@/editor/document-index';
 import {
@@ -11,12 +11,7 @@ import {
   subscribeDocumentIndex,
 } from '@/editor/page-list-cache';
 import { getBrainScopeSignal } from '@/lib/brain-scope';
-import { filePathToDocName } from '@/lib/doc-hash';
 import { endedScopeRefusal } from '@/lib/public-api-client';
-
-export function isPagePath(path: string): boolean {
-  return filePathToDocName(path) !== path;
-}
 
 type ListedLookup<T> =
   | { readonly kind: 'listed'; readonly value: T }
@@ -63,24 +58,6 @@ export function documentPathOf(
 ): Promise<DocumentPath> {
   return awaitListed(
     { find: (index) => index.pathOf(docName), pendingDocNames: [docName] },
-    options,
-  );
-}
-
-export function wikiLinkTargetPath(
-  target: string,
-  options: { readonly signal?: AbortSignal } = {},
-): Promise<DocumentPath> {
-  const exactPath = isPagePath(target) ? storedDocumentPath(target) : undefined;
-  return awaitListed(
-    {
-      find: (index) =>
-        index.pathOf(target) ??
-        (exactPath !== undefined && index.docNameAt(exactPath) !== undefined
-          ? exactPath
-          : undefined),
-      pendingDocNames: exactPath === undefined ? [target] : [target, filePathToDocName(target)],
-    },
     options,
   );
 }

@@ -1,3 +1,4 @@
+import { fnv1aDigest } from '@inkeep/openknowledge-core/bridge';
 import {
   CommentMentionSchema,
   CommentMessageInputSchema,
@@ -11,6 +12,7 @@ import {
 import { type CloudAccountRef, parseCloudServer } from '@inkeep/openknowledge-core/names';
 import { CommentOperationIdSchema } from '@inkeep/openknowledge-core/resource-ids';
 import { z } from 'zod';
+import { registerBrainScopeReset } from '@/lib/brain-scope';
 import {
   appDatabaseName,
   indexedDbAvailable,
@@ -49,6 +51,20 @@ const valueSchema = z.object({
   mentions: z.array(CommentMentionSchema).readonly(),
   visibility: CommentVisibilitySchema.optional(),
 });
+const legacyFileMentionSchema = z.looseObject({
+  kind: z.literal('file'),
+  target: z.string().min(1),
+  extension: z.enum(['.md', '.mdx']),
+});
+const storedMentionSchema = z.preprocess((value) => {
+  const legacy = legacyFileMentionSchema.safeParse(value);
+  if (!legacy.success) return value;
+  const { target, extension, ...mention } = legacy.data;
+  return { ...mention, target: target + extension };
+}, CommentMentionSchema);
+const storedValueSchema = valueSchema.extend({
+  mentions: z.array(storedMentionSchema).readonly(),
+});
 const inputSchema = z.object({
   id: z.string().min(1),
   kind: z.enum(['text', 'property', 'reply', 'edit']),
@@ -60,6 +76,8 @@ const inputSchema = z.object({
   originalMessage: valueSchema.optional(),
 });
 const recordSchema = inputSchema.extend({
+  value: storedValueSchema,
+  originalMessage: storedValueSchema.optional(),
   schemaVersion: z.literal(1),
   scope: scopeSchema,
   revision: z.number().int().positive(),
@@ -84,7 +102,7 @@ const outboxSchema = z.object({
   account: z.string(),
   scope: z.string(),
   operation: CommentOperationSchema,
-  displayDraft: valueSchema.optional(),
+  displayDraft: storedValueSchema.optional(),
   draftId: z.string(),
   docId: z.string(),
   anchor: anchorSchema.optional(),
@@ -114,7 +132,7 @@ const awaitingDocumentSchema = z.object({
   draftId: z.string().min(1),
   operationId: CommentOperationIdSchema,
   clientCreatedAt: z.number().int().nonnegative(),
-  displayDraft: valueSchema,
+  displayDraft: storedValueSchema,
   anchor: anchorSchema
     .extend({ prefix: z.string().optional(), suffix: z.string().optional() })
     .optional(),
@@ -129,7 +147,7 @@ export type CommentAwaitingDocumentBinding =
   | { readonly kind: 'not-waiting' };
 const legacyOutboxSchema = z.looseObject({
   operation: z.looseObject({
-    payload: z.looseObject({ body: z.string(), mentions: z.array(CommentMentionSchema) }),
+    payload: z.looseObject({ body: z.string(), mentions: z.array(storedMentionSchema) }),
   }),
 });
 export type CommentOutboxRecord = z.infer<typeof outboxSchema>;
@@ -267,6 +285,32 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new CommentDraftStorageError('schema', { cause: result.error });
   return result.data;
+}
+const reportedUnreadableDrafts = new Set<string>();
+
+registerBrainScopeReset(() => {
+  reportedUnreadableDrafts.clear();
+});
+
+function checkedDraft(value: unknown, key: IDBValidKey) {
+  const parsed = storedSchema.safeParse(value);
+  if (!parsed.success) {
+    const draftDigest = fnv1aDigest(String(key));
+    if (!reportedUnreadableDrafts.has(draftDigest)) {
+      reportedUnreadableDrafts.add(draftDigest);
+      const fields = parsed.error.issues.map(({ path }) =>
+        (path[1] === 'targetContext' ? path.slice(0, 2) : path).join('.'),
+      );
+      console.warn('[comments] saved draft this build cannot read', { draftDigest, fields });
+    }
+  }
+  return parsed;
+}
+function storedDraft(value: unknown, key: string): z.infer<typeof storedSchema> | null {
+  if (value === undefined) return null;
+  const parsed = checkedDraft(value, key);
+  if (!parsed.success) throw new CommentDraftStorageError('schema', { cause: parsed.error });
+  return parsed.data;
 }
 function withStoredCreateDocumentId(value: unknown): unknown {
   if (typeof value !== 'object' || value === null || !('operation' in value)) return value;
@@ -479,10 +523,11 @@ export function loadCommentDraftState(
   id: string,
 ): Promise<{ record: CommentDraftRecord | null; revision: number | null }> {
   return withSession(session, 'readonly', (tx, finish, fail) => {
-    const request = tx.objectStore(RECORDS).get(recordKey(session.scope, id));
+    const key = recordKey(session.scope, id);
+    const request = tx.objectStore(RECORDS).get(key);
     request.onsuccess = () => {
       try {
-        const stored = request.result === undefined ? null : parse(storedSchema, request.result);
+        const stored = storedDraft(request.result, key);
         finish({ record: stored?.record ?? null, revision: stored?.revision ?? null });
       } catch (error) {
         fail(error);
@@ -490,37 +535,58 @@ export function loadCommentDraftState(
     };
   });
 }
-export function loadCommentDraft(
+export async function loadCommentDraft(
   session: CommentDraftSession,
   id: string,
 ): Promise<CommentDraftRecord | null> {
-  return withSession(session, 'readonly', (tx, finish, fail) => {
-    const request = tx.objectStore(RECORDS).get(recordKey(session.scope, id));
-    request.onsuccess = () => {
-      try {
-        finish(request.result === undefined ? null : parse(storedSchema, request.result).record);
-      } catch (error) {
-        fail(error);
-      }
+  return (await loadCommentDraftState(session, id)).record;
+}
+export function listCommentDrafts(session: CommentDraftSession): Promise<CommentDraftRecord[]> {
+  return withSession(session, 'readonly', (tx, finish) => {
+    const index = tx.objectStore(RECORDS).index('scope');
+    const keys = index.getAllKeys(scopeKey(session.scope));
+    const values = index.getAll(scopeKey(session.scope));
+    values.onsuccess = () => {
+      finish(
+        values.result.flatMap((value: unknown, position) => {
+          const record = checkedDraft(value, keys.result[position]).data?.record;
+          return record ? [record] : [];
+        }),
+      );
     };
   });
 }
-export function listCommentDrafts(session: CommentDraftSession): Promise<CommentDraftRecord[]> {
-  return withSession(session, 'readonly', (tx, finish, fail) => {
-    const request = tx.objectStore(RECORDS).index('scope').getAll(scopeKey(session.scope));
+export async function setAsideUnreadableCommentDraft(
+  session: CommentDraftSession,
+  id: string,
+): Promise<number | null> {
+  const revision = await withSession<number | null>(session, 'readwrite', (tx, finish, fail) => {
+    const store = tx.objectStore(RECORDS);
+    const key = recordKey(session.scope, id);
+    const request = store.get(key);
     request.onsuccess = () => {
       try {
-        finish(
-          request.result.flatMap((value: unknown) => {
-            const record = parse(storedSchema, value).record;
-            return record ? [record] : [];
-          }),
+        const value: unknown = request.result;
+        if (value === undefined) return finish(null);
+        const current = checkedDraft(value, key);
+        if (current.success)
+          return finish(current.data.record === null ? current.data.revision : null);
+        const account = accountKey(session.scope.backendId, session.scope.principalId);
+        store.add({ account, setAside: value }, [key, crypto.randomUUID()]);
+        const previous = storedSchema.pick({ revision: true }).safeParse(value);
+        const nextRevision = previous.success ? previous.data.revision + 1 : 1;
+        store.put(
+          { account, scope: scopeKey(session.scope), revision: nextRevision, record: null },
+          key,
         );
+        finish(nextRevision);
       } catch (error) {
         fail(error);
       }
     };
   });
+  if (revision !== null) changed(session);
+  return revision;
 }
 export async function saveCommentDraft(
   session: CommentDraftSession,
@@ -533,11 +599,11 @@ export async function saveCommentDraft(
     'readwrite',
     (tx, finish, fail) => {
       const store = tx.objectStore(RECORDS);
-      const request = store.get(recordKey(session.scope, validated.id));
+      const key = recordKey(session.scope, validated.id);
+      const request = store.get(key);
       request.onsuccess = () => {
         try {
-          const previous =
-            request.result === undefined ? null : parse(storedSchema, request.result);
+          const previous = storedDraft(request.result, key);
           const conflict = (previous?.revision ?? null) !== expectedRevision;
           if (previous && previous.record === null && conflict)
             throw new CommentDraftStorageError('invalidated');
@@ -578,10 +644,11 @@ export async function clearCommentDraft(
 ): Promise<boolean> {
   const result = await withSession<boolean>(session, 'readwrite', (tx, finish, fail) => {
     const store = tx.objectStore(RECORDS);
-    const request = store.get(recordKey(session.scope, id));
+    const key = recordKey(session.scope, id);
+    const request = store.get(key);
     request.onsuccess = () => {
       try {
-        const previous = request.result === undefined ? null : parse(storedSchema, request.result);
+        const previous = storedDraft(request.result, key);
         if (!previous || previous.revision !== expectedRevision) {
           finish(false);
           return;
@@ -642,11 +709,11 @@ export async function enqueueCommentOperation(
     'readwrite',
     (tx, finish, fail) => {
       const drafts = tx.objectStore(RECORDS);
-      const request = drafts.get(recordKey(session.scope, draftId));
+      const key = recordKey(session.scope, draftId);
+      const request = drafts.get(key);
       request.onsuccess = () => {
         try {
-          const previous =
-            request.result === undefined ? null : parse(storedSchema, request.result);
+          const previous = storedDraft(request.result, key);
           if (!previous?.record || previous.revision !== expectedRevision)
             throw new CommentDraftStorageError('invalidated');
           const body = validated.payload.body;

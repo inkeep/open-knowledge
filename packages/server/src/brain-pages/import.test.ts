@@ -6,7 +6,7 @@ import { existingPage } from './import.ts';
 function applicationReading(readDoc: () => Promise<unknown>, pathForId = () => 'notes/page.md') {
   return {
     docRegistry: {
-      resolvePath: () => ({ ok: true, id: 'doc-1' }),
+      resolvePath: () => ({ ok: true, id: 'doc-1', path: 'notes/page.md' }),
       pathForId,
     },
     documentReadService: { readDoc },
@@ -56,8 +56,7 @@ test('a readable existing page is offered with its bytes', async () => {
   expect(found).toMatchObject({
     id: 'doc-1',
     path: 'notes/page.md',
-    docName: 'notes/page',
-    docExt: '.md',
+    docName: 'notes/page.md',
   });
   expect(new TextDecoder().decode(found?.bytes)).toBe('# Page\n');
 });

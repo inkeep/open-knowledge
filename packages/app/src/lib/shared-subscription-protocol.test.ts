@@ -43,7 +43,7 @@ test('identity withdrawal stops an established session immediately and retains i
     },
   });
   sessions.push(session);
-  const name = `withdraw-${crypto.randomUUID()}`;
+  const name = `withdraw-${crypto.randomUUID()}.md`;
   const provider = session.createProvider({ token: BROWSER_TOKEN, name });
   providers.push(provider);
   await expect.poll(() => provider.isSynced).toBe(true);
@@ -111,7 +111,7 @@ test.each(['earlier', 'later'] as const)(
   'same document subscriptions survive releasing the %s subscriber',
   async (released) => {
     const rig = await fixture();
-    const name = `shared-${crypto.randomUUID()}`;
+    const name = `shared-${crypto.randomUUID()}.md`;
     const first = rig.provider(name);
     const second = rig.provider(name);
     await expect.poll(() => first.isSynced && second.isSynced).toBe(true);
@@ -136,7 +136,7 @@ test.each(['earlier', 'later'] as const)(
 
 test('cancelled authentication cannot attach late or interrupt a healthy peer', async () => {
   const rig = await fixture();
-  const name = `held-auth-${crypto.randomUUID()}`;
+  const name = `held-auth-${crypto.randomUUID()}.md`;
   const gate = Promise.withResolvers<void>();
   let entered = false;
   let settled = false;
@@ -148,7 +148,7 @@ test('cancelled authentication cannot attach late or interrupt a healthy peer', 
       settled = true;
     },
   });
-  const peer = rig.provider(`healthy-${crypto.randomUUID()}`);
+  const peer = rig.provider(`healthy-${crypto.randomUUID()}.md`);
   await expect.poll(() => peer.isSynced).toBe(true);
   const held = rig.provider(name);
   await expect.poll(() => entered).toBe(true);
@@ -169,7 +169,7 @@ test('cancelled authentication cannot attach late or interrupt a healthy peer', 
 
 test('one cancelled waiter leaves a same-document load live for its peer', async () => {
   const rig = await fixture();
-  const name = `shared-load-${crypto.randomUUID()}`;
+  const name = `shared-load-${crypto.randomUUID()}.md`;
   const gate = Promise.withResolvers<void>();
   let loads = 0;
   rig.server.hocuspocus.configuration.extensions.unshift({
@@ -196,7 +196,7 @@ test('one cancelled waiter leaves a same-document load live for its peer', async
 
 test('repeated explicit retries cannot amplify a retired unresolved load', async () => {
   const rig = await fixture();
-  const name = `retired-load-${crypto.randomUUID()}`;
+  const name = `retired-load-${crypto.randomUUID()}.md`;
   const gate = Promise.withResolvers<void>();
   let loads = 0;
   let completed = false;
@@ -208,7 +208,7 @@ test('repeated explicit retries cannot amplify a retired unresolved load', async
       completed = true;
     },
   });
-  const peer = rig.provider(`load-peer-${crypto.randomUUID()}`);
+  const peer = rig.provider(`load-peer-${crypto.randomUUID()}.md`);
   await expect.poll(() => peer.isSynced).toBe(true);
   const stalled = rig.provider(name);
   await expect.poll(() => loads).toBe(1);
@@ -245,7 +245,7 @@ test('a late token cannot authenticate a replacement attachment', async () => {
   const gate = Promise.withResolvers<void>();
   let tokens = 0;
   let lateTokenReturned = false;
-  const provider = rig.provider(`token-${crypto.randomUUID()}`, async () => {
+  const provider = rig.provider(`token-${crypto.randomUUID()}.md`, async () => {
     tokens += 1;
     if (tokens === 1) {
       await gate.promise;
@@ -293,7 +293,7 @@ test('a session suspends after offline page edits have synchronized', async () =
     },
   });
   sessions.push(session);
-  const name = `offline-${crypto.randomUUID()}`;
+  const name = `offline-${crypto.randomUUID()}.md`;
   const page = session.createProvider({ token: BROWSER_TOKEN, name });
   providers.push(page);
   await expect.poll(() => page.isSynced).toBe(true);
@@ -330,12 +330,12 @@ test('one physical 1008 close independently resynchronizes every eligible subscr
   session.websocket.on('open', () => {
     opens += 1;
   });
-  const name = `recovery-${crypto.randomUUID()}`;
+  const name = `recovery-${crypto.randomUUID()}.md`;
   const editor = session.createProvider({ token: BROWSER_TOKEN, name });
   const embed = session.createProvider({ token: BROWSER_TOKEN, name });
   const system = session.createProvider({
     token: BROWSER_TOKEN,
-    name: `system-${crypto.randomUUID()}`,
+    name: `system-${crypto.randomUUID()}.md`,
   });
   providers.push(editor, embed, system);
   await expect.poll(() => editor.isSynced && embed.isSynced && system.isSynced).toBe(true);
@@ -365,7 +365,7 @@ test('one physical 1008 close independently resynchronizes every eligible subscr
 
 test('a partially initialized failed load remains quarantined until observer cleanup finishes', async () => {
   const rig = await fixture();
-  const name = `partial-load-${crypto.randomUUID()}`;
+  const name = `partial-load-${crypto.randomUUID()}.md`;
   const cleanup = Promise.withResolvers<void>();
   let loads = 0;
   let cleaning = false;
@@ -416,7 +416,7 @@ test('the readiness deadline cancels only its held attachment and Retry uses a f
     },
   });
   sessions.push(session);
-  const name = `timeout-${crypto.randomUUID()}`;
+  const name = `timeout-${crypto.randomUUID()}.md`;
   const gate = Promise.withResolvers<void>();
   let entered = false;
   let settled = false;
@@ -431,7 +431,7 @@ test('the readiness deadline cancels only its held attachment and Retry uses a f
   });
   const peer = session.createProvider({
     token: BROWSER_TOKEN,
-    name: `timeout-peer-${crypto.randomUUID()}`,
+    name: `timeout-peer-${crypto.randomUUID()}.md`,
   });
   const held = session.createProvider({ token: BROWSER_TOKEN, name });
   providers.push(peer, held);
@@ -454,7 +454,7 @@ test('the readiness deadline cancels only its held attachment and Retry uses a f
 
 test('a later same-name subscriber joins an already established peer', async () => {
   const rig = await fixture();
-  const name = `late-peer-${crypto.randomUUID()}`;
+  const name = `late-peer-${crypto.randomUUID()}.md`;
   const first = rig.provider(name);
   await expect.poll(() => first.isSynced).toBe(true);
   first.document.getText('source').insert(0, 'existing peer exact content');
@@ -466,7 +466,7 @@ test('a later same-name subscriber joins an already established peer', async () 
 
 test('failed partial observer cleanup preserves quarantine and reports the error', async () => {
   const rig = await fixture();
-  const name = `cleanup-failure-${crypto.randomUUID()}`;
+  const name = `cleanup-failure-${crypto.randomUUID()}.md`;
   let loads = 0;
   const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
   rig.server.hocuspocus.configuration.extensions.unshift({
@@ -513,35 +513,35 @@ test('failed partial observer cleanup preserves quarantine and reports the error
 
 test('permission denial and document deletion leave the healthy shared peer live', async () => {
   const rig = await fixture({ ephemeral: false });
-  const healthy = rig.provider(`healthy-permission-${crypto.randomUUID()}`);
+  const healthy = rig.provider(`healthy-permission-${crypto.randomUUID()}.md`);
   await expect.poll(() => healthy.isSynced).toBe(true);
   healthy.document.getText('source').insert(0, 'healthy exact content');
-  const deniedName = `denied-${crypto.randomUUID()}`;
+  const deniedPath = `denied-${crypto.randomUUID()}.md`;
   rig.server.hocuspocus.configuration.extensions.unshift({
     async onAuthenticate({ documentName }) {
-      if (documentName === deniedName) throw new Error('permission denied');
+      if (documentName === deniedPath) throw new Error('permission denied');
     },
   });
-  const denied = rig.provider(deniedName);
+  const denied = rig.provider(deniedPath);
   let reason = '';
   denied.on('authenticationFailed', (event) => {
     reason = event.reason;
   });
   await expect.poll(() => reason).toBe('permission-denied');
   expect(denied.isSynced).toBe(false);
-  expect(rig.server.hocuspocus.documents.has(deniedName)).toBe(false);
-  const deletedName = `deleted-${crypto.randomUUID()}`;
-  const created = await createPageRequest(rig.server, { path: `${deletedName}.md` });
+  expect(rig.server.hocuspocus.documents.has(deniedPath)).toBe(false);
+  const deletedPath = `deleted-${crypto.randomUUID()}.md`;
+  const created = await createPageRequest(rig.server, { path: deletedPath });
   expect(created.status, await created.clone().text()).toBe(201);
-  const deleted = rig.provider(deletedName);
+  const deleted = rig.provider(deletedPath);
   await expect.poll(() => deleted.isSynced).toBe(true);
   let closed = false;
   deleted.on('close', () => {
     closed = true;
   });
-  const removed = await deletePageRequest(rig.server, deletedName);
+  const removed = await deletePageRequest(rig.server, deletedPath);
   expect(removed.status).toBe(200);
-  expect((await removed.json()).document.path).toBe(`${deletedName}.md`);
+  expect((await removed.json()).document.path).toBe(deletedPath);
   await expect.poll(() => closed).toBe(true);
   healthy.document.getText('source').insert(21, ' survives');
   await expect
@@ -562,7 +562,7 @@ test('a session retries a retired load without interrupting its healthy peer', a
     },
   });
   sessions.push(session);
-  const name = `automatic-retry-${crypto.randomUUID()}`;
+  const name = `automatic-retry-${crypto.randomUUID()}.md`;
   const gate = Promise.withResolvers<void>();
   let loads = 0;
   let rejections = 0;
@@ -580,7 +580,7 @@ test('a session retries a retired load without interrupting its healthy peer', a
   const held = session.createProvider({ token: BROWSER_TOKEN, name });
   const peer = session.createProvider({
     token: BROWSER_TOKEN,
-    name: `retry-peer-${crypto.randomUUID()}`,
+    name: `retry-peer-${crypto.randomUUID()}.md`,
   });
   providers.push(held, peer);
   held.on('authenticationFailed', ({ reason }) => {

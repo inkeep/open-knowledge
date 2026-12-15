@@ -1,4 +1,3 @@
-
 import { setTimeout as wait } from 'node:timers/promises';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -74,7 +73,7 @@ afterAll(async () => {
 
 describe('interior-edit freshness — Observer-A drain re-derives a dirty registered component', () => {
   test('an interior edit reaches the persisted Y.Text bytes via re-derivation', async () => {
-    const docName = `interior-edit-${crypto.randomUUID()}`;
+    const docName = `interior-edit-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
     await wait(300);
     const client = await createTestClient(server.port, docName);
@@ -100,7 +99,7 @@ describe('interior-edit freshness — Observer-A drain re-derives a dirty regist
   });
 
   test('without the client flip, the server structural-freshness derivation re-derives fresh bytes', async () => {
-    const docName = `interior-edit-noflip-${crypto.randomUUID()}`;
+    const docName = `interior-edit-noflip-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
     await wait(300);
     const client = await createTestClient(server.port, docName);

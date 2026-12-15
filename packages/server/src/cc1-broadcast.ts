@@ -6,6 +6,7 @@ import {
   isStoredFileSessionName,
   SYSTEM_DOC_NAME,
 } from '@inkeep/openknowledge-core/constants/cc1';
+import { isEditableTextDocFile } from '@inkeep/openknowledge-core/constants/code-languages';
 import { isExcalidrawDocFile, isMermaidDocFile } from '@inkeep/openknowledge-core/constants/upload';
 import {
   type BrainOpenPhase,
@@ -26,7 +27,7 @@ import {
   type KnownFolderSync,
 } from '@inkeep/openknowledge-core/schemas/cc1';
 import { isProjectSkillBundlePath } from '@inkeep/openknowledge-core/util/doc-name';
-import type { DocExtensions } from './doc-extensions.ts';
+import { isSupportedDocFile } from './doc-extensions.ts';
 import {
   incrementCC1Broadcast,
   incrementCC1BroadcastDrop,
@@ -104,11 +105,6 @@ export function skillBundleScopeOf(documentNames: readonly string[]): CC1SignalS
 
 export { CC1_CONTRACT_VERSION, SYSTEM_DOC_NAME };
 
-export type DocumentKindFacts = Pick<
-  DocExtensions,
-  'isRegisteredMarkdownDocName' | 'namesEditableTextDocument'
->;
-
 export function isSystemDoc(documentName: string): boolean {
   return documentName === SYSTEM_DOC_NAME;
 }
@@ -125,21 +121,20 @@ export function isExcalidrawDoc(documentName: string): boolean {
   return isExcalidrawDocFile(documentName);
 }
 
-export function isEditableTextDoc(docExtensions: DocumentKindFacts, documentName: string): boolean {
-  return docExtensions.namesEditableTextDocument(documentName);
+export function isEditableTextDoc(documentName: string): boolean {
+  if (isSupportedDocFile(documentName) || isManagedArtifactDocName(documentName)) return false;
+  return isEditableTextDocFile(documentName);
 }
 
 export function isStoredFileSessionDoc(documentName: string): boolean {
   return isStoredFileSessionName(documentName);
 }
 
-export function isTextOnlyDoc(docExtensions: DocumentKindFacts, documentName: string): boolean {
+export function isTextOnlyDoc(documentName: string): boolean {
   if (isStoredFileSessionDoc(documentName)) return true;
-  if (docExtensions.isRegisteredMarkdownDocName(documentName)) return false;
+  if (isSupportedDocFile(documentName) || isManagedArtifactDocName(documentName)) return false;
   return (
-    isMermaidDoc(documentName) ||
-    isExcalidrawDoc(documentName) ||
-    isEditableTextDoc(docExtensions, documentName)
+    isMermaidDoc(documentName) || isExcalidrawDoc(documentName) || isEditableTextDoc(documentName)
   );
 }
 
@@ -149,21 +144,13 @@ export function isLinkIndexExcludedDoc(documentName: string): boolean {
   return isSystemDoc(documentName) || isStoredFileSessionDoc(documentName);
 }
 
-export function isLinkSourceExcludedDoc(
-  docExtensions: DocumentKindFacts,
-  documentName: string,
-): boolean {
-  return isSystemDoc(documentName) || isTextOnlyDoc(docExtensions, documentName);
+export function isLinkSourceExcludedDoc(documentName: string): boolean {
+  return isSystemDoc(documentName) || isTextOnlyDoc(documentName);
 }
 
-export function isPersistenceExcludedDoc(
-  docExtensions: DocumentKindFacts,
-  documentName: string,
-): boolean {
+export function isPersistenceExcludedDoc(documentName: string): boolean {
   return (
-    isSystemDoc(documentName) ||
-    isManagedArtifactDoc(documentName) ||
-    isTextOnlyDoc(docExtensions, documentName)
+    isSystemDoc(documentName) || isManagedArtifactDoc(documentName) || isTextOnlyDoc(documentName)
   );
 }
 

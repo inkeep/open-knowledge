@@ -29,6 +29,7 @@ import {
   type UploadPlan,
   type UploadResultSchema,
   type UploadSchema,
+  uploadParentNotFoundMessage,
   uploadPartRange,
 } from '@inkeep/openknowledge-core/uploads';
 import type * as z from 'zod';
@@ -51,6 +52,7 @@ import {
   isGenericPasteName,
   resolveUploadPlacement,
   sanitizeFilename,
+  uploadAnchorDocument,
 } from './storage/asset-naming-policy.ts';
 import type { DocId } from './storage/doc-id.ts';
 import type { AssetStore } from './storage/providers.ts';
@@ -102,6 +104,7 @@ export interface LocalUploadsOptions {
   readonly documentIdFor: (path: string) => DocId | undefined;
   readonly assetPathFor: (assetId: string) => string | undefined;
   readonly canonicalTargetIsReserved: (lexicalRelPath: string) => boolean;
+  readonly documentAt: (path: string) => boolean;
   readonly storeRefusal: (
     outcome: Exclude<StoreOutcome, { ok: true }>,
     size: number,
@@ -463,17 +466,20 @@ export function createLocalUploads(options: LocalUploadsOptions): LocalUploads {
           return refused('urn:openknowledge:error:invalid-request', {
             field: 'target.parentDocumentPath',
           });
-        const folder = await resolveUploadPlacement(
-          {
-            parentDocName: parentDocumentPath,
-            ...(target.folder === undefined ? {} : { folder: target.folder }),
-            ...(target.placement === undefined ? {} : { placement: target.placement }),
-          },
-          options.attachmentFolderPath,
-        );
+        const placement = {
+          parentDocName: parentDocumentPath,
+          ...(target.folder === undefined ? {} : { folder: target.folder }),
+          ...(target.placement === undefined ? {} : { placement: target.placement }),
+        };
+        const folder = await resolveUploadPlacement(placement, options.attachmentFolderPath);
         if (folder === undefined)
           return refused('urn:openknowledge:error:invalid-request', {
             field: target.folder === undefined ? 'target.parentDocumentPath' : 'target.folder',
+          });
+        const anchor = uploadAnchorDocument(placement);
+        if (anchor !== undefined && !options.documentAt(anchor))
+          return refused('urn:openknowledge:error:doc-not-found', {
+            message: uploadParentNotFoundMessage(anchor),
           });
         const paste = target.naming === 'paste' && isGenericPasteName(target.name);
         const proposed = proposeUploadName({

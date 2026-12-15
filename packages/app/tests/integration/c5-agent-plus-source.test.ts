@@ -53,7 +53,7 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
 
 describe('C5: agent write + concurrent source mode', () => {
   test('agent write while client types in source — both contributions preserved', async () => {
-    const docName = `c5-basic-${crypto.randomUUID()}`;
+    const docName = `c5-basic-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
       await agentWriteMd(server.port, '# C5 Base\n', { docName, position: 'replace' });
@@ -85,7 +85,7 @@ describe('C5: agent write + concurrent source mode', () => {
   });
 
   test('agent write with seed content + source edit — seed and both edits survive', async () => {
-    const docName = `c5-seed-${crypto.randomUUID()}`;
+    const docName = `c5-seed-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
       await agentWriteMd(server.port, '# Seed Heading\n\nSeed body text.', {
@@ -124,7 +124,7 @@ describe('C5: agent write + concurrent source mode', () => {
   });
 
   test('agent write + source mode with two clients — all contributions converge', async () => {
-    const docName = `c5-multi-${crypto.randomUUID()}`;
+    const docName = `c5-multi-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
       docName,
@@ -159,7 +159,7 @@ describe('C5: agent write + concurrent source mode', () => {
   });
 
   test('sequential agent then source — bridge invariant holds at each step', async () => {
-    const docName = `c5-seq-${crypto.randomUUID()}`;
+    const docName = `c5-seq-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
       await agentWriteMd(server.port, '# C5-SEQ-AGENT-FIRST\n\nAgent content.', {
@@ -185,7 +185,7 @@ describe('C5: agent write + concurrent source mode', () => {
   });
 
   test('rapid agent writes interleaved with source edits — no content loss', async () => {
-    const docName = `c5-rapid-${crypto.randomUUID()}`;
+    const docName = `c5-rapid-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
     try {
       await agentWriteMd(server.port, '# Rapid Source Test\n', { docName, position: 'replace' });

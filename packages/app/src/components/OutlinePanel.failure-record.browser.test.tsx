@@ -30,7 +30,7 @@ vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
 }));
 vi.mock('@/components/PageListContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/PageListContext')>()),
-  usePageList: () => pageListDouble({ pages: new Set(['notes']) }),
+  usePageList: () => pageListDouble({ pages: new Set(['notes.md']) }),
 }));
 
 function issued<T>(value: T | undefined): T {
@@ -86,7 +86,7 @@ test('outline on Cloud Desktop records a heading failure with its document and c
     name: 'Notes',
   });
   setBrowserBrainId(BRAIN_ID);
-  publishListedDocuments({ notes: 'notes.md' });
+  publishListedDocuments(['notes.md']);
   const outlineRecords = () =>
     errorLog.mock.calls.filter(([message]) => message === '[outline] heading request failed');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -95,7 +95,7 @@ test('outline on Cloud Desktop records a heading failure with its document and c
   renderWithI18n(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <OutlinePanel docName="notes" isSourceMode={false} />
+        <OutlinePanel docName="notes.md" isSourceMode={false} />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -104,7 +104,7 @@ test('outline on Cloud Desktop records a heading failure with its document and c
     [
       '[outline] heading request failed',
       {
-        docName: 'notes',
+        docName: 'notes.md',
         error: expect.objectContaining({
           name: 'ResourceError',
           cause: expect.objectContaining({ name: 'TypeError', message: 'Failed to fetch' }),

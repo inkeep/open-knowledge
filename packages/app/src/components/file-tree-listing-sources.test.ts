@@ -216,7 +216,7 @@ describe('files listing source pages', () => {
       {
         kind: 'document',
         entryKey: `doc:${fixtureId('document', 'notes/guide.md')}`,
-        docName: 'notes/guide',
+        docName: 'notes/guide.md',
         docExt: '.md',
         size: 12,
         modified,
@@ -224,7 +224,7 @@ describe('files listing source pages', () => {
       {
         kind: 'document',
         entryKey: `doc:${fixtureId('document', 'notes/deck.MDX')}`,
-        docName: 'notes/deck',
+        docName: 'notes/deck.MDX',
         docExt: '.MDX',
         size: 12,
         modified,

@@ -148,7 +148,7 @@ test('an already_linked skip fixes the link instead of retrying it', async () =>
   rig.http.rewriteAssetLinks.mockResolvedValue({
     kind: 'answered',
     rewritten: [],
-    skipped: [{ docName: 'notes', reason: 'already_linked' }],
+    skipped: [{ path: 'notes', reason: 'already_linked' }],
   });
 
   await rig.fixer.flushRemovals();
@@ -163,7 +163,7 @@ test('a not_found skip looks the page up and retires a page that is gone', async
   rig.http.rewriteAssetLinks.mockResolvedValue({
     kind: 'answered',
     rewritten: [],
-    skipped: [{ docName: 'notes', reason: 'not_found' }],
+    skipped: [{ path: 'notes', reason: 'not_found' }],
   });
   rig.http.pageNames.mockResolvedValue({ kind: 'listed', names: new Map(), complete: true });
 
@@ -179,7 +179,7 @@ test('a not_linked skip records the page as not linking the drop', async () => {
   rig.http.rewriteAssetLinks.mockResolvedValue({
     kind: 'answered',
     rewritten: [],
-    skipped: [{ docName: 'notes', reason: 'not_linked' }],
+    skipped: [{ path: 'notes', reason: 'not_linked' }],
   });
 
   await rig.fixer.flushRemovals();
@@ -228,7 +228,7 @@ test('a skip whose reason this daemon does not know still retries the fix', asyn
   rig.http.rewriteAssetLinks.mockResolvedValue({
     kind: 'answered',
     rewritten: [],
-    skipped: [{ docName: 'notes', reason: 'a-reason-from-a-later-release' }],
+    skipped: [{ path: 'notes', reason: 'a-reason-from-a-later-release' }],
   });
 
   await rig.fixer.flushRemovals();

@@ -74,7 +74,6 @@ export interface BrainAssetLinksPublicApiOptions
     | 'hocuspocus'
     | 'workBudget'
     | 'residentCapacity'
-    | 'docExtensions'
   >;
   readonly folderSync?: Pick<FolderSyncAdmission, 'classify' | 'refusal'>;
 }
@@ -237,7 +236,7 @@ export function createBrainAssetLinksPublicApi(options: BrainAssetLinksPublicApi
     };
   };
   const edited = (docs: readonly ManagedRenameRewrittenDoc[]) =>
-    docs.map(({ docName, rewrites }) => ({ docName, rewrites }));
+    docs.map(({ docName, rewrites }) => ({ path: docName, rewrites }));
   const admitFolderSync = async (context: OperationContext): Promise<WriterActor | undefined> => {
     const { folderSync } = options;
     if (folderSync === undefined) return context.writer;
@@ -274,12 +273,12 @@ export function createBrainAssetLinksPublicApi(options: BrainAssetLinksPublicApi
           const { written, skippedDocs } = await applyNamedAssetLinkEdits(
             await authorizedWriter(context.actor.actionAccess),
             writer(context, resolved),
-            input.docNames,
-            (docNames) =>
+            input.documentPaths,
+            (documentPaths) =>
               collectNamedAssetReferenceRewrites(
                 options.application,
                 { fromPath, toPath },
-                docNames,
+                documentPaths,
               ),
           );
           const rewrittenDocs = edited(written.rewritten);
@@ -307,8 +306,9 @@ export function createBrainAssetLinksPublicApi(options: BrainAssetLinksPublicApi
           const { written, skippedDocs } = await applyNamedAssetLinkEdits(
             await authorizedWriter(context.actor.actionAccess),
             writer(context, resolved),
-            input.docNames,
-            (docNames) => collectNamedAssetLinkRemovals(options.application, assetPaths, docNames),
+            input.documentPaths,
+            (documentPaths) =>
+              collectNamedAssetLinkRemovals(options.application, assetPaths, documentPaths),
           );
           const removedDocs = edited(written.rewritten);
           if (!written.ok) {

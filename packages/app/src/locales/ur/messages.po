@@ -4759,6 +4759,9 @@ msgstr "{fileName} نہیں کھل سکی۔"
 msgid "Couldn't open {fileName}. Check your connection to OpenKnowledge and try again."
 msgstr "{fileName} نہیں کھل سکی۔ OpenKnowledge سے اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔"
 
+msgid "Couldn't open {fileName}. Multiple files match. Include the extension in the link."
+msgstr "{fileName} نہیں کھل سکی۔ اس نام کی کئی فائلیں ہیں۔ لنک میں فائل کی ایکسٹینشن شامل کریں۔"
+
 msgid "Couldn't open {fileName}. Try again in a moment."
 msgstr "{fileName} نہیں کھل سکی۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔"
 
@@ -4851,9 +4854,6 @@ msgstr "{fileName} پڑھا نہیں جا سکا۔"
 
 msgid "Couldn't read {fileName}. It may have been moved, deleted, or not finished downloading. Try adding it again."
 msgstr "{fileName} پڑھی نہیں جا سکی۔ ہو سکتا ہے یہ منتقل ہو گئی ہو، حذف ہو گئی ہو، یا مکمل ڈاؤن لوڈ نہ ہوئی ہو۔ اسے دوبارہ شامل کرنے کی کوشش کریں۔"
-
-msgid "Couldn't read the skill files. Try again in a moment."
-msgstr "اسکل فائلیں نہیں پڑھی جا سکیں۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔"
 
 msgid "Couldn't read the spelling languages."
 msgstr "املا کی جانچ کی زبانیں پڑھی نہیں جا سکیں۔"
@@ -4998,6 +4998,9 @@ msgstr "رپورٹ نہیں بھیجی جا سکی"
 
 msgid "Couldn't send your prompt — please try again."
 msgstr "آپ کا پرامپٹ نہیں بھیجا جا سکا — براہِ کرم دوبارہ کوشش کریں۔"
+
+msgid "Couldn’t set the draft aside. Try again."
+msgstr "مسودہ الگ نہیں رکھا جا سکا۔ دوبارہ کوشش کریں۔"
 
 msgid "Couldn't set up"
 msgstr "ترتیب نہیں دیا جا سکا"
@@ -12802,6 +12805,9 @@ msgstr "خدمات"
 msgid "Sessions"
 msgstr "سیشن"
 
+msgid "Set draft aside"
+msgstr "مسودہ الگ رکھیں"
+
 msgid "Set up a workspace"
 msgstr "ایک ورک اسپیس سیٹ اپ کریں"
 
@@ -14746,6 +14752,9 @@ msgstr "صفحہ اس ورژن سے مطابقت نہیں رکھتا۔ اگر ا
 msgid "The page link is still being prepared."
 msgstr "صفحے کا لنک ابھی تیار ہو رہا ہے۔"
 
+msgid "The page this file was added to no longer exists. Open the page again and add the file."
+msgstr "جس صفحے میں یہ فائل شامل کی گئی تھی وہ اب موجود نہیں ہے۔ صفحہ دوبارہ کھولیں اور فائل شامل کریں۔"
+
 msgid "The page was published again in the meantime, so it stays live."
 msgstr "اس دوران صفحہ دوبارہ شائع ہو گیا، اس لیے یہ لائیو رہے گا۔"
 
@@ -16072,6 +16081,9 @@ msgstr "یہ ورژن اب پڑھا نہیں جا سکتا۔"
 
 msgid "This version can't be shown right now: {reason}"
 msgstr "یہ ورژن ابھی دکھایا نہیں جا سکتا: {reason}"
+
+msgid "This version can’t read a saved draft. Set it aside to continue writing. The draft will stay on this device."
+msgstr "یہ ورژن ایک محفوظ شدہ مسودہ نہیں پڑھ سکتا۔ لکھنا جاری رکھنے کے لیے اسے الگ رکھ دیں۔ مسودہ اسی ڈیوائس پر رہے گا۔"
 
 msgid "This version can't save to the cloud anymore"
 msgstr "یہ ورژن اب کلاؤڈ میں محفوظ نہیں کر سکتا"

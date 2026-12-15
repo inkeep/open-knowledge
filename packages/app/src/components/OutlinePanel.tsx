@@ -39,7 +39,7 @@ import { ResourceError } from '@/lib/data/resource-error';
 import { pageHeadings } from '@/lib/data/resources/page-headings';
 import { emitDiagnosticBreadcrumb } from '@/lib/diagnostic-breadcrumb';
 import {
-  hashFromListedDoc,
+  hashFromDocOrArtifactName,
   pushHashWithoutNavigation,
   readManagedHashHistoryEntry,
 } from '@/lib/doc-hash';
@@ -197,7 +197,7 @@ function OutlinePanelInner({
 }) {
   const { t } = useLingui();
   const linkAddress = useDocumentLinkAddress();
-  const { pages, loading, error: pageListError, documentIndex } = usePageList();
+  const { pages, loading, error: pageListError } = usePageList();
   const { activeProvider, activeDocName, readOnlyDocument } = useDocumentContext();
   const isKnownPage = readOnlyDocument?.docName === docName || isKnownPageDocName(pages, docName);
   const canResolve = !loading && isKnownPage;
@@ -298,13 +298,10 @@ function OutlinePanelInner({
   const activeIndex = activeSlug ? headings.findIndex((h) => h.slug === activeSlug) : -1;
 
   function handleNav(index: number, { slug, occurrence }: OutlineRowRef) {
-    const hash = hashFromListedDoc(documentIndex, docName, slug);
-    if (hash !== null) {
-      pushHashWithoutNavigation(
-        hash,
-        readManagedHashHistoryEntry(window.history.state)?.disposition ?? 'permanent',
-      );
-    }
+    pushHashWithoutNavigation(
+      hashFromDocOrArtifactName(docName, slug),
+      readManagedHashHistoryEntry(window.history.state)?.disposition ?? 'permanent',
+    );
     const detail: OutlineNavDetail = {
       docName,
       index,

@@ -1,5 +1,4 @@
 import type { AgentWriteIntake } from './agent-write-disk.ts';
-import { stripDocExtension } from './doc-extensions.ts';
 
 export const DOC_IN_CONFLICT_TITLE = "The document's file on disk cannot be taken in.";
 
@@ -37,7 +36,7 @@ export function logDocInConflictRefusal(err: DocInConflictError, handler: string
     JSON.stringify({
       event: 'doc-in-conflict-write-refused',
       handler,
-      'doc.name': stripDocExtension(err.file),
+      'doc.name': err.file,
       intakeRefusal: err.intakeRefusal,
     }),
   );

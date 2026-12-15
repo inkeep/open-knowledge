@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { keptVersionNoticeOf } from './document-notices.ts';
 
 const stored = {
-  docName: 'note',
+  docName: 'note.md',
   file: 'note.md',
   firstAt: '2026-12-01T08:00:00.000Z',
   lastAt: '2026-12-02T08:00:00.000Z',

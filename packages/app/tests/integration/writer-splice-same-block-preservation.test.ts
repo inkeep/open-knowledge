@@ -48,7 +48,7 @@ interface SpliceCase {
 }
 
 async function runSpliceCase(c: SpliceCase): Promise<{ texts: string[]; clients: TestClient[] }> {
-  const docName = `splice-${crypto.randomUUID()}`;
+  const docName = `splice-${crypto.randomUUID()}.md`;
   const clients = await createTestClients(server.port, {
     count: 2,
     docName,

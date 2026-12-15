@@ -30,7 +30,7 @@ function calleeName(call: Node): string | null {
 function positionLiterals(call: Node): Set<string> {
   const out = new Set<string>();
   if (!Node.isCallExpression(call)) return out;
-  const arg = call.getArguments()[3];
+  const arg = call.getArguments()[2];
   if (!arg) return out;
   for (const lit of [
     ...(Node.isStringLiteral(arg) ? [arg] : []),
@@ -106,7 +106,7 @@ describe('agent-write pre-drain coverage', () => {
       'planted-append-without-pre-drain.ts',
       `declare function applyAgentMarkdownWrite(...a: unknown[]): void;
        function h(doc: unknown) {
-         applyAgentMarkdownWrite(docExtensions, doc, 'x', 'append');
+         applyAgentMarkdownWrite(doc, 'x', 'append');
        }`,
     );
     const call = sf
@@ -124,7 +124,7 @@ describe('agent-write pre-drain coverage', () => {
       'planted-patch-only.ts',
       `declare function applyAgentMarkdownWrite(...a: unknown[]): void;
        function h(doc: unknown) {
-         applyAgentMarkdownWrite(docExtensions, doc, 'x', 'patch');
+         applyAgentMarkdownWrite(doc, 'x', 'patch');
        }`,
     );
     const call = sf
@@ -141,7 +141,7 @@ describe('agent-write pre-drain coverage', () => {
       'planted-dynamic-position.ts',
       `declare function applyAgentMarkdownWrite(...a: unknown[]): void;
        function h(doc: unknown, pos: string) {
-         applyAgentMarkdownWrite(docExtensions, doc, 'x', pos);
+         applyAgentMarkdownWrite(doc, 'x', pos);
        }`,
     );
     const call = sf

@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocMutationAttribution } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { pruneArchive } from './archive-prune.ts';
@@ -80,7 +81,7 @@ async function committedObjects(): Promise<{ count: number; uncompressed: number
 }
 
 test('a seal adds its rows to the sealed-but-live total and its objects to the archived totals, and a cut takes them out of the live totals', async () => {
-  const doc = await createSealDoc(fixture, 'notes');
+  const doc = await createSealDoc(fixture, storedDocumentPath('notes.md'));
   const sealedBytes = await writeLines(doc, ['alpha\n', 'beta\n', 'gamma\n']);
   expect(await historyBytes()).toEqual({
     live_history_bytes: sealedBytes,
@@ -126,15 +127,21 @@ test('a seal adds its rows to the sealed-but-live total and its objects to the a
 });
 
 test('a soft-deleted document leaves the live totals for the deleted total, and its committed objects stay in the archived total', async () => {
-  const kept = await createSealDoc(fixture, 'kept');
+  const kept = await createSealDoc(fixture, storedDocumentPath('kept.md'));
   const keptBytes = await writeLines(kept, ['one\n', 'two\n']);
-  const gone = await createSealDoc(fixture, 'gone');
+  const gone = await createSealDoc(fixture, storedDocumentPath('gone.md'));
   const goneBytes = await writeLines(gone, ['three\n', 'four\n', 'five\n']);
   await seal(gone);
   const beforeDelete = await historyBytes();
 
   expect(
-    (await fixture.registry.delete({ scope: 'doc', name: 'gone', attribution: DELETION })).ok,
+    (
+      await fixture.registry.delete({
+        scope: 'doc',
+        path: storedDocumentPath('gone.md'),
+        attribution: DELETION,
+      })
+    ).ok,
   ).toBe(true);
 
   expect(beforeDelete).toMatchObject({
@@ -157,7 +164,7 @@ test('a soft-deleted document leaves the live totals for the deleted total, and 
 });
 
 test('the object bytes count every text column of the committed receipts', async () => {
-  const doc = await createSealDoc(fixture, 'counted');
+  const doc = await createSealDoc(fixture, storedDocumentPath('counted.md'));
   await writeLines(doc, ['alpha\n', 'beta\n']);
   await seal(doc);
   const receipts = await fixture.db.query<Record<string, string | null>>(

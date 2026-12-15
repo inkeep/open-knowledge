@@ -154,7 +154,7 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
     viewReady = true;
     publishRenameFocusIdentity({ docName: DOC_NAME, mode: 'wysiwyg' });
     beginExplicitRenameFocus(DOC_NAME);
-    resolveExplicitRenameFocus([{ fromDocName: DOC_NAME, toDocName: DOC_NAME }]);
+    resolveExplicitRenameFocus([{ fromPath: DOC_NAME, toPath: DOC_NAME }]);
     let keyTarget: EventTarget | null = null;
     let passiveRan = false;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -202,7 +202,7 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
     viewReady = true;
     publishRenameFocusIdentity({ docName: DOC_NAME, mode: 'wysiwyg' });
     beginExplicitRenameFocus(DOC_NAME);
-    resolveExplicitRenameFocus([{ fromDocName: DOC_NAME, toDocName: DOC_NAME }]);
+    resolveExplicitRenameFocus([{ fromPath: DOC_NAME, toPath: DOC_NAME }]);
 
     await act(async () => {
       render(

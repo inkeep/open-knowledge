@@ -52,7 +52,7 @@ export interface BrainCommentsPublicApiOptions
     BrainAbandonedWorkOptions,
     BrainCallSemanticsOptions {
   readonly providers: CommentsApiProviders;
-  readonly registry: Pick<DocRegistry, 'resolvePath' | 'nameForId'>;
+  readonly registry: Pick<DocRegistry, 'resolvePath' | 'pathForId'>;
   readonly documents: Pick<DocumentReadService, 'readDoc'>;
 }
 

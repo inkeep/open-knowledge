@@ -103,16 +103,15 @@ test("with nobody signed in, a window on this computer's brain connects to the b
 });
 
 test("with nobody signed in, a window on this computer's brain can still create a file", async () => {
-  const documents = ['note'];
+  const documents = ['note.md'];
   await openPaneWindow({
     brainId: BRAIN_ID,
     documents,
     answerRequest(url, init) {
       if (!url.pathname.endsWith('/documents') || init.method !== 'POST') return undefined;
       const { path } = sentFileChange<{ path: string }>(init.body);
-      const docName = path.replace(/\.md$/, '');
-      documents.push(docName);
-      return Response.json({ docName, path });
+      documents.push(path);
+      return Response.json({ docName: path, path });
     },
   });
 
@@ -128,7 +127,7 @@ test("with nobody signed in, a window on this computer's brain can still create 
   await expect
     .element(page.getByRole('button', { name: 'Shopping.md', exact: true }))
     .toBeVisible();
-  expect(documents).toEqual(['note', 'Shopping']);
+  expect(documents).toEqual(['note.md', 'Shopping.md']);
 });
 
 test.each(['standard', 'cloud'] as const)(

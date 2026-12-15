@@ -1,4 +1,4 @@
-import { type DocNoticeWire, docNoticePath } from '@inkeep/openknowledge-core';
+import type { DocNoticeWire } from '@inkeep/openknowledge-core';
 import {
   encodeLocalListCursor,
   localApiContract,
@@ -17,7 +17,7 @@ interface DocumentRefreshResult {
 }
 
 export type RefreshDocumentsFromDisk = (
-  paths: readonly string[],
+  docNames: readonly string[],
   trigger: DocumentRefreshTrigger,
 ) => Promise<DocumentRefreshResult>;
 
@@ -45,13 +45,9 @@ export interface DocNoticePage {
 export interface LocalDocumentsApiDeps {
   readonly docNotices: {
     list(page: DocNoticePageRequest): Promise<DocNoticePage>;
-    dismiss(path: string, id: string): boolean | Promise<boolean>;
+    dismiss(docName: string, id: string): boolean | Promise<boolean>;
   } | null;
   readonly refreshDocumentsFromDisk: RefreshDocumentsFromDisk;
-}
-
-function publishedNotice({ docName, ...notice }: DocNoticeWire) {
-  return { ...notice, path: docNoticePath({ docName, file: notice.file }) };
 }
 
 const NoticePositionSchema = z.tuple([
@@ -94,7 +90,7 @@ export function createLocalDocumentsApi(
         const page = listed.slice(0, input.limit);
         const last = page.at(-1);
         return {
-          items: page.map(({ notice }) => publishedNotice(notice)),
+          items: page.map(({ notice }) => notice),
           nextCursor:
             listed.length > page.length && last !== undefined
               ? encodeLocalListCursor([last.position.at, last.position.id])

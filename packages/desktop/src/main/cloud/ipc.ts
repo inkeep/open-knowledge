@@ -694,19 +694,19 @@ export function registerCloudIpc(runtime: CloudWindowLookup, deps: CloudIpcDeps)
       case 'folder-retry-doc':
         return {
           kind: 'folder-retry-doc' as const,
-          result: await deps.folderBindings.retryDoc(request.brainUrl, request.docName),
+          result: await deps.folderBindings.retryDoc(request.brainUrl, request.path),
         };
       case 'folder-repair-doc':
         return {
           kind: 'folder-repair-doc' as const,
-          result: await deps.folderBindings.repairDoc(request.brainUrl, request.docName),
+          result: await deps.folderBindings.repairDoc(request.brainUrl, request.path),
         };
       case 'folder-resolve-doc':
         return {
           kind: 'folder-resolve-doc' as const,
           result: await deps.folderBindings.resolveDoc(
             request.brainUrl,
-            request.docName,
+            request.path,
             request.resolution,
             request.revision,
           ),
@@ -714,7 +714,7 @@ export function registerCloudIpc(runtime: CloudWindowLookup, deps: CloudIpcDeps)
       case 'folder-conflict-content':
         return {
           kind: 'folder-conflict-content' as const,
-          result: await deps.folderBindings.conflictContent(request.brainUrl, request.docName),
+          result: await deps.folderBindings.conflictContent(request.brainUrl, request.path),
         };
       case 'folder-history':
         return {

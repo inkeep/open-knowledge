@@ -3,21 +3,18 @@ import {
   asTargetNamespace,
   createTargetNamespace,
 } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   type BrainAssetInventory,
   createBrainAssetInventory,
   fileTargetResolvers,
 } from './brain-asset-inventory.ts';
+import { isSupportedDocFile } from './doc-extensions.ts';
 import {
   createTolerantDocumentResolver,
   type LocalTargetInventory,
 } from './local-target-assessment.ts';
-import type {
-  CatalogSnapshotEntry,
-  DocName,
-  DocRegistry,
-  MirroredHeadResult,
-} from './storage/providers.ts';
+import type { CatalogSnapshotEntry, DocRegistry, MirroredHeadResult } from './storage/providers.ts';
 import type { StoredLocalTargets } from './stored-link-graph.ts';
 import {
   catalogTextDocumentNames,
@@ -65,7 +62,7 @@ export interface CatalogLocalTargetsSource {
   readonly catalogSnapshot: () => readonly CatalogSnapshotEntry[];
   readonly folderGraph: DocRegistry['folderGraph'];
   readonly onChange: (listener: () => void) => () => void;
-  readonly readMirroredHead: (name: DocName) => Promise<MirroredHeadResult>;
+  readonly readMirroredHead: (name: DocumentPath) => Promise<MirroredHeadResult>;
 }
 
 export function createCatalogLocalTargets(
@@ -78,7 +75,7 @@ export function createCatalogLocalTargets(
   });
   let built:
     | {
-        pages: ReadonlySet<string>;
+        pages: ReadonlyMap<string, DocumentPath>;
         inventory: LocalTargetInventory;
         ids: ReadonlyMap<string, string>;
       }
@@ -89,19 +86,22 @@ export function createCatalogLocalTargets(
   const current = () => {
     if (built === undefined) {
       const catalog = source.catalogSnapshot();
-      const pages = new Set(
-        catalog.filter((entry) => entry.suffix !== '').map((entry) => entry.name),
+      const pages = new Map<string, DocumentPath>(
+        catalog
+          .filter((entry) => isSupportedDocFile(entry.path))
+          .map((entry) => [entry.path, entry.path]),
       );
       const ids = new Map<string, string>();
       for (const folder of source.folderGraph())
         for (const asset of folder.assets ?? [])
           if (asset.assetId !== undefined) ids.set(asset.path, asset.assetId);
-      for (const entry of catalog) if (entry.suffix === '') ids.set(entry.name, entry.id);
+      for (const entry of catalog)
+        if (!isSupportedDocFile(entry.path)) ids.set(entry.path, entry.id);
       built = {
         pages,
         ids,
         inventory: buildLocalTargetInventory(
-          pages,
+          pages.values(),
           catalogTextDocumentNames(source),
           assets,
           localFiles,
@@ -112,8 +112,9 @@ export function createCatalogLocalTargets(
   };
   return {
     mirroredMarkdown: async (docName) => {
-      if (!current().pages.has(docName)) return undefined;
-      const head = await source.readMirroredHead(docName);
+      const path = current().pages.get(docName);
+      if (path === undefined) return undefined;
+      const head = await source.readMirroredHead(path);
       return head.ok ? head.content : undefined;
     },
     inventory: () => current().inventory,

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
@@ -68,59 +69,72 @@ async function holdUpload(filename: string, expiresAt: number) {
 
 describe('a delete or move that names the item it expects at the path', () => {
   test('refuses a document that took the path after the expected one moved away, and keeps it', async () => {
-    expect(await registry.create('page', '.md', attribution)).toMatchObject({ ok: true });
-    const first = registry.idForName('page');
+    expect(await registry.create(storedDocumentPath('page.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    const first = registry.idForPath(storedDocumentPath('page.md'));
     expect(
-      await registry.rename({ scope: 'doc', from: 'page', to: 'moved', attribution }),
+      await registry.rename({
+        scope: 'doc',
+        from: storedDocumentPath('page.md'),
+        to: storedDocumentPath('moved.md'),
+        attribution,
+      }),
     ).toMatchObject({ ok: true });
-    expect(await registry.create('page', '.md', attribution)).toMatchObject({ ok: true });
-    const second = registry.idForName('page');
+    expect(await registry.create(storedDocumentPath('page.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    const second = registry.idForPath(storedDocumentPath('page.md'));
     expect(second).not.toBe(first);
 
     const outcome = await registry.delete({
       scope: 'doc',
-      name: 'page',
+      path: storedDocumentPath('page.md'),
       attribution,
       permanent: true,
       expectedId: first,
     });
 
     expect(outcome).toEqual({ ok: false, reason: 'not-found' });
-    expect(registry.idForName('page')).toBe(second);
-    expect(registry.idForName('moved')).toBe(first);
+    expect(registry.idForPath(storedDocumentPath('page.md'))).toBe(second);
+    expect(registry.idForPath(storedDocumentPath('moved.md'))).toBe(first);
   });
 
   test('deletes the document when the path still holds the expected one', async () => {
-    expect(await registry.create('page', '.md', attribution)).toMatchObject({ ok: true });
-    const id = registry.idForName('page');
+    expect(await registry.create(storedDocumentPath('page.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    const id = registry.idForPath(storedDocumentPath('page.md'));
 
     const outcome = await registry.delete({
       scope: 'doc',
-      name: 'page',
+      path: storedDocumentPath('page.md'),
       attribution,
       permanent: true,
       expectedId: id,
     });
 
-    expect(outcome).toMatchObject({ ok: true, deleted: [{ id, name: 'page' }] });
-    expect(registry.idForName('page')).toBeUndefined();
+    expect(outcome).toMatchObject({ ok: true, deleted: [{ id, path: 'page.md' }] });
+    expect(registry.idForPath(storedDocumentPath('page.md'))).toBeUndefined();
   });
 
   test('refuses a folder subtree whose folder is not the expected one, and keeps its documents', async () => {
-    expect(await registry.createFolder({ name: 'trip', attribution })).toEqual({ ok: true });
-    expect(await registry.create('trip/notes', '.md', attribution)).toMatchObject({ ok: true });
-    const notes = registry.idForName('trip/notes');
+    expect(await registry.createFolder({ path: 'trip', attribution })).toEqual({ ok: true });
+    expect(await registry.create(storedDocumentPath('trip/notes.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    const notes = registry.idForPath(storedDocumentPath('trip/notes.md'));
 
     const outcome = await registry.delete({
       scope: 'subtree',
-      name: 'trip',
+      path: 'trip',
       attribution,
       permanent: true,
       expectedId: 'a-folder-that-moved-away',
     });
 
     expect(outcome).toEqual({ ok: false, reason: 'not-found' });
-    expect(registry.idForName('trip/notes')).toBe(notes);
+    expect(registry.idForPath(storedDocumentPath('trip/notes.md'))).toBe(notes);
   });
 
   test('refuses an asset that is not the expected one, and keeps it', async () => {
@@ -140,31 +154,42 @@ describe('a delete or move that names the item it expects at the path', () => {
   });
 
   test('refuses to move a document that took the path after the expected one moved away', async () => {
-    expect(await registry.create('page', '.md', attribution)).toMatchObject({ ok: true });
-    const first = registry.idForName('page');
+    expect(await registry.create(storedDocumentPath('page.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    const first = registry.idForPath(storedDocumentPath('page.md'));
     expect(
-      await registry.rename({ scope: 'doc', from: 'page', to: 'moved', attribution }),
+      await registry.rename({
+        scope: 'doc',
+        from: storedDocumentPath('page.md'),
+        to: storedDocumentPath('moved.md'),
+        attribution,
+      }),
     ).toMatchObject({ ok: true });
-    expect(await registry.create('page', '.md', attribution)).toMatchObject({ ok: true });
-    const second = registry.idForName('page');
+    expect(await registry.create(storedDocumentPath('page.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    const second = registry.idForPath(storedDocumentPath('page.md'));
 
     const outcome = await registry.rename({
       scope: 'doc',
-      from: 'page',
-      to: 'elsewhere',
+      from: storedDocumentPath('page.md'),
+      to: storedDocumentPath('elsewhere.md'),
       attribution,
       expectedId: first,
     });
 
     expect(outcome).toEqual({ ok: false, reason: 'not-found' });
-    expect(registry.idForName('page')).toBe(second);
-    expect(registry.idForName('elsewhere')).toBeUndefined();
+    expect(registry.idForPath(storedDocumentPath('page.md'))).toBe(second);
+    expect(registry.idForPath(storedDocumentPath('elsewhere.md'))).toBeUndefined();
   });
 
   test('refuses to move a folder that is not the expected one', async () => {
-    expect(await registry.createFolder({ name: 'trip', attribution })).toEqual({ ok: true });
-    expect(await registry.create('trip/notes', '.md', attribution)).toMatchObject({ ok: true });
-    const notes = registry.idForName('trip/notes');
+    expect(await registry.createFolder({ path: 'trip', attribution })).toEqual({ ok: true });
+    expect(await registry.create(storedDocumentPath('trip/notes.md'), attribution)).toMatchObject({
+      ok: true,
+    });
+    const notes = registry.idForPath(storedDocumentPath('trip/notes.md'));
 
     const outcome = await registry.rename({
       scope: 'subtree',
@@ -175,7 +200,7 @@ describe('a delete or move that names the item it expects at the path', () => {
     });
 
     expect(outcome).toEqual({ ok: false, reason: 'not-found' });
-    expect(registry.idForName('trip/notes')).toBe(notes);
+    expect(registry.idForPath(storedDocumentPath('trip/notes.md'))).toBe(notes);
   });
 
   test('refuses to move an asset that is not the expected one', async () => {
@@ -195,7 +220,9 @@ describe('a delete or move that names the item it expects at the path', () => {
   });
 
   test('refuses to remove a symlink that is not the expected one, and keeps it', async () => {
-    expect(await registry.create('kept/target', '.md', attribution)).toMatchObject({ ok: true });
+    expect(await registry.create(storedDocumentPath('kept/target.md'), attribution)).toMatchObject({
+      ok: true,
+    });
     expect(
       await registry.createSymlink({ path: 'link.md', target: 'kept/target.md', attribution }),
     ).toMatchObject({ ok: true });

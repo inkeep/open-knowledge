@@ -37,8 +37,8 @@ for (const sameBytes of [false, true]) {
   test(`a file recreated ${sameBytes ? 'with published bytes' : 'with a new save'} after retirement remains live`, async () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-replay-folder-')));
     const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-absence-replay-state-')));
-    const docName = `absence-replay-${crypto.randomUUID()}`;
-    const relPath = `${docName}.md`;
+    const docName = `absence-replay-${crypto.randomUUID()}.md`;
+    const relPath = docName;
     const target = join(folder, relPath);
     const key = { workspaceId: docName, docId: docName };
     const base = '# Replay\n\nSeed.\n';
@@ -116,7 +116,7 @@ for (const sameBytes of [false, true]) {
     expect(recreated).toBe(true);
     expect(existsSync(target)).toBe(true);
     await expect
-      .poll(() => readServerText(server.baseUrl, `${docName}.md`), { timeout: 15_000 })
+      .poll(() => readServerText(server.baseUrl, docName), { timeout: 15_000 })
       .toBe(local);
     await settleFolder(coordinator);
     expect(readFileSync(target, 'utf8')).toBe(local);

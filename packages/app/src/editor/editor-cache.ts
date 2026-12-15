@@ -246,32 +246,32 @@ function captureSelection(editor: Editor): RenameSelectionJSON | null {
 export function captureRenameSnapshots(renamed: readonly RenamedDocMapping[]): void {
   for (const renamedDoc of renamed) {
     try {
-      const cachedEntry = peekTiptap(renamedDoc.fromDocName);
+      const cachedEntry = peekTiptap(renamedDoc.fromPath);
       if (cachedEntry && !cachedEntry.editor.isDestroyed) {
         if (cachedEntry.ytext.length === 0) {
           mark('ok/cache/snapshot-skipped-empty', {
-            fromDocName: renamedDoc.fromDocName,
+            fromDocName: renamedDoc.fromPath,
           });
           continue;
         }
-        if (listedDocumentEditorKind(renamedDoc.toDocName) !== 'markdown') {
+        if (listedDocumentEditorKind(renamedDoc.toPath) !== 'markdown') {
           mark('ok/cache/snapshot-skipped-class-change', {
-            fromDocName: renamedDoc.fromDocName,
-            toDocName: renamedDoc.toDocName,
+            fromDocName: renamedDoc.fromPath,
+            toDocName: renamedDoc.toPath,
           });
           continue;
         }
-        storeRenameSnapshot(renamedDoc.toDocName, {
+        storeRenameSnapshot(renamedDoc.toPath, {
           html: cachedEntry.editor.getHTML(),
           scrollTop: readActiveScrollTop(),
           selection: captureSelection(cachedEntry.editor),
         });
       } else {
-        mark('ok/cache/snapshot-skipped', { fromDocName: renamedDoc.fromDocName });
+        mark('ok/cache/snapshot-skipped', { fromDocName: renamedDoc.fromPath });
       }
     } catch (err) {
       mark('ok/cache/snapshot-capture-failed', {
-        fromDocName: renamedDoc.fromDocName,
+        fromDocName: renamedDoc.fromPath,
         message: err instanceof Error ? err.message : String(err),
       });
     }

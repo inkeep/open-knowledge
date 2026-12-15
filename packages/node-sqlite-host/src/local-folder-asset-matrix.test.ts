@@ -12,6 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, relative, sep } from 'node:path';
 import { DocumentContentSchema } from '@inkeep/openknowledge-core';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   AssetDeletedSchema,
   AssetMovedSchema,
@@ -176,13 +178,13 @@ function localFolderBrain(booted: LocalServer) {
         expect.arrayContaining([expect.objectContaining({ path })]),
       );
     },
-    async upload(
+    async uploadAnswer(
       parentDocumentPath: string,
       name: string,
       bytes: Uint8Array<ArrayBuffer>,
       placement?: 'parent_dir',
-    ): Promise<{ readonly path: string; readonly deduped: boolean }> {
-      const answer = v1UploadAnswer(
+    ) {
+      return v1UploadAnswer(
         await uploadOverV1(base, bytes, {
           target: {
             kind: 'new',
@@ -192,6 +194,14 @@ function localFolderBrain(booted: LocalServer) {
           },
         }),
       );
+    },
+    async upload(
+      parentDocumentPath: string,
+      name: string,
+      bytes: Uint8Array<ArrayBuffer>,
+      placement?: 'parent_dir',
+    ): Promise<{ readonly path: string; readonly deduped: boolean }> {
+      const answer = await this.uploadAnswer(parentDocumentPath, name, bytes, placement);
       if (answer.status !== 200 || answer.path === undefined)
         throw new Error(`upload answered ${answer.status}: ${JSON.stringify(answer.problem)}`);
       return { path: answer.path, deduped: answer.deduped === true };
@@ -260,9 +270,9 @@ function localFolderBrain(booted: LocalServer) {
         nosniff: response.headers.get('x-content-type-options'),
       };
     },
-    async page(docName: string) {
-      const onDisk = await readFile(join(folder, `${docName}.md`), 'utf8');
-      const inEditor = await booted.runtime.application.documentReadService.readDoc(docName);
+    async page(path: DocumentPath) {
+      const onDisk = await readFile(join(folder, path), 'utf8');
+      const inEditor = await booted.runtime.application.documentReadService.readDoc(path);
       expect(inEditor).toMatchObject({ ok: true, content: onDisk });
       return onDisk;
     },
@@ -349,7 +359,7 @@ test('a file uploaded from a page lands beside it on disk, is served at its path
   expect(await onDisk('add/pic-1.png')).toBe(sha256(changed));
 });
 
-test('with an attachments folder configured, an upload from a page and an upload named by its own path both land in that folder', async () => {
+test('with an attachments folder configured, an upload from a page lands in that folder and a parent that names no document is refused', async () => {
   const brain = await boot({ attachmentFolderPath: 'attachments' });
   await brain.writePage('docs/page', '# Docs\n');
 
@@ -357,17 +367,21 @@ test('with an attachments folder configured, an upload from a page and an upload
     path: 'attachments/ui.png',
   });
   const agentPng = Buffer.concat([PNG, Buffer.from([1])]);
-  expect(await brain.upload('docs/agent.png.md', 'agent.png', agentPng)).toMatchObject({
-    path: 'attachments/agent.png',
+  expect(await brain.uploadAnswer('docs/missing.md', 'agent.png', agentPng)).toMatchObject({
+    status: 404,
+    type: 'urn:openknowledge:error:doc-not-found',
+    problem: {
+      title: 'No document exists at `docs/missing.md`. Name the parent document by its full path.',
+    },
   });
 
   expect(await onDisk('attachments/ui.png')).toBe(sha256(PNG));
-  expect(await onDisk('attachments/agent.png')).toBe(sha256(agentPng));
+  expect(await onDisk('attachments/agent.png')).toBe('ENOENT');
   expect(await onDisk('docs/ui.png')).toBe('ENOENT');
   expect(await onDisk('docs/agent.png')).toBe('ENOENT');
-  expect(await brain.served('attachments/agent.png')).toEqual({
-    status: 200,
-    sha256: sha256(agentPng),
+  expect(await brain.served('attachments/agent.png')).toEqual({ status: 404, sha256: null });
+  expect(await brain.upload('docs/page.md', 'agent.png', agentPng, 'parent_dir')).toMatchObject({
+    path: 'docs/agent.png',
   });
 });
 
@@ -384,8 +398,8 @@ test('renaming assets rewrites every link to them in their own page and in an ou
   await brain.moveAsset('ar/clip.mp4', 'ar/clip2.mp4');
 
   const renamed = ['ar/pic2.png', 'ar/pic2.png', 'ar/pic2.png', 'ar/clip2.mp4', 'ar/doc2.pdf'];
-  for (const docName of ['ar/page', 'ar-outer']) {
-    const markdown = await brain.page(docName);
+  for (const docName of ['ar/page.md', 'ar-outer.md']) {
+    const markdown = await brain.page(storedDocumentPath(docName));
     expect(resolvedLinkTargets(docName, markdown), docName).toEqual(renamed);
     expect(await wikiStyleTargets(markdown), docName).toEqual(['ar/doc2.pdf', 'ar/pic2.png']);
   }
@@ -424,12 +438,12 @@ test('renaming an uploaded asset with spaces in its name twice rewrites every li
   for (const next of ['sp/my pic 2.png', 'sp/my pic 3.png']) {
     await brain.moveAsset(current, next);
     current = next;
-    const markdown = await brain.page('sp/page');
+    const markdown = await brain.page(storedDocumentPath('sp/page.md'));
     expect(resolvedLinkTargets('sp/page', markdown)).toEqual(Array(5).fill(current));
     expect(await wikiStyleTargets(markdown)).toEqual([current]);
-    expect(resolvedLinkTargets('sp-outer', await brain.page('sp-outer'))).toEqual(
-      Array(3).fill(current),
-    );
+    expect(
+      resolvedLinkTargets('sp-outer', await brain.page(storedDocumentPath('sp-outer.md'))),
+    ).toEqual(Array(3).fill(current));
   }
   expect(await brain.served('sp/my pic 3.png')).toEqual({ status: 200, sha256: sha256(PNG) });
   expect(await onDisk('sp/my pic.png')).toBe('ENOENT');
@@ -448,16 +462,13 @@ test('moving assets into another folder rewrites the links in their page and in 
     expect(moved.asset.path).toBe(`am2/${name}`);
   }
 
-  for (const docName of ['am/page', 'am-outer']) {
-    expect(resolvedLinkTargets(docName, await brain.page(docName)), docName).toEqual([
-      'am2/pic.png',
-      'am2/pic.png',
-      'am2/pic.png',
-      'am2/clip.mp4',
-      'am2/doc.pdf',
-    ]);
+  for (const docName of ['am/page.md', 'am-outer.md']) {
+    expect(
+      resolvedLinkTargets(docName, await brain.page(storedDocumentPath(docName))),
+      docName,
+    ).toEqual(['am2/pic.png', 'am2/pic.png', 'am2/pic.png', 'am2/clip.mp4', 'am2/doc.pdf']);
   }
-  expect(await wikiStyleTargets(await brain.page('am-outer'))).toEqual([
+  expect(await wikiStyleTargets(await brain.page(storedDocumentPath('am-outer.md')))).toEqual([
     'am2/doc.pdf',
     'am2/pic.png',
   ]);
@@ -484,7 +495,7 @@ test('deleting an asset removes it from disk, answers 404 for its path and leave
 
   expect(await onDisk('ad/pic.png')).toBe('ENOENT');
   expect(await brain.served('ad/pic.png')).toEqual({ status: 404, sha256: null });
-  expect(await brain.page('ad/page')).toBe(markdown);
+  expect(await brain.page(storedDocumentPath('ad/page.md'))).toBe(markdown);
 });
 
 test('renaming a folder of assets moves them on disk, serves the new paths, rewrites an outer page and keeps the moved page resolving', async () => {
@@ -522,13 +533,13 @@ test('renaming a folder of assets moves them on disk, serves the new paths, rewr
     'fr-renamed/clip.mp4',
     'fr-renamed/doc.pdf',
   ];
-  const inner = await brain.page('fr-renamed/inner');
+  const inner = await brain.page(storedDocumentPath('fr-renamed/inner.md'));
   expect(resolvedLinkTargets('fr-renamed/inner', inner)).toEqual([
     'fr-renamed/x.png',
     'fr-renamed/my pic.png',
     ...followed,
   ]);
-  const outer = await brain.page('fr-outer');
+  const outer = await brain.page(storedDocumentPath('fr-outer.md'));
   expect(resolvedLinkTargets('fr-outer', outer)).toEqual(['fr-renamed/my pic.png', ...followed]);
   for (const markdown of [inner, outer])
     expect(await wikiStyleTargets(markdown)).toEqual(['fr-renamed/doc.pdf', 'fr-renamed/x.png']);
@@ -557,7 +568,7 @@ test('deleting a folder holding an asset removes it from disk and leaves the out
   expect(await onDisk('fd/x.png')).toBe('ENOENT');
   expect(await onDisk('fd')).toBe('ENOENT');
   expect(await brain.served('fd/x.png')).toEqual({ status: 404, sha256: null });
-  expect(await brain.page('fd-outer')).toBe(outer);
+  expect(await brain.page(storedDocumentPath('fd-outer.md'))).toBe(outer);
 });
 
 test('moving a page to another folder keeps every link and embed in it showing the asset beside its old folder', async () => {
@@ -572,7 +583,7 @@ test('moving a page to another folder keeps every link and embed in it showing t
 
   expect(moved.document).toMatchObject({ id: page, path: 'pm-dest/page.md' });
   expect(await onDisk('pm/page.md')).toBe('ENOENT');
-  const markdown = await brain.page('pm-dest/page');
+  const markdown = await brain.page(storedDocumentPath('pm-dest/page.md'));
   expect(resolvedLinkTargets('pm-dest/page', markdown)).toEqual([
     'pm/pic.png',
     'pm/pic.png',
@@ -734,8 +745,8 @@ test('deleting an image in Finder answers 404 for its path and leaves every link
       listed: expect.not.arrayContaining(['asset:fdel/pic.png']),
     });
   await brain.settle();
-  expect(await brain.page('fdel/page')).toBe(markdown);
-  expect(await brain.page('fdel-outer')).toBe(outer);
+  expect(await brain.page(storedDocumentPath('fdel/page.md'))).toBe(markdown);
+  expect(await brain.page(storedDocumentPath('fdel-outer.md'))).toBe(outer);
 });
 
 test('moving a page to another folder in Finder serves its content under the new document name and no longer under the old one', async () => {
@@ -754,7 +765,9 @@ test('moving a page to another folder in Finder serves its content under the new
     }))
     .toEqual({ moved: expect.stringContaining('# Moved in Finder'), movedFrom: 404 });
   await brain.settle();
-  expect(await brain.content('fpm-dest/page')).toBe(await brain.page('fpm-dest/page'));
+  expect(await brain.content('fpm-dest/page')).toBe(
+    await brain.page(storedDocumentPath('fpm-dest/page.md')),
+  );
   expect(await brain.served('fpm/pic.png')).toEqual({ status: 200, sha256: sha256(PNG) });
 });
 
@@ -781,7 +794,7 @@ test('renaming a folder in Finder serves its page under the new document name an
       imageFrom: { status: 404, sha256: null },
     });
   await brain.settle();
-  const page = await brain.page('ffr-renamed/page');
+  const page = await brain.page(storedDocumentPath('ffr-renamed/page.md'));
   expect(await brain.content('ffr-renamed/page')).toBe(page);
   const targets = resolvedLinkTargets('ffr-renamed/page', page);
   expect(targets).toEqual(['ffr-renamed/pic.png', 'ffr-renamed/pic.png']);
@@ -815,10 +828,10 @@ test('an agent on the local brain MCP reads a page embedding a folder image and 
   await brain.onceSynced(() => brain.content('mcpv/agent')).toBe(written);
   await brain.settle();
   for (const [docName, markdown] of [
-    ['mcpv/page', read],
-    ['mcpv/agent', written],
+    ['mcpv/page.md', read],
+    ['mcpv/agent.md', written],
   ] as const) {
-    expect(await brain.page(docName)).toBe(markdown);
+    expect(await brain.page(storedDocumentPath(docName))).toBe(markdown);
     expect(resolvedLinkTargets(docName, markdown)).toEqual(['mcpv/pic.png']);
   }
   expect(await brain.served('mcpv/pic.png')).toEqual({ status: 200, sha256: sha256(PNG) });

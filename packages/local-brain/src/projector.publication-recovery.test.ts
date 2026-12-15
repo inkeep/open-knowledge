@@ -19,6 +19,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   CustodyStore,
   createLinkReplace,
@@ -379,8 +380,8 @@ test('each admission retains its own owner while projection and recovery wait be
   expect(
     await f.storage.docRegistry.rename({
       scope: 'doc',
-      from: 'note',
-      to: 'renamed',
+      from: storedDocumentPath('note.md'),
+      to: storedDocumentPath('renamed.md'),
       attribution: { actor: 'user', session: 'editor', summary: undefined },
     }),
   ).toMatchObject({ ok: true });
@@ -623,8 +624,8 @@ test.each(
       expect(
         await f.storage.docRegistry.rename({
           scope: 'doc',
-          from: 'note',
-          to: 'renamed',
+          from: storedDocumentPath('note.md'),
+          to: storedDocumentPath('renamed.md'),
           attribution: { actor: 'user', session: 'editor', summary: undefined },
         }),
       ).toMatchObject({ ok: true });
@@ -1113,8 +1114,8 @@ test.each([
     expect(
       await f.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'note',
-        to: 'renamed',
+        from: storedDocumentPath('note.md'),
+        to: storedDocumentPath('renamed.md'),
         attribution,
       }),
     ).toMatchObject({ ok: true });
@@ -1145,8 +1146,8 @@ test.each([
     expect(
       await f.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'renamed',
-        to: 'free',
+        from: storedDocumentPath('renamed.md'),
+        to: storedDocumentPath('free.md'),
         attribution,
       }),
     ).toMatchObject({ ok: true });
@@ -1216,7 +1217,12 @@ test("a fault on a stopped rename's own publication files, while a second link h
   const f = await fixture([{ name: 'healthy.md', content: base }]);
   const attribution = { actor: 'user', session: 'editor', summary: undefined } as const;
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'note', to: 'renamed', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('note.md'),
+      to: storedDocumentPath('renamed.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   const destination = join(f.folder, 'renamed.md');
   const interruption = new Error('Interrupted after the renamed page landed');
@@ -1233,7 +1239,12 @@ test("a fault on a stopped rename's own publication files, while a second link h
   ).rejects.toBe(interruption);
   await link(destination, join(f.root, 'extra-link.md'));
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'renamed', to: 'free', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('renamed.md'),
+      to: storedDocumentPath('free.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   const healthy = await f.edit(latest, 'healthy');
   const reasons = async () =>
@@ -1297,7 +1308,12 @@ test("a fault on a stopped rename's own publication files, while a second link h
   const f = await fixture();
   const attribution = { actor: 'user', session: 'editor', summary: undefined } as const;
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'note', to: 'renamed', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('note.md'),
+      to: storedDocumentPath('renamed.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   const destination = join(f.folder, 'renamed.md');
   const interruption = new Error('Interrupted after the renamed page landed');
@@ -1315,7 +1331,12 @@ test("a fault on a stopped rename's own publication files, while a second link h
   const extraLink = join(f.root, 'extra-link.md');
   await link(destination, extraLink);
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'renamed', to: 'free', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('renamed.md'),
+      to: storedDocumentPath('free.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   const faulted: string[] = [];
   const faulty = f.projector({
@@ -1377,8 +1398,8 @@ test.each<
     expect(
       await f.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'note',
-        to: 'renamed',
+        from: storedDocumentPath('note.md'),
+        to: storedDocumentPath('renamed.md'),
         attribution,
       }),
     ).toMatchObject({ ok: true });
@@ -1399,8 +1420,8 @@ test.each<
     expect(
       await f.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'renamed',
-        to: 'free',
+        from: storedDocumentPath('renamed.md'),
+        to: storedDocumentPath('free.md'),
         attribution,
       }),
     ).toMatchObject({ ok: true });
@@ -2162,8 +2183,8 @@ test('a held rename is evaluated again when the file at its old path changes', a
   expect(
     await f.storage.docRegistry.rename({
       scope: 'doc',
-      from: 'note',
-      to: 'renamed',
+      from: storedDocumentPath('note.md'),
+      to: storedDocumentPath('renamed.md'),
       attribution: { actor: 'user', session: 'editor', summary: undefined },
     }),
   ).toMatchObject({ ok: true });
@@ -2356,8 +2377,8 @@ test('file sync accepts a held rename source without treating the owned destinat
   expect(
     await f.storage.docRegistry.rename({
       scope: 'doc',
-      from: 'note',
-      to: 'renamed',
+      from: storedDocumentPath('note.md'),
+      to: storedDocumentPath('renamed.md'),
       attribution: { actor: 'user', session: 'editor', summary: undefined },
     }),
   ).toMatchObject({ ok: true });
@@ -2419,8 +2440,8 @@ test('rename recovery does not label an outside destination rewrite as its old p
   expect(
     await f.storage.docRegistry.rename({
       scope: 'doc',
-      from: 'note',
-      to: 'renamed',
+      from: storedDocumentPath('note.md'),
+      to: storedDocumentPath('renamed.md'),
       attribution: { actor: 'user', session: 'editor', summary: undefined },
     }),
   ).toMatchObject({ ok: true });
@@ -2507,7 +2528,12 @@ test.each([
   await f.edit(dividedIncoming);
   const attribution = { actor: 'user', session: 'editor', summary: undefined };
   expect(
-    await f.storage.docRegistry.rename({ scope: 'doc', from: 'note', to: 'renamed', attribution }),
+    await f.storage.docRegistry.rename({
+      scope: 'doc',
+      from: storedDocumentPath('note.md'),
+      to: storedDocumentPath('renamed.md'),
+      attribution,
+    }),
   ).toMatchObject({ ok: true });
   const healthy = await f.edit(healthyNext, 'healthy');
   const destination = join(f.folder, 'renamed.md');
@@ -2541,15 +2567,17 @@ test.each([
       expect(
         await f.storage.docRegistry.rename({
           scope: 'doc',
-          from: 'renamed',
-          to: 'elsewhere',
+          from: storedDocumentPath('renamed.md'),
+          to: storedDocumentPath('elsewhere.md'),
           attribution,
         }),
       ).toMatchObject({ ok: true });
-      expect(await f.storage.docRegistry.create('renamed', '.md', attribution)).toMatchObject({
+      expect(
+        await f.storage.docRegistry.create(storedDocumentPath('renamed.md'), attribution),
+      ).toMatchObject({
         ok: true,
       });
-      foreignId = f.storage.docRegistry.idForName('renamed');
+      foreignId = f.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'));
       expect(foreignId).toBeDefined();
       expect(foreignId).not.toBe(f.key.docId);
     } else if (change === 'nonowned hardlink') {
@@ -2609,7 +2637,7 @@ test.each([
         projection: { conflicts: [] },
       },
     });
-    expect(f.storage.docRegistry.idForName('renamed')).toBe(foreignId);
+    expect(f.storage.docRegistry.idForPath(storedDocumentPath('renamed.md'))).toBe(foreignId);
     expect(await f.disk('healthy')).toBe(healthyNext);
     expect(await LocalProjectionJournal.isSettled(f.db, healthy)).toBe(true);
     return;
@@ -2656,8 +2684,8 @@ test.each([
     expect(
       await f.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'note',
-        to: 'renamed',
+        from: storedDocumentPath('note.md'),
+        to: storedDocumentPath('renamed.md'),
         attribution: { actor: 'user', session: 'editor', summary: undefined },
       }),
     ).toMatchObject({ ok: true });
@@ -2754,8 +2782,8 @@ test.each(['in place', 'as a new file'] as const)(
     expect(
       await f.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'note',
-        to: 'renamed',
+        from: storedDocumentPath('note.md'),
+        to: storedDocumentPath('renamed.md'),
         attribution: { actor: 'user', session: 'editor', summary: undefined },
       }),
     ).toMatchObject({ ok: true });
@@ -2866,8 +2894,8 @@ test.each([
     expect(
       await f.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'note',
-        to: 'renamed',
+        from: storedDocumentPath('note.md'),
+        to: storedDocumentPath('renamed.md'),
         attribution: { actor: 'user', session: 'editor', summary: undefined },
       }),
     ).toMatchObject({ ok: true });
@@ -3016,7 +3044,7 @@ test('a deletion after publication survives interruption after its base settles'
     conflicts: [],
     projection: { conflicts: [] },
   });
-  expect(f.storage.docRegistry.idForName('note')).toBeUndefined();
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBeUndefined();
   expect(lstatSync(f.target, { throwIfNoEntry: false })).toBeUndefined();
 });
 
@@ -3061,7 +3089,7 @@ test('a deletion that lands just before its publication settles removes the page
     conflicts: [],
     projection: { conflicts: [] },
   });
-  expect(f.storage.docRegistry.idForName('note')).toBeUndefined();
+  expect(f.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBeUndefined();
   expect(lstatSync(f.target, { throwIfNoEntry: false })).toBeUndefined();
 });
 
@@ -3074,8 +3102,8 @@ test.each(['before', 'after'] as const)(
     expect(
       await f.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'note',
-        to: 'renamed',
+        from: storedDocumentPath('note.md'),
+        to: storedDocumentPath('renamed.md'),
         attribution: { actor: 'user', session: 'editor', summary: undefined },
       }),
     ).toMatchObject({ ok: true });
@@ -3242,8 +3270,8 @@ test.runIf(probeCaseInsensitiveTmp())(
     expect(
       await f.storage.docRegistry.rename({
         scope: 'doc',
-        from: 'note',
-        to: 'Note',
+        from: storedDocumentPath('note.md'),
+        to: storedDocumentPath('Note.md'),
         attribution: { actor: 'user', session: 'editor', summary: undefined },
       }),
     ).toMatchObject({ ok: true });
@@ -3369,7 +3397,12 @@ test.each([
       }),
     );
 
-    expect(await sync.settleAfterAgentWrite('note', { intake: false, budgetMs: 10_000 })).toEqual({
+    expect(
+      await sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+        intake: false,
+        budgetMs: 10_000,
+      }),
+    ).toEqual({
       saved: false,
       reason: 'write-error',
       heldPath: 'note.md',
@@ -3383,7 +3416,12 @@ test.each([
     );
 
     failing = false;
-    expect(await sync.settleAfterAgentWrite('note', { intake: false, budgetMs: 10_000 })).toEqual({
+    expect(
+      await sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+        intake: false,
+        budgetMs: 10_000,
+      }),
+    ).toEqual({
       saved: true,
     });
     expect(await f.disk()).toBe(earlier);
@@ -3437,9 +3475,9 @@ test.each(['folder', 'symlink'] as const)(
       await writeFile(join(held, 'inner.md'), latest);
     } else await symlink(elsewhere, held);
     for (const [from, to] of [
-      ['note', 'renamed'],
-      ['renamed', 'free'],
-    ] as const)
+      [storedDocumentPath('note.md'), storedDocumentPath('renamed.md')],
+      [storedDocumentPath('renamed.md'), storedDocumentPath('free.md')],
+    ])
       expect(
         await f.storage.docRegistry.rename({ scope: 'doc', from, to, attribution }),
       ).toMatchObject({ ok: true });
@@ -3724,7 +3762,12 @@ test.each([
       ),
     );
 
-    expect(await sync.settleAfterAgentWrite('note', { intake: false, budgetMs: 10_000 })).toEqual({
+    expect(
+      await sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+        intake: false,
+        budgetMs: 10_000,
+      }),
+    ).toEqual({
       saved: false,
       reason: 'path-held',
       hazard: 'publication-failed',
@@ -3739,7 +3782,12 @@ test.each([
     );
 
     failing = false;
-    expect(await sync.settleAfterAgentWrite('note', { intake: false, budgetMs: 10_000 })).toEqual({
+    expect(
+      await sync.settleAfterAgentWrite(storedDocumentPath('note.md'), {
+        intake: false,
+        budgetMs: 10_000,
+      }),
+    ).toEqual({
       saved: true,
     });
     expect(await f.disk()).toBe(earlier);
@@ -3783,8 +3831,8 @@ test.each(['edit', 'rename'] as const)(
       expect(
         await f.storage.docRegistry.rename({
           scope: 'doc',
-          from: 'note',
-          to: 'renamed',
+          from: storedDocumentPath('note.md'),
+          to: storedDocumentPath('renamed.md'),
           attribution: { actor: 'user', session: 'editor', summary: undefined },
         }),
       ).toMatchObject({ ok: true });

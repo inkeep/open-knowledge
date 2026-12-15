@@ -28,10 +28,10 @@ afterAll(async () => {
 });
 
 test('persists an accepted replacement at a recreated path after an external move', async () => {
-  const originalName = `original-${randomUUID()}`;
-  const destinationName = `destination-${randomUUID()}`;
-  const originalPath = join(server.contentDir, `${originalName}.md`);
-  const destinationPath = join(server.contentDir, `${destinationName}.md`);
+  const originalName = `original-${randomUUID()}.md`;
+  const destinationName = `destination-${randomUUID()}.md`;
+  const originalPath = join(server.contentDir, originalName);
+  const destinationPath = join(server.contentDir, destinationName);
   const original = '# Original first\n\nOriginal body.\n\n## Original second\n';
   const replacement = '# Recreated first\n\nNew body.\n\n## Recreated second\n';
 
@@ -44,7 +44,7 @@ test('persists an accepted replacement at a recreated path after an external mov
         (decision) =>
           decision.decision === 'dispatched' &&
           decision.event === 'create' &&
-          decision['doc.name'].endsWith(`/${originalName}.md`),
+          decision['doc.name'].endsWith(`/${originalName}`),
       );
     },
     undefined,
@@ -73,9 +73,9 @@ test('persists an accepted replacement at a recreated path after an external mov
     await client.cleanup();
   }
 
-  const created = await createPageRequest(server.baseUrl, { path: `${originalName}.md` });
+  const created = await createPageRequest(server.baseUrl, { path: originalName });
   expect(created.status).toBe(201);
-  expect(await created.json()).toMatchObject({ document: { path: `${originalName}.md` } });
+  expect(await created.json()).toMatchObject({ document: { path: originalName } });
   expect(readFileSync(originalPath, 'utf-8')).toBe('');
 
   const written = await agentWriteMdRequest(server.baseUrl, {
@@ -89,7 +89,7 @@ test('persists an accepted replacement at a recreated path after an external mov
   const recreatedDisk = readFileSync(originalPath, 'utf-8');
   const destinationDisk = readFileSync(destinationPath, 'utf-8');
   const liveResponse = await fetch(
-    brainApiUrl(server.baseUrl, 'documents/content', { path: `${originalName}.md` }),
+    brainApiUrl(server.baseUrl, 'documents/content', { path: originalName }),
     { headers: { [CONNECTION_TYPE_HEADER]: 'cli' } },
   );
   expect(liveResponse.status).toBe(200);
