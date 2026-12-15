@@ -2051,7 +2051,7 @@ describe('uninstall owns only its own channel', () => {
     }
   });
 
-  test('Beta --purge-content removes the shared skills and brains stores, never the shared machine-id', async () => {
+  test('Beta --purge-content removes the shared skills store, never the shared machine-id', async () => {
     vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
     try {
@@ -2060,15 +2060,12 @@ describe('uninstall owns only its own channel', () => {
       expect(plan.ops.filter((o) => o.group === 'Global directory')).toMatchObject([
         {
           path: join(home, '.openknowledge-beta'),
-          label: 'Remove ~/.openknowledge-beta (including SQLite brains and their backups)',
+          label:
+            "Remove ~/.openknowledge-beta (including this edition's SQLite brains and their backups)",
         },
         {
           path: join(home, '.openknowledge', 'skills'),
           label: 'Remove ~/.openknowledge/skills (user-authored skills, shared by every channel)',
-        },
-        {
-          path: join(home, '.openknowledge', 'projects'),
-          label: 'Remove ~/.openknowledge/projects (SQLite brains, shared by every channel)',
         },
       ]);
 
@@ -2088,29 +2085,42 @@ describe('uninstall owns only its own channel', () => {
       .flatMap((op) => ('path' in op ? [relative(home, op.path)] : []));
   }
 
-  test('Beta --purge-content also removes the shared brains store and its backups', async () => {
-    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
-    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
-    try {
-      seedBothChannels(home);
-      write(join(home, '.openknowledge', 'brains', 'journal', 'project.sqlite'), 'journal\n');
-      write(join(home, '.openknowledge', 'backups', 'journal', 'manifest.json'), '{}\n');
-      const plan = buildUninstallPlan(baseInput(home, { markers: [], purgeContent: true }));
-      expect(globalPaths(plan, home)).toEqual([
-        '.openknowledge-beta',
-        '.openknowledge/skills',
-        '.openknowledge/projects',
-        '.openknowledge/brains',
-        '.openknowledge/backups',
-      ]);
+  test.each([
+    ['beta', 'brains'],
+    ['beta', 'projects'],
+    ['cloud', 'brains'],
+    ['cloud', 'projects'],
+  ])(
+    '%s --purge-content removes only its own %s store and keeps Stable brains and backups',
+    async (channel, layout) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
+      try {
+        seedBothChannels(home);
+        const own = join(home, `.openknowledge-${channel}`, layout, 'journal', 'project.sqlite');
+        const stableStore = join(home, '.openknowledge', layout, 'journal', 'project.sqlite');
+        const stableBackup = join(home, '.openknowledge', 'backups', 'journal', 'manifest.json');
+        write(own, 'own\n');
+        write(stableStore, 'stable\n');
+        write(stableBackup, '{}\n');
+        const plan = buildUninstallPlan(baseInput(home, { markers: [], purgeContent: true }));
+        expect(globalPaths(plan, home)).toEqual([
+          `.openknowledge-${channel}`,
+          '.openknowledge/skills',
+        ]);
 
-      expect((await runRemoval(plan, stubDeps())).failed).toHaveLength(0);
-      expect(existsSync(join(home, '.openknowledge', 'brains'))).toBe(false);
-      expect(existsSync(join(home, '.openknowledge', 'backups'))).toBe(false);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
+        expect((await runRemoval(plan, stubDeps())).failed).toHaveLength(0);
+        expect(existsSync(own)).toBe(false);
+        expect(readFileSync(stableStore, 'utf8')).toBe('stable\n');
+        expect(readFileSync(stableBackup, 'utf8')).toBe('{}\n');
+        expect(readFileSync(join(home, '.openknowledge', 'machine-id'), 'utf-8')).toBe(
+          'shared-id\n',
+        );
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
 
   const SHARED_BOOKKEEPING = [
     ['skills-lock.json'],
