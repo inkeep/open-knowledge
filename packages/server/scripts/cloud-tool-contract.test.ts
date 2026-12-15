@@ -1342,7 +1342,7 @@ ${clock}
           `  *"/commits?"*) printf '%s\\n' '${raised}' '${earlier}' ;;`,
           `  *"protocol-version.ts?ref=${raised}") cat '${current}' ;;`,
           `  *"protocol-version.ts?ref=${earlier}") cat '${previous}' ;;`,
-          `  *"...research/ok-cloud "*) printf 'ahead\\t2000-01-01T00:00:00Z\\n' ;;`,
+          `  *"/compare/${raised}...main "*) printf 'ahead\\t2000-01-01T00:00:00Z\\n' ;;`,
           `  *"/compare/${raised}...v9.0.0-cloud.5 "*) printf 'ahead\\t2000-01-01T00:00:00Z\\n' ;;`,
           '  *"/releases?"*)',
           listedBy(['9.0.0-cloud.5', '2001-01-01T00:00:00Z']),
@@ -3805,37 +3805,39 @@ describe('the branch a change lands on decides whether breaks against the latest
     });
   });
 
-  test('a local checkout reports breaks only when research/ok-cloud is its nearest base branch', async () => {
-    await withScratchRepo('{}\n', ({ commits, checkout, run }) => {
-      const local = () => releaseBreakPolicy({ env: {}, readFile: noEvent, git: run });
+  test('a local checkout lands on main, even one cut from the retired research/ok-cloud, whether or not origin still has that branch', async () => {
+    await withScratchRepo('{}\n', ({ commits, checkout, git, run }) => {
+      const landsOnMain = () => {
+        const verdict = releaseBreakPolicy({ env: {}, readFile: noEvent, git: run });
+        expect(verdict).toEqual({ mode: 'refuse', because: expect.stringContaining('main') });
+        expect(verdict.because).not.toContain('unknown');
+        expect(verdict.because).not.toContain('research/ok-cloud');
+      };
+      for (const [branch, at] of [
+        ['fix/cloud-thing', commits.onCloud],
+        ['research/ok-cloud', commits.cloud],
+        ['fix/main-thing', commits.onMain],
+        ['main', commits.main],
+        ['fix/at-the-fork', commits.fork],
+      ] as const) {
+        checkout(branch, at);
+        landsOnMain();
+      }
+      git(['update-ref', '-d', 'refs/remotes/origin/research/ok-cloud']);
       checkout('fix/cloud-thing', commits.onCloud);
-      expect(local()).toEqual({
-        mode: 'report',
-        because: expect.stringContaining('research/ok-cloud'),
-      });
-      checkout('research/ok-cloud', commits.cloud);
-      expect(local().mode).toBe('report');
-      checkout('fix/main-thing', commits.onMain);
-      expect(local().mode).toBe('refuse');
-      checkout('main', commits.main);
-      expect(local().mode).toBe('refuse');
-      checkout('fix/at-the-fork', commits.fork);
-      expect(local()).toEqual({ mode: 'refuse', because: expect.stringContaining('as near') });
+      landsOnMain();
+      expect(releaseBreakPolicy({ env: {}, readFile: noEvent, git: run }).because).toContain(
+        'OK_CLOUD_LANDING_BRANCH',
+      );
     });
   });
 
-  test('a local checkout without origin/main or origin/research/ok-cloud refuses and says which ref to fetch', async () => {
+  test('a local checkout without origin/main refuses and says which ref to fetch', async () => {
     await withScratchRepo('{}\n', ({ commits, checkout, git, run }) => {
       const local = () => releaseBreakPolicy({ env: {}, readFile: noEvent, git: run });
       checkout('fix/cloud-thing', commits.onCloud);
       git(['update-ref', '-d', 'refs/remotes/origin/main']);
       expect(local()).toEqual({ mode: 'refuse', because: expect.stringContaining('origin/main') });
-      git(['update-ref', 'refs/remotes/origin/main', commits.main]);
-      git(['update-ref', '-d', 'refs/remotes/origin/research/ok-cloud']);
-      const withoutCloud = local();
-      expect(withoutCloud.mode).toBe('refuse');
-      expect(withoutCloud.because).toContain('origin/research/ok-cloud');
-      expect(withoutCloud.because).toContain('fetch');
     });
   });
 
@@ -3857,20 +3859,16 @@ describe('the branch a change lands on decides whether breaks against the latest
       expect(local({ OK_CLOUD_LANDING_BRANCH: 'research/ok-cloud' }).mode).toBe('report');
       git(['update-ref', 'refs/remotes/origin/main', commits.main]);
       git(['update-ref', '-d', 'refs/remotes/origin/research/ok-cloud']);
-      const withoutCloud = local();
-      expect(withoutCloud.mode).toBe('refuse');
-      namesOverride(withoutCloud.because);
       expect(local({ OK_CLOUD_LANDING_BRANCH: 'research/ok-cloud' }).mode).toBe('refuse');
     });
   });
 
-  test('a local run lands on the branch OK_CLOUD_LANDING_BRANCH names, whatever the checkout is nearest to', async () => {
+  test('a local run lands on the branch OK_CLOUD_LANDING_BRANCH names, whatever the checkout was cut from', async () => {
     await withScratchRepo('{}\n', ({ commits, checkout, git, run }) => {
       const local = (env: Record<string, string> = {}) =>
         releaseBreakPolicy({ env, readFile: noEvent, git: run });
       const landsOn = (branch: string) => local({ OK_CLOUD_LANDING_BRANCH: branch });
       checkout('cloud-into-main', commits.cloudIntoMain);
-      expect(local().mode).toBe('report');
       const intoMain = landsOn('main');
       expect(intoMain.mode).toBe('refuse');
       expect(intoMain.because).toContain('OK_CLOUD_LANDING_BRANCH');
@@ -3896,7 +3894,7 @@ describe('the branch a change lands on decides whether breaks against the latest
         releaseBreakPolicy({ env, readFile: noEvent, git: run });
       checkout('fix/cloud-thing', commits.onCloud);
       git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main']);
-      expect(local().mode).toBe('report');
+      expect(local().because).not.toContain('unknown');
       for (const named of [
         '',
         'origin/main',
@@ -4473,21 +4471,17 @@ describe('the check where a change lands', () => {
     });
   });
 
-  test('a local checkout agrees: a branch cut from research/ok-cloud passes without reading the latest release, and one cut from main fails on its break from v1.0.0', async (context) => {
+  test('a local checkout agrees with its pull request into main: a branch cut from main, or from the retired research/ok-cloud, fails on its break from v1.0.0', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
-      repo.checkout('fix/cloud-thing', repo.commits.onCloud);
-      const cloud = await check(context, repo, { OK_CLOUD_RELEASE_REMOTE: UNREACHABLE_REMOTE });
-      expect(cloud.stdout).toContain(
-        "Breaks against the latest Cloud release are not checked because this checkout's nearest base branch is research/ok-cloud, not main.\n",
-      );
-      expect(cloud.stdout + cloud.stderr).not.toContain(breakLine);
-      expect(cloud.stdout).not.toContain('::warning::');
-      expect(cloud.status).toBe(0);
-
-      repo.checkout('fix/main-thing', repo.commits.onMain);
-      const main = await check(context, repo, publicStable(repo, 'v1.0.0'));
-      expect(main.stderr).toContain(`\n${breakLine}\n`);
-      expect(main.status).toBe(1);
+      for (const [branch, at] of [
+        ['fix/cloud-thing', repo.commits.onCloud],
+        ['fix/main-thing', repo.commits.onMain],
+      ] as const) {
+        repo.checkout(branch, at);
+        const run = await check(context, repo, publicStable(repo, 'v1.0.0'));
+        expect(run.stderr, branch).toContain(`\n${breakLine}\n`);
+        expect(run.status, branch).toBe(1);
+      }
     });
   });
 
@@ -4530,8 +4524,16 @@ describe('the fragment format the Worker serves', () => {
     readonly containing?: readonly string[];
     readonly built?: number;
     readonly commits?: Readonly<Record<string, number>>;
+    readonly branches?: Readonly<Record<string, string>>;
   }
-  const served = ({ releases, onFeed, containing = [], built = 2, commits = history }: Feed) =>
+  const served = ({
+    releases,
+    onFeed,
+    containing = [],
+    built = 2,
+    commits = history,
+    branches = { main: 'ahead' },
+  }: Feed) =>
     resolveServedFragmentFormat({
       readReleases: () =>
         releasesOnUpdateFeed(
@@ -4551,7 +4553,12 @@ describe('the fragment format the Worker serves', () => {
           return declaring(format);
         },
         compare: (base, head) => {
-          if (head === 'research/ok-cloud') return `ahead\t${hours(0)}\n`;
+          if (!head.startsWith('v')) {
+            const landed = branches[head];
+            if (landed === undefined)
+              throw new ContractReadError(`Could not compare ${base} with ${head}: Not Found`);
+            return `${landed}\t${hours(0)}\n`;
+          }
           const status = containing.includes(`${base.slice(0, 1)}:${head.slice(1)}`)
             ? 'ahead'
             : 'behind';
@@ -4564,6 +4571,17 @@ describe('the fragment format the Worker serves', () => {
 
   test('is the previous format while no release on the update feed contains the raise', () => {
     expect(served({ releases: [beforeRaise], onFeed: ['0.89.14-cloud.17821'] })).toBe(1);
+  });
+
+  test('rises to a format raised on main once a release containing the raise is on the update feed, though research/ok-cloud never had it', () => {
+    expect(
+      served({
+        releases: [beforeRaise, withRaise],
+        onFeed: ['0.89.14-cloud.17821', '0.89.14-cloud.18155'],
+        containing: ['c:0.89.14-cloud.18155'],
+        branches: { main: 'ahead', 'research/ok-cloud': 'diverged' },
+      }),
+    ).toBe(2);
   });
 
   test('rises to the new format once a release containing the raise is on the update feed', () => {
@@ -4669,7 +4687,7 @@ describe('the fragment format the Worker serves', () => {
         readProtocolVersion: () => declaring(2),
         reads: {
           head: () => HEAD,
-          compare: (_base, head) => (head === 'research/ok-cloud' ? `ahead\t${hours(0)}\n` : reply),
+          compare: (_base, head) => (head === 'main' ? `ahead\t${hours(0)}\n` : reply),
           protocolHistory: () => `${RAISED}\n${EARLIER}`,
           protocolVersionAt: (ref) => declaring(ref === RAISED ? 2 : 1),
         },
