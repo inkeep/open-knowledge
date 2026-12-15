@@ -15,6 +15,10 @@ const LLMS_TXT_SECTIONS = ['Docs', 'Blog', 'Product'] as const;
 export type LlmsTxtSection = (typeof LLMS_TXT_SECTIONS)[number];
 
 const PREAMBLE =
+  'These docs cover OpenKnowledge v1. If the user is running v0 (the `ok` CLI or ' +
+  '`.ok/` folder, currently served on the stable download channel), read the v0 docs ' +
+  'and source at https://github.com/inkeep/openknowledge/tree/v0/docs/content ' +
+  '(raw Markdown under https://raw.githubusercontent.com/inkeep/openknowledge/v0/docs/content/).\n\n' +
   'Every link below is the Markdown rendition of a page. Each rendition names ' +
   'the page a reader would open in its first heading and in its ' +
   '`Link: rel="canonical"` header; that is the URL to cite. Each of those pages ' +
