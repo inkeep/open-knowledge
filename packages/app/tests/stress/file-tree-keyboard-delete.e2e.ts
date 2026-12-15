@@ -1,7 +1,53 @@
 import type { Page, Request } from '@playwright/test';
-import { expect, readFolderPaths, routeBrainMutation, test } from './_helpers';
+import { type ApiHelpers, expect, readFolderPaths, routeBrainMutation, test } from './_helpers';
 
 test.use({ locale: 'en-US' });
+
+const sidebarOf = (page: Page) => page.locator('[data-slot="sidebar-container"]');
+
+async function trashEntries(baseURL: string): Promise<readonly { id: string; path: string }[]> {
+  const response = await fetch(`${baseURL}/v1/brains/local/trash?limit=100`, {
+    headers: { 'openknowledge-connection-type': 'browser' },
+  });
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { items: { id: string; path: string }[] }).items;
+}
+
+async function openNestedPageFromWikiLink(page: Page, api: ApiHelpers) {
+  await api.seedDocs([
+    { name: 'Overview', markdown: '# Overview\n\n[[Atlas/Page-000]]\n' },
+    { name: 'Atlas/Page-000', markdown: '# Nested page\n' },
+    { name: 'Reference', markdown: '# Reference\n' },
+  ]);
+  await page.goto('/#/Overview.md');
+  const sidebar = sidebarOf(page);
+  const folder = sidebar.getByRole('treeitem', { name: 'Atlas', exact: true });
+  const nestedPage = sidebar.getByRole('treeitem', { name: 'Page-000.md', exact: true });
+  const nestedHeading = page.getByRole('heading', { name: 'Nested page', exact: true });
+
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Wiki link: Atlas/Page-000', exact: true }).click();
+  await expect(nestedHeading).toBeVisible();
+  await expect(nestedPage).toHaveAttribute('aria-selected', 'true');
+  await expect(sidebar.getByRole('treeitem', { selected: true })).toHaveCount(1);
+  return {
+    sidebar,
+    folder,
+    nestedPage,
+    nestedHeading,
+    overview: sidebar.getByRole('treeitem', { name: 'Overview.md', exact: true }),
+    reference: sidebar.getByRole('treeitem', { name: 'Reference.md', exact: true }),
+  };
+}
+
+async function hideOpenPageInCollapsedFolder(page: Page, api: ApiHelpers) {
+  const rows = await openNestedPageFromWikiLink(page, api);
+  await rows.folder.locator('[data-item-section="icon"]').click();
+  await expect(rows.folder).toHaveAttribute('aria-expanded', 'false');
+  await expect(rows.nestedPage).toHaveCount(0);
+  await expect(rows.nestedHeading).toBeVisible();
+  return rows;
+}
 
 async function trashConfirmationTitle(page: Page) {
   await page.keyboard.press('Delete');
@@ -221,4 +267,69 @@ test('Delete keeps an automatic Files highlight while the open document is renam
     if (completed) await moved;
     else await moved?.catch(() => undefined);
   }
+});
+
+test('Ctrl-click leaves an open page hidden by a collapsed folder out of what Delete trashes', async ({
+  page,
+  api,
+  workerServer,
+}) => {
+  const { sidebar, folder, nestedPage, overview } = await hideOpenPageInCollapsedFolder(page, api);
+
+  await overview.click({ modifiers: ['ControlOrMeta'] });
+  await expect(overview).toHaveAttribute('aria-selected', 'true');
+  await expect(sidebar.getByRole('treeitem', { selected: true })).toHaveCount(1);
+  await expect(overview).toBeFocused();
+
+  const before = new Set((await trashEntries(workerServer.baseURL)).map((entry) => entry.id));
+  await page.keyboard.press('Delete');
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  const title = await dialog.getByRole('heading').innerText();
+  await dialog.getByRole('button', { name: 'Move to Trash', exact: true }).click();
+  await expect(
+    page
+      .locator('[data-slot="toast-viewport"] [data-slot="notice-card"]')
+      .filter({ hasText: /^Moved .+ to the Trash/ }),
+  ).toBeVisible();
+  await expect(overview).toHaveCount(0);
+  const trashed = (await trashEntries(workerServer.baseURL))
+    .filter((entry) => !before.has(entry.id))
+    .map((entry) => entry.path)
+    .sort();
+
+  expect({ title, trashed }).toEqual({
+    title: 'Move Overview.md to the Trash',
+    trashed: ['Overview.md'],
+  });
+  await folder.locator('[data-item-section="icon"]').click();
+  await expect(folder).toHaveAttribute('aria-expanded', 'true');
+  await expect(nestedPage).toBeVisible();
+});
+
+test('Shift+ArrowDown leaves an open page hidden by a collapsed folder out of what Delete targets', async ({
+  page,
+  api,
+}) => {
+  const { sidebar, overview, reference } = await hideOpenPageInCollapsedFolder(page, api);
+
+  await overview.focus();
+  await expect(overview).toBeFocused();
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(reference).toBeFocused();
+  await expect(reference).toHaveAttribute('aria-selected', 'true');
+  await expect(sidebar.getByRole('treeitem', { selected: true })).toHaveCount(1);
+
+  expect(await trashConfirmationTitle(page)).toBe('Move Reference.md to the Trash');
+});
+
+test('Ctrl-click adds to a visible automatic Files highlight', async ({ page, api }) => {
+  const { sidebar, nestedPage, reference } = await openNestedPageFromWikiLink(page, api);
+
+  await reference.click({ modifiers: ['ControlOrMeta'] });
+  await expect(reference).toHaveAttribute('aria-selected', 'true');
+  await expect(nestedPage).toHaveAttribute('aria-selected', 'true');
+  await expect(sidebar.getByRole('treeitem', { selected: true })).toHaveCount(2);
+
+  expect(await trashConfirmationTitle(page)).toBe('Move selected items to the Trash');
 });

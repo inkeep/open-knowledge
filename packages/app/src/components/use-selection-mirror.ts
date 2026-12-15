@@ -1,5 +1,6 @@
 import type { FileTreeDirectoryHandle, FileTree as PierreFileTreeModel } from '@pierre/trees';
 import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
+import { computeTreeAncestorPaths } from './file-tree-adapter';
 import { revealActiveRow } from './file-tree-reveal';
 
 export function asDirectoryHandle(
@@ -7,6 +8,49 @@ export function asDirectoryHandle(
 ): FileTreeDirectoryHandle | null {
   if (!item?.isDirectory()) return null;
   return item as FileTreeDirectoryHandle;
+}
+
+function isHiddenByCollapsedFolder(model: PierreFileTreeModel, treePath: string): boolean {
+  const ancestors = computeTreeAncestorPaths(treePath);
+  if (treePath.endsWith('/')) ancestors.pop();
+  return ancestors.some(
+    (ancestor) => asDirectoryHandle(model.getItem(ancestor))?.isExpanded() === false,
+  );
+}
+
+export function markHiddenOpenPageMirrored(
+  model: PierreFileTreeModel,
+  activeTreePath: string | null,
+  mirroredSelectionPathRef: RefObject<string | null>,
+): void {
+  const openPage = activeTreePath === null ? null : model.getItem(activeTreePath);
+  if (
+    openPage?.isSelected() &&
+    model.getSelectedPaths().length === 1 &&
+    isHiddenByCollapsedFolder(model, openPage.getPath())
+  )
+    mirroredSelectionPathRef.current = openPage.getPath();
+}
+
+export function dropHiddenMirroredSelection(
+  model: PierreFileTreeModel,
+  selectedPaths: readonly string[],
+  mirroredSelectionPath: string | null,
+  suppressSelectionRef: RefObject<boolean>,
+): boolean {
+  if (
+    mirroredSelectionPath === null ||
+    selectedPaths.length < 2 ||
+    !selectedPaths.includes(mirroredSelectionPath) ||
+    !isHiddenByCollapsedFolder(model, mirroredSelectionPath)
+  )
+    return false;
+  suppressSelectionRef.current = true;
+  model.getItem(mirroredSelectionPath)?.deselect();
+  queueMicrotask(() => {
+    suppressSelectionRef.current = false;
+  });
+  return true;
 }
 
 function keyboardFocusIsHeldByAnotherRow(
