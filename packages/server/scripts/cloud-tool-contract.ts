@@ -1566,7 +1566,6 @@ function fetchReleaseTag(remote: string, tag: string, run: Git): GitResult {
 }
 
 const LIVE_BRANCH = 'main';
-const CLOUD_BRANCH = 'research/ok-cloud';
 const BRANCH_REF = 'refs/heads/';
 const LANDING_OVERRIDE = 'OK_CLOUD_LANDING_BRANCH';
 const LANDING_OVERRIDE_ADVICE = `outside GitHub Actions, set ${LANDING_OVERRIDE} to the branch this change actually merges into. A destination other than ${LIVE_BRANCH} must already exist locally at refs/remotes/origin/<branch>; keep that ref in a copied proof checkout, since the variable alone is not enough`;
@@ -1621,47 +1620,27 @@ function actionsLanding(inputs: LandingInputs): Landing {
     : { branch, because: `this ${event || 'GitHub Actions'} run is on ${branch}` };
 }
 
-function distanceFrom(git: Git, branch: string): number | null {
+function sharesHistoryWith(git: Git, branch: string): boolean {
   const ref = `refs/remotes/origin/${branch}`;
-  if (!git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).ok) return null;
-  const base = git(['merge-base', ref, 'HEAD']);
-  if (!base.ok) return null;
-  const count = git(['rev-list', '--count', `${base.stdout.trim()}..HEAD`]);
-  const distance = count.stdout.trim();
-  return count.ok && /^\d+$/.test(distance) ? Number(distance) : null;
+  return (
+    git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).ok &&
+    git(['merge-base', ref, 'HEAD']).ok
+  );
 }
 
 function checkoutLanding(git: Git): Landing {
   const head = git(['symbolic-ref', '--quiet', '--short', 'HEAD']);
-  const checkedOut = head.ok ? head.stdout.trim() : '';
-  if (checkedOut === LIVE_BRANCH || checkedOut === CLOUD_BRANCH)
-    return { branch: checkedOut, because: `this checkout is on ${checkedOut}` };
-  const live = distanceFrom(git, LIVE_BRANCH);
-  if (live === null)
-    return {
-      branch: null,
-      because: `this checkout cannot be compared with origin/${LIVE_BRANCH}; fetch the base branches from origin and run the check again, or, ${LANDING_OVERRIDE_ADVICE}`,
-    };
-  const cloud = distanceFrom(git, CLOUD_BRANCH);
-  if (cloud === null)
-    return {
-      branch: LIVE_BRANCH,
-      because: `this checkout cannot be compared with origin/${CLOUD_BRANCH}, so it is treated as landing on ${LIVE_BRANCH}; if it lands on ${CLOUD_BRANCH}, fetch origin/${CLOUD_BRANCH} and run the check again, or, ${LANDING_OVERRIDE_ADVICE}`,
-    };
-  if (live < cloud)
-    return {
-      branch: LIVE_BRANCH,
-      because: `this checkout's nearest base branch is ${LIVE_BRANCH}`,
-    };
-  if (cloud < live)
-    return {
-      branch: CLOUD_BRANCH,
-      because: `this checkout's nearest base branch is ${CLOUD_BRANCH}`,
-    };
-  return {
-    branch: null,
-    because: `this checkout is as near to origin/${LIVE_BRANCH} as to origin/${CLOUD_BRANCH}`,
-  };
+  if (head.ok && head.stdout.trim() === LIVE_BRANCH)
+    return { branch: LIVE_BRANCH, because: `this checkout is on ${LIVE_BRANCH}` };
+  return sharesHistoryWith(git, LIVE_BRANCH)
+    ? {
+        branch: LIVE_BRANCH,
+        because: `this checkout shares history with origin/${LIVE_BRANCH}, so it is treated as landing on ${LIVE_BRANCH}; if it merges into another branch, ${LANDING_OVERRIDE_ADVICE}`,
+      }
+    : {
+        branch: null,
+        because: `this checkout cannot be compared with origin/${LIVE_BRANCH}; fetch origin/${LIVE_BRANCH} and run the check again, or, ${LANDING_OVERRIDE_ADVICE}`,
+      };
 }
 
 function namedLanding(named: string, git: Git): Landing {
@@ -2189,7 +2168,7 @@ function inAnyRelease(
   releases: readonly PublishedCloudRelease[],
   reads: ChangeReads,
 ): boolean {
-  const landed = compared(reads, commit, CLOUD_BRANCH);
+  const landed = compared(reads, commit, LIVE_BRANCH);
   return landed.contains && firstContaining(commit, landed, releases, reads) !== undefined;
 }
 
