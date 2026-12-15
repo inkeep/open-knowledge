@@ -2,19 +2,18 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { okBugReportsDir } from '@inkeep/openknowledge';
-import type {
-  CloudFolderUnsafeLocation,
-  TrashItemRefusalReason,
-} from '@inkeep/openknowledge-core/desktop-bridge';
 import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { userGlobalSkillRoots } from '@inkeep/openknowledge-core/skills-catalog';
 import {
+  classifyTrashError,
   createOsProbe,
   type ExecFileLike,
+  extractTrashDetail,
   type FolderLocationProbes,
   INSTALLED_AGENTS_SCHEMES,
   type InstalledAgentScheme,
-  unsafeFolderLocation,
+  refuseUnsafeTrashLocation,
+  type TrashItemRefusal,
 } from '@inkeep/openknowledge-server';
 import { z } from 'zod';
 import type { HandoffStatsLine } from '../shared/ipc-channels.ts';
@@ -270,8 +269,6 @@ export function showItemInFolder(
   return { ok: true };
 }
 
-type TrashItemRefusal = { reason: TrashItemRefusalReason; detail?: string };
-
 type TrashItemOutcome = { ok: true } | ({ ok: false } & TrashItemRefusal);
 
 interface TrashItemDeps {
@@ -280,25 +277,7 @@ interface TrashItemDeps {
   readonly trashItem: (path: string) => Promise<void>;
 }
 
-export function extractTrashDetail(err: unknown): string | undefined {
-  if (err === null || err === undefined) return undefined;
-  if (err instanceof Error) {
-    const localized = (err as Error & { localizedDescription?: unknown }).localizedDescription;
-    if (typeof localized === 'string' && localized.length > 0) return localized;
-    if (err.message.length > 0) return err.message;
-    return undefined;
-  }
-  const stringified = String(err);
-  return stringified.length > 0 ? stringified : undefined;
-}
-
-function classifyTrashError(err: unknown): TrashItemRefusalReason {
-  if (!(err instanceof Error)) return 'system-error';
-  const code = (err as NodeJS.ErrnoException).code;
-  if (code === 'EPERM' || code === 'EACCES') return 'permission-denied';
-  if (code === 'ENOENT') return 'not-found';
-  return 'system-error';
-}
+export { extractTrashDetail };
 
 export async function moveItemToTrash(
   deps: TrashItemDeps,
@@ -337,16 +316,6 @@ export async function moveItemToTrash(
   }
 }
 
-const UNSAFE_FOLDER_KIND = {
-  'home-directory': 'your home folder',
-  'filesystem-root': 'the top of a drive',
-  'system-directory': 'a system folder',
-  'volume-root': 'the top of a disk, disk image or network share',
-  'app-bundle': 'an app or a folder inside one',
-  trash: 'already in the Trash',
-  'settings-folder': 'a folder of settings or keys for your computer or its apps',
-} as const satisfies Record<CloudFolderUnsafeLocation, string>;
-
 interface BoundFolderTrashDeps extends Omit<TrashItemDeps, 'projectPath'> {
   readonly location?: Omit<FolderLocationProbes, 'platform'>;
 }
@@ -355,19 +324,7 @@ function refuseUnsafeLocation(
   deps: BoundFolderTrashDeps,
   instead: string,
 ): (resolved: string) => TrashItemRefusal | null {
-  return (resolved) => {
-    let unsafe: CloudFolderUnsafeLocation | null;
-    try {
-      unsafe = unsafeFolderLocation(resolved, { ...deps.location, platform: deps.platform });
-    } catch (err) {
-      return { reason: classifyTrashError(err), detail: extractTrashDetail(err) };
-    }
-    if (unsafe === null) return null;
-    return {
-      reason: 'permission-denied',
-      detail: `This folder is ${UNSAFE_FOLDER_KIND[unsafe]}, so OpenKnowledge did not move it to the Trash. ${instead}, and remove any files you no longer want yourself.`,
-    };
-  };
+  return refuseUnsafeTrashLocation({ ...deps.location, platform: deps.platform }, instead);
 }
 
 export function trashBoundFolder(

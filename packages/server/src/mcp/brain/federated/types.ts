@@ -5,6 +5,7 @@ import type {
   FolderSyncReply,
   FolderSyncRequest,
 } from '@inkeep/openknowledge-core/server';
+import type { BrainDeleteRequest, BrainDeletion } from '@inkeep/openknowledge-core/shell-bridge';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { z } from 'zod';
 import type { BrainToolDefinition } from '../definitions.ts';
@@ -85,6 +86,24 @@ export interface FederatedServeOptions {
   readonly deviceSettings?: FederatedDeviceSettings;
 }
 
+export type SyncedFolderTrashAnswer =
+  | { readonly kind: 'already-gone' }
+  | { readonly kind: 'moved' }
+  | { readonly kind: 'not-moved'; readonly detail: string };
+
+export type SyncStopRefusal = 'busy' | 'not-stopped' | 'cleanup-failed' | 'changed';
+
+export interface SyncedFolder {
+  readonly path: string | null;
+  withSyncOff<T>(
+    run: () => Promise<T>,
+    signal: AbortSignal,
+    refused: (reason: SyncStopRefusal) => T,
+  ): Promise<T>;
+  probe(): Promise<'present' | 'missing' | 'changed' | 'unknown'>;
+  readonly moveToTrash: (() => Promise<SyncedFolderTrashAnswer>) | null;
+}
+
 type BrainLookupResult = BrainResolution<FederatedBrain> | 'list' | undefined;
 
 export interface FederatedBrains {
@@ -99,7 +118,10 @@ export interface FederatedBrains {
   defaultProject?(): Promise<BrainResolution<FederatedBrain>>;
   current?(): Promise<FederatedBrain | undefined>;
   folderBound?(project: FederatedBrain): Promise<boolean>;
-  resolve?(selector: string | undefined): Promise<BrainResolution<FederatedBrain> | undefined>;
+  resolve?(
+    selector: string | undefined,
+    purpose?: 'delete',
+  ): Promise<BrainResolution<FederatedBrain> | undefined>;
   formerAlias?(selector: string): Promise<FederatedBrain | undefined>;
   notices?(selector?: string): readonly string[];
   takeNotices?(): readonly string[];
@@ -107,6 +129,8 @@ export interface FederatedBrains {
   callApi?(call: FederatedApiCall): Promise<unknown>;
   createLocalBrain?(request: CreateLocalBrainRequest): Promise<CreateLocalBrainReply>;
   folderSync?(request: FolderSyncRequest, signal: AbortSignal): Promise<FolderSyncReply>;
+  deleteLocalBrain?(request: BrainDeleteRequest): Promise<BrainDeletion>;
+  syncedFolder?(brain: FederatedBrain): SyncedFolder | undefined;
 }
 
 export type FederatedMcpFetch = (

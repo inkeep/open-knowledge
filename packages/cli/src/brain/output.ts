@@ -179,6 +179,14 @@ const commentRefusals = exits({
 });
 
 const brainsRefusals = exits({
+  'not-on-this-computer': EXIT.usage,
+  'cloud-move-incomplete': EXIT.refused,
+  'cloud-move-status-unknown': EXIT.refused,
+  'folder-not-confirmed': EXIT.refused,
+  'trash-refused': EXIT.refused,
+  'trash-unavailable': EXIT.refused,
+  'brain-not-stopped': EXIT.retry,
+  'brain-not-deleted': EXIT.retry,
   'alias-taken': EXIT.refused,
 });
 

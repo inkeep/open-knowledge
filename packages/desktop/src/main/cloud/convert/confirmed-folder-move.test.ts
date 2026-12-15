@@ -4,10 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLOUD_RELEASE_PATH } from '@inkeep/openknowledge-core/cloud-constants';
 import type { CloudConvertStartInput } from '@inkeep/openknowledge-core/desktop-bridge';
+import { DeviceBrainIdSchema } from '@inkeep/openknowledge-core/names';
 import {
   workspaceCapabilities,
   workspaceCapabilityInputs,
 } from '@inkeep/openknowledge-core/public-api';
+import { localStateRootFor } from '@inkeep/openknowledge-core/server';
 import * as daemon from '@inkeep/openknowledge-daemon';
 import * as local from '@inkeep/openknowledge-local-brain';
 import * as named from '@inkeep/openknowledge-node-sqlite-host/cloud-conversion';
@@ -89,6 +91,19 @@ async function openFolder() {
     },
   });
   await runtime.close();
+  const brainId = DeviceBrainIdSchema.parse(runtime.project.projectId);
+  const holdForDeletion = () =>
+    daemon.FolderLock.holdBrainLifecycle({
+      projectId: brainId,
+      stateDir: localStateRootFor(folder, process.env),
+    });
+  const canDelete = () => {
+    const hold = holdForDeletion();
+    if ('heldBy' in hold) return false;
+    hold.release();
+    return true;
+  };
+  const canDeleteAtCreate: boolean[] = [];
   const forks = vi.fn(forkInProcess);
   const requests: string[] = [];
   const helpersAtCreate: number[] = [];
@@ -128,6 +143,7 @@ async function openFolder() {
       });
     if (request === `POST ${createPath}`) {
       helpersAtCreate.push(forks.mock.calls.length);
+      canDeleteAtCreate.push(canDelete());
       return Response.json(
         {
           defined: false,
@@ -161,7 +177,7 @@ async function openFolder() {
       close: vi.fn(),
     },
     cloudOrigin: () => 'https://cloud.example',
-    localWindow: () => ({ projectPath: folder }),
+    localWindow: () => ({ projectPath: folder, brainId }),
     readServerLock: () => null,
     boundFolders: () => [],
     otherAppSyncing: () => undefined,
@@ -192,6 +208,9 @@ async function openFolder() {
     review,
     coordinator,
     helpersAtCreate,
+    holdForDeletion,
+    canDelete,
+    canDeleteAtCreate,
     requests,
     revokeAccount: () => {
       accountStatus = 401;
@@ -215,6 +234,22 @@ test('a confirmed folder move reaches create with one conversion helper', async 
   await rig.review();
   await confirmToCreate(rig, within);
   expect(rig.helpersAtCreate).toEqual([1]);
+  expect(rig.canDeleteAtCreate).toEqual([false]);
+  await expect.poll(rig.canDelete, within('the failed move to release the brain')).toBe(true);
+});
+
+test('a deletion already under way blocks a move to Cloud', async () => {
+  const rig = await openFolder();
+  await rig.review();
+  const hold = rig.holdForDeletion();
+  if ('heldBy' in hold) throw new Error('The deletion could not reserve the brain.');
+  try {
+    expect(await rig.coordinator.start(event, input)).toEqual({ ok: false, reason: 'busy' });
+    expect(rig.forks).not.toHaveBeenCalled();
+    expect(rig.requests).toEqual([]);
+  } finally {
+    hold.release();
+  }
 });
 
 test('an account refused after review stops the confirmed move before create', async ({ task }) => {
@@ -266,5 +301,6 @@ test('a failed folder read at confirmation releases the helper and creates nothi
     reason: 'blocked',
   });
   expect(rig.requests).not.toContain(`POST ${createPath}`);
+  expect(rig.canDelete()).toBe(true);
   await expect.poll(() => exited.mock.calls, within('the helper to exit')).toEqual([[0]]);
 });

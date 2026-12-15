@@ -38,7 +38,6 @@ export {
   WindowTargetSchema,
 } from './landing.ts';
 export {
-  BRAIN_DELETE_FOLDER_CHOICES,
   BRAIN_DELETE_FOLDER_FINDINGS,
   BRAIN_DELETE_FOLDER_OUTCOMES,
   BRAIN_DELETE_STOP_CAUSES,
@@ -52,6 +51,7 @@ export {
   BrainCreateRequestSchema,
   type BrainDeleteAnswer,
   BrainDeleteAnswerSchema,
+  type BrainDeleteFolderOutcome,
   type BrainDeleteRefusal,
   BrainDeleteRefusalSchema,
   type BrainDeleteRequest,
@@ -76,6 +76,7 @@ export {
   type CreateFromFolderRefusal,
   type CreateFromFolderRequest,
   CreateFromFolderRequestSchema,
+  type DeletedBrainFolder,
   type FolderOpenAnswer,
   FolderOpenAnswerSchema,
   type FolderOpenRequest,

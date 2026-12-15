@@ -63,11 +63,14 @@ export const WARNING_CODES = [
   'site_comment_marker_kept',
   'site_html_hidden',
   'site_callout_color_dropped',
+  'folder_not_moved',
 ] as const;
 
 export type WarningCode = (typeof WARNING_CODES)[number];
 
 export const WARNING_CODE_MEANINGS = {
+  folder_not_moved:
+    'The Cloud brain was deleted, but the move to the system Trash could not be confirmed',
   skill_name_vendor_word: 'The skill name contains a vendor term',
   skill_body_too_long: 'The body of `SKILL.md` exceeds the recommended length',
   skill_baseline_not_recorded:

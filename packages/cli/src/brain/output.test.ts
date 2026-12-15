@@ -469,6 +469,7 @@ const retryableExecCodes = new Set(
   EXEC_REFUSAL_CODES.filter((refusal) => refusal.retryable).map((refusal) => refusal.code),
 );
 const retryableCodes: Record<string, ReadonlySet<string>> = {
+  brains: new Set(['concurrent-operation']),
   exec: retryableExecCodes,
   skills: retryableExecCodes,
   versions: new Set([

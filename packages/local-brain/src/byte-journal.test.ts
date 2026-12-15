@@ -1474,6 +1474,14 @@ describe('LocalByteJournal', () => {
   });
 
   describe.skipIf(process.platform === 'win32')('osTrashUsing', () => {
+    test('a descendant holding the helper pipes cannot postpone the timeout', async () => {
+      const trash = osTrashUsing(
+        { command: '/bin/sh', args: () => ['-c', '/bin/sleep 3 & wait'] },
+        200,
+      );
+      expect(await trash('/x')).toMatchObject({ kind: 'timed-out', helper: '/bin/sh' });
+    }, 2_000);
+
     test('a helper reports moved, failed, unavailable or timed out', async () => {
       expect(await osTrashUsing({ command: '/usr/bin/true', args: () => [] }, 5_000)('/x')).toEqual(
         {

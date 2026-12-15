@@ -305,6 +305,12 @@ export {
   FolderSyncPausedError,
 } from './folder-sync-pause.ts';
 export {
+  classifyTrashError,
+  extractTrashDetail,
+  refuseUnsafeTrashLocation,
+  type TrashItemRefusal,
+} from './folder-trash-refusal.ts';
+export {
   BRAIN_POLICY_ROOT_FAILURE_MESSAGES,
   BrainPolicyRootError,
   type FindEnclosingBrainRootResult,

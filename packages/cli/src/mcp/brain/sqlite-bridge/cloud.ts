@@ -9,6 +9,7 @@ import { requestAgentUploadFolders } from '@inkeep/openknowledge-core/cloud-toke
 import {
   classifyPublicApiError,
   createPublicApiClient,
+  isPublicApiAnswerObject,
   readingOwnIdFrom,
   WorkspaceFieldsSchema,
 } from '@inkeep/openknowledge-core/public-api';
@@ -24,7 +25,10 @@ import {
   UploadDiscardCauseSchema,
   UploadEndReasonSchema,
 } from '@inkeep/openknowledge-core/uploads';
-import { isCloudMcpWithheldCall } from '@inkeep/openknowledge-server/brain-cloud-api-tools';
+import {
+  accountCloudMcpOperation,
+  isCloudMcpWithheldCall,
+} from '@inkeep/openknowledge-server/brain-cloud-api-tools';
 import {
   apiCallFailed,
   type CallToolResult,
@@ -36,6 +40,7 @@ import {
   type ForwardedToolCall,
   federatedBrainsOutputSchema,
   loadFederatedTools,
+  type SyncedFolder,
 } from '@inkeep/openknowledge-server/brain-mcp';
 import { z } from 'zod';
 import { callCloudApiTool } from '../../../brain/api-call.ts';
@@ -132,6 +137,7 @@ export interface CloudBrainsOptions {
   readonly localUploadClock?: () => number;
   readonly localUploadSleep?: UploadSleep;
   readonly holdUpload?: () => () => void;
+  readonly syncedFolder?: (brainUrl: string, principal: string) => SyncedFolder | undefined;
   readonly folderFor?: (
     brainId: string,
   ) => { readonly syncedFolder?: string; readonly lastSyncedAt?: number } | undefined;
@@ -345,9 +351,13 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
   };
   type Credential = Awaited<ReturnType<typeof credential>>;
   const byBrainId = new Map<string, FederatedBrain>();
-  const selectedUnder = new WeakMap<FederatedBrain, string>();
-  const rememberSelection = (brain: FederatedBrain, identity: string | undefined) => {
-    if (identity !== undefined) selectedUnder.set(brain, identity);
+  const selectionOf = ({ selectionIdentity, pointer, subject }: NonNullable<Credential>) =>
+    selectionIdentity === undefined || subject === undefined
+      ? undefined
+      : { identity: selectionIdentity, origin: new URL(pointer.resource).origin, subject };
+  const selectedUnder = new WeakMap<FederatedBrain, NonNullable<ReturnType<typeof selectionOf>>>();
+  const rememberSelection = (brain: FederatedBrain, selection: ReturnType<typeof selectionOf>) => {
+    if (selection !== undefined) selectedUnder.set(brain, selection);
     return brain;
   };
   const localUploads = createLocalUploads({
@@ -633,6 +643,14 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
       forgetListed();
     },
     owns: (brain) => brain.id.startsWith(CLOUD_ID_PREFIX),
+    syncedFolder(brain) {
+      const selection = selectedUnder.get(brain);
+      if (selection === undefined || brain.projectId === undefined) return undefined;
+      return options.syncedFolder?.(
+        cloudBrainBaseUrl(selection.origin, brain.projectId),
+        selection.subject,
+      );
+    },
     bound(brainId, folder) {
       const brain = current().byId.get(brainId);
       if (
@@ -722,7 +740,7 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
           name: brain.alias,
           displayName: brain.name,
         };
-        return { ok: true, project: rememberSelection(project, signedIn.selectionIdentity) };
+        return { ok: true, project: rememberSelection(project, selectionOf(signedIn)) };
       } catch (error) {
         const failure = classifyPublicApiError(error);
         if (failure.source === 'transport' && failure.kind === 'network') return 'offline';
@@ -866,6 +884,7 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
         );
         return committedNames();
       }
+      const selection = selectionOf(signedIn);
       const entries = brains.flatMap((entry) => {
         const { qualifiedName: qualified, id, displayName, description } = entry;
         const slash = qualified.indexOf('/');
@@ -878,7 +897,7 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
           ...(displayName === undefined ? {} : { displayName }),
           ...(description ? { description } : {}),
         };
-        return [[id, rememberSelection(brain, signedIn.selectionIdentity)] as const];
+        return [[id, rememberSelection(brain, selection)] as const];
       });
       if (!claim(read)) return committedNames();
       byBrainId.clear();
@@ -943,7 +962,7 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
       if (brainId === undefined || !isSafePathSegment(brainId))
         return cloud.unreachable?.() ? offline() : unknownBrain(qualified);
       const identity = signedIn.selectionIdentity;
-      if (identity === undefined || selectedUnder.get(brain) !== identity)
+      if (identity === undefined || selectedUnder.get(brain)?.identity !== identity)
         return unknownBrain(qualified);
       const scope = callOptions?.callerScope;
       const owner = scope && !scope.aborted ? scope : undefined;
@@ -975,9 +994,12 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
         return callCloudApi(brainId, call, signedIn, signInRefused, (error) =>
           wasNotSent(error) ? offline() : undefined,
         );
+      const accountOperation = accountCloudMcpOperation(call.tool, call.arguments);
       const result = await forwardToolCall(
         authenticatedFetch(signedIn),
-        cloudBrainMcpUrl(signedIn.pointer.resource, brainId),
+        accountOperation !== undefined
+          ? cloudMcpUrl(signedIn.pointer.resource)
+          : cloudBrainMcpUrl(signedIn.pointer.resource, brainId),
         {
           authorization: `Bearer ${signedIn.token}`,
           ...forwardedTypeHeaders(call.identity),
@@ -993,6 +1015,19 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
         if (call.signal.aborted || !wasNotSent(error)) throw error;
         return offline();
       });
+      if (
+        accountOperation === 'brains_delete' &&
+        result.isError !== true &&
+        isPublicApiAnswerObject(result.structuredContent) &&
+        result.structuredContent.brainId === brainId &&
+        sameSignIn(read) &&
+        listedUnder?.selectionIdentity === identity
+      ) {
+        committed = ++started;
+        byBrainId.delete(brainId);
+        lastListed = lastListed.filter((entry) => entry.projectId !== brainId);
+        commit(committedOutcome, signedIn.subject);
+      }
       if (
         call.tool === 'upload' &&
         result.isError === true &&

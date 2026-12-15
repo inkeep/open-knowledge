@@ -7,6 +7,7 @@ import { qualifiedName } from '../shared/brain.ts';
 import type { SkillsHintRequest } from '../shared/skills-hint.ts';
 import { forwardedToolFailure, toolResult } from '../shared/tool-result.ts';
 import { fillRelayedBrainAnswer } from './answers.ts';
+import { runBrainsDelete } from './brain-delete.ts';
 import { FederatedBrainError } from './errors.ts';
 import { runBrainsFolderSync } from './folder-sync-ops.ts';
 import { cancelledBeforeSending } from './forward.ts';
@@ -99,6 +100,7 @@ const runners = {
   list: runBrainsList,
   createLocal: runBrainsCreateLocal,
   folderSync: runBrainsFolderSync,
+  delete: runBrainsDelete,
 };
 
 export function boundExtraRunner(tool: FederatedApiTool, args: Record<string, unknown>) {

@@ -55,7 +55,7 @@ export function localBrainsDispatch(
           kind: 'delete',
           result: await deps.deleteBrain(window, {
             brainId: request.brainId,
-            folder: request.folder,
+            moveFolderToTrash: request.moveFolderToTrash,
           }),
         };
     }

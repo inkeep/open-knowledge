@@ -100,7 +100,11 @@ const ANSWERING: Answering = {
       case 'no-folder':
         return folder;
       case 'present':
-        return { ...folder, place: folderPlace(folder.contentRoot) };
+        return {
+          ...folder,
+          place: folderPlace(folder.contentRoot),
+          conversion: await conversionAt(folder.contentRoot, discovery.stateRoot),
+        };
       default:
         return {
           ...folder,

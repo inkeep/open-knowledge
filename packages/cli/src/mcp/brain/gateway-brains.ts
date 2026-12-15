@@ -23,6 +23,7 @@ export interface GatewayBrainsOptions {
   readonly deferRemoteCatalog?: boolean;
   readonly folderSyncNotices?: (projectId: string) => readonly string[];
   readonly createLocalBrain?: (request: CreateLocalBrainRequest) => Promise<CreateLocalBrainReply>;
+  readonly deleteLocalBrain?: FederatedBrains['deleteLocalBrain'];
   readonly folderSync?: (
     request: FolderSyncRequest,
     signal: AbortSignal,
@@ -86,6 +87,9 @@ export function createGatewayBrains(options: GatewayBrainsOptions): GatewayBrain
         scopedCaller: scope.connectionId !== undefined,
         ...(options.createLocalBrain !== undefined
           ? { createLocalBrain: options.createLocalBrain }
+          : {}),
+        ...(options.deleteLocalBrain !== undefined
+          ? { deleteLocalBrain: options.deleteLocalBrain }
           : {}),
         ...(options.folderSync !== undefined ? { folderSync: options.folderSync } : {}),
         ...(options.folderSyncNotices === undefined

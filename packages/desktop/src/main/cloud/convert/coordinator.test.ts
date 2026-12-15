@@ -658,6 +658,7 @@ function createRig(options: RigOptions = {}) {
       info: (payload, message) => logs.push({ level: 'info', message, payload }),
       warn: (payload, message) => logs.push({ level: 'warn', message, payload }),
     },
+    holdLocalBrain: async () => ({ release: () => {} }),
     windowProject: (id) => (window !== null && id === window.windowId ? window : null),
     shownBrainPath: (id) => (window !== null && id === window.windowId ? window.projectPath : null),
     cloudOrigin: () => ORIGIN,
@@ -2523,6 +2524,7 @@ describe('cloud convert coordinator', () => {
     const retiredDirs: string[] = [];
     const coordinator = createCloudConvertCoordinator({
       ...rig.deps,
+      holdLocalBrain: async () => ({ release: () => {} }),
       windowProject: (id) => (id === OTHER_WINDOW ? other : rig.deps.windowProject(id)),
       shownBrainPath: (id) =>
         id === OTHER_WINDOW ? other.projectPath : rig.deps.shownBrainPath(id),

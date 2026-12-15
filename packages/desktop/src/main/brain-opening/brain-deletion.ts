@@ -69,7 +69,7 @@ export function createBrainDeletion(deps: BrainDeletionDeps): BrainDeletion {
       {
         event: 'brain-deletion.answered',
         brainId: request.brainId,
-        folder: request.folder,
+        moveFolderToTrash: request.moveFolderToTrash,
         result: deletion.kind,
         ...(deletion.kind === 'refused' ? { reason: deletion.refusal.reason } : {}),
       },

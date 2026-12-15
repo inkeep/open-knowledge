@@ -98,6 +98,7 @@ import {
   writeClientInfo,
   writeStartFailure,
 } from '@inkeep/openknowledge-core/server';
+import type { BrainDeleteRequest } from '@inkeep/openknowledge-core/shell-bridge';
 import { atomicWriteFileSync } from '@inkeep/openknowledge-core/util/atomic-yaml-write';
 import { FolderShutdownHeldError } from '@inkeep/openknowledge-daemon/bindings';
 import type { ImportedLocalBrain } from '@inkeep/openknowledge-local-brain';
@@ -117,7 +118,7 @@ import {
   tracedUnlinkSync,
   tracedWriteFileSync,
 } from '@inkeep/openknowledge-server';
-import { loadGatewayFetch } from '@inkeep/openknowledge-server/brain-mcp';
+import { loadGatewayFetch, type SyncedFolder } from '@inkeep/openknowledge-server/brain-mcp';
 import { deviceSettingsTool } from '@inkeep/openknowledge-server/brain-mcp-device-settings';
 import { createDeviceSkillsApi } from '@inkeep/openknowledge-server/device-skills-api';
 import type { Logger } from 'pino';
@@ -144,12 +145,16 @@ import {
   createHolderStop,
 } from '../children/brain-server-operation.ts';
 import { createLocalBrainCreator } from '../children/local-brain-create.ts';
-import { createLocalBrainDeletion } from '../children/local-brain-deletion.ts';
+import {
+  type BrainFolderTrash,
+  createLocalBrainDeletion,
+} from '../children/local-brain-deletion.ts';
 import {
   canonicalLockDir,
   createBrainSupervisor,
   startWaitOverrides,
 } from '../children/supervisor.ts';
+import { systemBrainFolderTrash } from '../children/system-brain-folder-trash.ts';
 import { localEndpointCloud } from '../endpoint/cloud.ts';
 import { createDeviceBrainSettings } from '../endpoint/device-brain-settings.ts';
 import { createDeviceSettings } from '../endpoint/device-settings.ts';
@@ -305,6 +310,7 @@ export interface RunHostOptions {
   readonly eventLoopRecordMs?: number;
   readonly brainCheckHelper?: { readonly entry: string; readonly args: readonly string[] };
   readonly brainCheckBound?: () => Promise<void>;
+  readonly brainFolderTrash?: BrainFolderTrash | null;
   readonly clock?: SteadyClock;
   readonly startId?: string;
 }
@@ -780,6 +786,7 @@ export async function runBackgroundHost(
   });
   const settingsFile = options.kind === 'app' ? thisComputersSettingsFile(paths) : undefined;
   const store = settingsFile && settingsFileStore(settingsFile);
+  const deviceSettingsStore = store ?? settingsFileStore(thisComputersSettingsFile(paths));
   const localBrainDeletion = createLocalBrainDeletion({
     stateRoot: localStateRoot,
     supervisor,
@@ -787,13 +794,17 @@ export async function runBackgroundHost(
     place: (folder, signal) => brainChecks.place(folder, signal),
     checkFolder: (brainId, signal) => brainChecks.folder(brainId, signal),
     holdChecksDuring: (work) => brainChecks.holdChecksDuring(work),
-    forgetSettings: store ? (brainId) => forgetLocalBrainSettings(store, brainId) : null,
+    forgetSettings: (brainId) => forgetLocalBrainSettings(deviceSettingsStore, brainId),
     listChanged: () => localListMayHaveChanged(),
     logger: {
       info: (fields, message) => logger.info(fields, message),
       warn: (fields, message) => logger.warn(fields, message),
     },
   });
+  const thisComputersTrash =
+    options.brainFolderTrash === undefined ? systemBrainFolderTrash() : options.brainFolderTrash;
+  const deleteLocalBrain = (request: BrainDeleteRequest) =>
+    localBrainDeletion.delete(request, thisComputersTrash);
   let announceSettings: (() => void) | undefined;
   const iconHeld = () => holds.report().some((hold) => hold.kind === 'icon');
   const iconProgram =
@@ -970,6 +981,47 @@ export async function runBackgroundHost(
     log,
     onListed: refreshDiscoverySkill,
     holdUpload: () => holds.take('upload'),
+    syncedFolder(brainUrl, principal): SyncedFolder | undefined {
+      const target = sync?.manager.forBrainDeletion(brainUrl, principal);
+      if (target === undefined) return undefined;
+      return {
+        path: target.folder,
+        withSyncOff: target.withSyncOff,
+        probe: target.probe,
+        moveToTrash:
+          thisComputersTrash === null
+            ? null
+            : async () => {
+                const result = await target.moveToTrash(async (folder, identity) => {
+                  const moved = await thisComputersTrash(folder, {
+                    device: identity.dev,
+                    inode: identity.ino,
+                    birth: identity.birth ?? null,
+                  });
+                  switch (moved.kind) {
+                    case 'moved':
+                      return { ok: true };
+                    case 'unavailable':
+                      return {
+                        ok: false,
+                        reason: 'system-error',
+                        detail: 'This computer has no Trash OpenKnowledge can use.',
+                      };
+                    case 'refused':
+                      return {
+                        ok: false,
+                        reason: moved.trash,
+                        detail: moved.detail ?? moved.trash,
+                      };
+                  }
+                });
+                if (result.ok) return { kind: 'moved' };
+                if (result.reason === 'folder-missing' && (await target.probe()) === 'missing')
+                  return { kind: 'already-gone' };
+                return { kind: 'not-moved', detail: result.message };
+              },
+      };
+    },
     cliAuth: loadCliSignIn,
     ...(cloudAuth
       ? {
@@ -1053,6 +1105,7 @@ export async function runBackgroundHost(
     deferRemoteCatalog: true,
     folderSyncNotices,
     createLocalBrain,
+    deleteLocalBrain,
     ...(folderSync === undefined ? {} : { folderSync }),
   });
   const activity = createActivity({
@@ -1449,6 +1502,7 @@ export async function runBackgroundHost(
       ? await startLocalEndpoint({
           event: endpointLog.event,
           listBrains: async ({ continuation }) => listedBrains(await brainsFor(!continuation)),
+          deleteBrain: deleteLocalBrain,
           mySettings,
           deviceSettings,
           deviceBrainSettings: createDeviceBrainSettings({
@@ -1979,7 +2033,7 @@ export async function runBackgroundHost(
         brainServers.leave(params, connection),
       [LOCATE_BRAIN_REQUEST]: (params, connection) => brainServers.locate(params, connection),
       [DELETE_LOCAL_BRAIN_REQUEST]: (params, connection) =>
-        localBrainDeletion.delete(params, connection),
+        localBrainDeletion.deleteForApp(params, connection),
       ...(localEndpoint
         ? {
             [LOCAL_ENDPOINT_REQUEST]: (params, connection) => {

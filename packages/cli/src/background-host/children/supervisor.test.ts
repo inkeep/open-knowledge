@@ -37,7 +37,14 @@ import {
   registerHostProcess,
   STOP_RETIRE_WAIT_MS,
 } from '@inkeep/openknowledge-core/server';
-import { type ImportedLocalBrain, NewerBrainLocatorError } from '@inkeep/openknowledge-local-brain';
+import { FolderLock } from '@inkeep/openknowledge-daemon';
+import {
+  conversionRecordPath,
+  type ImportedLocalBrain,
+  markBrainConverted,
+  markBrainConverting,
+  NewerBrainLocatorError,
+} from '@inkeep/openknowledge-local-brain';
 import {
   acquireServerAuthority,
   acquireServerLock,
@@ -1227,11 +1234,6 @@ describe('brain child supervisor', () => {
   }, 60_000);
 
   describe('a delete with the folder kept', () => {
-    const unexpectedTrash = {
-      client: 'app' as const,
-      ask: () => Promise.reject(new Error('a delete that keeps the folder asked about the Trash')),
-    };
-
     function deletion(
       host: BrainSupervisor,
       during: {
@@ -1265,11 +1267,122 @@ describe('brain child supervisor', () => {
         place: pool.checks.place,
         checkFolder: pool.checks.folder,
         holdChecksDuring: pool.checks.holdChecksDuring,
-        forgetSettings: null,
+        forgetSettings: async () => ({ kind: 'unchanged' }),
         listChanged: () => undefined,
         logger: { info: () => undefined, warn: () => undefined },
       });
     }
+
+    test('a move to Cloud in progress blocks deletion before the conversion marker exists', async () => {
+      const brain = await folderBrain('notes');
+      const { supervisor: host } = supervisor();
+      const move = FolderLock.holdBrainLifecycle({
+        projectId: brain.projectId,
+        stateDir: join(home, '.openknowledge'),
+      });
+      if ('heldBy' in move) throw new Error('The move could not reserve the brain.');
+      try {
+        expect(
+          await deletion(host).delete({ brainId: brain.projectId, moveFolderToTrash: false }, null),
+        ).toMatchObject({
+          kind: 'refused',
+          refusal: { reason: 'busy' },
+        });
+        expect(existsSync(join(brain.directory, 'project.sqlite'))).toBe(true);
+      } finally {
+        move.release();
+      }
+    }, 60_000);
+
+    test.each(['converting', 'converted'] as const)(
+      'a %s brain cannot be deleted by its old id',
+      async (state) => {
+        const brain = await folderBrain('notes');
+        const { supervisor: host } = supervisor();
+        const { contentRoot, projectId: brainId } = brain;
+        const target = {
+          stateRoot: join(home, '.openknowledge'),
+          projectUrl: 'https://openknowledge.ai/p/acme/notes',
+          cloudProjectId: 'cloud-project-1',
+          attemptId: 'attempt-1',
+        };
+        await markBrainConverting(contentRoot, target);
+        if (state === 'converted') await markBrainConverted(contentRoot, target);
+        const trash = vi.fn(async () => ({ kind: 'moved' as const }));
+        const service = deletion(host);
+        for (const moveFolderToTrash of [true, false]) {
+          expect(await service.delete({ brainId, moveFolderToTrash }, trash)).toMatchObject({
+            kind: 'refused',
+            refusal: {
+              reason: state === 'converted' ? 'not-on-this-computer' : 'cloud-move-incomplete',
+            },
+          });
+        }
+        expect(trash).not.toHaveBeenCalled();
+        expect(existsSync(join(brain.directory, 'project.sqlite'))).toBe(true);
+      },
+      60_000,
+    );
+
+    test('an unreadable move record protects its own store without blocking another delete', async () => {
+      const brain = await folderBrain('notes');
+      const other = await folderBrain('other');
+      const { supervisor: host } = supervisor();
+      const stateRoot = join(home, '.openknowledge');
+      const path = conversionRecordPath(stateRoot, brain.contentRoot);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, '{');
+      const service = deletion(host);
+      expect(
+        await service.delete({ brainId: brain.projectId, moveFolderToTrash: false }, null),
+      ).toMatchObject({
+        kind: 'refused',
+        refusal: {
+          reason: 'cloud-move-status-unknown',
+          message: expect.stringContaining('could not verify'),
+        },
+      });
+      expect(existsSync(join(brain.directory, 'project.sqlite'))).toBe(true);
+      expect(
+        await service.delete({ brainId: other.projectId, moveFolderToTrash: false }, null),
+      ).toMatchObject({ kind: 'deleted' });
+    }, 60_000);
+
+    test('a move awaiting recovery stays protected while its original folder is disconnected', async () => {
+      const brain = await folderBrain('notes');
+      const { supervisor: host } = supervisor();
+      await markBrainConverting(brain.contentRoot, {
+        stateRoot: join(home, '.openknowledge'),
+        projectUrl: 'https://openknowledge.ai/p/acme/notes',
+        cloudProjectId: 'cloud-project-1',
+        attemptId: 'attempt-1',
+      });
+      renameSync(brain.contentRoot, `${brain.contentRoot}-offline`);
+      expect(
+        await deletion(host).delete({ brainId: brain.projectId, moveFolderToTrash: false }, null),
+      ).toMatchObject({
+        kind: 'refused',
+        refusal: {
+          reason: 'cloud-move-incomplete',
+          message: expect.stringContaining('original folder'),
+        },
+      });
+      expect(existsSync(join(brain.directory, 'project.sqlite'))).toBe(true);
+    }, 60_000);
+
+    test('a file in place of the folder cannot be reported as kept', async () => {
+      const brain = await folderBrain('notes');
+      const { supervisor: host } = supervisor();
+      renameSync(brain.contentRoot, `${brain.contentRoot}-moved`);
+      writeFileSync(brain.contentRoot, 'unrelated');
+      expect(
+        await deletion(host).delete({ brainId: brain.projectId, moveFolderToTrash: false }, null),
+      ).toEqual({
+        kind: 'deleted',
+        folder: { path: brain.contentRoot, outcome: 'unconfirmed' },
+      });
+      expect(readFileSync(brain.contentRoot, 'utf8')).toBe('unrelated');
+    }, 60_000);
 
     function neverReadyServer(file: string, options: SpawnOptions) {
       return spawn(
@@ -1324,7 +1437,7 @@ describe('brain child supervisor', () => {
             enteredLookup();
             return lookupMayEnd;
           },
-        }).delete({ brainId: brain.projectId, folder: 'leave', requestId: 'r1' }, unexpectedTrash);
+        }).delete({ brainId: brain.projectId, moveFolderToTrash: false }, null);
         await lookedUp;
         retire.resume();
         expect(await stopping).toMatchObject({ kind: 'retired', clean: false });
@@ -1366,8 +1479,8 @@ describe('brain child supervisor', () => {
           await expect(server.closed()).rejects.toThrow('SQLite shutdown failed');
 
           const deleting = deletion(host, { stopping: enteredStop }).delete(
-            { brainId: brain.projectId, folder: 'leave', requestId: 'r1' },
-            unexpectedTrash,
+            { brainId: brain.projectId, moveFolderToTrash: false },
+            null,
           );
           await holding;
           retire.resume();
@@ -1399,8 +1512,8 @@ describe('brain child supervisor', () => {
       expect(readServerLock(brain.lockDir)).toBeNull();
 
       const reply = await deletion(host).delete(
-        { brainId: brain.projectId, folder: 'leave', requestId: 'r1' },
-        unexpectedTrash,
+        { brainId: brain.projectId, moveFolderToTrash: false },
+        null,
       );
 
       expect(reply).toEqual({
@@ -1433,7 +1546,7 @@ describe('brain child supervisor', () => {
         lookup: async () => {
           await stopping;
         },
-      }).delete({ brainId: brain.projectId, folder: 'leave', requestId: 'r1' }, unexpectedTrash);
+      }).delete({ brainId: brain.projectId, moveFolderToTrash: false }, null);
 
       expect(await stopping).toMatchObject({ kind: 'not-running', signalled: true });
       expect(reply).toEqual({
@@ -1470,8 +1583,8 @@ describe('brain child supervisor', () => {
           await expect(server.closed()).rejects.toThrow('SQLite shutdown failed');
 
           const reply = await deletion(host).delete(
-            { brainId: brain.projectId, folder: 'leave', requestId: 'r1' },
-            unexpectedTrash,
+            { brainId: brain.projectId, moveFolderToTrash: false },
+            null,
           );
           await starting;
 
@@ -1516,8 +1629,8 @@ describe('brain child supervisor', () => {
         await holderStopAsked;
 
         const deleting = deletion(host, { stopping: enteredDeleteStop }).delete(
-          { brainId: brain.projectId, folder: 'leave', requestId: 'r1' },
-          unexpectedTrash,
+          { brainId: brain.projectId, moveFolderToTrash: false },
+          null,
         );
         await deleteStopping;
         letHolderStop();
@@ -1554,12 +1667,15 @@ describe('brain child supervisor', () => {
         await spawned;
 
         const reply = await deletion(host).delete(
-          { brainId: brain.projectId, folder: 'leave', requestId: 'r1' },
-          unexpectedTrash,
+          { brainId: brain.projectId, moveFolderToTrash: false },
+          null,
         );
         await starting;
 
-        expect(reply).toEqual({ kind: 'deleted', folder: 'left' });
+        expect(reply).toEqual({
+          kind: 'deleted',
+          folder: { path: brain.contentRoot, outcome: 'kept' },
+        });
         expect(existsSync(store)).toBe(false);
       } finally {
         host.close();
@@ -1595,12 +1711,15 @@ describe('brain child supervisor', () => {
             atStop.serving = host.status()[0]?.serving;
             beginStop();
           },
-        }).delete({ brainId: brain.projectId, folder: 'leave', requestId: 'r1' }, unexpectedTrash);
+        }).delete({ brainId: brain.projectId, moveFolderToTrash: false }, null);
 
         expect(atStop.serving).toBe('starting');
         expect(atStop.lock).toMatchObject({ pid: child.pid, port: 0 });
         expect(atStop.lock?.url).toBeUndefined();
-        expect(reply).toEqual({ kind: 'deleted', folder: 'left' });
+        expect(reply).toEqual({
+          kind: 'deleted',
+          folder: { path: brain.contentRoot, outcome: 'kept' },
+        });
         expect(existsSync(store)).toBe(false);
         expect(await starting).toMatchObject({
           message: expect.stringContaining('it is stopping'),
@@ -1625,11 +1744,14 @@ describe('brain child supervisor', () => {
       });
 
       const reply = await deletion(host).delete(
-        { brainId: brain.projectId, folder: 'leave', requestId: 'r1' },
-        unexpectedTrash,
+        { brainId: brain.projectId, moveFolderToTrash: false },
+        null,
       );
 
-      expect(reply).toEqual({ kind: 'deleted', folder: 'left' });
+      expect(reply).toEqual({
+        kind: 'deleted',
+        folder: { path: brain.contentRoot, outcome: 'kept' },
+      });
       expect(existsSync(store)).toBe(false);
     }, 60_000);
 
@@ -1639,11 +1761,32 @@ describe('brain child supervisor', () => {
       const { supervisor: host } = supervisor();
 
       const reply = await deletion(host).delete(
-        { brainId: brain.projectId, folder: 'leave', requestId: 'r1' },
-        unexpectedTrash,
+        { brainId: brain.projectId, moveFolderToTrash: false },
+        null,
       );
 
-      expect(reply).toEqual({ kind: 'deleted', folder: 'left' });
+      expect(reply).toEqual({
+        kind: 'deleted',
+        folder: { path: brain.contentRoot, outcome: 'kept' },
+      });
+      expect(existsSync(store)).toBe(false);
+    }, 60_000);
+
+    test('answers already_gone for a folder removed before the delete, and still removes the store', async () => {
+      const brain = await folderBrain('notes');
+      const store = join(brain.directory, 'project.sqlite');
+      rmSync(brain.contentRoot, { recursive: true, force: true });
+      const { supervisor: host } = supervisor();
+
+      const reply = await deletion(host).delete(
+        { brainId: brain.projectId, moveFolderToTrash: false },
+        null,
+      );
+
+      expect(reply).toEqual({
+        kind: 'deleted',
+        folder: { path: brain.contentRoot, outcome: 'already_gone' },
+      });
       expect(existsSync(store)).toBe(false);
     }, 60_000);
   });

@@ -30,8 +30,8 @@ describe('what a page asks of main about this computer’s brains', () => {
       editors: ['claude', 'cursor'],
     },
     { kind: 'reveal-folder', brainId: BRAIN_ID },
-    { kind: 'delete', brainId: BRAIN_ID, folder: 'leave' },
-    { kind: 'delete', brainId: BRAIN_ID, folder: 'trash' },
+    { kind: 'delete', brainId: BRAIN_ID, moveFolderToTrash: false },
+    { kind: 'delete', brainId: BRAIN_ID, moveFolderToTrash: true },
   ])('admits %j', (request) => {
     expect(LocalBrainsRequestSchema.safeParse(request).success).toBe(true);
   });
@@ -83,6 +83,14 @@ describe('what a page asks of main about this computer’s brains', () => {
 });
 
 describe('what main answers', () => {
+  test('a deletion can leave the folder’s status unconfirmed', () => {
+    const answer = {
+      kind: 'delete',
+      result: { kind: 'deleted', folder: { path: '/fixture/notes', outcome: 'unconfirmed' } },
+    };
+    expect(LocalBrainsResultSchema.parse(answer)).toEqual(answer);
+  });
+
   test.each([
     { kind: 'ready', origin: SERVER_ORIGIN },
     {

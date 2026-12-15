@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { localBrainDirectory } from '@inkeep/openknowledge-core/brain-discovery';
 import type { LocatorVersionCeiling } from '@inkeep/openknowledge-core/server';
+import { readBrainSummary } from './brain-summary.ts';
 import {
   type BrainLocatorConversion,
   isBrainId,
@@ -109,6 +111,35 @@ function readLocatorSync(rootPath: string, ceiling: LocatorVersionCeiling): Reco
 interface FoundRecord {
   readonly path: string;
   readonly record: BrainConversionRecord;
+}
+
+export function recordedBrainConversion(
+  stateRoot: string,
+  brainId: string,
+): BrainConversion | 'unreadable' | null {
+  const directory = recordsDirectory(stateRoot);
+  let names: string[];
+  try {
+    names = readdirSync(directory);
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
+    return 'unreadable';
+  }
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    const path = join(directory, name);
+    const record = readRecordFile(path);
+    if (record?.localProjectId === brainId) return conversionOf(record);
+    if (!record) {
+      const summary = readBrainSummary(localBrainDirectory(stateRoot, brainId));
+      if (
+        summary?.brainId !== brainId ||
+        conversionRecordPath(stateRoot, summary.rootPath) === path
+      )
+        return 'unreadable';
+    }
+  }
+  return null;
 }
 
 export function findRecord(

@@ -52,7 +52,7 @@ process.stdout.write(JSON.stringify({ loaded, names: catalog.brainToolDefinition
   expect(owned.length).toBeGreaterThan(7);
   for (const url of owned) {
     expect(url).toMatch(
-      /\/(?:mcp\/(?:brain\/(?:definitions(?:\/[^/]+)?\.ts|unexposed-operations\.ts|federated\/catalog\.ts|generated\/(?:tools\/(?:operations|input|registry|assemble)|naming\/derive-op|extras\/(?:types|brains-list|brains-create-local|brains-folder-sync|upload|budgeted-answers|record-ids|retired-answer-fields))\.ts|shared\/(?:schemas|request-body|open-output|budget)\.ts))|public-api\/local-v1-routes\.ts)$/,
+      /\/(?:mcp\/(?:brain\/(?:definitions(?:\/[^/]+)?\.ts|unexposed-operations\.ts|federated\/catalog\.ts|generated\/(?:tools\/(?:operations|input|registry|assemble)|naming\/derive-op|extras\/(?:types|brains-list|brains-create-local|brains-delete|brains-folder-sync|upload|budgeted-answers|record-ids|retired-answer-fields))\.ts|shared\/(?:schemas|request-body|open-output|budget)\.ts))|public-api\/local-v1-routes\.ts)$/,
     );
   }
   expect(

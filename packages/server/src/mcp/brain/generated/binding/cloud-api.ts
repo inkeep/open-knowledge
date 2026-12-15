@@ -3,6 +3,7 @@ import { isSafePathSegment } from '@inkeep/openknowledge-core/resource-ids';
 import type { CallToolResult, McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { fillRelayedBrainAnswer } from '../../federated/answers.ts';
 import { boundExtraRunner, dispatchFederatedTool } from '../../federated/dispatch.ts';
+import { cancelledBeforeSending } from '../../federated/forward.ts';
 import { brainsUnavailable } from '../../federated/relay.ts';
 import { resolveFederated } from '../../federated/resolve.ts';
 import type { FederatedBrains, FederatedClient, FederatedRelay } from '../../federated/types.ts';
@@ -129,6 +130,7 @@ export async function runFederatedApiOperation(
     return brainsUnavailable(error);
   }
   if (!resolved.ok) return toolResult({ error: resolved.error });
+  if (signal.aborted) return cancelledBeforeSending(name);
   return callApiOperation(op, { ...fields, brainId: resolved.project.id }, binding, signal);
 }
 

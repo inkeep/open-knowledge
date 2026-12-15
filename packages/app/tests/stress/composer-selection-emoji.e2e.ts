@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { expect, stubAgentCatalog, test } from './_helpers';
+import { expect, stubAgentCatalog, test, waitForActiveProviderSynced } from './_helpers';
 import { stubEmojiPickerData } from './fixtures/emoji-picker-data.ts';
 
 function richEditor(page: Page) {
@@ -115,6 +115,9 @@ test('emoji interaction stays inside the Ask AI selection composer', async ({ pa
   });
   await page.keyboard.type('Select this passage');
   await richEditor(page).press('End');
+  const peer = await page.context().newPage();
+  await peer.goto(page.url());
+  await waitForActiveProviderSynced(peer);
   await expect(page.locator('html')).toHaveAttribute('data-test-cursor-metadata', 'held');
   await richEditor(page).press('Shift+Home');
   await expect(page.locator('html')).toHaveAttribute('data-test-cursor-metadata', 'released');
@@ -151,4 +154,5 @@ test('emoji interaction stays inside the Ask AI selection composer', async ({ pa
   await richEditor(page).click({ position: { x: 4, y: 4 }, timeout: 5_000 });
   await expect(host).toHaveCount(0);
   await expect(richEditor(page)).toBeFocused();
+  await peer.close();
 });

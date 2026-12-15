@@ -8806,7 +8806,8 @@
               "site_comment_hidden",
               "site_comment_marker_kept",
               "site_html_hidden",
-              "site_callout_color_dropped"
+              "site_callout_color_dropped",
+              "folder_not_moved"
             ],
             "examples": [
               "skill_name_vendor_word",
@@ -8870,7 +8871,8 @@
               "site_comment_hidden",
               "site_comment_marker_kept",
               "site_html_hidden",
-              "site_callout_color_dropped"
+              "site_callout_color_dropped",
+              "folder_not_moved"
             ]
           },
           "detail": {

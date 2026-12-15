@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CreateLocalBrainRequest } from '@inkeep/openknowledge-core/server';
 import type { LocalBrainEntry } from '@inkeep/openknowledge-local-brain';
+import { resolveFederated } from '@inkeep/openknowledge-server/brain-forwarding';
 import type { FederatedBrain } from '@inkeep/openknowledge-server/brain-mcp';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createGatewayBrains } from './gateway-brains.ts';
@@ -157,6 +158,55 @@ function cloudCatalog(
     call: async () => undefined,
   };
 }
+
+test.each([
+  { reason: 'folder-missing', message: 'The folder is missing.' },
+  {
+    reason: 'converted',
+    conversionState: 'converting',
+    projectUrl: 'https://cloud.example.test/projects/cloud-notes',
+    message: 'The move to Cloud has not finished.',
+  },
+] as const)(
+  'a brain with $reason is only selectable for deletion and still conflicts with a Cloud alias',
+  async (unavailable) => {
+    entries = [
+      {
+        kind: 'unavailable',
+        ...unavailable,
+        projectId: 'id-notes',
+        alias: 'notes',
+        directory: join(root, 'store'),
+      },
+    ];
+    const discover = () => entries;
+    const brains = createGatewayBrains({
+      local: createLocalBrains({ discover, aliasOwner: () => 'id-notes' }),
+      discover,
+      stateRoot: root,
+      cloud: cloudCatalog(true, () => [{ id: 'cloud-notes', scope: 'team', name: 'notes' }]),
+    });
+    try {
+      const view = brains.brainsFor({});
+      expect(await resolveFederated(view, 'this-device/notes')).toMatchObject({
+        ok: false,
+        error: { code: 'unknown-brain' },
+      });
+      expect(await resolveFederated(view, 'notes', { purpose: 'delete' })).toMatchObject({
+        ok: false,
+        error: { code: 'ambiguous-brain' },
+      });
+      for (const selector of ['this-device/notes', 'id-notes']) {
+        expect(await resolveFederated(view, selector, { purpose: 'delete' })).toMatchObject({
+          ok: true,
+          project: { id: 'id-notes', scope: 'this-device' },
+        });
+      }
+    } finally {
+      await brains.close();
+    }
+  },
+);
 
 function withFormerAlias(complete: boolean, cloud = cloudCatalog(complete)) {
   const discover = () => entries;

@@ -1,5 +1,5 @@
-import { lstatSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { lstatSync, realpathSync } from 'node:fs';
+import { basename, dirname, relative, resolve } from 'node:path';
 import {
   isRelativePathOutsideRoot,
   tracedMkdir,
@@ -34,8 +34,13 @@ export type LocalBrainRemoval =
       readonly kind: 'failed';
       readonly piece: LocalBrainRemovalFailurePiece;
       readonly error: unknown;
+      readonly folder: string | null;
     }
-  | { readonly kind: 'removed'; readonly retained: readonly RetainedBrainState[] };
+  | {
+      readonly kind: 'removed';
+      readonly retained: readonly RetainedBrainState[];
+      readonly folder: string | null;
+    };
 
 async function ensureDeletionRecord(path: string): Promise<RetainedBrainState> {
   try {
@@ -80,7 +85,7 @@ export async function removeLocalBrain({
   projectId: brainId,
   stateRoot,
 }: RemoveLocalBrainOptions): Promise<LocalBrainRemoval> {
-  if (!isBrainId(brainId)) return { kind: 'absent' };
+  if (!isBrainId(brainId) || brainId.startsWith('.')) return { kind: 'absent' };
   stateRoot = resolve(stateRoot);
   const { directory, detached, releaseClaims } = brainRemovalInventory(stateRoot, brainId);
   const recordPath = deletedBrainRecordPath(stateRoot, brainId);
@@ -100,6 +105,7 @@ export async function removeLocalBrain({
   let piece: LocalBrainRemovalFailurePiece = 'store-directory';
   let folder: FolderRemoval = { working: [], ties: [] };
   let recovering = false;
+  let root: ReturnType<typeof recordedRemovalRoot>;
   try {
     const stat = lstatSync(directory, { throwIfNoEntry: false });
     recovering = stat === undefined;
@@ -108,6 +114,7 @@ export async function removeLocalBrain({
     const entry = recovering ? lstatSync(source, { throwIfNoEntry: false }) : stat;
     if (!entry) return retained.length ? { kind: 'absent', retained } : { kind: 'absent' };
     if (!entry.isDirectory()) throw new Error('The brain store entry is not a directory.');
+    if (basename(realpathSync.native(source)) !== basename(source)) return { kind: 'absent' };
     retained.push(
       { kind: 'preserved', piece: 'logs', reason: 'folder-path-only' },
       { kind: 'preserved', piece: 'device-settings', reason: 'settings-store-owned' },
@@ -116,7 +123,6 @@ export async function removeLocalBrain({
       { kind: 'preserved', piece: 'brain-lock', reason: 'caller-held' },
       { kind: 'preserved', piece: 'folder', reason: 'user-owned' },
     );
-    let root: ReturnType<typeof recordedRemovalRoot>;
     try {
       root = recordedRemovalRoot(source, brainId);
     } catch (error) {
@@ -163,8 +169,6 @@ export async function removeLocalBrain({
       piece = 'failed-import';
       for (const path of await failedImportsForBrain(stateRoot, brainId))
         await tracedRm(path, { force: true });
-      piece = 'name-claims';
-      await releaseClaims('report');
       piece = 'store-directory';
       await tracedRename(directory, detached);
       retained.push(await ensureDeletionRecord(recordPath));
@@ -199,7 +203,9 @@ export async function removeLocalBrain({
         reason: 'pending-folder-cleanup',
       });
     else await clearDetached(detached, retained);
-    return recovering ? { kind: 'absent', retained } : { kind: 'removed', retained };
+    return recovering
+      ? { kind: 'absent', retained }
+      : { kind: 'removed', retained, folder: root?.path ?? null };
   } catch (error) {
     if (recovering)
       return {
@@ -209,7 +215,7 @@ export async function removeLocalBrain({
           { kind: 'unremoved', piece, reason: 'error', message: String(error) },
         ],
       };
-    return { kind: 'failed', piece, error };
+    return { kind: 'failed', piece, error, folder: root?.path ?? null };
   } finally {
     folder.lease?.release();
   }

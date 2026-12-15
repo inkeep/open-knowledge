@@ -243,10 +243,6 @@
     "rules": ["kind-is-discriminator"],
     "reason": "A local_agents_applyIntegrations conflict is free text named `kind`, not a discriminator; the field is renamed. Listed when kind-is-discriminator was added on 2026-12-09."
   },
-  "local local_brains_list": {
-    "rules": ["list-has-get"],
-    "reason": "Its inline item has no single get. The one caller that wants one brain by ID, the desktop window's open page (`LocalBrainOpenPage`), takes its name from the list the window already reads, every page of it, for the sidebar and Home, so a single get would be a second read of data the window holds, checking the brains folder as a first page does. Listed when this rule was added."
-  },
   "local local_comments_mentionCandidates_list": {
     "rules": ["list-items", "list-paginated", "list-limit", "list-has-get", "list-created-at"],
     "reason": "Answers the people a comment can mention on a local brain in one reply, with no cursor or limit, computed on each read, under `candidates` and `people` rather than `items`; Cloud answers this with the brain members list. Its rows refer to people by `userId`, and no single get answers one row. Its rows, keyed by `userId`, have no `createdAt`, being computed on each read. Listed under its other rules when they were added, under `list-created-at` when it was, and under `list-items` when it was."

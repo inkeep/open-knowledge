@@ -6,7 +6,7 @@ import { installClientFetchWrapper } from './client-fetch';
 import { CollaborationLifecycle } from './collaboration-lifecycle';
 import { CollaborationSession } from './collaboration-session';
 import { startPageSessionAfresh } from './page-session.test-helper';
-import { offlineWithoutServer } from './server-reachability';
+import { noteServerLost, offlineWithoutServer } from './server-reachability';
 
 const BRAIN_ID = 'abcdef01-2345-4234-8234-123456789012';
 const CALLER_PATH = '/api/skills';
@@ -26,7 +26,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', `/projects/${BRAIN_ID}/`);
   setBrowserBrainId(null);
   vi.spyOn(Navigator.prototype, 'onLine', 'get').mockReturnValue(false);
-  browserReportsGoingOffline();
+  noteServerLost();
 });
 
 afterEach(() => {
@@ -99,6 +99,7 @@ test('an answer to a request sent before the browser reported going offline does
   const sentBefore = window.fetch(CALLER_PATH);
   const before = await callerReachesNetwork(held, 1);
   browserReportsGoingOffline();
+  await pageReachesNetwork(held, 1);
   before.reply.resolve(Response.json({}));
   await sentBefore;
   expect(offlineWithoutServer(), 'a request sent before the report').toBe(true);

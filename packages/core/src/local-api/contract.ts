@@ -11,7 +11,7 @@ import { getLocalAccount } from './account.ts';
 import { localServer } from './admission.ts';
 import { localAgentsContract } from './agents.ts';
 import { localBrainOpenContract } from './brain-open.ts';
-import { listLocalBrains } from './brains.ts';
+import { deleteLocalBrain, getLocalBrain, listLocalBrains } from './brains.ts';
 import { getLocalCloudRelease } from './cloud-release.ts';
 import { getLocalCloudSlideSource } from './cloud-slide-source.ts';
 import { localCommentsContract } from './comments.ts';
@@ -153,7 +153,7 @@ export type LocalEndpointContract = {
 
 export const localEndpointContract: LocalEndpointContract = withErrorTypes({
   account: { get: getLocalAccount },
-  brains: { list: listLocalBrains },
+  brains: { list: listLocalBrains, get: getLocalBrain, delete: deleteLocalBrain },
   cloudRelease: { get: getLocalCloudRelease },
   cloudSlideSource: { get: getLocalCloudSlideSource },
   device: {

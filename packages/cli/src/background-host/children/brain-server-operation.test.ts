@@ -414,14 +414,11 @@ describe('the start-brain-server operation', () => {
       place: checks.place,
       checkFolder: checks.folder,
       holdChecksDuring: checks.holdChecksDuring,
-      forgetSettings: null,
+      forgetSettings: async () => ({ kind: 'unchanged' }),
       listChanged: () => {},
       logger: { info: () => {}, warn: () => {} },
     });
-    const deleting = deletion.delete(
-      { brainId: brain.projectId, folder: 'leave', requestId: 'delete' },
-      { client: 'app', ask: async () => null },
-    );
+    const deleting = deletion.delete({ brainId: brain.projectId, moveFolderToTrash: false }, null);
     try {
       expect(await locating.promise).toBe(brain.projectId);
       expect(await start({ kind: 'id', projectId: brain.projectId })).toMatchObject({
@@ -432,7 +429,10 @@ describe('the start-brain-server operation', () => {
       resume.resolve();
       await deleting;
     }
-    expect(await deleting).toEqual({ kind: 'deleted', folder: 'left' });
+    expect(await deleting).toEqual({
+      kind: 'deleted',
+      folder: { path: brain.contentRoot, outcome: 'already_gone' },
+    });
   });
 
   test("a delete removes a brain's store only once a brain check of this process still being answered has answered", async () => {
@@ -456,15 +456,15 @@ describe('the start-brain-server operation', () => {
       },
     });
     closers.push(() => pool.close());
-    const { supervisor } = harness();
+    const { supervisor, checks } = harness();
     const deletion = createLocalBrainDeletion({
       stateRoot: stateRoot(),
       supervisor,
-      lookup: pool.checks.lookup,
-      place: pool.checks.place,
-      checkFolder: pool.checks.folder,
+      lookup: checks.lookup,
+      place: checks.place,
+      checkFolder: checks.folder,
       holdChecksDuring: pool.checks.holdChecksDuring,
-      forgetSettings: null,
+      forgetSettings: async () => ({ kind: 'unchanged' }),
       listChanged: () => {},
       logger: { info: () => {}, warn: () => {} },
     });
@@ -474,10 +474,7 @@ describe('the start-brain-server operation', () => {
     const engaged = await read.engaged();
     closers.push(async () => engaged.release());
 
-    const deleting = deletion.delete(
-      { brainId: brain.projectId, folder: 'leave', requestId: 'delete' },
-      { client: 'app', ask: async () => null },
-    );
+    const deleting = deletion.delete({ brainId: brain.projectId, moveFolderToTrash: false }, null);
     await Promise.race([answerAwaited.promise, deleting]);
     engaged.release();
 
@@ -485,7 +482,10 @@ describe('the start-brain-server operation', () => {
       outcome: { kind: 'answered', value: { kind: 'present' } },
       storeKept: true,
     });
-    expect(await deleting).toEqual({ kind: 'deleted', folder: 'left' });
+    expect(await deleting).toEqual({
+      kind: 'deleted',
+      folder: { path: brain.contentRoot, outcome: 'kept' },
+    });
     expect(existsSync(brain.directory)).toBe(false);
   });
 

@@ -1399,6 +1399,11 @@ describe('checkLocalBrainFolder', () => {
     const options = { stateRoot };
     expect(checkLocalBrainFolder(brainId, options)).toEqual({
       kind: 'present',
+      identity: {
+        device: expect.any(String),
+        inode: expect.any(String),
+        birth: expect.any(String),
+      },
       directoryIdentity: expect.stringMatching(/^(full-match|same-without-second-part)$/),
       contentRoot: travel.contentRoot,
     });
@@ -1438,6 +1443,11 @@ describe('checkLocalBrainFolder', () => {
     unfinished.close();
     expect(checkLocalBrainFolder(brainId, { stateRoot })).toEqual({
       kind: 'present',
+      identity: {
+        device: expect.any(String),
+        inode: expect.any(String),
+        birth: expect.any(String),
+      },
       directoryIdentity: expect.stringMatching(/^(full-match|same-without-second-part)$/),
       contentRoot: handbook.contentRoot,
     });

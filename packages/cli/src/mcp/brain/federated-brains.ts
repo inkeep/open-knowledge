@@ -54,6 +54,7 @@ export interface RemoteBrains {
   target?(selector: string): Promise<FederatedBrain | undefined>;
   unreachable?(): boolean;
   snapshot?(): CloudSnapshot;
+  readonly syncedFolder?: FederatedBrains['syncedFolder'];
 }
 
 export type CloudSignIn = 'never' | 'if-needed' | 'ask-again';
@@ -98,6 +99,7 @@ export interface FederatedLocalBrainsOptions {
   readonly local?: LocalBrains;
   readonly deferRemoteCatalog?: boolean;
   readonly createLocalBrain?: (request: CreateLocalBrainRequest) => Promise<CreateLocalBrainReply>;
+  readonly deleteLocalBrain?: FederatedBrains['deleteLocalBrain'];
   readonly folderSyncNotices?: (projectId: string) => readonly string[];
   readonly folderSync?: (
     request: FolderSyncRequest,
@@ -220,9 +222,9 @@ export function createFederatedLocalBrains(
     }
   })();
 
-  const localList = async () => {
+  const localList = async (purpose?: 'delete') => {
     await ready;
-    return await local.list();
+    return await local.list(purpose);
   };
 
   let remoteCatalogRefresh: Promise<void> | undefined;
@@ -482,6 +484,7 @@ export function createFederatedLocalBrains(
 
   const resolveEarly = async (
     selector: string | undefined,
+    purpose?: 'delete',
   ): Promise<BrainResolution<FederatedBrain> | undefined> => {
     if (selector === undefined) {
       const resolution = await resolveDefault();
@@ -494,7 +497,7 @@ export function createFederatedLocalBrains(
     const slash = selector.indexOf('/');
     if (slash !== -1) {
       if (namesLocalBrain(selector)) {
-        const resolved = resolveBrain(selector, await localList());
+        const resolved = resolveBrain(selector, await localList(purpose));
         if (resolved.ok || resolved.error.code !== 'unknown-brain') return resolved;
         const former = await local.pinnedFor(selector);
         return former ? { ok: true, project: former } : resolved;
@@ -510,7 +513,7 @@ export function createFederatedLocalBrains(
         ? resolveBrain(selector, found)
         : unknownName(selector, [...(await localList()), ...relisted]);
     }
-    const allLocal = await localList();
+    const allLocal = await localList(purpose);
     const exactLocal = allLocal.find(
       (brain) => brain.id === selector || brain.projectId === selector,
     );
@@ -676,6 +679,12 @@ export function createFederatedLocalBrains(
             return reply;
           },
         }),
+    ...(options.deleteLocalBrain === undefined
+      ? {}
+      : { deleteLocalBrain: options.deleteLocalBrain }),
+    ...(options.cloud?.syncedFolder === undefined
+      ? {}
+      : { syncedFolder: options.cloud.syncedFolder }),
     ...(folderSync === undefined
       ? {}
       : {

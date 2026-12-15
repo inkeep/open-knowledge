@@ -15,6 +15,7 @@ export interface HandWrittenContext {
 type HandWrittenOpBody = {
   readonly op: string;
   readonly branch: z.ZodObject;
+  readonly cloudBranch?: z.ZodObject;
   readonly output: z.ZodType;
 } & (
   | {
@@ -38,7 +39,7 @@ export type HandWrittenRunner = (
 
 export type RunHandWrittenOp = HandWrittenOpBody & {
   readonly bind: (
-    runners: Readonly<Record<'list' | 'createLocal' | 'folderSync', HandWrittenRunner>>,
+    runners: Readonly<Record<'list' | 'createLocal' | 'folderSync' | 'delete', HandWrittenRunner>>,
   ) => HandWrittenRunner;
 };
 

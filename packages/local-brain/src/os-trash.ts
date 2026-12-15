@@ -1,10 +1,6 @@
 import { execFile } from 'node:child_process';
-import { constants } from 'node:fs';
-import { access } from 'node:fs/promises';
-import { promisify } from 'node:util';
 
 const OS_TRASH_TIMEOUT_MS = 30_000;
-const execFileAsync = promisify(execFile);
 
 export type OsTrashOutcome =
   | { readonly kind: 'moved' }
@@ -18,40 +14,30 @@ export interface OsTrashHelper {
   readonly args: (path: string) => readonly string[];
 }
 
-async function commandExists(path: string): Promise<boolean> {
-  try {
-    await access(path, constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function within<T>(work: Promise<T>, ms: number, late: () => T): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(late()), ms);
-    timer.unref();
-  });
-  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
-}
-
 export function osTrashUsing(helper: OsTrashHelper | undefined, timeoutMs: number): OsTrash {
   return async (path) => {
-    if (helper === undefined || !(await commandExists(helper.command)))
-      return { kind: 'unavailable' };
-    const running = execFileAsync(helper.command, [...helper.args(path)]);
-    const run = running.then(
-      (): OsTrashOutcome => ({ kind: 'moved' }),
-      (error: unknown): OsTrashOutcome => ({ kind: 'failed', helper: helper.command, error }),
-    );
-    return within(run, timeoutMs, () => {
-      running.child.kill('SIGKILL');
-      return {
-        kind: 'timed-out',
-        helper: helper.command,
-        error: new Error(`${helper.command} did not finish within ${timeoutMs} ms`),
-      };
+    if (helper === undefined) return { kind: 'unavailable' };
+    return new Promise<OsTrashOutcome>((resolve) => {
+      const running = execFile(helper.command, [...helper.args(path)], (error) => {
+        clearTimeout(timer);
+        if (!error) resolve({ kind: 'moved' });
+        else if (error.code === 'ENOENT' || error.code === 'EACCES')
+          resolve({ kind: 'unavailable' });
+        else resolve({ kind: 'failed', helper: helper.command, error });
+      });
+      const timer = setTimeout(() => {
+        resolve({
+          kind: 'timed-out',
+          helper: helper.command,
+          error: new Error(`${helper.command} did not finish within ${timeoutMs} ms`),
+        });
+        running.kill('SIGKILL');
+        running.stdin?.destroy();
+        running.stdout?.destroy();
+        running.stderr?.destroy();
+        running.unref();
+      }, timeoutMs);
+      timer.unref();
     });
   };
 }

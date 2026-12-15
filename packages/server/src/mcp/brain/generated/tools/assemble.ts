@@ -155,7 +155,9 @@ export function assembleApiTool(
       `The ${name} tool's default op ${defaultOp} is not one of its object-answering extras.`,
     );
   const [head, ...tail] = [
-    ...extras.map(({ branch }) => branch),
+    ...extras.map(({ branch, cloudBranch }) =>
+      surface === 'cloud' && cloudBranch !== undefined ? cloudBranch : branch,
+    ),
     ...groups.map((group) => groupBranch(row, group)),
   ];
   const flat = extras.length === 0 && door === undefined && apiOperationsOf(name).length === 1;
@@ -286,7 +288,9 @@ export function cloudMcpNarrowsTool(name: string): boolean {
   return (
     cloudMcpWithheldOps(name).length > 0 ||
     row?.thisMacOnlyOutputFields !== undefined ||
-    row?.extras?.some((extra) => extra.localOnly !== undefined) === true
+    row?.extras?.some(
+      (extra) => extra.localOnly !== undefined || extra.cloudBranch !== undefined,
+    ) === true
   );
 }
 

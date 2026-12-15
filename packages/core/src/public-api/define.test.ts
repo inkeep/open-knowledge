@@ -365,7 +365,7 @@ test('a local endpoint operation documents each state it declares with its answe
   });
 });
 
-test('a local endpoint operation documents the errors it declares itself, and not the defaults every operation has', async () => {
+test('a local endpoint documents its own errors and the shared admission and shutdown responses', async () => {
   const thing = procedure(
     {
       method: 'PATCH',
@@ -387,13 +387,10 @@ test('a local endpoint operation documents the errors it declares itself, and no
   const document = await new OpenAPIGenerator({
     converters: [new ZodToJsonSchemaConverter()],
   }).generate({ thing }, { version: '3.1.1' });
-  expect(Object.keys(document.paths?.['/v1/local/thing']?.patch?.responses ?? {}).sort()).toEqual([
-    '200',
-    '400',
-    '403',
-    '409',
-    '421',
-  ]);
+  const responses = document.paths?.['/v1/local/thing']?.patch?.responses;
+  expect(Object.keys(responses ?? {}).sort()).toEqual(['200', '400', '403', '409', '421', '503']);
+  expect(responses?.['503']).not.toHaveProperty('content');
+  expect(responses?.['503']).not.toHaveProperty('headers');
 });
 
 test('an operation states what it does before its required permissions', async () => {

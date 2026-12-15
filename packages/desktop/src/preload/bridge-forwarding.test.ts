@@ -2381,18 +2381,29 @@ describe('preload members of shell windows reach their channels', () => {
     },
     {
       member: 'localBrains.deleteBrain',
-      call: (bridge) => bridge.localBrains.deleteBrain({ brainId, folder: 'trash' }),
-      sent: ['ok:local-brains:dispatch', { kind: 'delete', brainId: BRAIN_ID, folder: 'trash' }],
+      call: (bridge) => bridge.localBrains.deleteBrain({ brainId, moveFolderToTrash: true }),
+      sent: [
+        'ok:local-brains:dispatch',
+        { kind: 'delete', brainId: BRAIN_ID, moveFolderToTrash: true },
+      ],
       answer: {
         kind: 'delete',
         result: {
           kind: 'refused',
-          refusal: { reason: 'not-deleted', folder: 'moved', message: 'The brain store is held.' },
+          refusal: {
+            reason: 'not-deleted',
+            folder: { path: '/notes', outcome: 'moved_to_trash' },
+            message: 'The brain store is held.',
+          },
         },
       },
       returns: {
         kind: 'refused',
-        refusal: { reason: 'not-deleted', folder: 'moved', message: 'The brain store is held.' },
+        refusal: {
+          reason: 'not-deleted',
+          folder: { path: '/notes', outcome: 'moved_to_trash' },
+          message: 'The brain store is held.',
+        },
       },
     },
     {

@@ -6,6 +6,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -176,6 +177,192 @@ class LateExitHost extends FakeHost {
     return true;
   }
 }
+
+test('Cloud deletion waits for confirmed sync exit and refuses a concurrent rebind', async () => {
+  const host = new LateExitHost();
+  const { h, folder } = boundFolder({ forkHost: () => host });
+  await h.manager.resumeForBrain(URL_A);
+  controlStopTime();
+  const target = h.manager.forBrainDeletion(URL_A, PRINCIPAL_A);
+  const deleting = Promise.withResolvers<void>();
+  const done = Promise.withResolvers<string>();
+  const request = vi.fn(() => {
+    deleting.resolve();
+    return done.promise;
+  });
+  const result = target.withSyncOff(request, new AbortController().signal, (reason) => reason);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(host.killed).toBe(true);
+  expect(h.retired).toEqual([]);
+  expect(request).not.toHaveBeenCalled();
+  host.exit();
+  await deleting.promise;
+  expect(h.retired).toMatchObject([{ folder, cause: 'turned-off' }]);
+  const retry = h.manager.forBrainDeletion(URL_A, PRINCIPAL_A);
+  expect(retry.folder).toBe(folder);
+  expect(await retry.withSyncOff(request, new AbortController().signal, (reason) => reason)).toBe(
+    'busy',
+  );
+  expect(request).toHaveBeenCalledOnce();
+  const binding = h.manager.bind(URL_A, 'Notes', folder);
+  done.resolve('deleted');
+  expect(await result).toBe('deleted');
+  expect(h.manager.forBrainDeletion(URL_A, PRINCIPAL_A).folder).toBeNull();
+  expect(await binding).toMatchObject({ ok: false, reason: 'unavailable' });
+  expect(h.bindings).toEqual([]);
+  expect(h.reenabledCustody).toEqual([]);
+});
+
+test('Cloud deletion stops before retiring a binding if the sync exit never arrives', async () => {
+  const host = new LateExitHost();
+  const { h, folder } = boundFolder({ forkHost: () => host });
+  await h.manager.resumeForBrain(URL_A);
+  controlStopTime();
+  const target = h.manager.forBrainDeletion(URL_A, PRINCIPAL_A);
+  const request = vi.fn(async () => 'deleted');
+  const result = target.withSyncOff(request, new AbortController().signal, (reason) => reason);
+  await vi.advanceTimersByTimeAsync(2001);
+  expect(await result).toBe('not-stopped');
+  expect(request).not.toHaveBeenCalled();
+  expect(h.retired).toEqual([]);
+  expect(h.manager.getState(URL_A)?.folder).toBe(folder);
+});
+
+test('cancellation while sync is stopping keeps the binding and prevents Cloud deletion', async () => {
+  const { h, folder } = boundFolder();
+  await h.manager.resumeForBrain(URL_A);
+  controlStopTime();
+  const target = h.manager.forBrainDeletion(URL_A, PRINCIPAL_A);
+  const abort = new AbortController();
+  const request = vi.fn(async () => 'deleted');
+  const result = target.withSyncOff(request, abort.signal, (reason) => reason);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.hosts[0]?.received).toContainEqual({ type: 'shutdown' });
+  abort.abort();
+  h.hosts[0]?.exit();
+  await expect(result).rejects.toThrow(abort.signal.reason);
+  expect(request).not.toHaveBeenCalled();
+  expect(h.retired).toEqual([]);
+  expect(h.manager.getState(URL_A)?.folder).toBe(folder);
+});
+
+test('Cloud deletion stops on a failed registry write and a later delete finishes the pending cleanup', async () => {
+  const { h, folder } = boundFolder();
+  vi.spyOn(h.deps, 'forgetBinding').mockImplementationOnce(() => {
+    throw new Error('disk full');
+  });
+  const request = vi.fn(async () => 'deleted');
+  const remove = () =>
+    h.manager
+      .forBrainDeletion(URL_A, PRINCIPAL_A)
+      .withSyncOff(request, new AbortController().signal, (reason) => reason);
+  expect(await remove()).toBe('cleanup-failed');
+  expect(request).not.toHaveBeenCalled();
+  expect(h.retired).toMatchObject([{ folder, cause: 'turned-off' }]);
+  expect(h.manager.getState(URL_A)).toBeNull();
+  expect(h.bindings).toMatchObject([{ folder }]);
+  expect(await remove()).toBe('deleted');
+  expect(request).toHaveBeenCalledOnce();
+  expect(h.bindings).toEqual([]);
+});
+
+test('a retirement left by a failed rollback cannot bypass a live sync child', async () => {
+  const { h } = boundFolder();
+  await h.manager.resumeForBrain(URL_A);
+  const [host] = h.hosts;
+  if (!host) throw new Error('sync did not start');
+  controlStopTime();
+  h.deps.retiredBindings.forget = () => {
+    throw new Error('registry unavailable');
+  };
+  const turnOff = h.manager.turnOff(URL_A);
+  await vi.advanceTimersByTimeAsync(0);
+  host.send({ type: 'shutdown-pending' });
+  await vi.advanceTimersByTimeAsync(2);
+  expect(await turnOff).toMatchObject({ ok: false, reason: 'stop-refused' });
+  expect(h.retired).toHaveLength(1);
+  const request = vi.fn(async () => 'deleted');
+  const deletion = h.manager.forBrainDeletion(URL_A, PRINCIPAL_A);
+  const result = await deletion.withSyncOff(
+    request,
+    new AbortController().signal,
+    (reason) => reason,
+  );
+  host.send({ type: 'stopped' });
+  host.exit();
+  expect(result).toBe('not-stopped');
+  expect(request).not.toHaveBeenCalled();
+  expect(h.bindings).toHaveLength(1);
+});
+
+test('a first binding completed during selection blocks a queued Cloud delete', async () => {
+  const choosing = Promise.withResolvers<void>();
+  const picked = Promise.withResolvers<string>();
+  const h = makeHarness({
+    promptFolder: () => {
+      choosing.resolve();
+      return picked.promise;
+    },
+  });
+  const binding = h.manager.bind(URL_A, 'Notes');
+  await choosing.promise;
+  const target = h.manager.forBrainDeletion(URL_A, PRINCIPAL_A);
+  const request = vi.fn(async () => 'deleted');
+  const result = target.withSyncOff(request, new AbortController().signal, (reason) => reason);
+  picked.resolve('/chosen/Notes');
+  expect(await binding).toEqual({ ok: true, folder: '/chosen/Notes' });
+  expect(await result).toBe('changed');
+  expect(request).not.toHaveBeenCalled();
+  expect(h.bindings).toMatchObject([{ folder: '/chosen/Notes' }]);
+});
+
+test('Cloud deletion without a binding refuses a competing first bind or delete', async () => {
+  const h = makeHarness();
+  const target = h.manager.forBrainDeletion(URL_A, PRINCIPAL_A);
+  expect(target.folder).toBeNull();
+  const deleting = Promise.withResolvers<void>();
+  const done = Promise.withResolvers<string>();
+  const request = vi.fn(() => {
+    deleting.resolve();
+    return done.promise;
+  });
+  const result = target.withSyncOff(request, new AbortController().signal, (reason) => reason);
+  await deleting.promise;
+  const binding = h.manager.bind(URL_A, 'Notes');
+  const other = h.manager
+    .forBrainDeletion(URL_A, PRINCIPAL_A)
+    .withSyncOff(request, new AbortController().signal, (reason) => reason);
+  done.resolve('deleted');
+  expect(await result).toBe('deleted');
+  expect(await other).toBe('busy');
+  expect(request).toHaveBeenCalledOnce();
+  expect(await binding).toMatchObject({ ok: false, reason: 'unavailable' });
+  expect(h.bindings).toEqual([]);
+});
+
+test.each(['file', 'dangling link', 'identity unavailable'] as const)(
+  'Cloud deletion distinguishes %s from a missing folder',
+  async (which) => {
+    const { h, folder, root } = boundFolder();
+    const target = h.manager.forBrainDeletion(URL_A, PRINCIPAL_A);
+    const result = await target.withSyncOff(
+      async () => {
+        if (which === 'identity unavailable') rmSync(join(root, 'custody.db'));
+        else {
+          renameSync(folder, join(root, 'original'));
+          if (which === 'file') writeFileSync(folder, 'other');
+          else symlinkSync(join(root, 'absent'), folder, 'junction');
+        }
+        return target.probe();
+      },
+      new AbortController().signal,
+      (reason) => {
+        throw new Error(reason);
+      },
+    );
+    expect(result).toBe(which === 'identity unavailable' ? 'unknown' : 'changed');
+  },
+);
 
 test('an overdue stop holds the move until the killed process exits', async () => {
   const host = new LateExitHost();

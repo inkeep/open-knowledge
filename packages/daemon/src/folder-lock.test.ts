@@ -150,6 +150,23 @@ describe('FolderLock', () => {
     }
   });
 
+  test('a move or deletion reserves the brain across its server stopping', () => {
+    const config = { projectId: 'project-a', stateDir };
+    const server = FolderLock.acquireBrain({ ...config, folder });
+    held.push(server);
+    const move = FolderLock.holdBrainLifecycle(config);
+    if ('heldBy' in move) throw new Error('The server blocked a move.');
+    try {
+      server.release();
+      expect(FolderLock.holdBrainLifecycle(config)).toEqual({ heldBy: process.pid });
+    } finally {
+      move.release();
+    }
+    const deletion = FolderLock.holdBrainLifecycle(config);
+    if ('heldBy' in deletion) throw new Error('The finished move blocked deletion.');
+    deletion.release();
+  });
+
   test('a brain lock held by its id alone, with no folder, keeps the brain from opening until it is released', () => {
     const hold = FolderLock.holdBrain({ projectId: 'project-a', stateDir });
     if (!('release' in hold)) throw new Error(`the hold was refused: ${JSON.stringify(hold)}`);

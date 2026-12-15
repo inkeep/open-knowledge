@@ -55,6 +55,10 @@ const LOCAL_ENDPOINT_REFUSALS = {
     description:
       'The desktop background process rejected the request because the host was invalid. The response has no body or CORS headers.',
   },
+  '503': {
+    description:
+      'The desktop background process is shutting down. The operation did not start. The response has no body.',
+  },
 } as const;
 
 const INHERITED_UNAVAILABLE = '"#/components/schemas/ServiceUnavailable"';
@@ -77,6 +81,7 @@ function localEndpointResponses(
         `${operationId} declares the local endpoint state ${state} but its errors define no ${LOCAL_ENDPOINT_STATE_ERROR_CODES[state]} answer`,
       );
   return {
+    ...LOCAL_ENDPOINT_REFUSALS,
     ...Object.fromEntries(
       Object.entries(responses).flatMap(([status, response]) => {
         const state = stateOf.get(status);
@@ -103,7 +108,6 @@ function localEndpointResponses(
           : [];
       }),
     ),
-    ...LOCAL_ENDPOINT_REFUSALS,
   };
 }
 
