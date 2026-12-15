@@ -359,7 +359,7 @@ export const GUIDES = {
         ].join('\n'),
         'Operations declare their status in `x-stability-level` (`draft`, `alpha`, `beta` or `stable`).',
         '### Deprecated operations',
-        'The spec publishes an `x-sunset` date and, if there is a replacement, names it in `x-speakeasy-deprecation-replacement`.',
+        'The spec publishes an `x-sunset` date and, if there is a replacement, names its operationId in `x-openknowledge-replacement`.',
         'Responses carry the deprecation date in `Deprecation` as `@` followed by Unix seconds ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745.html#section-2.1)). `Sunset` gives the withdrawal date as an HTTP date ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594.html#section-3)). A request refused before the operation runs can omit these headers.',
         '### Handling new fields and values',
         [

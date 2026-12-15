@@ -482,9 +482,7 @@ export function procedure<
           ),
           'x-stability-level': stability,
           ...(sunset === undefined ? {} : { 'x-sunset': sunset }),
-          ...(replacement === undefined
-            ? {}
-            : { 'x-speakeasy-deprecation-replacement': replacement }),
+          ...(replacement === undefined ? {} : { 'x-openknowledge-replacement': replacement }),
           'x-openknowledge': {
             effect,
             ...(effect === 'delete' ? { destructive: true } : {}),

@@ -42,7 +42,8 @@ test('a deprecated route, its sunset date, its replacement and deprecated fields
   const operation = document.paths?.['/v1/things']?.get;
   expect(operation?.deprecated).toBe(true);
   expect(operation).toHaveProperty('x-sunset', '2027-01-15');
-  expect(operation).toHaveProperty('x-speakeasy-deprecation-replacement', 'things_list');
+  expect(operation).toHaveProperty('x-openknowledge-replacement', 'things_list');
+  expect(operation).not.toHaveProperty('x-speakeasy-deprecation-replacement');
   expect(operation).not.toHaveProperty('deprecatedAt');
   expect(operation).not.toHaveProperty('replacement');
   expect(operation?.['x-openknowledge']).not.toHaveProperty('deprecatedAt');
