@@ -252,6 +252,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import {
   asDirectoryHandle,
+  dropHiddenMirroredSelection,
+  markHiddenOpenPageMirrored,
   restoreMirroredSelection,
   useSelectionMirror,
 } from '@/components/use-selection-mirror';
@@ -3910,6 +3912,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       const mirroredPathMoved =
         mirrored !== null && model.getItem(mirrored) === null && selectedPaths.length === 1;
       mirroredSelectionPathRef.current = mirroredPathMoved ? (selectedPaths[0] ?? null) : null;
+      if (dropHiddenMirroredSelection(model, selectedPaths, mirrored, suppressSelectionRef)) return;
       if (suppressSelectionRef.current || sidebarDragInProgressRef.current) return;
       if (selectedPaths.length !== 1) return;
       const selected = selectedPaths[0];
@@ -4905,6 +4908,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           if (directory.isExpanded()) {
             collapsedActiveAncestorsRef.current.add(path);
             directory.collapse();
+            markHiddenOpenPageMirrored(model, activeTreePath, mirroredSelectionPathRef);
           } else {
             collapsedActiveAncestorsRef.current.delete(path);
             directory.expand();

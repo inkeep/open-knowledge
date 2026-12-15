@@ -223,6 +223,61 @@ test('Delete after folding the open folder from its pinned header targets the fo
   expect(title).toBe(`Move ${OUTSIDE_DOCUMENT}.md to the Trash`);
 });
 
+async function deleteDialogTitle(page: Page) {
+  await page.keyboard.press('Delete');
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  const title = await dialog.getByRole('heading').innerText();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  return title;
+}
+
+async function foldOpenFolderFromCaret(page: Page, api: ApiHelpers) {
+  const rows = await openFolderChild(page, api, 1);
+  await rows.caret.click();
+  await expect(rows.folderRow).toHaveAttribute('aria-expanded', 'false');
+  await expect(rows.childRow).toHaveCount(0);
+  await expect(rows.folderRow).toBeFocused();
+  await expectActiveDocument(page, ACTIVE_DOCUMENT, 'Page-000');
+  return rows;
+}
+
+test('Delete after folding the open document with its folder caret targets the focused row', async ({
+  page,
+  api,
+}) => {
+  await foldOpenFolderFromCaret(page, api);
+  const outsideRow = sidebar(page).getByRole('treeitem', {
+    name: `${OUTSIDE_DOCUMENT}.md`,
+    exact: true,
+  });
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(outsideRow).toBeFocused();
+
+  expect(await deleteDialogTitle(page)).toBe(`Move ${OUTSIDE_DOCUMENT}.md to the Trash`);
+});
+
+test('Ctrl-click after folding the open document with its folder caret leaves it out of Delete', async ({
+  page,
+  api,
+}) => {
+  await foldOpenFolderFromCaret(page, api);
+  const outsideRow = sidebar(page).getByRole('treeitem', {
+    name: `${OUTSIDE_DOCUMENT}.md`,
+    exact: true,
+  });
+
+  await outsideRow.click({ modifiers: ['ControlOrMeta'] });
+  await expect(outsideRow).toHaveAttribute('aria-selected', 'true');
+  await expect(sidebar(page).getByRole('treeitem', { selected: true })).toHaveCount(1);
+  await expect(outsideRow).toBeFocused();
+
+  expect(await deleteDialogTitle(page)).toBe(`Move ${OUTSIDE_DOCUMENT}.md to the Trash`);
+});
+
 test('folding a pinned folder header keeps the brain root chosen for New file', async ({
   page,
   api,
