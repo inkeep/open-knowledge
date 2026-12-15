@@ -30,6 +30,7 @@ export interface CollaborationCursorOverlayOptions {
 interface RemoteCaretTarget {
   clientId: number;
   head: number;
+  headAssoc: -1 | 1;
   user: RemoteCursorUser;
 }
 
@@ -37,6 +38,8 @@ interface CollaborationCursorState {
   decorations: DecorationSet;
   carets: readonly RemoteCaretTarget[];
 }
+
+type AwarenessChange = Record<'added' | 'updated' | 'removed', readonly number[]>;
 
 export const collaborationCursorOverlayKey = new PluginKey<CollaborationCursorState>(
   'collaborationCursorOverlay',
@@ -116,9 +119,22 @@ function userIdentityKey(user: RemoteCursorUser): string {
   return `${user.name}\0${user.color}\0${user.principalId ?? ''}`;
 }
 
+function validPositionId(id: Y.ID): boolean {
+  return (
+    Number.isSafeInteger(id.client) &&
+    id.client >= 0 &&
+    Number.isSafeInteger(id.clock) &&
+    id.clock >= 0
+  );
+}
+
 function readRelativePosition(raw: unknown): Y.RelativePosition | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  return Y.createRelativePositionFromJSON(raw);
+  const position = raw instanceof Y.RelativePosition ? raw : Y.createRelativePositionFromJSON(raw);
+  if (!Number.isSafeInteger(position.assoc)) return null;
+  if (position.item !== null) return validPositionId(position.item) ? position : null;
+  if (position.tname !== null) return typeof position.tname === 'string' ? position : null;
+  return position.type !== null && validPositionId(position.type) ? position : null;
 }
 
 function computeCursorState(
@@ -136,7 +152,7 @@ function computeCursorState(
   const maxSize = Math.max(state.doc.content.size - 1, 0);
 
   awareness.getStates().forEach((rawState, clientId) => {
-    if (clientId === sync.doc.clientID) return;
+    if (clientId === awareness.clientID) return;
     const aw = rawState as Record<string, unknown>;
     const cursor = aw[CURSOR_STATE_FIELD];
     if (typeof cursor !== 'object' || cursor === null) return;
@@ -152,15 +168,16 @@ function computeCursorState(
     anchor = Math.min(anchor, maxSize);
     head = Math.min(head, maxSize);
     const user = normalizeCursorUser(aw.user, clientId, warnedInvalidColors);
-    carets.push({ clientId, head, user });
+    const headAssoc = relHead.assoc < 0 ? -1 : 1;
+    carets.push({ clientId, head, headAssoc, user });
 
     const from = Math.min(anchor, head);
     const to = Math.max(anchor, head);
     if (from < to) {
       decorations.push(
         Decoration.inline(from, to, selectionBuilder(user, clientId), {
-          inclusiveEnd: true,
-          inclusiveStart: false,
+          inclusiveStart: (from === anchor ? relAnchor : relHead).assoc < 0,
+          inclusiveEnd: (to === head ? relHead : relAnchor).assoc >= 0,
         }),
       );
     }
@@ -257,12 +274,13 @@ class CollaborationCursorOverlayView {
   private readonly layer: HTMLDivElement;
   private readonly mounted = new Map<number, MountedCaret>();
   private readonly resizeObserver: ResizeObserver | null;
-  private readonly onAwarenessChange: () => void;
+  private readonly onAwarenessChange: (change: AwarenessChange) => void;
   private readonly onFocusChange: () => void;
   private readonly onLayoutChange: () => void;
   private readonly onAncestorScroll: (event: Event) => void;
   private scrollRafOuterId: number | null = null;
   private scrollRafInnerId: number | null = null;
+  private publishedCursor: { anchor: Y.RelativePosition; head: Y.RelativePosition } | null = null;
   private destroyed = false;
 
   constructor(
@@ -278,9 +296,17 @@ class CollaborationCursorOverlayView {
     this.layer.className = LAYER_CLASS;
     this.layer.setAttribute('aria-hidden', 'true');
 
-    this.onAwarenessChange = () => {
-      const viewWithDoc = this.view as EditorView & { docView?: unknown };
-      if (!this.destroyed && viewWithDoc.docView) {
+    const isPeer = (id: number) => id !== awareness.clientID;
+    this.onAwarenessChange = ({ added, updated, removed }) => {
+      if (this.destroyed || this.view.isDestroyed) return;
+      if (
+        added.includes(awareness.clientID) ||
+        (updated.includes(awareness.clientID) &&
+          awareness.getLocalState()?.[CURSOR_STATE_FIELD] !== this.publishedCursor)
+      ) {
+        this.publishLocalCursor();
+      }
+      if (added.some(isPeer) || updated.some(isPeer) || removed.some(isPeer)) {
         setMeta(this.view, collaborationCursorOverlayKey, { awarenessUpdated: true });
       }
     };
@@ -376,34 +402,33 @@ class CollaborationCursorOverlayView {
   }
 
   private publishLocalCursor(): void {
+    const local = this.awareness.getLocalState();
+    if (!local) return;
     const sync = ySyncPositions(this.view.state);
     if (!sync) return;
-    const current = (this.awareness.getLocalState() ?? {}) as Record<string, unknown>;
-    if (this.view.hasFocus()) {
-      const { anchor: pmAnchor, head: pmHead } = this.view.state.selection;
-      const anchor = toRelativePosition(sync, pmAnchor);
-      const head = toRelativePosition(sync, pmHead);
-      const existing = current[CURSOR_STATE_FIELD] as
-        | { anchor?: unknown; head?: unknown }
-        | null
-        | undefined;
-      const prevAnchor = existing ? readRelativePosition(existing.anchor) : null;
-      const prevHead = existing ? readRelativePosition(existing.head) : null;
-      if (
-        !prevAnchor ||
-        !prevHead ||
-        !Y.compareRelativePositions(prevAnchor, anchor) ||
-        !Y.compareRelativePositions(prevHead, head)
-      ) {
-        this.awareness.setLocalStateField(CURSOR_STATE_FIELD, { anchor, head });
+    const previous = local[CURSOR_STATE_FIELD] as
+      | { anchor?: unknown; head?: unknown }
+      | null
+      | undefined;
+    const prevAnchor = readRelativePosition(previous?.anchor);
+    if (!this.view.hasFocus()) {
+      if (prevAnchor && toAbsolutePosition(sync, prevAnchor) !== null) {
+        this.publishedCursor = null;
+        this.awareness.setLocalStateField(CURSOR_STATE_FIELD, null);
       }
       return;
     }
 
-    const existing = current[CURSOR_STATE_FIELD] as { anchor?: unknown } | null | undefined;
-    const prevAnchor = existing ? readRelativePosition(existing.anchor) : null;
-    if (prevAnchor && toAbsolutePosition(sync, prevAnchor) !== null) {
-      this.awareness.setLocalStateField(CURSOR_STATE_FIELD, null);
+    const { anchor: pmAnchor, head: pmHead } = this.view.state.selection;
+    const anchor = toRelativePosition(sync, pmAnchor);
+    const head = pmHead === pmAnchor ? anchor : toRelativePosition(sync, pmHead);
+    const prevHead = readRelativePosition(previous?.head);
+    if (
+      !Y.compareRelativePositions(prevAnchor, anchor) ||
+      !Y.compareRelativePositions(prevHead, head)
+    ) {
+      this.publishedCursor = { anchor, head };
+      this.awareness.setLocalStateField(CURSOR_STATE_FIELD, this.publishedCursor);
     }
   }
 
@@ -501,13 +526,13 @@ export function collaborationCursorOverlayPlugin(
         if (ystate?.isChangeOrigin || overlayMeta?.awarenessUpdated) {
           return computeCursorState(newState, awareness, selectionBuilder, warnedInvalidColors);
         }
-        if (!tr.docChanged) return prevState;
+        if (!tr.docChanged || prevState.carets.length === 0) return prevState;
         const maxSize = Math.max(newState.doc.content.size - 1, 0);
         return {
           decorations: prevState.decorations.map(tr.mapping, tr.doc),
           carets: prevState.carets.map((caret) => ({
             ...caret,
-            head: Math.min(Math.max(tr.mapping.map(caret.head), 0), maxSize),
+            head: Math.min(Math.max(tr.mapping.map(caret.head, caret.headAssoc), 0), maxSize),
           })),
         };
       },

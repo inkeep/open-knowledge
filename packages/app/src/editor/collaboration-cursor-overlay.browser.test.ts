@@ -1,11 +1,12 @@
 import { Schema } from '@tiptap/pm/model';
-import { EditorState } from '@tiptap/pm/state';
+import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { EditorView } from '@tiptap/pm/view';
 import { absolutePositionToRelativePosition, ySyncPlugin, ySyncPluginKey } from '@tiptap/y-tiptap';
-import { afterEach, assert, describe, expect, test, vi } from 'vitest';
+import { afterEach, assert, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import {
+  collaborationCursorOverlayKey,
   collaborationCursorOverlayPlugin,
   type RemoteCaretElements,
   type RemoteCursorUser,
@@ -38,16 +39,7 @@ function buildCaret(user: RemoteCursorUser, clientId: number): RemoteCaretElemen
   return { caret, label };
 }
 
-function mountCollaborativeEditor(initialText = 'Action Owner Admin'): {
-  view: EditorView;
-  host: HTMLElement;
-  localDoc: Y.Doc;
-  localAwareness: Awareness;
-  remoteDoc: Y.Doc;
-  remoteAwareness: Awareness;
-  setRemoteCursor: (anchorPos: number, headPos?: number) => void;
-  clearRemoteCursor: () => void;
-} {
+function mountCollaborativeEditor(initialText = 'Action Owner Admin') {
   const host = document.createElement('div');
   host.style.position = 'relative';
   host.style.width = '600px';
@@ -106,9 +98,16 @@ function mountCollaborativeEditor(initialText = 'Action Owner Admin'): {
     syncAwareness();
   };
 
+  onTestFinished(() => {
+    view.destroy();
+    localDoc.destroy();
+    remoteDoc.destroy();
+  });
+
   return {
     view,
     host,
+    syncAwareness,
     localDoc,
     localAwareness,
     remoteDoc,
@@ -131,18 +130,139 @@ describe('collaboration cursor overlay layer', () => {
     document.body.replaceChildren();
   });
 
-  test('skips cursor-layer geometry without a remote caret', async ({ onTestFinished }) => {
+  test('publishing the local caret does not schedule another editor update', async () => {
+    const active = mountCollaborativeEditor();
+    const other = mountCollaborativeEditor();
+    const { view, localAwareness } = active;
+    view.focus();
+    const updates = vi.spyOn(view, 'updateState');
+    view.dispatch(view.state.tr.insertText('X'));
+    localAwareness.setLocalStateField('lastActiveAt', 42);
+    other.setRemoteCursor(4);
+    await expect
+      .poll(() => other.host.querySelector('.collaboration-cursor__caret'))
+      .not.toBeNull();
+    expect(localAwareness.getLocalState()?.cursor).toBeTruthy();
+    expect(updates).toHaveBeenCalledTimes(1);
+    expect(active.host.querySelector('.collaboration-cursor__caret')).toBeNull();
+  });
+
+  test('restores a focused selection when local presence is replaced', () => {
+    const { view, localAwareness } = mountCollaborativeEditor();
+    view.focus();
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2, 6)));
+    const cursor = localAwareness.getLocalState()?.cursor;
+    expect(cursor).toBeTruthy();
+    const updates = vi.spyOn(view, 'updateState');
+    localAwareness.setLocalState({ user: { name: 'Resolved' }, lastActiveAt: 42 });
+    expect(localAwareness.getLocalState()?.cursor).toEqual(cursor);
+    expect(updates).not.toHaveBeenCalled();
+    localAwareness.setLocalState(null);
+    expect(localAwareness.getLocalState()).toBeNull();
+    localAwareness.setLocalState({ user: { name: 'Resolved' } });
+    expect(localAwareness.getLocalState()?.cursor).toEqual(cursor);
+    view.dom.blur();
+    localAwareness.setLocalState({ user: { name: 'Inactive' } });
+    expect(localAwareness.getLocalState()?.cursor).toBeUndefined();
+  });
+
+  test('restoring local presence publishes the current selection and clears a blurred cursor', () => {
+    const { view, localAwareness } = mountCollaborativeEditor();
+    view.focus();
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2, 6)));
+    const retained = localAwareness.getLocalState();
+    assert(retained?.cursor);
+    localAwareness.setLocalState(null);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 8)));
+    localAwareness.setLocalState(retained);
+    const current = localAwareness.getLocalState()?.cursor;
+    assert(current);
+    expect(current).not.toEqual(retained.cursor);
+    expect(current.anchor).toEqual(current.head);
+    localAwareness.setLocalState(retained);
+    expect(localAwareness.getLocalState()?.cursor).toEqual(current);
+
+    localAwareness.setLocalState(null);
+    view.dom.blur();
+    localAwareness.setLocalState(retained);
+    expect(localAwareness.getLocalState()?.cursor).toBeNull();
+  });
+
+  test('removing a peer from awareness removes its caret and label', async () => {
+    const { setRemoteCursor, remoteAwareness, syncAwareness } = mountCollaborativeEditor();
+    setRemoteCursor(4);
+    await expect.poll(carets).toHaveLength(1);
+    expect(labels()).toHaveLength(1);
+    remoteAwareness.setLocalState(null);
+    syncAwareness();
+    await expect.poll(carets).toHaveLength(0);
+    expect(labels()).toHaveLength(0);
+  });
+
+  test('typing at a stationary peer caret leaves it before the inserted text', async () => {
+    const { view, setRemoteCursor } = mountCollaborativeEditor();
+    setRemoteCursor(8);
+    await expect.poll(() => carets().length).toBe(1);
+    view.dispatch(view.state.tr.insertText('New ', 8));
+    expect(collaborationCursorOverlayKey.getState(view.state)?.carets[0]?.head).toBe(8);
+  });
+
+  test('a right-associated peer caret follows an insertion at its position', async () => {
+    const { view, remoteDoc, remoteAwareness, syncAwareness } = mountCollaborativeEditor();
+    const paragraph = remoteDoc.getXmlFragment('default').get(0);
+    assert(paragraph instanceof Y.XmlElement);
+    const text = paragraph.get(0);
+    assert(text instanceof Y.XmlText);
+    const position = Y.createRelativePositionFromTypeIndex(text, 7, 0);
+    remoteAwareness.setLocalStateField('cursor', { anchor: position, head: position });
+    syncAwareness();
+    const head = () => collaborationCursorOverlayKey.getState(view.state)?.carets[0]?.head;
+    await expect.poll(head).toBe(8);
+    view.dispatch(view.state.tr.insertText('New ', 8));
+    expect(head()).toBe(12);
+  });
+
+  test.each([
+    [3, 8],
+    [8, 3],
+  ])('maps the boundaries of a peer selection from %i to %i', async (anchor, head) => {
+    const { view, setRemoteCursor } = mountCollaborativeEditor();
+    setRemoteCursor(anchor, head);
+    const selection = () => view.dom.querySelector('.collaboration-cursor__selection')?.textContent;
+    await expect.poll(selection).toBe('tion ');
+    view.dispatch(view.state.tr.insertText('!', 8));
+    expect(selection()).toBe('tion ');
+    view.dispatch(view.state.tr.insertText('?', 3));
+    expect(selection()).toBe('?tion ');
+  });
+
+  test('uses the awareness ID to exclude the local cursor after a document ID change', async () => {
+    const { view, localDoc, localAwareness, setRemoteCursor } = mountCollaborativeEditor();
+    view.focus();
+    view.dispatch(view.state.tr.insertText('x'));
+    expect(localAwareness.getLocalState()?.cursor).toBeTruthy();
+    localDoc.clientID = localAwareness.clientID + 1;
+    setRemoteCursor(4);
+    await expect.poll(() => labels().map((label) => label.textContent)).toEqual(['Omar']);
+  });
+
+  test('ignores malformed peer positions and renders the next valid cursor', async () => {
+    const { remoteAwareness, syncAwareness, setRemoteCursor } = mountCollaborativeEditor();
+    setRemoteCursor(2);
+    await expect.poll(() => carets().length).toBe(1);
+    remoteAwareness.setLocalStateField('cursor', { anchor: {}, head: {} });
+    syncAwareness();
+    await expect.poll(() => carets().length).toBe(0);
+    setRemoteCursor(4);
+    await expect.poll(() => carets().length).toBe(1);
+  });
+
+  test('skips cursor-layer geometry without a remote caret', async () => {
     const geometryReads = vi.spyOn(Element.prototype, 'getBoundingClientRect');
     onTestFinished(() => {
       geometryReads.mockRestore();
     });
-    const { view, host, localDoc, remoteDoc, setRemoteCursor, clearRemoteCursor } =
-      mountCollaborativeEditor();
-    onTestFinished(() => {
-      view.destroy();
-      localDoc.destroy();
-      remoteDoc.destroy();
-    });
+    const { view, host, setRemoteCursor, clearRemoteCursor } = mountCollaborativeEditor();
 
     const layer = host.querySelector('.collaboration-cursor__label-layer');
     assert(layer instanceof HTMLElement);
@@ -182,8 +302,7 @@ describe('collaboration cursor overlay layer', () => {
   });
 
   test('renders both caret and label in the overlay beside the document without splitting text nodes', async () => {
-    const { view, host, setRemoteCursor, localAwareness, remoteAwareness } =
-      mountCollaborativeEditor();
+    const { view, host, setRemoteCursor } = mountCollaborativeEditor();
 
     setRemoteCursor(4);
     await expect.poll(() => carets().length).toBe(1);
@@ -196,15 +315,10 @@ describe('collaboration cursor overlay layer', () => {
     expect(labels()[0]?.parentElement?.parentElement).toBe(host);
     expect(view.dom.querySelectorAll('p')[0]?.childNodes).toHaveLength(1);
     expect(Number.parseFloat(carets()[0]?.style.height ?? '0')).toBeGreaterThan(10);
-
-    view.destroy();
-    localAwareness.destroy();
-    remoteAwareness.destroy();
   });
 
   test('keeps one caret and label per peer and drops both when the remote cursor leaves', async () => {
-    const { view, setRemoteCursor, clearRemoteCursor, localAwareness, remoteAwareness } =
-      mountCollaborativeEditor();
+    const { setRemoteCursor, clearRemoteCursor } = mountCollaborativeEditor();
 
     setRemoteCursor(3);
     await expect.poll(() => carets().length).toBe(1);
@@ -217,14 +331,10 @@ describe('collaboration cursor overlay layer', () => {
     clearRemoteCursor();
     await expect.poll(() => carets().length).toBe(0);
     expect(labels()).toHaveLength(0);
-
-    view.destroy();
-    localAwareness.destroy();
-    remoteAwareness.destroy();
   });
 
   test('reveals the label while the pointer is over its overlay caret', async () => {
-    const { view, setRemoteCursor, localAwareness, remoteAwareness } = mountCollaborativeEditor();
+    const { setRemoteCursor } = mountCollaborativeEditor();
     setRemoteCursor(5);
     await expect.poll(() => carets().length).toBe(1);
 
@@ -235,14 +345,10 @@ describe('collaboration cursor overlay layer', () => {
 
     caret?.dispatchEvent(new Event('pointerleave'));
     expect(label?.classList.contains('is-caret-hovered')).toBe(false);
-
-    view.destroy();
-    localAwareness.destroy();
-    remoteAwareness.destroy();
   });
 
   test('emits an inline selection decoration only for non-empty remote selections', async () => {
-    const { view, setRemoteCursor, localAwareness, remoteAwareness } = mountCollaborativeEditor();
+    const { view, setRemoteCursor } = mountCollaborativeEditor();
 
     setRemoteCursor(4, 4);
     await expect.poll(() => carets().length).toBe(1);
@@ -252,14 +358,10 @@ describe('collaboration cursor overlay layer', () => {
     await expect
       .poll(() => view.dom.querySelectorAll('.collaboration-cursor__selection').length)
       .toBe(1);
-
-    view.destroy();
-    localAwareness.destroy();
-    remoteAwareness.destroy();
   });
 
   test('maps the remote caret forward when local text is inserted before it', async () => {
-    const { view, setRemoteCursor, localAwareness, remoteAwareness } = mountCollaborativeEditor();
+    const { view, setRemoteCursor } = mountCollaborativeEditor();
 
     setRemoteCursor(8);
     await expect.poll(() => carets().length).toBe(1);
@@ -269,15 +371,10 @@ describe('collaboration cursor overlay layer', () => {
     await expect
       .poll(() => carets()[0]?.getBoundingClientRect().left ?? 0)
       .toBeGreaterThan(beforeLeft + 20);
-
-    view.destroy();
-    localAwareness.destroy();
-    remoteAwareness.destroy();
   });
 
   test('recomputes the remote caret position after a remote Y.Doc edit before it', async () => {
-    const { view, localDoc, remoteDoc, setRemoteCursor, localAwareness, remoteAwareness } =
-      mountCollaborativeEditor();
+    const { localDoc, remoteDoc, setRemoteCursor } = mountCollaborativeEditor();
 
     setRemoteCursor(8);
     await expect.poll(() => carets().length).toBe(1);
@@ -293,10 +390,6 @@ describe('collaboration cursor overlay layer', () => {
     await expect
       .poll(() => carets()[0]?.getBoundingClientRect().left ?? 0)
       .toBeGreaterThan(beforeLeft + 20);
-
-    view.destroy();
-    localAwareness.destroy();
-    remoteAwareness.destroy();
   });
 
   test('reconciles a table header caret after a scroll-event rAF transform settles', async () => {
@@ -415,8 +508,7 @@ describe('collaboration cursor overlay layer', () => {
   });
 
   test('follows the document when moved to a new parent without a transaction and cleans up on destroy', async () => {
-    const { view, host, setRemoteCursor, localAwareness, remoteAwareness } =
-      mountCollaborativeEditor();
+    const { view, host, setRemoteCursor } = mountCollaborativeEditor();
     setRemoteCursor(5);
     await expect.poll(() => carets().length).toBe(1);
 
@@ -439,7 +531,5 @@ describe('collaboration cursor overlay layer', () => {
     expect(carets()).toHaveLength(0);
     expect(labels()).toHaveLength(0);
     expect(nextHost.querySelector('.collaboration-cursor__label-layer')).toBeNull();
-    localAwareness.destroy();
-    remoteAwareness.destroy();
   });
 });
