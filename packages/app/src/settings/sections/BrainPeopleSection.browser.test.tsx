@@ -1,6 +1,6 @@
 import { brainMemberCapabilities } from '@inkeep/openknowledge-core/public-api';
 import { notifyManager } from '@tanstack/react-query';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -182,7 +182,14 @@ function keepRoleButton(dialog: HTMLElement, name: string): Promise<HTMLElement>
 
 async function keep(h: Harness, dialog: HTMLElement, name: string, role: string): Promise<void> {
   await h.user.click(await keepRoleButton(dialog, name));
-  await h.user.click(await screen.findByRole('menuitemradio', { name: role }));
+  const label = roleName(name);
+  const menu = page.getByRole('menu', { name: label });
+  const choice = menu.getByRole('menuitemradio', { name: role, exact: true });
+  await waitFor(() => {
+    within(dialog).getByRole('button', { name: label, expanded: true });
+    choice.element();
+  });
+  await h.user.click(choice);
 }
 
 function describedBy(dialog: HTMLElement): string {
