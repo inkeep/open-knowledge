@@ -1,13 +1,13 @@
-import { resolveTargetFromParams, targetById } from '@/lib/download-targets';
+import { correctionPickerHref, resolveTargetFromParams } from '@/lib/download-targets';
 import { attribution, captureServerEvent, isPrefetchRequest, resolveDistinctId } from '@/lib/track';
 
 export const dynamic = 'force-dynamic';
 
 export function GET(request: Request): Response {
-  const target =
-    resolveTargetFromParams(new URL(request.url).searchParams) ?? targetById('macos-arm64');
+  const params = new URL(request.url).searchParams;
+  const target = resolveTargetFromParams(params);
 
-  if (!isPrefetchRequest(request)) {
+  if (target && !isPrefetchRequest(request)) {
     captureServerEvent({
       event: 'dmg_downloaded',
       distinctId: resolveDistinctId(request),
@@ -23,7 +23,7 @@ export function GET(request: Request): Response {
   return new Response(null, {
     status: 302,
     headers: {
-      location: target.assetUrl,
+      location: target ? target.assetUrl : correctionPickerHref(params),
       'cache-control': 'no-store',
     },
   });

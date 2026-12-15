@@ -94,14 +94,6 @@ export const DOWNLOAD_TARGETS: readonly DownloadTarget[] = [
   },
 ] as const;
 
-const DEFAULT_TARGET_BY_OS: Record<DownloadOs, DownloadTargetId> = {
-  macos: 'macos-arm64',
-  windows: 'windows-x64',
-  linux: 'linux-deb-x64',
-};
-
-const FALLBACK_TARGET_ID: DownloadTargetId = 'macos-arm64';
-
 const DOWNLOAD_PAGE_ORIGIN = 'https://openknowledge.ai';
 
 export const DOWNLOAD_PAGE_HREF = `${DOWNLOAD_PAGE_ORIGIN}/download`;
@@ -120,10 +112,6 @@ export function targetById(id: DownloadTargetId): DownloadTarget {
   return target;
 }
 
-export function defaultTargetForOs(os: DetectedOs): DownloadTarget {
-  return targetById(os === 'unknown' ? FALLBACK_TARGET_ID : DEFAULT_TARGET_BY_OS[os]);
-}
-
 export function orderTargetsForOs(os: DetectedOs): readonly DownloadTarget[] {
   if (os === 'unknown') return DOWNLOAD_TARGETS;
   return [
@@ -132,37 +120,57 @@ export function orderTargetsForOs(os: DetectedOs): readonly DownloadTarget[] {
   ];
 }
 
+const MOBILE = /iphone|ipad|ipod|android|\bios\b|\bmobile\b/i;
+const CHROME_OS = /\b(?:cros|chrome os|chromium os)\b/i;
+
 export function classifyDownloadOs(input: string | null | undefined): DetectedOs {
-  if (!input) return 'unknown';
-  const lower = input.toLowerCase();
-  if (
-    lower.includes('iphone') ||
-    lower.includes('ipad') ||
-    lower.includes('android') ||
-    lower === 'ios'
-  ) {
-    return 'unknown';
-  }
-  if (lower.includes('mac') || lower === 'darwin') return 'macos';
-  if (lower.includes('win')) return 'windows';
-  if (
-    lower.includes('linux') ||
-    lower.includes('x11') ||
-    lower.includes('cros') ||
-    lower.includes('chrome os') ||
-    lower.includes('chromium os')
-  ) {
-    return 'linux';
-  }
+  if (!input || MOBILE.test(input) || CHROME_OS.test(input)) return 'unknown';
+  const mac = /\b(?:macintosh|mac|macos|macintel|darwin)\b/i.test(input);
+  const windows = /\b(?:windows|win32|win64)\b/i.test(input);
+  const linux = /\blinux\b/i.test(input);
+  if (mac && !windows && !linux) return 'macos';
+  if (windows && !mac && !linux) return 'windows';
+  if (linux && !mac && !windows) return 'linux';
   return 'unknown';
 }
 
-export function readPlatformInput(): string | null {
-  if (typeof navigator === 'undefined') return null;
-  const withUaData = navigator as Navigator & {
-    userAgentData?: { platform?: string };
+export type DownloadPlatform = DetectedOs | 'macos-arm64' | 'macos-intel' | 'mobile';
+
+type ArchitectureHint = { architecture?: string; bitness?: string };
+
+type DownloadBrowser = Pick<Navigator, 'userAgent' | 'maxTouchPoints'> & {
+  userAgentData?: {
+    platform?: string;
+    mobile?: boolean;
+    getHighEntropyValues?: (hints: string[]) => Promise<ArchitectureHint>;
   };
-  return withUaData.userAgentData?.platform ?? navigator.userAgent ?? null;
+};
+
+export function readPlatformInput(
+  { userAgent, maxTouchPoints, userAgentData }: DownloadBrowser,
+  hint?: ArchitectureHint,
+): DownloadPlatform {
+  const platform = userAgentData?.platform;
+  const input = platform ? `${platform} ${userAgent}` : userAgent;
+  const os = classifyDownloadOs(input);
+  if (userAgentData?.mobile || MOBILE.test(input) || (os === 'macos' && maxTouchPoints > 1)) {
+    return 'mobile';
+  }
+  if (platform && os !== classifyDownloadOs(platform)) return 'unknown';
+  if (os === 'macos') {
+    const cpu = hint?.architecture?.toLowerCase();
+    if (cpu === 'x86') return 'macos-intel';
+    if (cpu === 'arm' && hint?.bitness === '64') return 'macos-arm64';
+  }
+  return os;
+}
+
+export async function readArchitectureHint({ userAgentData }: DownloadBrowser) {
+  try {
+    return await userAgentData?.getHighEntropyValues?.(['architecture', 'bitness']);
+  } catch {
+    return undefined;
+  }
 }
 
 export function downloadLabelForOs(os: DetectedOs): string {
@@ -186,26 +194,66 @@ export function downloadHrefForTarget(cta: DownloadCta, target: DownloadTarget):
   return `${downloadRouteForCta(cta)}&${targetQuery(target)}`;
 }
 
-export function downloadHrefForDetectedOs(cta: DownloadCta, os: DetectedOs): string {
-  if (os === 'windows' || os === 'linux') return downloadPageHrefForCta(cta);
-  return downloadHrefForTarget(cta, defaultTargetForOs(os));
+export function downloadAction(
+  cta: DownloadCta,
+  platform: DownloadPlatform,
+  variant: 'pill' | 'compact',
+): { os: DetectedOs; label: string; href: string } {
+  if (variant === 'pill' && platform === 'macos-arm64') {
+    const target = targetById('macos-arm64');
+    return {
+      os: target.os,
+      label: 'Download for Mac (Apple Silicon)',
+      href: downloadHrefForTarget(cta, target),
+    };
+  }
+  const os =
+    platform === 'mobile'
+      ? 'unknown'
+      : platform === 'macos-arm64' || platform === 'macos-intel'
+        ? 'macos'
+        : platform;
+  const desktopOnly = platform === 'mobile' || platform === 'macos-intel';
+  return {
+    os,
+    label: variant === 'pill' && desktopOnly ? 'Desktop downloads' : downloadLabelForOs(os),
+    href: downloadPageHrefForCta(cta),
+  };
 }
 
+const SELECTORS = ['os', 'arch', 'format'] as const;
+
+const SAFE_UTM_CONTENT = /^[a-z0-9-]{1,64}$/;
+
 export function resolveTargetFromParams(params: URLSearchParams): DownloadTarget | null {
+  if (SELECTORS.some((key) => params.getAll(key).length > 1)) return null;
   const os = params.get('os');
   const arch = params.get('arch');
   const format = params.get('format');
-  if (!os) return null;
+  if (os === null && arch === null && format === null) return targetById('macos-arm64');
   return (
     DOWNLOAD_TARGETS.find(
       (target) =>
         target.os === os &&
         (arch === null || target.arch === arch) &&
         (format === null || target.format === format),
-    ) ?? (isDownloadOs(os) ? targetById(DEFAULT_TARGET_BY_OS[os]) : null)
+    ) ?? null
   );
 }
 
-function isDownloadOs(value: string): value is DownloadOs {
-  return value === 'macos' || value === 'windows' || value === 'linux';
+export function correctionPickerHref(params: URLSearchParams): string {
+  const url = new URL(DOWNLOAD_PAGE_HREF);
+  const sources = params.getAll('utm_content');
+  if (sources.length === 1 && SAFE_UTM_CONTENT.test(sources[0])) {
+    url.searchParams.set('utm_content', sources[0]);
+  }
+  for (const key of SELECTORS) {
+    const values = params.getAll(key);
+    if (values.length === 1 && DOWNLOAD_TARGETS.some((target) => target[key] === values[0])) {
+      url.searchParams.set(key, values[0]);
+    }
+  }
+  const os = url.searchParams.get('os');
+  url.hash = os ? `all-builds-${os}` : 'all-builds';
+  return url.href;
 }

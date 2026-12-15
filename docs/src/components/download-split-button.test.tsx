@@ -1,20 +1,21 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { DownloadButton } from '@/components/download-button';
-import { downloadLabelForOs } from '@/lib/download-targets';
-
-const html = renderToStaticMarkup(<DownloadButton />);
+import { DownloadSplitButton } from '@/components/download-split-button';
 
 describe('the docs download button before hydration', () => {
-  test('names no platform', () => {
-    expect(html).toContain(`>${downloadLabelForOs('unknown')}<`);
-    for (const os of ['macos', 'windows', 'linux'] as const) {
-      expect(html).not.toContain(downloadLabelForOs(os));
-    }
-  });
-
-  test('links a build the visitor can run without script', () => {
-    const hrefs = html.replaceAll('&amp;', '&');
-    expect(hrefs).toContain('os=macos&arch=arm64&format=dmg');
+  test.each([
+    ['docs-content', renderToStaticMarkup(<DownloadButton />)],
+    [
+      'docs-sidebar',
+      renderToStaticMarkup(<DownloadSplitButton cta="docs-sidebar" variant="compact" />),
+    ],
+  ] as const)('offers one neutral picker link for %s without a menu trigger', (cta, html) => {
+    expect(html).toContain('>Download<');
+    expect(html).toContain('aria-label="Download"');
+    expect(html.match(/href="[^"]*"/g)).toEqual([
+      `href="https://openknowledge.ai/download?utm_content=${cta}"`,
+    ]);
+    expect(html).not.toContain('<button');
   });
 });

@@ -237,6 +237,7 @@ describe('tab groups', () => {
 describe('components whose content lives in their own module', () => {
   test('the download button lists every published build with its installer URL', () => {
     const md = serialize('<DownloadButton />');
+    expect(md).toContain('[All builds](https://openknowledge.ai/download)');
     for (const target of DOWNLOAD_TARGETS) {
       expect(md).toContain(`[${target.label}](${target.assetUrl})`);
     }
