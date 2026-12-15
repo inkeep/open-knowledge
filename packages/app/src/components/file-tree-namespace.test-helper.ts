@@ -570,8 +570,10 @@ export function fileDuplicatedAnswer(
   copyPath: string,
   created?: readonly FileActionFixtureItem[],
 ): Response {
+  const copy = fixtureFileItem(kind, copyPath);
+  if (kind !== 'folder') return Response.json(copy, { status: 201 });
   return Response.json(
-    { [kind]: fixtureFileItem(kind, copyPath), ...(created === undefined ? {} : { created }) },
+    { folder: copy, ...(created === undefined ? {} : { created }) },
     { status: 201 },
   );
 }

@@ -70,7 +70,7 @@ test('server content routes pass', async ({ page, workerServer }) => {
   });
   expect(duplicate).toMatchObject({
     status: 201,
-    body: { document: { path: expect.stringContaining('guard-routes/') } },
+    body: { path: expect.stringContaining('guard-routes/') },
   });
   const move = await page.request.post('/api/rename-path', {
     headers: { 'openknowledge-connection-type': 'browser' },

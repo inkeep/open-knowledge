@@ -158,14 +158,6 @@ export const FolderMovedSchema = fileMovedSchema(
   },
 );
 
-export const DocumentDuplicatedSchema = fileDuplicatedSchema('document', DocumentSchema, {
-  id: 'DocumentDuplicated',
-  description: 'The new copy of the document.',
-});
-export const AssetDuplicatedSchema = fileDuplicatedSchema('asset', AssetSchema, {
-  id: 'AssetDuplicated',
-  description: 'The new copy of the asset.',
-});
 export const FolderDuplicatedSchema = fileDuplicatedSchema(
   'folder',
   FolderSchema,
@@ -217,18 +209,11 @@ export const SymlinkDeletedSchema = fileDeletedSchema('symlink', SymlinkSchema, 
     'The link as it was before the delete. A link holds no content, so it does not go to the trash.',
 });
 
-export const FolderCreatedSchema = z
-  .object({ folder: FolderSchema })
-  .meta({ id: 'FolderCreated', description: 'The new, empty folder.' });
-
 export type DocumentMoved = z.input<typeof DocumentMovedSchema>;
 export type AssetMoved = z.input<typeof AssetMovedSchema>;
 export type FolderMoved = z.input<typeof FolderMovedSchema>;
-export type DocumentDuplicated = z.input<typeof DocumentDuplicatedSchema>;
-export type AssetDuplicated = z.input<typeof AssetDuplicatedSchema>;
 export type FolderDuplicated = z.input<typeof FolderDuplicatedSchema>;
 export type DocumentDeleted = z.input<typeof DocumentDeletedSchema>;
 export type AssetDeleted = z.input<typeof AssetDeletedSchema>;
 export type FolderDeleted = z.input<typeof FolderDeletedSchema>;
 export type SymlinkDeleted = z.input<typeof SymlinkDeletedSchema>;
-export type FolderCreated = z.input<typeof FolderCreatedSchema>;

@@ -294,7 +294,7 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
                 const document = docName === undefined ? undefined : await documentItem(docName);
                 if (document === undefined)
                   throw new Error(`The copy of ${found.path} has no document item`);
-                return { document };
+                return document;
               });
             },
           );
@@ -336,7 +336,7 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
                 );
                 if (folder === undefined)
                   throw new Error(`The new folder ${created.path} has no folder item`);
-                return { folder };
+                return folder;
               });
             },
           );
@@ -499,7 +499,7 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
                 );
                 if (asset === undefined)
                   throw new Error(`The copy of ${found.path} has no asset item`);
-                return { asset };
+                return asset;
               });
             },
           );

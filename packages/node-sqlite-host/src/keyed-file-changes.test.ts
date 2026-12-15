@@ -70,7 +70,7 @@ test('a duplicate sent twice with one key makes one copy and answers the first c
   const first = await send(host, route, { idempotencyKey });
   const repeat = await send(host, route, { idempotencyKey });
 
-  expect(first).toMatchObject({ status: 201, body: { document: { path: 'Note copy.md' } } });
+  expect(first).toMatchObject({ status: 201, body: { path: 'Note copy.md' } });
   expect(repeat).toEqual(first);
   expect(await copies(folder)).toEqual(['Note copy.md']);
 });

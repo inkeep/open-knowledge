@@ -346,7 +346,7 @@ async function duplicatePathAs(
   const api = publicApiSending(server, sent);
   if (kind === 'file') {
     const source = await api.brains.documents.lookup({ brainId: 'local', path });
-    const { document } = await api.brains.documents.duplicate({
+    const document = await api.brains.documents.duplicate({
       params: { brainId: 'local', documentId: source.id },
       body: {},
     });

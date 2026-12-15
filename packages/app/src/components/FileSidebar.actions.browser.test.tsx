@@ -135,15 +135,13 @@ function installWindow(
     created.push(path);
     listed.push(folder(path));
     return {
-      folder: {
-        kind: 'folder',
-        id: generateResourceId('folder'),
-        brainId: generateResourceId('brain'),
-        path,
-        createdAt: '2026-12-11T00:00:00.000Z',
-        updatedAt: '2026-12-11T00:00:00.000Z',
-        hasChildren: false,
-      },
+      kind: 'folder',
+      id: generateResourceId('folder'),
+      brainId: generateResourceId('brain'),
+      path,
+      createdAt: '2026-12-11T00:00:00.000Z',
+      updatedAt: '2026-12-11T00:00:00.000Z',
+      hasChildren: false,
     };
   });
   return { host, created, listed, showItemInFolder };

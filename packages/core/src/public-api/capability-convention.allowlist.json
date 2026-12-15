@@ -27,6 +27,10 @@
     "rules": ["capability-optional"],
     "reason": "What the caller can do with the document. Cloud sends it on every document read and write; the `document` an upload answer nests leaves it out, and a local server has no roles or sharing, so it leaves it out rather than report capabilities nothing grants."
   },
+  "public DocumentOutput.capabilities": {
+    "rules": ["capability-optional"],
+    "reason": "DocumentOutput is Document as brains_documents_duplicate answers it, with its optional warnings, and inherits Document.capabilities: Cloud sends it, and a local server has no roles or sharing, so it leaves it out."
+  },
   "public ImportedDocument.capabilities": {
     "rules": ["capability-optional"],
     "reason": "ImportedDocument inherits Document.capabilities. Cloud returns the caller's actions on import. The same operation on a local server has no roles or sharing and omits the field."

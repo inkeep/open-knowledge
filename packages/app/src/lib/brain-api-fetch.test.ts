@@ -810,9 +810,7 @@ describe('brainApiFetch', () => {
   });
 
   it('calls the /v1 operation without the agent identity fields', async () => {
-    brains.folders.create.mockResolvedValue({
-      folder: { kind: 'folder', id: FOLDER_ID, path: 'notes' },
-    });
+    brains.folders.create.mockResolvedValue({ kind: 'folder', id: FOLDER_ID, path: 'notes' });
     const response = await callBrainFiles('createFolder', {
       body: { path: 'notes', agentId: 'a1', summary: 'Add notes' },
     });
@@ -1995,9 +1993,7 @@ describe('brainApiFetch', () => {
   });
 
   it("passes the caller's abort signal to the /v1 call", async () => {
-    brains.folders.create.mockResolvedValue({
-      folder: { kind: 'folder', id: FOLDER_ID, path: 'notes' },
-    });
+    brains.folders.create.mockResolvedValue({ kind: 'folder', id: FOLDER_ID, path: 'notes' });
     const controller = new AbortController();
     await callBrainFiles('createFolder', {
       body: { path: 'notes' },

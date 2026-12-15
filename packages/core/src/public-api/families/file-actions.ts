@@ -3,14 +3,12 @@ import {
   ASSET_RENAME_REFERENCE_CEILING,
   LINK_CANDIDATE_PAGE_CAP,
 } from '../../constants/asset-links.ts';
+import { DocumentSchema } from '../../schemas/api/document-read.ts';
 import {
   AssetDeletedSchema,
-  AssetDuplicatedSchema,
   AssetMovedSchema,
   DocumentDeletedSchema,
-  DocumentDuplicatedSchema,
   DocumentMovedSchema,
-  FolderCreatedSchema,
   FolderDeletedSchema,
   FolderDuplicatedSchema,
   FolderMovedSchema,
@@ -22,6 +20,7 @@ import {
   filePathSchema,
   SymlinkIdSchema,
 } from '../../schemas/api/file-item-fields.ts';
+import { AssetSchema, FolderSchema } from '../../schemas/api/file-items.ts';
 import { AGENT_IDENTITY_HEADERS } from '../agent-headers.ts';
 import { booleanQuery } from '../boolean-query.ts';
 import { createDocuments, editBrain, uploadFiles } from '../brain/actions.ts';
@@ -261,7 +260,7 @@ export const duplicateDocument = procedure(
       headers: detailedInputHeaders,
     }),
   )
-  .output(DocumentDuplicatedSchema);
+  .output(DocumentSchema);
 
 export const duplicateFolder = procedure(
   {
@@ -331,7 +330,7 @@ export const duplicateAsset = procedure(
       headers: detailedInputHeaders,
     }),
   )
-  .output(AssetDuplicatedSchema);
+  .output(AssetSchema);
 
 export const deleteDocument = procedure(
   {
@@ -484,4 +483,4 @@ export const createFolder = procedure(
       headers: detailedInputHeaders,
     }),
   )
-  .output(FolderCreatedSchema);
+  .output(FolderSchema);

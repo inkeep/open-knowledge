@@ -1020,7 +1020,7 @@ async function duplicateById(api: Api, brainId: string, body: Body, options: Cal
   if (typeof id !== 'string') return refusalWithoutId(id);
   const request = keyed(body);
   if (kind === 'file') {
-    const { document } = await api.documents.duplicate(
+    const document = await api.documents.duplicate(
       { params: { brainId, documentId: id }, body: request },
       options,
     );
@@ -1028,7 +1028,7 @@ async function duplicateById(api: Api, brainId: string, body: Body, options: Cal
     return { kind, path: docName, duplicatedDocNames: [docName] };
   }
   if (kind === 'asset') {
-    const { asset } = await api.assets.duplicate(
+    const asset = await api.assets.duplicate(
       { params: { brainId, assetId: id }, body: request },
       options,
     );
@@ -1094,11 +1094,11 @@ async function deleteById(api: Api, brainId: string, body: Body, options: CallOp
 }
 
 async function createFolderById(api: Api, brainId: string, body: Body, options: CallOptions) {
-  const created = await api.folders.create(
+  const folder = await api.folders.create(
     { params: { brainId }, body: { path: String(body.path), ...keyed(body) } },
     options,
   );
-  return typeof created.folder?.path === 'string' ? { path: created.folder.path } : created;
+  return { path: folder.path };
 }
 
 const OPERATIONS: Readonly<Record<string, Operation>> = {

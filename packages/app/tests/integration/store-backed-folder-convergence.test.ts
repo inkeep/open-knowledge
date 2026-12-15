@@ -255,7 +255,7 @@ describe('two peers on the store-backed folder host', () => {
 
     const duplicated = await v1(`documents/${notesId}/duplicate`, { method: 'POST', json: {} });
     expect(duplicated.status, await duplicated.clone().text()).toBe(201);
-    const copy = DocumentSchema.parse((await duplicated.json()).document);
+    const copy = DocumentSchema.parse(await duplicated.json());
     const copyName = copy.path.replace(/\.md$/, '');
     expect(await onDisk(copyName)).toBe('# Notes\n\nAlpha.\n\nOmega.\n');
     expect(await storedHead(copyName)).toBe('# Notes\n\nAlpha.\n\nOmega.\n');

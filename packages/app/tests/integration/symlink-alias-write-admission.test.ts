@@ -304,7 +304,7 @@ describe('every write surface of the folder host reaches the real item through a
     });
     expect(throughLink).toMatchObject({
       status: 201,
-      body: { document: { path: 'real/inner copy.md' } },
+      body: { path: 'real/inner copy.md' },
     });
     expect(await storedContent('real/inner copy.md')).toBe('# Inner\n');
     await expectTheLinksKept();
@@ -319,7 +319,7 @@ describe('every write surface of the folder host reaches the real item through a
       path: 'linked/sub',
     });
     expect(created.status, await created.clone().text()).toBe(201);
-    expect(await created.json()).toMatchObject({ folder: { kind: 'folder', path: 'real/sub' } });
+    expect(await created.json()).toMatchObject({ kind: 'folder', path: 'real/sub' });
     await pollUntil(
       () => lstatSync(join(contentDir, 'real', 'sub'), { throwIfNoEntry: false })?.isDirectory(),
       10_000,
@@ -714,7 +714,7 @@ describe('every write surface of the folder host reaches the real item through a
   test('an attachment duplicate passes over a copy name that is a link, and an attachment move into a symlinked folder lands in the real folder', async () => {
     symlinkSync('target.md', join(contentDir, 'pic copy.png'));
     const duplicated = await fileActionsAt(server).duplicate({ kind: 'asset', path: 'pic.png' });
-    expect(duplicated).toMatchObject({ status: 201, body: { asset: { path: 'pic copy 2.png' } } });
+    expect(duplicated).toMatchObject({ status: 201, body: { path: 'pic copy 2.png' } });
     expect(lstatSync(join(contentDir, 'pic copy.png')).isSymbolicLink()).toBe(true);
     await expectNothingCreated();
     const moved = await post('/api/rename-path', {
