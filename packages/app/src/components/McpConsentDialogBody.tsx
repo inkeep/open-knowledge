@@ -115,8 +115,16 @@ function DismissibleRoot({ onOpenChange, ...props }: ConsentRootProps) {
   return <Dialog onOpenChange={keepOpenOnEscapeAnInnerLayerHandled(onOpenChange)} {...props} />;
 }
 
-function FirstRunContent({ busy, skipAction, ...props }: ConsentContentProps) {
-  return <AlertDialogContent aria-busy={busy} initialFocus={skipAction} {...props} />;
+function FirstRunContent({ busy, skipAction, className, ...props }: ConsentContentProps) {
+  return (
+    <AlertDialogContent
+      data-first-run-setup=""
+      className={cn('subtle-scrollbar', className)}
+      aria-busy={busy}
+      initialFocus={skipAction}
+      {...props}
+    />
+  );
 }
 
 function DismissibleContent({ busy, skipAction: _skipAction, ...props }: ConsentContentProps) {

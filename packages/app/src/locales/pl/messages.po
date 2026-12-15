@@ -10595,9 +10595,6 @@ msgstr "OpenKnowledge zainstalowało {subject}"
 msgid "OpenKnowledge installed a skill"
 msgstr "OpenKnowledge zainstalowało umiejętność"
 
-msgid "OpenKnowledge integrations checked."
-msgstr "Sprawdzono integracje OpenKnowledge."
-
 msgid "OpenKnowledge is already restarting to install it."
 msgstr "OpenKnowledge już uruchamia się ponownie, aby ją zainstalować."
 
@@ -11007,9 +11004,6 @@ msgstr "Ścieżka nie może zawierać bajtów zerowych"
 
 msgid "Path cannot start with \"/\""
 msgstr "Ścieżka nie może zaczynać się od \"/\""
-
-msgid "PATH install failed: {summary}"
-msgstr "Instalacja na PATH nie powiodła się: {summary}"
 
 msgid "Path suggestions"
 msgstr "Podpowiedzi ścieżek"

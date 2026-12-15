@@ -10595,9 +10595,6 @@ msgstr "ثبّت OpenKnowledge {subject}"
 msgid "OpenKnowledge installed a skill"
 msgstr "ثبّت OpenKnowledge مهارة"
 
-msgid "OpenKnowledge integrations checked."
-msgstr "تم فحص تكاملات OpenKnowledge."
-
 msgid "OpenKnowledge is already restarting to install it."
 msgstr "يُعاد تشغيل OpenKnowledge بالفعل لتثبيته."
 
@@ -11007,9 +11004,6 @@ msgstr "لا يمكن أن يحتوي المسار على بايتات صفري�
 
 msgid "Path cannot start with \"/\""
 msgstr "لا يمكن أن يبدأ المسار بـ «/»"
-
-msgid "PATH install failed: {summary}"
-msgstr "فشل التثبيت في PATH: {summary}"
 
 msgid "Path suggestions"
 msgstr "اقتراحات المسارات"

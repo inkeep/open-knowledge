@@ -10595,9 +10595,6 @@ msgstr "OpenKnowledge a installé {subject}"
 msgid "OpenKnowledge installed a skill"
 msgstr "OpenKnowledge a installé une compétence"
 
-msgid "OpenKnowledge integrations checked."
-msgstr "Intégrations OpenKnowledge vérifiées."
-
 msgid "OpenKnowledge is already restarting to install it."
 msgstr "OpenKnowledge redémarre déjà pour l’installer."
 
@@ -11007,9 +11004,6 @@ msgstr "Le chemin ne peut pas contenir d'octets nuls"
 
 msgid "Path cannot start with \"/\""
 msgstr "Le chemin ne peut pas commencer par « / »"
-
-msgid "PATH install failed: {summary}"
-msgstr "L'installation dans PATH a échoué : {summary}"
 
 msgid "Path suggestions"
 msgstr "Suggestions de chemins"

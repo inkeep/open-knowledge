@@ -10597,9 +10597,6 @@ msgstr "OpenKnowledge установил {subject}"
 msgid "OpenKnowledge installed a skill"
 msgstr "OpenKnowledge установил навык"
 
-msgid "OpenKnowledge integrations checked."
-msgstr "Интеграции OpenKnowledge проверены."
-
 msgid "OpenKnowledge is already restarting to install it."
 msgstr "OpenKnowledge уже перезапускается, чтобы установить обновление."
 
@@ -11009,9 +11006,6 @@ msgstr "Путь не может содержать нулевые байты"
 
 msgid "Path cannot start with \"/\""
 msgstr "Путь не может начинаться с «/»"
-
-msgid "PATH install failed: {summary}"
-msgstr "Не удалось выполнить установку в PATH: {summary}"
 
 msgid "Path suggestions"
 msgstr "Предлагаемые пути"

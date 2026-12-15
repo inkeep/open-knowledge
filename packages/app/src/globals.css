@@ -6396,6 +6396,45 @@ html:not([data-color-theme]) .cm-editor .cm-selectionBackground {
   display: block;
 }
 
+@media (max-width: 600px) {
+  :root {
+    --ok-toast-room: var(--ok-toast-height, 0px);
+  }
+}
+
+@media (width < 96rem) {
+  [data-first-run-setup] {
+    --ok-toast-room: var(--ok-toast-height, 0px);
+  }
+
+  body:has([data-first-run-setup]:not([data-ok-parked] *)) [data-slot="toast-viewport"] {
+    max-height: 25dvh;
+  }
+}
+
+@media (height < 44rem) {
+  [data-first-run-setup] {
+    gap: 0.75rem;
+    padding-top: 0.75rem;
+  }
+
+  [data-first-run-setup] [data-slot="alert-dialog-title"] {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+@media (height < 28rem), (width < 40rem) and (height < 34rem) {
+  [data-first-run-setup] {
+    overflow-y: auto;
+  }
+
+  [data-first-run-setup] [data-slot="alert-dialog-body"] {
+    flex: none;
+    overflow-y: visible;
+  }
+}
+
 [data-slot="toast-viewport"] {
   --toast-peek: 6px;
 }

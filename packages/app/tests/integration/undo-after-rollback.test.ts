@@ -1,4 +1,3 @@
-
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { ROLLBACK_ORIGIN } from '../../../server/src/brain-history.ts';

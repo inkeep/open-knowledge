@@ -5,7 +5,6 @@ import {
   chmodSync,
   computePathInstallDescriptor,
   computePathInstallStatus,
-  computePathLeg,
   createTempDirFactory,
   dirname,
   type EnsureCliOnPathResult,
@@ -14,10 +13,8 @@ import {
   join,
   lstatSync,
   pathInstallMarkerPath as markerPathForPlatform,
-  markPathFailuresReported,
   mkdirSync,
   pathInstallOutcome,
-  pathReportOnDelivery,
   readFileSync,
   readlinkSync,
   removePathShimFromRcFiles,
@@ -88,18 +85,13 @@ describe('ensureCliOnPath — consent gate (nothing is written without a consent
     expect(readFileSync(join(h, '.zshrc'), 'utf8')).toBe('export FOO=1\n');
   });
 
-  test('granted decision appends the managed block, records consent, and discloses the files', async () => {
+  test('granted decision appends the managed block and records consent', async () => {
     const h = home();
     const events: Array<Record<string, unknown>> = [];
     const result = await ensureCliOnPath(
       baseOpts(h, { consentDecision: GRANTED, logger: { event: (e) => events.push(e) } }),
     );
     expect(result.status).toBe('installed');
-    if (result.status === 'installed') {
-      expect(result.summary).toBe(
-        'Added openknowledge to your PATH — managed block in ~/.zshrc, ~/.zprofile.',
-      );
-    }
     const zshrc = readFileSync(join(h, '.zshrc'), 'utf8');
     expect(zshrc).toContain('# >>> openknowledge cli >>>');
     expect(zshrc).toContain('Delete this whole block to opt out');
@@ -154,7 +146,6 @@ describe('ensureCliOnPath — consent gate (nothing is written without a consent
       baseOpts(h, { executablePath: newExe, consentDecision: GRANTED }),
     );
     expect(result.status).toBe('installed');
-    if (result.status === 'installed') expect(result.summary).toContain('~/.bash_profile');
     expect(readFileSync(join(h, '.bash_profile'), 'utf8')).toContain('# >>> openknowledge cli >>>');
   });
 
@@ -201,7 +192,7 @@ describe('ensureCliOnPath — consent gate (nothing is written without a consent
       baseOpts(h, { consentDecision: GRANTED, logger: { event: (e) => events.push(e) } }),
     );
     expect(events.some((e) => e.event === 'path-install-marker-consent-invalid')).toBe(true);
-    expect(result.status).toBe('installed-silent');
+    expect(result.status).toBe('installed');
     expect(readMarkerFile(h).consent).toEqual(GRANTED);
   });
 });
@@ -225,7 +216,7 @@ describe('ensureCliOnPath', () => {
     expect(status()).toMatchObject({ state: 'installed', needsFix: true });
 
     const repaired = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
-    expect(repaired.status).toBe('installed-silent');
+    expect(repaired.status).toBe('installed');
     expect(readlinkSync(link)).toBe(WRAPPER);
     expect(status().needsFix).toBeUndefined();
   });
@@ -300,7 +291,6 @@ describe('ensureCliOnPath', () => {
       }),
     );
     expect(result.status).toBe('installed');
-    if (result.status === 'installed') expect(result.summary).toContain('leftover symlink');
     expect(() => lstatSync(join(bin, 'ok'))).toThrow();
     expect(readlinkSync(join(bin, 'open-knowledge'))).toBe('/elsewhere/ok.sh');
     const marker = readMarkerFile(h);
@@ -501,7 +491,7 @@ describe('ensureCliOnPath', () => {
 
       expect(readMarkerFile(h).rcFiles).toEqual([fishConf]);
       const regrant = await ensureCliOnPath(baseOpts(h, { ...fishEnv, consentDecision: GRANTED }));
-      expect(regrant.status).toBe('installed-silent');
+      expect(regrant.status).toBe('installed');
     },
   );
   test('fish login shell gets a fish-syntax conf.d block, not a POSIX block', async () => {
@@ -560,7 +550,7 @@ describe('ensureCliOnPath', () => {
     expect(repair.status).toBe('installed');
     expect(readFileSync(fishConf, 'utf8')).toContain('"$HOME/.openknowledge/bin"');
     expect(readFileSync(fishConf, 'utf8')).not.toContain('$HOME/.ok/bin');
-    expect(regrant.status).toBe('installed-silent');
+    expect(regrant.status).toBe('installed');
   });
 
   test('a read-only rc file whose current-layout block differs only in bytes stays healthy', async () => {
@@ -579,8 +569,8 @@ describe('ensureCliOnPath', () => {
       const first = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
       const second = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
 
-      expect(first.status).toBe('installed-silent');
-      expect(second.status).toBe('installed-silent');
+      expect(first.status).toBe('installed');
+      expect(second.status).toBe('installed');
       expect(readFileSync(zshrc, 'utf8')).toContain('# my note');
     } finally {
       chmodSync(zshrc, 0o644);
@@ -606,14 +596,14 @@ describe('ensureCliOnPath', () => {
         baseOpts(h, { executablePath: movedExe, consentDecision: GRANTED }),
       );
 
-      expect(result.status).toBe('installed-silent');
+      expect(result.status).toBe('installed');
       expect(readFileSync(zshrc, 'utf8')).toBe(edited);
     } finally {
       chmodSync(zshrc, 0o644);
     }
   });
 
-  test('rewrites a stale managed block that never used ~/.ok without announcing the ok removal', async () => {
+  test('rewrites a stale managed block that used the old shared bin directory', async () => {
     const h = home();
     const staleBlock =
       '# >>> open-knowledge cli >>>\n# ! Contents within this block are managed by OpenKnowledge. Do not edit.\nexport PATH="$HOME/.local/share/open-knowledge/bin:$PATH"\n# <<< open-knowledge cli <<<\n';
@@ -622,12 +612,6 @@ describe('ensureCliOnPath', () => {
     const result = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
 
     expect(result.status).toBe('installed');
-    if (result.status === 'installed') {
-      expect(result.summary).toBe(
-        'Added openknowledge to your PATH — managed block in ~/.zshrc, ~/.zprofile.',
-      );
-      expect(result.summary).not.toContain('Removed the ok command');
-    }
     const zshrc = readFileSync(join(h, '.zshrc'), 'utf8');
     expect(zshrc).toContain(
       '[ -f "$HOME/.openknowledge/env.sh" ] && . "$HOME/.openknowledge/env.sh"',
@@ -661,11 +645,6 @@ describe('ensureCliOnPath', () => {
     const result = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
 
     expect(result.status).toBe('installed');
-    if (result.status === 'installed') {
-      expect(result.summary).toBe(
-        'Added openknowledge to your PATH — managed block in ~/.zshrc, ~/.zprofile.',
-      );
-    }
     const zshrc = readFileSync(join(h, '.zshrc'), 'utf8');
     expect(zshrc).toContain(
       '[ -f "$HOME/.openknowledge/env.sh" ] && . "$HOME/.openknowledge/env.sh"',
@@ -696,7 +675,7 @@ describe('ensureCliOnPath', () => {
     const repaired = readFileSync(zshrc, 'utf8');
     expect(repaired).not.toContain('$HOME/.ok/env.sh');
     expect(repaired).toContain('export FOO=1\n');
-    expect(regrant.status).toBe('installed-silent');
+    expect(regrant.status).toBe('installed');
   });
 
   test.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
@@ -764,7 +743,7 @@ describe('ensureCliOnPath', () => {
 
       expect(repaired.status).toBe('installed');
       expect(readFileSync(zshrc, 'utf8')).not.toContain('$HOME/.ok/env.sh');
-      expect(regrant.status).toBe('installed-silent');
+      expect(regrant.status).toBe('installed');
     },
   );
 
@@ -835,12 +814,11 @@ describe('ensureCliOnPath', () => {
       try {
         const result = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
 
-        expect(computePathLeg(result)).toEqual({
-          status: 'partial',
-          summary:
+        expect(result).toEqual({
+          status: 'installed-partial',
+          error:
             "Couldn't update ~/.zshrc, ~/.bash_profile. Check their permissions. openknowledge is on your PATH through the managed block in ~/.zprofile. Removed the ok command. Use openknowledge instead. Fix the file's permissions, then try again.",
         });
-        expect(result.status).toBe('installed-partial');
       } finally {
         chmodSync(zshrc, 0o644);
         chmodSync(bashProfile, 0o644);
@@ -865,13 +843,12 @@ describe('ensureCliOnPath', () => {
       );
       chmodSync(fishConf, 0o444);
       try {
-        const leg = computePathLeg(
-          await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED })),
-        );
+        const result = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
 
-        expect(leg.status === 'partial' ? leg.summary : '').toContain(
-          '~/.config/fish/conf.d/openknowledge.fish',
-        );
+        expect(result).toMatchObject({
+          status: 'installed-partial',
+          error: expect.stringContaining('~/.config/fish/conf.d/openknowledge.fish'),
+        });
         expect(readMarkerFile(h).rcFiles).toContain(fishConf);
       } finally {
         chmodSync(fishConf, 0o644);
@@ -895,15 +872,15 @@ describe('ensureCliOnPath', () => {
       try {
         const grants = [await grant(), await grant()];
 
-        expect(grants.map(computePathLeg)).toEqual([
+        expect(grants).toEqual([
           {
-            status: 'partial',
-            summary:
+            status: 'installed-partial',
+            error:
               "Couldn't update ~/.zshrc. Check its permissions. openknowledge is on your PATH through the managed block in ~/.zprofile. Fix the file's permissions, then try again.",
           },
           {
-            status: 'partial',
-            summary:
+            status: 'installed-partial',
+            error:
               "Couldn't update ~/.zshrc. Check its permissions. openknowledge is on your PATH through the managed block in ~/.zprofile. Fix the file's permissions, then try again.",
           },
         ]);
@@ -914,12 +891,12 @@ describe('ensureCliOnPath', () => {
 
         writeFileSync(bashProfile, 'export BAR=1\n');
         chmodSync(bashProfile, 0o444);
-        const widened = computePathLeg(await grant());
+        const widened = await grant();
 
-        expect(widened.status).toBe('partial');
-        expect(widened.status === 'partial' ? widened.summary : '').toContain(
-          "Couldn't update ~/.zshrc, ~/.bash_profile.",
-        );
+        expect(widened).toMatchObject({
+          status: 'installed-partial',
+          error: expect.stringContaining("Couldn't update ~/.zshrc, ~/.bash_profile."),
+        });
       } finally {
         chmodSync(zshrc, 0o644);
         if (existsSync(bashProfile)) chmodSync(bashProfile, 0o644);
@@ -942,9 +919,9 @@ describe('ensureCliOnPath', () => {
       try {
         const result = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
 
-        expect(computePathLeg(result)).toEqual({
-          status: 'partial',
-          summary:
+        expect(result).toEqual({
+          status: 'installed-partial',
+          error:
             "Couldn't update ~/.bash_profile. Check its permissions. openknowledge is on your PATH through the managed block in ~/.zshrc, ~/.zprofile. Fix the file's permissions, then try again.",
         });
       } finally {
@@ -972,100 +949,14 @@ describe('ensureCliOnPath', () => {
       try {
         const result = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
 
-        expect(computePathLeg(result)).toEqual({
-          status: 'partial',
-          summary:
+        expect(result).toEqual({
+          status: 'installed-partial',
+          error:
             "Couldn't update ~/.zshrc, ~/.zprofile. Check their permissions. The managed block in ~/.zshrc is out of date. No shell file has a current managed block yet. Removed the ok command. Fix the file's permissions, then try again.",
         });
       } finally {
         chmodSync(zshrc, 0o644);
         chmodSync(zprofile, 0o644);
-      }
-    },
-  );
-
-  test.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
-    'a late redelivery of a report leaves a newer pass record alone',
-    async () => {
-      const h = home();
-      const bashProfile = join(h, '.bash_profile');
-      await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
-      writeFileSync(bashProfile, 'export BAR=1\n');
-      chmodSync(bashProfile, 0o444);
-      const movedExe = MOVED_APP.executablePath;
-      let startup: EnsureCliOnPathResult;
-      try {
-        startup = await ensureCliOnPath(
-          baseOpts(h, { executablePath: movedExe, consentDecision: GRANTED }),
-        );
-      } finally {
-        chmodSync(bashProfile, 0o644);
-      }
-      if (startup.status !== 'installed-partial') throw new Error(startup.status);
-      const deliver = () =>
-        markPathFailuresReported({
-          home: h,
-          platform: 'darwin',
-          pass: startup.marker,
-          failedRcFiles: startup.failedRcFiles,
-        });
-
-      deliver();
-      expect(readMarkerFile(h).rcFailuresReported).toEqual([bashProfile]);
-
-      await ensureCliOnPath(baseOpts(h, { executablePath: movedExe, consentDecision: GRANTED }));
-      expect(readMarkerFile(h).rcFailuresReported).toEqual([]);
-
-      deliver();
-      expect(readMarkerFile(h).rcFailuresReported).toEqual([]);
-    },
-  );
-
-  test.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
-    'recording a delivered report changes only the report record, and an unwritable marker leaves the set reportable',
-    async () => {
-      const h = home();
-      const bashProfile = join(h, '.bash_profile');
-      const markerPath = pathInstallMarkerPath(h);
-      await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
-      writeFileSync(bashProfile, 'export BAR=1\n');
-      chmodSync(bashProfile, 0o444);
-      const movedExe = MOVED_APP.executablePath;
-      const launch = () =>
-        ensureCliOnPath(baseOpts(h, { executablePath: movedExe, consentDecision: GRANTED }));
-      try {
-        const first = await launch();
-        const events: Array<Record<string, unknown>> = [];
-        chmodSync(markerPath, 0o444);
-        try {
-          expect(() =>
-            pathReportOnDelivery({
-              home: h,
-              platform: 'darwin',
-              result: first,
-              logger: { event: (e) => events.push(e) },
-            })?.(),
-          ).not.toThrow();
-        } finally {
-          chmodSync(markerPath, 0o644);
-        }
-        expect(events).toContainEqual(
-          expect.objectContaining({ event: 'path-install-report-record-failed' }),
-        );
-
-        const second = await launch();
-        expect(computePathLeg(second).status).toBe('partial');
-        const before = readMarkerFile(h);
-        const record = pathReportOnDelivery({ home: h, platform: 'darwin', result: second });
-        expect(record).toBeTypeOf('function');
-        record?.();
-
-        expect(readMarkerFile(h)).toEqual({ ...before, rcFailuresReported: [bashProfile] });
-        expect(
-          pathReportOnDelivery({ home: h, platform: 'darwin', result: await launch() }),
-        ).toBeTypeOf('function');
-      } finally {
-        chmodSync(bashProfile, 0o644);
       }
     },
   );
@@ -1085,12 +976,16 @@ describe('ensureCliOnPath', () => {
         const failed = await ensureCliOnPath(
           baseOpts(h, { executablePath: movedExe, consentDecision: GRANTED }),
         );
-        pathReportOnDelivery({ home: h, platform: 'darwin', result: failed })?.();
+        const profileFailure = {
+          status: 'installed-partial',
+          error: expect.stringContaining("Couldn't update ~/.bash_profile."),
+        };
+        expect(failed).toMatchObject(profileFailure);
         chmodSync(bashProfile, 0o644);
 
         const cleared = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
         expect(cleared.status).toBe('installed');
-        expect(readMarkerFile(h).rcFailuresReported).toEqual([]);
+        expect(readFileSync(bashProfile, 'utf8')).toContain('# >>> openknowledge cli >>>');
 
         writeFileSync(bashProfile, staleBlock);
         chmodSync(bashProfile, 0o444);
@@ -1098,7 +993,7 @@ describe('ensureCliOnPath', () => {
           baseOpts(h, { executablePath: movedExe, consentDecision: GRANTED }),
         );
 
-        expect(computePathLeg(recurred).status).toBe('partial');
+        expect(recurred).toMatchObject(profileFailure);
       } finally {
         chmodSync(bashProfile, 0o644);
       }
@@ -1139,9 +1034,9 @@ describe('ensureCliOnPath', () => {
 
         expect(readFileSync(zshrc, 'utf8')).toContain('# >>> openknowledge cli >>>');
         expect(readFileSync(fishConf, 'utf8')).toContain('# >>> openknowledge cli >>>');
-        expect(computePathLeg(result)).toEqual({
-          status: 'partial',
-          summary:
+        expect(result).toEqual({
+          status: 'installed-partial',
+          error:
             "Couldn't update ~/.bash_profile. Check its permissions. openknowledge is on your PATH through the managed block in ~/.zshrc, ~/.zprofile, ~/.config/fish/conf.d/openknowledge.fish. Removed the ok command. Use openknowledge instead. Removed 1 leftover symlink(s) created by an older version. Fix the file's permissions, then try again.",
         });
       } finally {
@@ -1164,13 +1059,11 @@ describe('ensureCliOnPath', () => {
         await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
         chmodSync(bashProfile, 0o644);
 
-        const shrunk = computePathLeg(
-          await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED })),
-        );
+        const shrunk = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
 
         expect(shrunk).toEqual({
-          status: 'partial',
-          summary:
+          status: 'installed-partial',
+          error:
             "Couldn't update ~/.zshrc. Check its permissions. openknowledge is on your PATH through the managed block in ~/.zprofile, ~/.bash_profile. Fix the file's permissions, then try again.",
         });
       } finally {
@@ -1217,13 +1110,14 @@ describe('ensureCliOnPath', () => {
       );
       chmodSync(dirname(fishConf), 0o000);
       try {
-        const leg = computePathLeg(
-          await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED })),
-        );
+        const result = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
 
-        expect(leg.status === 'partial' ? leg.summary : '').toContain(
-          "Couldn't update ~/.config/fish/conf.d/openknowledge.fish.",
-        );
+        expect(result).toMatchObject({
+          status: 'installed-partial',
+          error: expect.stringContaining(
+            "Couldn't update ~/.config/fish/conf.d/openknowledge.fish.",
+          ),
+        });
         expect(readMarkerFile(h).rcFiles).toContain(fishConf);
       } finally {
         chmodSync(dirname(fishConf), 0o755);
@@ -1324,7 +1218,7 @@ describe('ensureCliOnPath', () => {
     expect(envSh).toContain('$' + '{HOME}/.openknowledge/bin');
     expect(envSh).not.toContain('.ok/bin');
     expect(existsSync(join(h, '.ok'))).toBe(false);
-    expect((await grant()).status).toBe('installed-silent');
+    expect((await grant()).status).toBe('installed');
   });
 
   test('repairs a ~/.ok folder renamed onto ~/.openknowledge after this build already ran', async () => {
@@ -1381,7 +1275,7 @@ describe('ensureCliOnPath', () => {
     expect(readFileSync(join(h, '.zshrc'), 'utf8')).toContain(
       '[ -f "$HOME/.openknowledge/env.sh" ] && . "$HOME/.openknowledge/env.sh"',
     );
-    expect((await grant()).status).toBe('installed-silent');
+    expect((await grant()).status).toBe('installed');
   });
 
   test('leaves an ok link the user put in the managed bin dir alone', async () => {
@@ -1392,7 +1286,7 @@ describe('ensureCliOnPath', () => {
 
     const result = await ensureCliOnPath(baseOpts(h, { consentDecision: GRANTED }));
 
-    expect(result.status).toBe('installed-silent');
+    expect(result.status).toBe('installed');
     expect(readlinkSync(userLink)).toBe('/usr/local/bin/my-ok');
   });
 
@@ -1408,11 +1302,6 @@ describe('ensureCliOnPath', () => {
     );
 
     expect(result.status).toBe('installed');
-    if (result.status === 'installed') {
-      expect(result.summary).toBe(
-        'Added openknowledge to your PATH — managed block in ~/.zshrc, ~/.zprofile. Removed the ok command. Use openknowledge instead.',
-      );
-    }
     expect(() => lstatSync(join(bin, 'ok'))).toThrow();
     expect(readlinkSync(join(bin, 'openknowledge'))).toBe(WRAPPER);
     expect(events).toContainEqual({
@@ -1461,7 +1350,7 @@ describe('ensureCliOnPath', () => {
 
     expect(() => lstatSync(retired)).toThrow();
     expect(readMarkerFile(h).extraSymlinks).toEqual([]);
-    expect((await launch()).status).toBe('installed-silent');
+    expect((await launch()).status).toBe('installed');
   });
 
   test('leaves an ok link in the managed bin dir that points somewhere else', async () => {
@@ -1498,7 +1387,7 @@ describe('ensureCliOnPath', () => {
     const result = await ensureCliOnPath(
       baseOpts(h, { executablePath: newExe, consentDecision: GRANTED }),
     );
-    expect(result.status).toBe('installed-silent');
+    expect(result.status).toBe('installed');
     expect(readlinkSync(link)).toBe(newWrapper);
     expect(status().needsFix).toBeUndefined();
   });
@@ -1530,11 +1419,7 @@ describe('ensureCliOnPath', () => {
       baseOpts(h, { executablePath: app.executablePath, consentDecision: GRANTED }),
     );
 
-    expect(result).toMatchObject({
-      status: 'installed',
-      summary:
-        'Added openknowledge to your PATH — managed block in ~/.zshrc, ~/.zprofile. Removed the ok and open-knowledge commands. Use openknowledge instead.',
-    });
+    expect(result.status).toBe('installed');
     const command = readlinkSync(join(bin, 'openknowledge'));
     expect(command).toBe(app.launcher(linked));
     expect(existsSync(command)).toBe(true);
@@ -1794,54 +1679,18 @@ describe('computePathInstallDescriptor', () => {
   });
 });
 
-describe('computePathLeg', () => {
-  const marker = {} as Extract<EnsureCliOnPathResult, { status: 'installed' }>['marker'];
-
-  test('installed → installed leg with its summary (the only success that toasts)', () => {
-    expect(
-      computePathLeg({ status: 'installed', marker, summary: 'Added openknowledge to PATH.' }),
-    ).toEqual({
-      status: 'installed',
-      summary: 'Added openknowledge to PATH.',
-    });
-  });
-
-  test('installed-silent → none (symlink-only repoint stays silent)', () => {
-    expect(computePathLeg({ status: 'installed-silent', marker })).toEqual({ status: 'none' });
-  });
-
-  test('failed-all → failed leg carrying the error', () => {
-    expect(computePathLeg({ status: 'failed-all', error: 'EACCES' })).toEqual({
-      status: 'failed',
-      summary: 'EACCES',
-    });
-  });
-
-  test('skipped / healthy-current → none', () => {
-    expect(computePathLeg({ status: 'skipped', reason: 'platform' })).toEqual({ status: 'none' });
-    expect(computePathLeg({ status: 'healthy-current', marker })).toEqual({ status: 'none' });
-  });
-});
-
 describe('pathInstallOutcome', () => {
   const marker = {} as Extract<EnsureCliOnPathResult, { status: 'installed' }>['marker'];
 
   test('every pass that leaves PATH set up is ok', () => {
-    expect(pathInstallOutcome({ status: 'installed', marker, summary: 'Added.' })).toEqual({
-      ok: true,
-    });
-    expect(pathInstallOutcome({ status: 'installed-silent', marker })).toEqual({ ok: true });
-    expect(pathInstallOutcome({ status: 'healthy-current', marker })).toEqual({ ok: true });
+    expect(pathInstallOutcome({ status: 'installed', marker })).toEqual({ ok: true });
   });
 
   test('a partial pass fails with its composed message, marked partial', () => {
     expect(
       pathInstallOutcome({
         status: 'installed-partial',
-        marker,
-        summary: '',
         error: "Couldn't update ~/.zshrc.",
-        alreadyReported: false,
       }),
     ).toEqual({ ok: false, error: "Couldn't update ~/.zshrc.", partial: true });
   });
@@ -2069,7 +1918,7 @@ describe('computePathInstallStatus / removePathShimFromRcFiles — the Settings 
 
       const relaunch = await ensureCliOnPath(baseOpts(h));
 
-      expect(computePathLeg(relaunch)).toEqual({ status: 'none' });
+      expect(relaunch).toEqual({ status: 'skipped', reason: 'consent-required' });
       expect(readFileSync(bashProfile, 'utf8')).toBe('export BAR=1\n');
       expect(readFileSync(zshrc, 'utf8')).not.toContain('# >>> openknowledge cli >>>');
     },
@@ -2189,7 +2038,7 @@ describe('computePathInstallStatus / removePathShimFromRcFiles — the Settings 
 
       const relaunch = await ensureCliOnPath(baseOpts(h));
 
-      expect(computePathLeg(relaunch)).toEqual({ status: 'none' });
+      expect(relaunch).toEqual({ status: 'skipped', reason: 'consent-required' });
       expect(readFileSync(zshrc, 'utf8')).not.toContain('# >>> openknowledge cli >>>');
       expect(readMarkerFile(h).consent).toMatchObject({ status: 'declined' });
     },

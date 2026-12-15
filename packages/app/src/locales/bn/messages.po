@@ -10595,9 +10595,6 @@ msgstr "OpenKnowledge {subject} ইনস্টল করেছে"
 msgid "OpenKnowledge installed a skill"
 msgstr "OpenKnowledge একটি স্কিল ইনস্টল করেছে"
 
-msgid "OpenKnowledge integrations checked."
-msgstr "OpenKnowledge ইন্টিগ্রেশন যাচাই করা হয়েছে।"
-
 msgid "OpenKnowledge is already restarting to install it."
 msgstr "এটি ইনস্টল করতে OpenKnowledge ইতিমধ্যে আবার চালু হচ্ছে।"
 
@@ -11007,9 +11004,6 @@ msgstr "পথে null বাইট থাকতে পারে না"
 
 msgid "Path cannot start with \"/\""
 msgstr "পথ \"/\" দিয়ে শুরু হতে পারে না"
-
-msgid "PATH install failed: {summary}"
-msgstr "PATH ইনস্টল ব্যর্থ হয়েছে: {summary}"
 
 msgid "Path suggestions"
 msgstr "পথের পরামর্শ"

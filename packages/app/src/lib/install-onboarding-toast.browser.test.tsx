@@ -1,4 +1,3 @@
-import type { OkOnboardingToastPayload } from '@inkeep/openknowledge-core/desktop-bridge';
 import { act } from '@testing-library/react';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { commands, page } from 'vitest/browser';
@@ -55,58 +54,8 @@ test('a desktop warning received before mount shows its translated rename lines 
   await expectToastExpiresIn(card, 24 * 60 * 60 * 1000);
 });
 
-const startupCases = [
-  {
-    name: 'a PATH install alone is a sticky success toast carrying the summary',
-    payload: {
-      kind: 'startup-reclaim',
-      path: { status: 'installed', summary: 'Added ok to your PATH' },
-    },
-    title: 'Added ok to your PATH',
-    type: 'success',
-    duration: 24 * 60 * 60 * 1000,
-  },
-  {
-    name: 'a failed PATH install is an error toast',
-    payload: {
-      kind: 'startup-reclaim',
-      path: { status: 'failed', summary: 'rc file is read-only' },
-    },
-    title: 'PATH install failed: rc file is read-only',
-    type: 'error',
-    duration: 24 * 60 * 60 * 1000,
-  },
-  {
-    name: 'a partial PATH install is a sticky error toast carrying its own message, unprefixed',
-    payload: {
-      kind: 'startup-reclaim',
-      path: {
-        status: 'partial',
-        summary:
-          "Couldn't update ~/.zshrc. Check its permissions. No shell file has the managed block yet. Fix the file's permissions, then Add again.",
-      },
-    },
-    title:
-      "Couldn't update ~/.zshrc. Check its permissions. No shell file has the managed block yet. Fix the file's permissions, then Add again.",
-    type: 'error',
-    duration: 24 * 60 * 60 * 1000,
-  },
-  {
-    name: 'ancestor-promote names the project that was opened instead',
-    payload: { kind: 'ancestor-promote', ancestorPath: '/srv/notes' },
-    title: 'Opened existing OpenKnowledge brain at /srv/notes',
-    type: 'success',
-    duration: 4000,
-  },
-] satisfies readonly {
-  name: string;
-  payload: OkOnboardingToastPayload;
-  title: string;
-  type: string;
-  duration: number;
-}[];
-
-test.for(startupCases)('$name', async ({ payload, title, type, duration }, { onTestFinished }) => {
+test('ancestor-promote names the project that was opened instead', async () => {
+  const title = 'Opened existing OpenKnowledge brain at /srv/notes';
   await commands.parkPointerOutsideViewport();
   await dynamicActivate('en');
   const bridge = installDesktopBridgeStandIn({ windowKind: 'main' });
@@ -118,9 +67,9 @@ test.for(startupCases)('$name', async ({ payload, title, type, duration }, { onT
   onTestFinished(() => {
     vi.useRealTimers();
   });
-  bridge.sendOnboardingToast(payload);
+  bridge.sendOnboardingToast({ kind: 'ancestor-promote', ancestorPath: '/srv/notes' });
   await act(async () => renderWithI18n(<BaseToaster />));
-  expect(shownNotices()).toEqual([{ title, type, description: null }]);
+  expect(shownNotices()).toEqual([{ title, type: 'success', description: null }]);
   const tray = page.getByRole('region', { name: 'Notifications' });
-  await expectToastExpiresIn(tray.getByRole('dialog', { name: title }), duration);
+  await expectToastExpiresIn(tray.getByRole('dialog', { name: title }), 4000);
 });

@@ -10595,9 +10595,6 @@ msgstr "OpenKnowledge에서 {subject} 설치"
 msgid "OpenKnowledge installed a skill"
 msgstr "OpenKnowledge에서 스킬 설치"
 
-msgid "OpenKnowledge integrations checked."
-msgstr "OpenKnowledge 통합을 확인했습니다."
-
 msgid "OpenKnowledge is already restarting to install it."
 msgstr "OpenKnowledge가 설치를 위해 이미 다시 시작하는 중입니다."
 
@@ -11007,9 +11004,6 @@ msgstr "경로에 null 바이트를 포함할 수 없음"
 
 msgid "Path cannot start with \"/\""
 msgstr "경로가 \"/\"로 시작할 수 없음"
-
-msgid "PATH install failed: {summary}"
-msgstr "PATH 설치 실패: {summary}"
 
 msgid "Path suggestions"
 msgstr "경로 제안"

@@ -1,5 +1,5 @@
 export const MIGRATED_MODULES: ReadonlyArray<readonly [path: string, messages: number]> = [
-  ['src/lib/install-onboarding-toast.ts', 4],
+  ['src/lib/install-onboarding-toast.ts', 2],
   ['src/components/handoff/useHandoffDispatch.ts', 6],
   ['src/editor/utils/editor-strings.ts', 2],
   ['src/editor/components/IconPickerInput.tsx', 4],

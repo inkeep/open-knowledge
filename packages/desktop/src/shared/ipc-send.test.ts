@@ -75,7 +75,7 @@ describe('registerPendingDelivery', () => {
 
 describe('deliverAfterMainFrameLoad', () => {
   test.each([false, true])(
-    'delivers both setup and folder notices only to the target while loading is %s',
+    'delivers both environment and folder notices only to the target while loading is %s',
     (loading) => {
       const target = makeFakeWebContents();
       const other = makeFakeWebContents();
@@ -87,17 +87,19 @@ describe('deliverAfterMainFrameLoad', () => {
           listeners.push(callback);
         },
       };
-      const setup = {
-        kind: 'startup-reclaim',
-        path: { status: 'none' },
+      const warning = {
+        kind: 'retired-env-vars',
+        renames: [
+          { kind: 'renamed', retired: 'OK_LOG_LEVEL', replacement: 'OPENKNOWLEDGE_LOG_LEVEL' },
+        ],
       } as const;
       const folder = { kind: 'ancestor-promote', ancestorPath: '/notes' } as const;
-      deliverAfterMainFrameLoad(wc, 'ok:onboarding:toast', setup);
+      deliverAfterMainFrameLoad(wc, 'ok:onboarding:toast', warning);
       deliverAfterMainFrameLoad(wc, 'ok:onboarding:toast', folder);
       expect(target.sent).toHaveLength(loading ? 0 : 2);
       for (const listener of listeners) listener();
       expect(target.sent).toEqual([
-        { channel: 'ok:onboarding:toast', payload: setup },
+        { channel: 'ok:onboarding:toast', payload: warning },
         { channel: 'ok:onboarding:toast', payload: folder },
       ]);
       expect(other.sent).toEqual([]);

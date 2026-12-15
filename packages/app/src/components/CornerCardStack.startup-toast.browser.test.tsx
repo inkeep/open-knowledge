@@ -1,9 +1,10 @@
 import { expect, onTestFinished, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { installOnboardingToastListener } from '@/lib/install-onboarding-toast';
+import { startupWarning } from '@/lib/retired-env-vars-toast.test-helper';
 import { openCornerWindow } from './corner-stack-window.test-helper';
 
-test('a startup integrations toast uses the default corner and can close independently of feedback', async () => {
+test('a startup environment warning uses the default corner and can close independently of feedback', async () => {
   const { bridge } = await openCornerWindow({
     feedback: true,
     beforeStart: () => {
@@ -16,14 +17,10 @@ test('a startup integrations toast uses the default corner and can close indepen
   await expect.element(feedback).toBeVisible();
   const original = feedback.element();
 
-  const summary = 'could not write shell profile';
-  bridge.sendOnboardingToast({
-    kind: 'startup-reclaim',
-    path: { status: 'failed', summary },
-  });
+  bridge.sendOnboardingToast(startupWarning);
   const notifications = page.getByRole('region', { name: 'Notifications', exact: true });
   const toast = notifications.getByRole('dialog', {
-    name: `PATH install failed: ${summary}`,
+    name: 'OpenKnowledge no longer reads these environment variables. Set the new names instead.',
   });
   await expect.element(toast).toBeVisible();
   const toastCard = toast.element();

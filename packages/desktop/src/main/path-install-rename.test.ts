@@ -174,12 +174,7 @@ describe('an install the person agreed to before the rename', () => {
 
     const result = await update(h);
 
-    expect(result).toMatchObject({
-      status: 'installed',
-      summary: expect.stringContaining(
-        'Removed the open-knowledge command. Use openknowledge instead.',
-      ),
-    });
+    expect(result.status).toBe('installed');
     expect(readFileSync(join(h, '.zshrc'), 'utf8')).toBe(
       `export FOO=1\n\n${CURRENT_BLOCK}\nalias ll='ls -la'\n`,
     );
