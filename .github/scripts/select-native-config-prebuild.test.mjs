@@ -323,7 +323,7 @@ describe('describeNoSelection', () => {
   });
 
   test('says no run exists when there are none', () => {
-    expect(describeNoSelection([])).toBe('no successful native-config-prebuild run on main found');
+    expect(describeNoSelection([])).toBe('no successful native-config-prebuild run on v0 found');
   });
 });
 
@@ -491,7 +491,7 @@ describe('git boundary', () => {
 });
 
 describe('listPrebuildRuns', () => {
-  test('keeps the supply-chain filters that scope candidates to merged main', () => {
+  test('keeps the supply-chain filters that scope candidates to merged v0', () => {
     let seen = [];
     listPrebuildRuns({
       run: (_cmd, args) => {
@@ -500,7 +500,7 @@ describe('listPrebuildRuns', () => {
       },
     });
     expect(seen).toContain('--workflow=native-config-prebuild.yml');
-    expect(seen).toContain('main');
+    expect(seen[seen.indexOf('--branch') + 1]).toBe('v0');
     expect(seen).toContain('push');
     expect(seen).toContain('success');
     expect(seen).toContain(String(DEFAULT_CANDIDATE_LIMIT));

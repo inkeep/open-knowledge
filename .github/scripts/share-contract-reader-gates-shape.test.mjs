@@ -30,7 +30,7 @@ const releaseLanes = [
     gate: 'Attest production reader before release',
     mutation: '      - name: Tag + create prerelease GitHub Release',
     condition:
-      "if: github.event.action == 'publish-stable' || needs.build.outputs.run_beta == 'true'",
+      "if: needs.cut-commit.outputs.publish_stable == 'true' || needs.build.outputs.run_beta == 'true'",
   },
   {
     name: 'stable promotion',

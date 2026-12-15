@@ -71,7 +71,7 @@ on:
           - revert
         default: cherry-pick
       fix_refs:
-        description: "Commit SHA(s) to apply, comma- or space-separated. Each must already be on main."
+        description: "Commit SHA(s) to apply, comma- or space-separated. Each must already be on v0."
         required: true
         type: string
       resolve_paths:
@@ -89,19 +89,19 @@ on:
         type: string
 
 permissions:
-  # Every identity-asserting call (tag push, Release creation, repository_dispatch)
-  # runs under an App-minted token, not this one; see the token-model comment
+  # Tag push and Release creation run under an App-minted token, not this one; see the token-model comment
   # above. contents: write keeps the workflow-default GITHUB_TOKEN usable for the
-  # ordinary checkout. npm publishing is delegated to release.yml over
-  # repository_dispatch, so no id-token is needed here — the dispatched run keeps
+  # ordinary checkout. npm publishing is delegated to release.yml through
+  # desktop-release.yml, so no id-token is needed here — the dispatched run keeps
   # its own OIDC identity, which is what npm Trusted Publishing binds against.
   contents: write
-  # Read-only: lets the plan script resolve the newest green native-config
-  # prebuild run, which its provenance guard checks the synthetic commit against.
-  actions: read
+  # Lets the plan script resolve the newest green native-config prebuild run,
+  # which its provenance guard checks the synthetic commit against, and dispatch
+  # desktop-release.yml on v0 (DISPATCH_GH_TOKEN): the App has no Actions write.
+  actions: write
 
 concurrency:
-  group: ok-release-cadence
+  group: ok-release-cadence-v0
   cancel-in-progress: false
 
 jobs:
@@ -139,7 +139,7 @@ jobs:
           FIX_REFS: ${{ inputs.fix_refs }}
         run: |
           set -euo pipefail
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git fetch --no-tags origin +refs/heads/v0:refs/remotes/origin/v0
           node .github/scripts/point-release-plan.mjs --read-bumps
 
   point-release:
@@ -166,7 +166,7 @@ jobs:
           # Full history AND all tags. Three separate things need it: resolving
           # the newest stable tag, diffing .changeset/*.md between that tag and
           # the synthetic commit, and walking ancestry to prove each fix ref is
-          # already on main.
+          # already on v0.
           fetch-depth: 0
           persist-credentials: false
 
@@ -179,11 +179,11 @@ jobs:
         run: |
           set -euo pipefail
           # The refs-on-main guard asks whether each fix ref is an ancestor of
-          # origin/main. Checkout only creates the remote-tracking ref for the
-          # branch the run was dispatched from, so fetch main explicitly rather
+          # origin/v0. Checkout only creates the remote-tracking ref for the
+          # branch the run was dispatched from, so fetch v0 explicitly rather
           # than let a non-default-branch dispatch turn the guard into a git
           # error about a missing ref.
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git fetch --no-tags origin +refs/heads/v0:refs/remotes/origin/v0
 
           # cherry-pick and revert both write a commit, and a runner has no
           # committer identity configured, so without this the apply step fails
@@ -206,6 +206,7 @@ jobs:
           # the line, so a crafted input would run as shell. Defense-in-depth,
           # since dispatching this workflow already needs repo write access.
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          DISPATCH_GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUMP_VERDICTS: ${{ needs.read-bumps.outputs.bump_verdicts }}
           NOTE_LEVELS: ${{ needs.read-bumps.outputs.note_levels }}
           MODE: ${{ inputs.mode }}

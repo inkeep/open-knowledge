@@ -1,5 +1,7 @@
 # @inkeep/open-knowledge
 
+> **This package is OpenKnowledge v0.** OpenKnowledge v1 is published as [`@inkeep/openknowledge`](https://www.npmjs.com/package/@inkeep/openknowledge). This package keeps receiving v0 maintenance releases.
+
 [OpenKnowledge](https://openknowledge.ai) is a local-first, agent-friendly Markdown knowledge base with a rich editor. It is available as a desktop app for **macOS, Windows, and Linux**, or as the same local web app served from your terminal.
 
 This package installs the cross-platform `ok` / `open-knowledge` CLI and bundles the web app. Use it on Linux, Windows, macOS, an Intel Mac, or a server. The macOS desktop app currently requires Apple silicon, so Intel Mac users should use this CLI and the web app.

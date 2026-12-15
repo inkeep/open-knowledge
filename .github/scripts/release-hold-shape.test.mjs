@@ -14,7 +14,7 @@ import { RELEASE_HOLD_SENTINEL } from './release-hold.mjs';
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const OK_ROOT = join(SCRIPTS, '..', '..');
 const GUARD = '.github/scripts/release-hold.mjs';
-const PUBLISHES = /gh release (create|edit|upload) |--draft=false|\/dispatches|npm publish |git tag "|push origin "/;
+const PUBLISHES = /gh release (create|edit|upload) |--draft=false|\/dispatches|gh workflow run (desktop-)?release\.yml |npm publish |git tag "|push origin "/;
 const workflow = (name) => parse(readFileSync(join(OK_ROOT, '.github', 'workflows', name), 'utf8'));
 const stepsOf = (file, job) => {
   const steps = workflow(file).jobs?.[job]?.steps;
@@ -187,10 +187,10 @@ describe('release.yml refuses to publish a held stable to npm', () => {
   const hold = onlyHoldStep(build);
 
   test('the build job checks the stable tag it checked out, on the publish-stable path only', () => {
-    expect(hold.if).toBe("github.event.action == 'publish-stable'");
+    expect(hold.if).toBe("needs.cut-commit.outputs.publish_stable == 'true'");
     expect(hold.run).toContain('--candidate HEAD');
     const [checkout] = build.filter((step) => step.uses?.startsWith('actions/checkout@'));
-    expect(checkout.with.ref).toMatch(/^\$\{\{ github\.event\.client_payload\.ref \|\| /);
+    expect(checkout.with.ref).toMatch(/^\$\{\{ needs\.cut-commit\.outputs\.ref \|\| /);
     expect(build.indexOf(checkout)).toBeLessThan(build.indexOf(hold));
     expect(archivedModules(hold.run).sort()).toEqual(importClosure(GUARD));
   });

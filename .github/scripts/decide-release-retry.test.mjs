@@ -178,6 +178,10 @@ describe('decideRetry', () => {
     expect(decideRetry({ ...stable, latestStable: null, jobs: timedOut }).action).toBe('retry');
   });
 
+  test("re-runs a maintenance line's stable while another major's stable holds Latest", () => {
+    expect(decideRetry({ ...stable, latestStable: 'v1.0.0', jobs: timedOut }).action).toBe('retry');
+  });
+
   test('leaves beta cuts alone', () => {
     expect(decideRetry({ ...stable, channel: 'beta', jobs: timedOut }).action).toBe('page');
   });
@@ -314,7 +318,7 @@ describe('finalize refuses to promote a superseded stable on a re-run', () => {
 
   test('only guards re-runs that can stamp Latest', () => {
     expect(step.if).toContain("github.run_attempt != '1'");
-    expect(step.if).toContain("github.event_name != 'workflow_dispatch'");
+    expect(step.if).toContain('inputs.cascade');
   });
 
   test.each([
@@ -323,6 +327,7 @@ describe('finalize refuses to promote a superseded stable on a re-run', () => {
     ['no stable has shipped', { STUB_ERR: 'gh: Not Found (HTTP 404)' }, 0],
     ['a newer stable shipped', { STUB_LATEST: 'v0.83.1' }, 1],
     ['a newer minor shipped', { STUB_LATEST: 'v0.100.0' }, 1],
+    ['a stable of a higher major holds Latest', { STUB_LATEST: 'v1.0.0' }, 0],
     ['the lookup failed', { STUB_ERR: 'gh: Server Error (HTTP 502)' }, 1],
   ])('exits %#: %s', (_label, env, status) => {
     expect(run(env).status).toBe(status);

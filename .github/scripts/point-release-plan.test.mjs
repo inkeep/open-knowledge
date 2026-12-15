@@ -13,6 +13,7 @@ import { expectNoAutomaticGitMaintenance } from './git-fixture-maintenance.test-
 import {
   APP_CREDENTIAL_HELPER,
   deriveEntryLevelResolution,
+  dispatchEnv,
   formatReleaseNotes,
   guardBasePublished,
   guardDeltaMatchesFix,
@@ -134,23 +135,36 @@ describe('parseFixRefs', () => {
 });
 
 describe('guardRefsOnMain', () => {
-  test('passes when every fix ref is contained in main', () => {
+  test('passes when every fix ref is contained in v0', () => {
     const r = guardRefsOnMain({ fixRefs: ['abc', 'def'], isOnMain: membership('abc', 'def') });
     expect(r).toMatchObject({ ok: true, code: null });
   });
 
-  test('refuses naming every ref that is not on main', () => {
+  test('refuses naming every ref that is not on v0', () => {
     const r = guardRefsOnMain({ fixRefs: ['abc', 'stray', 'other'], isOnMain: membership('abc') });
     expect(r.ok).toBe(false);
-    expect(r.code).toBe('ref-not-on-main');
+    expect(r.code).toBe('ref-not-on-v0');
+    expect(r.message).toContain('Not contained in v0');
     expect(r.message).toContain('stray');
     expect(r.message).toContain('other');
   });
 
-  test('propagates an ancestry infra error instead of reading it as not-on-main', () => {
+  test('propagates an ancestry infra error instead of reading it as not-on-v0', () => {
     expect(() => guardRefsOnMain({ fixRefs: ['THROW'], isOnMain: membership() })).toThrow(
       /infra error/,
     );
+  });
+});
+
+describe('dispatchEnv', () => {
+  test('sends the workflow dispatch with DISPATCH_GH_TOKEN when the workflow provides one', () => {
+    const env = dispatchEnv({ GH_TOKEN: 'app-token', DISPATCH_GH_TOKEN: 'actions-token', PATH: '/bin' });
+    expect(env).toEqual({ GH_TOKEN: 'actions-token', DISPATCH_GH_TOKEN: 'actions-token', PATH: '/bin' });
+  });
+
+  test('keeps GH_TOKEN when no dispatch token is set', () => {
+    const env = { GH_TOKEN: 'app-token', PATH: '/bin' };
+    expect(dispatchEnv(env)).toEqual(env);
   });
 });
 
@@ -800,7 +814,7 @@ describe('runPointRelease cascade', () => {
       },
     });
 
-  test('dispatches the cascade payloads in the shapes the existing workflows read', () => {
+  test("starts v0's own desktop-release.yml on v0 as the cascade, never a repository_dispatch the default branch's copy would take", () => {
     const io = cherryPickIo();
     runPointRelease(
       {
@@ -815,8 +829,9 @@ describe('runPointRelease cascade', () => {
     expect(io.dispatches).toEqual([
       {
         repo: 'inkeep/open-knowledge',
-        eventType: 'desktop-release',
-        clientPayload: { release_tag: 'v0.32.1', ref: 'v0.32.1', dispatched_by: 'https://run/1' },
+        workflow: 'desktop-release.yml',
+        ref: 'v0',
+        inputs: { release_tag: 'v0.32.1', cascade: 'true', dispatched_by: 'https://run/1' },
       },
     ]);
   });
@@ -987,7 +1002,7 @@ describe('runPointRelease cascade', () => {
   test('a revert dispatches only desktop-release and writes nothing to agents-private', () => {
     const io = makeIo();
     const plan = runPointRelease({ mode: 'revert', fixRefs: ['bad1'], dryRun: false }, io);
-    expect(io.dispatches.map((d) => [d.repo, d.eventType])).toEqual([['', 'desktop-release']]);
+    expect(io.dispatches.map((d) => [d.repo, d.workflow, d.ref])).toEqual([['', 'desktop-release.yml', 'v0']]);
     expect(plan).not.toHaveProperty('mainReset');
   });
 
@@ -1044,7 +1059,7 @@ describe('runPointRelease cascade', () => {
 
 describe('runPointRelease refusals', () => {
   const cases = [
-    ['ref-not-on-main', { onMain: [] }, { mode: 'revert', fixRefs: ['bad1'] }],
+    ['ref-not-on-v0', { onMain: [] }, { mode: 'revert', fixRefs: ['bad1'] }],
     ['tag-exists', { existingTags: ['v0.32.0', 'v0.32.1'] }, { mode: 'revert', fixRefs: ['bad1'] }],
     [
       'delta-mismatch',
@@ -2063,6 +2078,40 @@ describe('the production entry points the release workflows run', () => {
     expect(res.stdout.trim()).toBe('v0.89.22');
   });
 
+  test('realIo starts desktop-release.yml on v0 through gh workflow run, with the inputs as JSON on stdin', () => {
+    const bin = scratch('point-release-fake-gh-');
+    const argvFile = join(bin, 'argv');
+    const stdinFile = join(bin, 'stdin');
+    writeFileSync(
+      join(bin, 'gh'),
+      '#!/bin/sh\nfor arg in "$@"; do printf \'%s\\n\' "$arg"; done > "$ARGV_FILE"\ncat > "$STDIN_FILE"\n',
+      { mode: 0o755 },
+    );
+    const call =
+      "realIo().gh.dispatch({ repo: 'inkeep/open-knowledge', workflow: 'desktop-release.yml', ref: 'v0', inputs: { release_tag: 'v0.32.1', cascade: 'true', dispatched_by: '' } })";
+    const res = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', `const { realIo } = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)}); ${call};`],
+      {
+        cwd: bin,
+        encoding: 'utf8',
+        env: { ...cleanEnv, PATH: `${bin}${delimiter}${cleanEnv.PATH}`, ARGV_FILE: argvFile, STDIN_FILE: stdinFile },
+      },
+    );
+    expect(res.status, res.stderr).toBe(0);
+    expect(readFileSync(argvFile, 'utf8').split('\n').filter(Boolean)).toEqual([
+      'workflow',
+      'run',
+      'desktop-release.yml',
+      '--repo',
+      'inkeep/open-knowledge',
+      '--ref',
+      'v0',
+      '--json',
+    ]);
+    expect(JSON.parse(readFileSync(stdinFile, 'utf8'))).toEqual({ release_tag: 'v0.32.1', cascade: 'true', dispatched_by: '' });
+  });
+
   test('realIo pushes the tag with every configured helper reset and the App helper set', () => {
     const bin = scratch('point-release-fake-git-');
     const argvFile = join(bin, 'argv');
@@ -2096,7 +2145,7 @@ describe('the production entry points the release workflows run', () => {
     [
       'gh.dispatch, whose unread input also fails with EPIPE,',
       'dispatch',
-      'gh dispatch ok-release to inkeep/open-knowledge failed: killed by SIGKILL (spawnSync gh EPIPE; ',
+      'gh workflow run desktop-release.yml on v0 in inkeep/open-knowledge failed: killed by SIGKILL (spawnSync gh EPIPE; ',
     ],
   ])('realIo %s names the signal that killed its child, with its stderr', (_label, call, prefix) => {
     const bin = scratch('point-release-killed-child-');
@@ -2108,7 +2157,7 @@ describe('the production entry points the release workflows run', () => {
       createRelease:
         "io.gh.createRelease({ tag: 'v9.9.9', targetSha: 'a'.repeat(40), title: 't', draft: true, notes: 'n' })",
       dispatch:
-        "io.gh.dispatch({ repo: 'inkeep/open-knowledge', eventType: 'ok-release', clientPayload: { notes: 'x'.repeat(1 << 20) } })",
+        "io.gh.dispatch({ repo: 'inkeep/open-knowledge', workflow: 'desktop-release.yml', ref: 'v0', inputs: { notes: 'x'.repeat(1 << 20) } })",
     };
     const res = spawnSync(
       process.execPath,

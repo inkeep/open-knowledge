@@ -1,5 +1,5 @@
 name: Release
-run-name: ${{ inputs.sha && format('Beta cut at {0}', inputs.sha) || '' }}
+run-name: ${{ inputs.sha && format('Beta cut at {0}', inputs.sha) || inputs.stable_tag && format('Stable publish of {0}', inputs.stable_tag) || '' }}
 
 # Release workflow on inkeep/open-knowledge. Single npm publisher
 # for BOTH auto-cadence beta releases AND on-demand stable promotions.
@@ -71,11 +71,12 @@ run-name: ${{ inputs.sha && format('Beta cut at {0}', inputs.sha) || '' }}
 #    used after a transient flake to re-fire without waiting for a new
 #    mirror import.
 #
-# 3. repository_dispatch type=publish-stable (fired by desktop-release.yml
-#    on this same repo, after its DMG smoke gate passes and it has
-#    published the vX.Y.Z GitHub Release that promote-stable.yml or
-#    point-release.yml drafted):
-#      client_payload: { ref: "vX.Y.Z", version: "X.Y.Z" }
+# 3. workflow_dispatch on v0 with stable_tag=vX.Y.Z (fired by v0's
+#    desktop-release.yml, after its DMG smoke gate passes and it has
+#    published the vX.Y.Z GitHub Release that promote-stable.yml drafted).
+#    This is the v0 maintenance tree: a publish-stable repository_dispatch
+#    always runs the default branch's copy, which is v1's, so v0's stable
+#    publish is this input on v0's own copy.
 #    Workflow:
 #      - Checks out the stable tag (the promoted beta's SHA, or the
 #        synthetic commit a point release tags).
@@ -83,18 +84,19 @@ run-name: ${{ inputs.sha && format('Beta cut at {0}', inputs.sha) || '' }}
 #        X.Y.Z (the public repo's commit at that SHA carries the committed
 #        placeholder 0.0.0-unknown).
 #      - Publishes @inkeep/open-knowledge@X.Y.Z to npm with
-#        `--tag latest --provenance`.
-#    desktop-release.yml is dispatched by promote-stable.yml or
-#    point-release.yml; it lands the stable DMG + `latest-mac.yml` on the
-#    stable Release and then sends this one.
+#        the line's stable dist-tag and `--provenance`.
+#    desktop-release.yml is dispatched by promote-stable.yml; it lands the
+#    stable DMG + `latest-mac.yml` on the stable Release and then sends
+#    this one.
 #
-# Why explicit `repository_dispatch` for the beta path here instead of
+# Why an explicit `workflow_dispatch` on v0 for the beta path here instead of
 # relying on `release: published` to cascade: GitHub deliberately
 # suppresses downstream workflow runs from GITHUB_TOKEN-authored
 # events. This workflow's `gh release create` runs under GITHUB_TOKEN,
 # so a `release: published` event from it would NOT cascade to desktop-release.yml.
 # `repository_dispatch` and `workflow_dispatch` are the documented
-# exemption that cascade even when fired via GITHUB_TOKEN.
+# exemption that cascade even when fired via GITHUB_TOKEN, and only
+# `workflow_dispatch --ref v0` runs v0's copy.
 #
 # `promote-stable.yml` reaches the same place via a different route:
 # it uses an App-minted token (which DOES cascade) but creates the
@@ -106,8 +108,10 @@ run-name: ${{ inputs.sha && format('Beta cut at {0}', inputs.sha) || '' }}
 # only allows ONE trusted publisher per package. Both
 # event-driven betas and promote-stable route their npm publishes here.
 #
-# Concurrency group is shared with promote-stable.yml so beta cuts and
-# stable promotions never race on the same public-repo state.
+# Concurrency group is shared with v0's promote-stable.yml so v0 beta cuts
+# and stable promotions never race on the same public-repo state. It is v0's
+# own group: a newly queued run cancels the pending one in its group, so a
+# group shared with v1 would let either line cancel the other's cut.
 
 on:
   push:
@@ -117,7 +121,11 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: Cut the beta at this full commit SHA on main (Inertia passes the commit its green run proved). Empty cuts at main HEAD.
+        description: Cut the beta at this full commit SHA on v0 (Inertia passes the commit its green run proved). Empty cuts at v0 HEAD.
+        type: string
+        default: ''
+      stable_tag:
+        description: Publish this stable tag (vX.Y.Z) to npm instead of cutting a beta. v0's desktop-release.yml sets it after the stable Release is published.
         type: string
         default: ''
       dispatched_by:
@@ -132,14 +140,12 @@ on:
         description: Full agents-private commit SHA that run validated, named in the beta notes beside it. Empty names none.
         type: string
         default: ''
-  repository_dispatch:
-    types: [publish-stable]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ok-release-cadence
+  group: ok-release-cadence-v0
   cancel-in-progress: false
 
 env:
@@ -158,6 +164,8 @@ jobs:
     outputs:
       push_skipped: ${{ steps.cut.outputs.push_skipped }}
       ref: ${{ steps.cut.outputs.ref }}
+      publish_stable: ${{ steps.cut.outputs.publish_stable }}
+      stable_version: ${{ steps.cut.outputs.stable_version }}
       major: ${{ steps.line.outputs.major }}
       npm_stable_tag: ${{ steps.line.outputs.npm_stable_tag }}
       npm_beta_tag: ${{ steps.line.outputs.npm_beta_tag }}
@@ -199,6 +207,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BETA_CUT: ${{ vars.OK_BETA_CUT }}
           CUT_SHA: ${{ inputs.sha }}
+          STABLE_TAG: ${{ inputs.stable_tag }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == push ]]; then
@@ -217,6 +226,23 @@ jobs:
                 ;;
             esac
           elif [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ -n "${STABLE_TAG:-}" ]]; then
+              if [[ -n "${CUT_SHA:-}" ]]; then
+                echo "::error::A run either cuts a beta at the sha input or publishes the stable_tag input, not both. Refusing."
+                exit 1
+              fi
+              if [[ ! "$STABLE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                echo "::error::The stable_tag input is not a stable tag vX.Y.Z. Refusing to publish."
+                exit 1
+              fi
+              {
+                echo "publish_stable=true"
+                echo "stable_version=${STABLE_TAG#v}"
+                echo "ref=$STABLE_TAG"
+              } >> "$GITHUB_OUTPUT"
+              echo "Publishing stable ${STABLE_TAG} to npm, given by the stable_tag input." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             if [[ -z "${CUT_SHA:-}" ]]; then
               echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
               exit 0
@@ -225,16 +251,16 @@ jobs:
               echo "::error::The sha input is not a full 40-character lowercase commit SHA. Refusing to cut."
               exit 1
             fi
-            if ! status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${CUT_SHA}...main" --jq .status); then
-              echo "::error::Could not compare ${CUT_SHA} with main, so this run cannot confirm main contains it. Refusing to cut."
+            if ! status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${CUT_SHA}...v0" --jq .status); then
+              echo "::error::Could not compare ${CUT_SHA} with v0, so this run cannot confirm v0 contains it. Refusing to cut."
               exit 1
             fi
             if [[ "$status" != ahead && "$status" != identical ]]; then
-              echo "::error::${CUT_SHA} is not reachable from main (compare status ${status}). Refusing to cut a commit main does not contain."
+              echo "::error::${CUT_SHA} is not reachable from v0 (compare status ${status}). Refusing to cut a commit v0 does not contain."
               exit 1
             fi
             echo "ref=$CUT_SHA" >> "$GITHUB_OUTPUT"
-            echo "Cutting the beta at ${CUT_SHA}, given by the sha input; main contains it (compare status ${status})." >> "$GITHUB_STEP_SUMMARY"
+            echo "Cutting the beta at ${CUT_SHA}, given by the sha input; v0 contains it (compare status ${status})." >> "$GITHUB_STEP_SUMMARY"
           fi
 
   read-releases:
@@ -257,7 +283,7 @@ jobs:
       stable_releases_stderr: ${{ steps.read.outputs.stable_releases_stderr }}
     steps:
       - name: Read the newest beta Release and its body, and list the stable Releases, drafts included
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: needs.cut-commit.outputs.publish_stable != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         id: read
         env:
           GH_TOKEN: ${{ github.token }}
@@ -310,7 +336,7 @@ jobs:
           echo "Stable Release listing: exit ${stable_status}"
 
   build:
-    name: Build + pack (${{ github.event.action || github.event_name }})
+    name: Build + pack (${{ inputs.stable_tag && 'publish-stable' || github.event_name }})
     needs: [cut-commit, read-releases]
     if: needs.cut-commit.outputs.push_skipped != 'true'
     runs-on: ubuntu-26.04
@@ -325,11 +351,11 @@ jobs:
       version: ${{ steps.resolve-beta.outputs.version }}
     steps:
       - name: Link to triggering run
-        # Back-link: on the publish-stable path, desktop-release forwards its run
-        # URL in client_payload.dispatched_by; an Inertia dispatch passes its run
-        # URL in the dispatched_by input. Blank on the beta push path.
+        # Back-link: on the stable publish path, desktop-release forwards its run
+        # URL in the dispatched_by input, as an Inertia dispatch does. Blank on
+        # the beta push path.
         env:
-          DISPATCHED_BY: ${{ github.event.client_payload.dispatched_by || inputs.dispatched_by }}
+          DISPATCHED_BY: ${{ inputs.dispatched_by }}
         run: |
           set -euo pipefail
           if [[ -n "${DISPATCHED_BY:-}" ]]; then
@@ -342,15 +368,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          # publish-stable: client_payload.ref carries the stable tag,
-          #   on the promoted beta's SHA or on the synthetic commit a
-          #   point release tags.
-          # push / workflow_dispatch (beta path): no client_payload — fall
-          #   through to cut-commit's ref: github.sha, which IS the
+          # Stable publish: cut-commit's ref is the stable_tag input, on the
+          #   promoted beta's SHA.
+          # Beta path: cut-commit's ref is github.sha, which IS the
           #   just-pushed Copybara import for `push` events (no race; this
           #   is the off-by-one fix from Linear PRD-6701), or the sha input
-          #   of a dispatch, already checked to be on main.
-          ref: ${{ github.event.client_payload.ref || needs.cut-commit.outputs.ref || github.sha }}
+          #   of a dispatch, already checked to be on v0.
+          ref: ${{ needs.cut-commit.outputs.ref || github.sha }}
 
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
         with:
@@ -363,9 +387,9 @@ jobs:
           package-manager-cache: false
 
       - name: Refuse a stable that carries the release hold
-        if: github.event.action == 'publish-stable'
+        if: needs.cut-commit.outputs.publish_stable == 'true'
         env:
-          STABLE_REF: ${{ github.event.client_payload.ref }}
+          STABLE_REF: ${{ needs.cut-commit.outputs.ref }}
         run: |
           set -euo pipefail
           git cat-file -e "$GITHUB_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$GITHUB_SHA"
@@ -506,7 +530,7 @@ jobs:
       # .changeset/*.md); the final `Restore working tree` step restores the
       # tracked files.
       - name: Compute next beta base version + render release notes
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: needs.cut-commit.outputs.publish_stable != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         id: compute-beta
         env:
           RELEASE_LIST_STATUS: ${{ needs.read-releases.outputs.release_list_status }}
@@ -537,7 +561,7 @@ jobs:
           COUNT=$(echo "$OUTPUT" | jq -r .pendingCount)
           NOTES_B64=$(echo "$OUTPUT" | jq -r .releaseNotes | base64 | tr -d '\n')
           # `run_beta` is the single signal downstream beta steps gate on.
-          # Absent (publish-stable path didn't run this step) or `false`
+          # Absent (the stable publish path didn't run this step) or `false`
           # (skip branch above) both evaluate as not-beta downstream.
           {
             echo "skip=false"
@@ -608,18 +632,18 @@ jobs:
           echo "All fixed-group package.json files now at ${VERSION} (in-memory only)."
 
       - name: Validate stable_version + override package.json (publish-stable)
-        if: github.event.action == 'publish-stable'
+        if: needs.cut-commit.outputs.publish_stable == 'true'
         env:
-          STABLE_VERSION: ${{ github.event.client_payload.version }}
+          STABLE_VERSION: ${{ needs.cut-commit.outputs.stable_version }}
         run: |
           set -euo pipefail
 
           if [[ -z "${STABLE_VERSION:-}" ]]; then
-            echo "::error::publish-stable dispatch missing client_payload.version"
+            echo "::error::cut-commit derived no stable version from the stable_tag input"
             exit 1
           fi
           if [[ ! "$STABLE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::publish-stable client_payload.version '${STABLE_VERSION}' is not bare semver (X.Y.Z)"
+            echo "::error::the stable version '${STABLE_VERSION}' is not bare semver (X.Y.Z)"
             exit 1
           fi
 
@@ -644,12 +668,12 @@ jobs:
           node "$RUNNER_TEMP/assert-native-set.mjs" platforms "$NATIVE_SET_PLATFORMS"
 
       - name: Run the cli's prepublishOnly against the overridden versions
-        if: github.event.action == 'publish-stable' || steps.compute-beta.outputs.run_beta == 'true'
+        if: needs.cut-commit.outputs.publish_stable == 'true' || steps.compute-beta.outputs.run_beta == 'true'
         working-directory: packages/cli
         run: pnpm run prepublishOnly
 
       - name: Assert the browser bundle bakes the version being published
-        if: github.event.action == 'publish-stable' || steps.compute-beta.outputs.run_beta == 'true'
+        if: needs.cut-commit.outputs.publish_stable == 'true' || steps.compute-beta.outputs.run_beta == 'true'
         run: |
           set -euo pipefail
           git cat-file -e "$GITHUB_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
@@ -657,7 +681,7 @@ jobs:
           node "$RUNNER_TEMP/assert-bundle-version.mjs" packages/cli
 
       - name: Pack the cli tarball
-        if: github.event.action == 'publish-stable' || steps.compute-beta.outputs.run_beta == 'true'
+        if: needs.cut-commit.outputs.publish_stable == 'true' || steps.compute-beta.outputs.run_beta == 'true'
         working-directory: packages/cli
         run: |
           set -euo pipefail
@@ -665,7 +689,7 @@ jobs:
           pnpm pack --pack-destination "$RUNNER_TEMP/npm-package"
 
       - name: Upload the packed tarball for the publish job
-        if: github.event.action == 'publish-stable' || steps.compute-beta.outputs.run_beta == 'true'
+        if: needs.cut-commit.outputs.publish_stable == 'true' || steps.compute-beta.outputs.run_beta == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: npm-package
@@ -678,14 +702,15 @@ jobs:
         run: git restore . || true
 
   release:
-    name: Tag + release (${{ github.event.action || github.event_name }})
+    name: Tag + release (${{ inputs.stable_tag && 'publish-stable' || github.event_name }})
     needs: [cut-commit, build]
-    if: github.event.action == 'publish-stable' || needs.build.outputs.run_beta == 'true'
+    if: needs.cut-commit.outputs.publish_stable == 'true' || needs.build.outputs.run_beta == 'true'
     runs-on: ubuntu-26.04
     cache-mode: none
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: write
     outputs:
       version: ${{ steps.resolve-beta.outputs.version }}
     steps:
@@ -776,7 +801,7 @@ jobs:
           echo "The build job packed the beta this job resolved: ${RESOLVED}"
 
       - name: Attest production reader before release
-        if: github.event.action == 'publish-stable' || needs.build.outputs.run_beta == 'true'
+        if: needs.cut-commit.outputs.publish_stable == 'true' || needs.build.outputs.run_beta == 'true'
         uses: ./.github/composite-actions/share-contract-reader-gate
         with:
           origin: https://openknowledge.ai
@@ -795,7 +820,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! git cat-file -e "${CUT_REF}^{commit}" 2>/dev/null; then
-            echo "::error::The commit build packed, ${CUT_REF}, is not in this checkout of main. Refusing to tag."
+            echo "::error::The commit build packed, ${CUT_REF}, is not in this checkout of v0. Refusing to tag."
             exit 1
           fi
           git config user.name "github-actions[bot]"
@@ -840,17 +865,13 @@ jobs:
           TAG: ${{ steps.resolve-beta.outputs.tag }}
         run: |
           set -euo pipefail
-          payload=$(jq -nc \
-            --arg tag "$TAG" \
-            --arg ref "$TAG" \
-            '{event_type: "desktop-release", client_payload: {release_tag: $tag, ref: $ref}}')
-          gh api -X POST "repos/${GITHUB_REPOSITORY}/dispatches" --input - <<<"$payload"
-          echo "Dispatched desktop-release for ${TAG}; desktop-release.yml will build every platform installer and upload them + the beta channel manifests to the prerelease."
+          gh workflow run desktop-release.yml --repo "$GITHUB_REPOSITORY" --ref v0 -f release_tag="$TAG" -f cascade=true
+          echo "Dispatched desktop-release.yml on v0 for ${TAG}; it will build every platform installer and upload them + the beta channel manifests to the prerelease."
 
   publish:
-    name: Publish to npm (${{ github.event.action || github.event_name }})
+    name: Publish to npm (${{ inputs.stable_tag && 'publish-stable' || github.event_name }})
     needs: [cut-commit, build, release]
-    if: github.event.action == 'publish-stable' || needs.build.outputs.run_beta == 'true'
+    if: needs.cut-commit.outputs.publish_stable == 'true' || needs.build.outputs.run_beta == 'true'
     runs-on: ubuntu-26.04
     cache-mode: none
     timeout-minutes: 10
@@ -877,9 +898,9 @@ jobs:
 
       - name: Publish to npm via Trusted Publishing
         env:
-          ACTION: ${{ github.event.action }}
+          PUBLISH_STABLE: ${{ needs.cut-commit.outputs.publish_stable }}
           BETA_VERSION: ${{ needs.release.outputs.version }}
-          STABLE_VERSION: ${{ github.event.client_payload.version }}
+          STABLE_VERSION: ${{ needs.cut-commit.outputs.stable_version }}
           STABLE_DIST_TAG: ${{ needs.cut-commit.outputs.npm_stable_tag }}
           BETA_DIST_TAG: ${{ needs.cut-commit.outputs.npm_beta_tag }}
           RELEASE_MAJOR: ${{ needs.cut-commit.outputs.major }}
@@ -888,7 +909,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "$ACTION" == "publish-stable" ]]; then
+          if [[ "$PUBLISH_STABLE" == "true" ]]; then
             TAG="$STABLE_DIST_TAG"
             VERSION="$STABLE_VERSION"
           else
@@ -900,7 +921,7 @@ jobs:
             exit 1
           fi
           if [[ ! "$RELEASE_MAJOR" =~ ^(0|[1-9][0-9]*)$ || "${VERSION%%.*}" != "$RELEASE_MAJOR" ]]; then
-            echo "::error::${VERSION} is not a version of the release line this workflow runs from (major ${RELEASE_MAJOR:-unknown}), so ${TAG} is not its dist-tag. publish-stable runs the default branch's release.yml, so it publishes only the default branch's line; another line's stable has no npm route here (RELEASES.md, One release line per tree). Refusing to publish."
+            echo "::error::${VERSION} is not a version of the release line this workflow runs from (major ${RELEASE_MAJOR:-unknown}), so ${TAG} is not its dist-tag. This copy publishes only its own line's releases (RELEASES.md, One release line per tree). Refusing to publish."
             exit 1
           fi
 

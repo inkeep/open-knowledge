@@ -337,16 +337,21 @@ export function guardReleaseHold({ verdict, latestStableTag }) {
   );
 }
 
+export function dispatchEnv(env) {
+  const token = env.DISPATCH_GH_TOKEN;
+  return token ? { ...env, GH_TOKEN: token } : env;
+}
+
 export function guardRefsOnMain({ fixRefs, isOnMain }) {
   const offenders = fixRefs.filter((ref) => !isOnMain(ref));
   if (offenders.length > 0) {
     return refuse(
-      'ref-not-on-main',
-      `Not contained in main: ${offenders.join(', ')}. A point release may only ship commits that ` +
-        'already landed on main through review; check for a typo, or land the fix first.',
+      'ref-not-on-v0',
+      `Not contained in v0: ${offenders.join(', ')}. A point release may only ship commits that ` +
+        'already landed on v0 through review; check for a typo, or land the fix first.',
     );
   }
-  return pass(`All ${fixRefs.length} fix ref(s) are contained in main.`);
+  return pass(`All ${fixRefs.length} fix ref(s) are contained in v0.`);
 }
 
 export function guardTagFree({ tag, tagExists }) {
@@ -407,7 +412,7 @@ export function guardNativeConfigProvenance({ selection }) {
   if (head === '') {
     const reason =
       String(selection?.reason ?? '').trim() ||
-      'No qualifying native-config-prebuild run found on main';
+      'No qualifying native-config-prebuild run found on v0';
     return refuse(
       'native-config-drift',
       `${reason}. The stable publish stages its native binaries from that run and refuses without ` +
@@ -604,8 +609,9 @@ export function runPointRelease(opts, io) {
 
     io.gh.dispatch({
       repo: selfRepo,
-      eventType: 'desktop-release',
-      clientPayload: { release_tag: plan.tag, ref: plan.tag, dispatched_by: dispatchedBy },
+      workflow: 'desktop-release.yml',
+      ref: 'v0',
+      inputs: { release_tag: plan.tag, cascade: 'true', dispatched_by: dispatchedBy },
     });
   } catch (err) {
     const marked = err instanceof Error ? err : new Error(String(err));
@@ -773,7 +779,7 @@ export function realIo() {
     },
     git: {
       ...noteReaderAt(),
-      isOnMain: (ref) => realGit.isAncestor(ref, 'origin/main'),
+      isOnMain: (ref) => realGit.isAncestor(ref, 'origin/v0'),
       tagExists: (tag) => {
         const res = spawnSync('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`], { encoding: 'utf8' });
         if (res.status === 0) return true;
@@ -825,13 +831,17 @@ export function realIo() {
           throw new Error(`gh release create ${tag} failed: ${describeSpawnFailure(res)}`);
         }
       },
-      dispatch: ({ repo, eventType, clientPayload }) => {
-        const res = spawnSync('gh', ['api', '-X', 'POST', `repos/${repo}/dispatches`, '--input', '-'], {
+      dispatch: ({ repo, workflow, ref, inputs }) => {
+        const target = repo ? ['--repo', repo] : [];
+        const res = spawnSync('gh', ['workflow', 'run', workflow, ...target, '--ref', ref, '--json'], {
           encoding: 'utf8',
-          input: JSON.stringify({ event_type: eventType, client_payload: clientPayload }),
+          input: JSON.stringify(inputs),
+          env: dispatchEnv(process.env),
         });
         if (res.status !== 0) {
-          throw new Error(`gh dispatch ${eventType} to ${repo} failed: ${describeSpawnFailure(res)}`);
+          throw new Error(
+            `gh workflow run ${workflow} on ${ref}${repo ? ` in ${repo}` : ''} failed: ${describeSpawnFailure(res)}`,
+          );
         }
       },
     },

@@ -53,10 +53,7 @@ export function describeBlock({ verdict, blockedBy = '' } = {}) {
 }
 
 export function recoveryCommand(tag, repo = DEFAULT_REPO) {
-  return [
-    `gh api -X POST repos/${repo}/dispatches -f event_type=desktop-release`,
-    `-F 'client_payload[release_tag]=${tag}' -F 'client_payload[ref]=${tag}'`,
-  ].join(' ');
+  return `gh workflow run desktop-release.yml --repo ${repo} --ref v0 -f release_tag=${tag} -f cascade=true`;
 }
 
 function summaryLine(tag, verdict, blockedBy) {

@@ -66,7 +66,7 @@ describe('promotion: promote-stable refuses before it tags', () => {
     expect(guard.if).toBe(steps[tag].if);
     expect(guard.if).toBe("steps.ver.outputs.skip != 'true'");
     const mutating = steps.filter((step) =>
-      /git tag "|push origin|gh release (create|edit) |\/dispatches/.test(String(step.run ?? '')),
+      /git tag "|push origin|gh release (create|edit) |\/dispatches|gh workflow run (desktop-)?release\.yml /.test(String(step.run ?? '')),
     );
     expect(mutating.length).toBeGreaterThanOrEqual(3);
     for (const step of mutating) expect(steps.indexOf(step)).toBeGreaterThan(index);
@@ -202,7 +202,7 @@ describe('direct recovery and re-runs: desktop-release checks again right before
   test('RELEASES.md stable publication holds one lock across the final check and draft flip', () => {
     expect(release.jobs.finalize.concurrency).toEqual({
       group:
-        "${{ needs.prepare.outputs.channel == 'latest' && 'ok-stable-publication' || format('desktop-finalize-{0}', github.run_id) }}",
+        "${{ needs.prepare.outputs.channel == 'latest' && 'ok-stable-publication-v0' || format('desktop-finalize-{0}', github.run_id) }}",
       'cancel-in-progress': false,
     });
     expect(release.concurrency).toEqual({
@@ -237,7 +237,7 @@ describe('direct recovery and re-runs: desktop-release checks again right before
     expect(steps[publish].run).toContain('gh release edit "$RELEASE_TAG" --draft=false');
     expect(steps.indexOf(guard)).toBe(publish - 1);
     const shipping = steps.filter((step) =>
-      /--draft=false|\/dispatches|curl /.test(String(step.run ?? '')),
+      /--draft=false|\/dispatches|gh workflow run |curl /.test(String(step.run ?? '')),
     );
     expect(shipping.map((step) => step.name)).toEqual(
       expect.arrayContaining([
@@ -254,7 +254,7 @@ describe('direct recovery and re-runs: desktop-release checks again right before
 describe('an asset repair of an already published stable is the one run the guard lets through', () => {
   const prepareGuard = guardSteps(stepsOf('desktop-release.yml', 'prepare'))[0];
   const finalizeGuard = guardSteps(stepsOf('desktop-release.yml', 'finalize'))[0];
-  const runStep = (step, event, nodeExit = 0) => {
+  const runStep = (step, cascade, nodeExit = 0) => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-shipped-fix-step-')));
     scratch.push(dir);
     const bin = join(dir, 'bin');
@@ -276,7 +276,8 @@ describe('an asset repair of an already published stable is the one run the guar
       encoding: 'utf8',
       env: {
         PATH: `${bin}${delimiter}${process.env.PATH}`,
-        GITHUB_EVENT_NAME: event,
+        GITHUB_EVENT_NAME: 'workflow_dispatch',
+        CASCADE: cascade,
         GITHUB_SHA: 'f'.repeat(40),
         RUNNER_TEMP: dir,
         RELEASE_TAG: 'v9.9.9',
@@ -294,12 +295,12 @@ describe('an asset repair of an already published stable is the one run the guar
   test.each([
     ['prepare', prepareGuard],
     ['finalize', finalizeGuard],
-  ])('%s passes the exemption on workflow_dispatch and on no other event', (_job, step) => {
+  ])('%s passes the exemption on a manual run and never on the cascade', (_job, step) => {
     const checked = ['--candidate', 'refs/tags/v9.9.9', '--label', 'v9.9.9'];
-    const dispatched = runStep(step, 'repository_dispatch');
+    const dispatched = runStep(step, 'true');
     expect(dispatched.status, dispatched.stderr).toBe(0);
     expect(dispatched.args).toEqual(checked);
-    const manual = runStep(step, 'workflow_dispatch');
+    const manual = runStep(step, 'false');
     expect(manual.status, manual.stderr).toBe(0);
     expect(manual.args).toEqual([...checked, '--allow-published-repair', 'v9.9.9']);
   });
@@ -307,9 +308,18 @@ describe('an asset repair of an already published stable is the one run the guar
   test.each([
     ['prepare', prepareGuard],
     ['finalize', finalizeGuard],
+  ])('%s reads the cascade from the workflow_dispatch input', (job, step) => {
+    const release = workflow('desktop-release.yml');
+    expect(release.on.workflow_dispatch.inputs.cascade).toMatchObject({ type: 'boolean', default: false });
+    expect(step.env.CASCADE ?? release.jobs[job].env.CASCADE).toBe('${{ inputs.cascade }}');
+  });
+
+  test.each([
+    ['prepare', prepareGuard],
+    ['finalize', finalizeGuard],
   ])('%s fails when the guard refuses or cannot decide', (_job, step) => {
-    expect(runStep(step, 'repository_dispatch', 2).status).toBe(2);
-    expect(runStep(step, 'workflow_dispatch', 1).status).toBe(1);
+    expect(runStep(step, 'true', 2).status).toBe(2);
+    expect(runStep(step, 'false', 1).status).toBe(1);
   });
 });
 
