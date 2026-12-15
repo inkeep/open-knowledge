@@ -53,7 +53,6 @@ async function startHarness(
     ),
     inlineExtensions: INLINE_RENDERABLE_EXTENSIONS,
     assetExtensions: ASSET_EXTENSIONS,
-    blocklistExtensions: EXECUTABLE_BLOCKLIST_EXTENSIONS,
     resolveTrackedFile,
   });
 
@@ -637,7 +636,6 @@ describe('asset-serve middleware (narrow integration)', () => {
         contentSirv: createStoreServeMiddleware(faulting, { contentFilter }),
         inlineExtensions: INLINE_RENDERABLE_EXTENSIONS,
         assetExtensions: ASSET_EXTENSIONS,
-        blocklistExtensions: EXECUTABLE_BLOCKLIST_EXTENSIONS,
       });
       const server: Server = createServer((req, res) => {
         middleware(req, res, () => {

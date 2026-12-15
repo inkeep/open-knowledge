@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   ASSET_EXTENSIONS,
-  EXECUTABLE_BLOCKLIST_EXTENSIONS,
   folderSyncPauseAdvice,
   INLINE_RENDERABLE_EXTENSIONS,
 } from '@inkeep/openknowledge-core';
@@ -556,7 +555,6 @@ export function createLocalAssets(options: LocalAssetsOptions): LocalAssets {
     }),
     inlineExtensions: INLINE_RENDERABLE_EXTENSIONS,
     assetExtensions: ASSET_EXTENSIONS,
-    blocklistExtensions: EXECUTABLE_BLOCKLIST_EXTENSIONS,
   });
   return {
     store: assetStore,

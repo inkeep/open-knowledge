@@ -38,7 +38,6 @@ interface AssetServeMiddlewareDeps {
   contentSirv: SirvLikeMiddleware;
   inlineExtensions: ReadonlySet<string>;
   assetExtensions: ReadonlySet<string>;
-  blocklistExtensions: ReadonlySet<string>;
   resolveTrackedFile?: (relativePath: string) => string | undefined;
 }
 
@@ -100,7 +99,6 @@ export function createAssetServeMiddleware(
     contentSirv,
     inlineExtensions,
     assetExtensions,
-    blocklistExtensions,
     resolveTrackedFile,
   } = deps;
 
@@ -137,8 +135,7 @@ export function createAssetServeMiddleware(
         isValidRelativeContentPath(routePath) &&
         routeExt !== 'md' &&
         routeExt !== 'mdx' &&
-        !assetExtensions.has(routeExt) &&
-        !blocklistExtensions.has(routeExt)
+        !assetExtensions.has(routeExt)
       )
         return next();
     }
@@ -201,7 +198,7 @@ export function createAssetServeMiddleware(
       if (res.headersSent) return;
       req.url = requestUrl;
       const isHtml = !skillFile && SANDBOXED_HTML_EXTENSIONS.has(ext);
-      if (!isHtml && (assetExtensions.has(ext) || blocklistExtensions.has(ext) || skillFile)) {
+      if (!isHtml && (assetExtensions.has(ext) || skillFile)) {
         res.statusCode = 404;
         res.end();
         return;
