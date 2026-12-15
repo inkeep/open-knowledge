@@ -293,3 +293,56 @@ test('a shell write through the local MCP door that sends local_mcp stores local
     actor_session_name: 'codex',
   });
 });
+
+test('restoring a page version stores the restoring person and the type and session they sent, under a restore session', async () => {
+  const docName = `restore-${randomUUID()}`;
+  const documentId = await createdDocument(docName);
+  await written(
+    await writeDocumentAt(
+      `${host.url}/v1/brains/${brainId}`,
+      `${docName}.md`,
+      { content: '# changed\n', mode: 'replace' },
+      { headers: { origin: host.url, 'openknowledge-connection-type': 'browser' } },
+    ),
+  );
+  const headers = {
+    origin: host.url,
+    'openknowledge-connection-type': 'cli',
+    'openknowledge-session-id': 'restore-chat',
+    'openknowledge-session-name': 'Codex',
+  };
+  const listed = await fetch(
+    `${host.url}/v1/brains/${brainId}/documents/${encodeURIComponent(documentId)}/versions`,
+    { headers },
+  );
+  expect(listed.status, await listed.clone().text()).toBe(200);
+  const items = ((await listed.json()) as { items: { version: string }[] }).items;
+  const epoch = items[0]?.version.split('.')[0];
+  if (epoch === undefined) throw new Error('no version listed');
+  const oldest = `${epoch}.1`;
+  const restoredRows = () =>
+    query<StoredWriter>(
+      `SELECT principal_id, actor_client_id, actor_connection_type,
+         actor_session_id, actor_session_name FROM doc_updates
+       WHERE doc_id = ? AND session LIKE 'restore-%'`,
+      [documentId],
+    );
+
+  const restored = await fetch(
+    `${host.url}/v1/brains/${brainId}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(oldest)}/restore`,
+    { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{}' },
+  );
+  expect(restored.status, await restored.clone().text()).toBe(200);
+  await expect
+    .poll(async () => (await restoredRows()).length, { timeout: 10_000 })
+    .toBeGreaterThan(0);
+
+  const rows = await restoredRows();
+  for (const row of rows)
+    expect(row).toMatchObject({
+      principal_id: person.id,
+      actor_connection_type: 'cli',
+      actor_session_id: 'restore-chat',
+      actor_session_name: 'Codex',
+    });
+});

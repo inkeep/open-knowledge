@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { LIFECYCLE_ROOT, LINEAGE_DOC_ID_KEY, LINEAGE_EPOCH_KEY } from '@inkeep/openknowledge-core';
 import { documentSourceBytes } from '@inkeep/openknowledge-core/cloud-constants';
-import { PRINCIPAL_UNATTRIBUTED_WRITER_ID } from '@inkeep/openknowledge-core/utils/identity';
 import {
   type AgentDirectWrite,
   type AgentLiveRoute,
@@ -64,8 +63,6 @@ export function isContentSyncFrame(type: number): boolean {
 export function isUpdateSyncFrame(type: number): boolean {
   return type === YJS_UPDATE;
 }
-
-const UNATTRIBUTED_SOCKET_ACTOR = PRINCIPAL_UNATTRIBUTED_WRITER_ID;
 
 function transactCapturingUpdate(
   doc: Y.Doc,
@@ -135,8 +132,11 @@ export interface SocketEditTracer {
   ): Promise<T>;
 }
 
-function defaultSocketActor(): SocketEditWriter {
-  return { actor: UNATTRIBUTED_SOCKET_ACTOR, session: 'socket' };
+export class UnattributedSocketEditError extends Error {
+  constructor() {
+    super('A socket edit needs an authenticated principal and its matching writer.');
+    this.name = 'UnattributedSocketEditError';
+  }
 }
 
 function connectionWriter(writer: unknown, principalId: string): WriterActor | undefined {
@@ -152,12 +152,12 @@ export function resolveSocketActorFromContext(context: unknown): SocketEditWrite
     | null
     | undefined;
   const principalId = typeof ctx?.principalId === 'string' ? ctx.principalId : '';
-  if (principalId.length === 0) return defaultSocketActor();
+  const writer = connectionWriter(ctx?.writer, principalId);
+  if (principalId.length === 0 || writer === undefined) throw new UnattributedSocketEditError();
   const runId = typeof ctx?.runId === 'string' ? ctx.runId : '';
   const tabSessionId = typeof ctx?.tabSessionId === 'string' ? ctx.tabSessionId : '';
   const session = runId.length > 0 ? runId : tabSessionId.length > 0 ? tabSessionId : 'socket';
-  const writer = connectionWriter(ctx?.writer, principalId);
-  return { actor: principalId, session, ...(writer === undefined ? {} : { writer }) };
+  return { actor: principalId, session, writer };
 }
 
 type DecodedUpdate = ReturnType<typeof Y.decodeUpdate>;
@@ -192,7 +192,7 @@ export function createSocketCaptureHook(
     capacity,
     registry,
     brainId,
-    resolveActor = defaultSocketActor,
+    resolveActor = resolveSocketActorFromContext,
     onAppended,
     onCaptured,
     admitCapture,
@@ -238,9 +238,10 @@ export function createSocketCaptureHook(
       log.debug(logFields, 'skipped a redundant socket frame the document already contains');
       return;
     }
-    const socketWriter = resolveActor(frame.context);
-    if (!lineage) throw new UnregisteredDocumentEditError(name, socketWriter, frame.authority);
+    if (!lineage)
+      throw new UnregisteredDocumentEditError(name, resolveActor(frame.context), frame.authority);
     if (frame.readOnly === true) return;
+    const socketWriter = resolveActor(frame.context);
 
     try {
       await admitCapture?.(frame);

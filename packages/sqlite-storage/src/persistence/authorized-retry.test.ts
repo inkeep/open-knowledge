@@ -14,6 +14,7 @@ import { openNodeSqliteDb } from '../db/open.ts';
 import { FenceTokenChangedError } from '../lease/lease.ts';
 import { type MutationOutcome, StaleLineageAppendError, UpdateAppender } from './append.ts';
 import { captureAgentWrite, captureUndoWrite, createSocketCaptureHook } from './capture.ts';
+import { SOCKET_EDITOR_CONTEXT } from './socket-context.test-helper.ts';
 
 async function fixture() {
   const db = openNodeSqliteDb(':memory:');
@@ -825,7 +826,7 @@ test('socket authority revoked after admission commits nothing, logs no closing 
     type: 2,
     payload: f.before,
     documentName: 'notes',
-    context: undefined,
+    context: SOCKET_EDITOR_CONTEXT,
     document: server,
     authority,
   };
@@ -875,7 +876,7 @@ test('an authorized socket frame that loses the fence fails once without parking
     type: 2,
     payload: f.before,
     documentName: 'notes',
-    context: undefined,
+    context: SOCKET_EDITOR_CONTEXT,
     document: server,
     authority: { assertCurrent() {} },
   };

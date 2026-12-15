@@ -23,6 +23,7 @@ import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
 import { insertUpdateFixture } from '../doclog/append.test-helper.ts';
 import { StaleLineageAppendError } from './append.ts';
+import { SOCKET_EDITOR_CONTEXT } from './socket-context.test-helper.ts';
 
 const YJS_UPDATE = 2;
 const CLIENT_FRAME_ORIGIN = { source: 'connection' };
@@ -118,7 +119,7 @@ async function openBrain(options: { readonly residentLifetimes?: true } = {}) {
         payload: Y.encodeStateAsUpdate(typist, Y.encodeStateVector(document)),
         documentName: name,
         document,
-        context: undefined,
+        context: SOCKET_EDITOR_CONTEXT,
         connection: { readOnly: false },
       } as unknown as SyncPayload);
     },

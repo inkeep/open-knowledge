@@ -10,6 +10,7 @@ import {
 } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { LocalProjectionJournal } from '@inkeep/openknowledge-sqlite-storage/local-projection/journal';
 import { readBinaryPayload } from '@inkeep/openknowledge-sqlite-storage/persistence/payloads';
+import { SOCKET_EDITOR_CONTEXT } from '@inkeep/openknowledge-sqlite-storage/persistence/socket-context.test-helper';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { insertUpdateFixture } from '../../sqlite-storage/src/doclog/append.test-helper.ts';
@@ -449,7 +450,7 @@ test('a tab edit concurrent with an external file edit converges with the replay
         type: 2,
         payload: update,
         documentName: 'note',
-        context: {},
+        context: SOCKET_EDITOR_CONTEXT,
         document: resident,
       } as unknown as SyncPayload);
       Y.applyUpdate(resident, update, fromTab);

@@ -9,6 +9,7 @@ import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
 import { UpdateAppender } from './append.ts';
 import { createSocketCaptureHook, resolveSocketActorFromContext } from './capture.ts';
+import { SOCKET_EDITOR_CONTEXT, socketEditorContext } from './socket-context.test-helper.ts';
 
 vi.mock('yjs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('yjs')>();
@@ -67,7 +68,7 @@ async function offer(
   type: number = SYNC_STEP_2,
 ): Promise<'appended' | 'skipped'> {
   const before = await storedRows();
-  await hook({ type, payload, documentName: 'notes', context: undefined, document });
+  await hook({ type, payload, documentName: 'notes', context: SOCKET_EDITOR_CONTEXT, document });
   return (await storedRows()) > before ? 'appended' : 'skipped';
 }
 
@@ -188,7 +189,7 @@ describe('a frame for a page name the registry does not hold yet', () => {
         type: SYNC_STEP_2,
         payload: syncStep2(peer(9), server),
         documentName: 'missing',
-        context: undefined,
+        context: SOCKET_EDITOR_CONTEXT,
         document: server,
       }),
     ).resolves.toBeUndefined();
@@ -202,7 +203,7 @@ describe('a frame for a page name the registry does not hold yet', () => {
       type: YJS_UPDATE,
       payload: Y.encodeStateAsUpdate(writer),
       documentName: 'missing',
-      context: { principalId: 'principal-editor', tabSessionId: 'tab-1' },
+      context: socketEditorContext('principal-editor', 'tab-1'),
       document: server,
     }).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(UnregisteredDocumentEditError);
