@@ -15,19 +15,13 @@ name: native-config prebuild
 on:
   workflow_dispatch:
   push:
-    # branches: [main] is load-bearing, not cosmetic. Without it the `push`
-    # event also matches TAG pushes, and a freshly-created tag (every release
-    # cuts a vX.Y.Z tag on the mirror) is a new ref with no prior state to
-    # diff, so GitHub cannot evaluate the `paths` filter and runs the workflow
-    # unconditionally — the full 8-target matrix re-ran on every release
-    # regardless of whether native-config changed. A branch filter excludes
-    # tag refs (tags never match `branches`), keeping this scoped to actual
-    # native-config changes on main.
-    branches: [main]
-    paths:
-      - "packages/native-config/**"
-      - "rust-toolchain.toml"
-      - ".github/workflows/native-config-prebuild.yml"
+    # branches: [v0] is load-bearing, not cosmetic: a branch filter excludes
+    # tag refs (tags never match `branches`), so the vX.Y.Z tag every release
+    # cuts does not re-run the full 8-target matrix. This is the v0
+    # maintenance tree, and it has no paths filter on purpose: a prebuild's
+    # artifacts expire after 90 days, and v0 is pushed rarely, so every push
+    # to v0 rebuilds them for the release that push may cut.
+    branches: [v0]
   pull_request:
     paths:
       - "packages/native-config/**"

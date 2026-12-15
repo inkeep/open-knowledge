@@ -36,7 +36,7 @@ const base = {
 describe('alert content', () => {
   test('names the tag, verdict, run link, and recovery command', () => {
     const slack = JSON.stringify(buildSlackPayload(base));
-    for (const needle of ['v1.2.3', 'fail', base.runUrl, 'event_type=desktop-release']) {
+    for (const needle of ['v1.2.3', 'fail', base.runUrl, 'gh workflow run desktop-release.yml --repo inkeep/open-knowledge --ref v0 -f release_tag=v1.2.3 -f cascade=true']) {
       expect(slack).toContain(needle);
     }
   });
@@ -62,8 +62,10 @@ describe('alert content', () => {
   });
 
   test('the recovery command re-fires the cascade for the right tag', () => {
-    expect(recoveryCommand('v9.9.9')).toContain('client_payload[release_tag]=v9.9.9');
-    expect(recoveryCommand('v9.9.9', 'acme/fork')).toContain('repos/acme/fork/dispatches');
+    expect(recoveryCommand('v9.9.9')).toBe(
+      'gh workflow run desktop-release.yml --repo inkeep/open-knowledge --ref v0 -f release_tag=v9.9.9 -f cascade=true',
+    );
+    expect(recoveryCommand('v9.9.9', 'acme/fork')).toContain('--repo acme/fork --ref v0');
   });
 
   test('recovery maps every packaging outcome to an operator action', () => {

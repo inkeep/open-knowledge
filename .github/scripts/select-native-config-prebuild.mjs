@@ -5,6 +5,8 @@ const PREBUILD_WORKFLOW = 'native-config-prebuild.yml';
 
 const PREBUILD_NAME = 'native-config-prebuild';
 
+const PREBUILD_BRANCH = 'v0';
+
 const NATIVE_CONFIG_PATH = 'packages/native-config';
 
 export const DEFAULT_CANDIDATE_LIMIT = 30;
@@ -27,10 +29,10 @@ export function selectPrebuildRun({ candidates = [], isAncestor, treeAt, release
 export function describeNoSelection(candidates = []) {
   const newest = candidates.find((c) => String(c?.headSha ?? '').trim() !== '');
   if (!newest) {
-    return `no successful ${PREBUILD_NAME} run on main found`;
+    return `no successful ${PREBUILD_NAME} run on ${PREBUILD_BRANCH} found`;
   }
   return (
-    `no successful ${PREBUILD_NAME} run on main carries this release's ${NATIVE_CONFIG_PATH} ` +
+    `no successful ${PREBUILD_NAME} run on ${PREBUILD_BRANCH} carries this release's ${NATIVE_CONFIG_PATH} ` +
     `source (newest green run ${newest.databaseId} @ ${newest.headSha} does not); ` +
     `re-run the prebuild on a commit contained in this release`
   );
@@ -67,7 +69,7 @@ export function listPrebuildRuns({
         'list',
         `--workflow=${PREBUILD_WORKFLOW}`,
         '--branch',
-        'main',
+        PREBUILD_BRANCH,
         '--event',
         'push',
         '--status',

@@ -2,6 +2,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { releaseTagMajor } from './release-line.mjs';
 import { compareVersions } from './write-back-gate.mjs';
 
 export const RETRYABLE_OUTCOMES = Object.freeze([
@@ -84,7 +85,11 @@ export function decideRetry({
   const page = (reason) => ({ action: 'page', reason });
   if (channel !== 'latest') return page(`channel ${channel || 'unknown'} is not a stable cut`);
   if (smokeVerdict === 'fail') return page('the packaged app failed the DMG smoke');
-  if (latestStable && compareVersions(latestStable, tag) > 0) {
+  if (
+    latestStable &&
+    releaseTagMajor(latestStable) === releaseTagMajor(tag) &&
+    compareVersions(latestStable, tag) > 0
+  ) {
     return page(`a newer stable ${latestStable} has already shipped`);
   }
   if (runAttempt > 1) return page(`attempt ${runAttempt} is already a re-run`);

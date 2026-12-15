@@ -37,8 +37,13 @@ name: Promote stable
 # `ok-release-cadence` lock at WORKFLOW level, so a 15-75 min build here
 # would block every beta cut for the duration.
 #
-# Concurrency group is shared with release.yml so beta cuts and stable
-# promotions never race on the same public-repo state.
+# Concurrency group is shared with v0's release.yml so beta cuts and stable
+# promotions never race on the same public-repo state. It is v0's own group,
+# so a v0 promotion and a v1 release never cancel each other's pending run.
+#
+# This is the v0 maintenance tree: run it by hand with
+# `gh workflow run promote-stable.yml --ref v0`. The repository_dispatch
+# trigger below only ever runs the default branch's (v1's) copy.
 #
 # Token model. We mint a GitHub App installation token via
 # actions/create-github-app-token for every identity-asserting call. The
@@ -81,19 +86,19 @@ on:
 
 permissions:
   # Workflow-default GITHUB_TOKEN keeps contents: write so non-tag operations
-  # (gh release notes preview, etc.) work. All tag-push, release creation,
-  # and repository_dispatch calls run under the App-minted token (see
-  # `Generate GitHub App token` step). npm publish (id-token) is delegated
-  # to release.yml via repository_dispatch so this workflow does not need
+  # (gh release notes preview, etc.) work. Tag-push and release creation run
+  # under the App-minted token (see `Generate GitHub App token` step); the
+  # desktop-release.yml dispatch runs under this token, because the App has no
+  # Actions write. npm publish (id-token) is delegated to
+  # release.yml through desktop-release.yml so this workflow does not need
   # id-token; the dispatched run keeps its own OIDC identity. No packages:
   # write.
   contents: write
-  # Read-only: lets the dispatch steps resolve the run URLs of the workflows they
-  # trigger (release.yml, desktop-release.yml) for run-to-run links.
-  actions: read
+  # Dispatches desktop-release.yml on v0 and resolves the run URL it starts.
+  actions: write
 
 concurrency:
-  group: ok-release-cadence
+  group: ok-release-cadence-v0
   cancel-in-progress: false
 
 jobs:
@@ -454,35 +459,28 @@ jobs:
         # uploads latest-mac.yml AND promotes draft → published. GitHub
         # does NOT fire `release: published` on a draft creation — it
         # fires on the draft → published transition, which doesn't
-        # happen until desktop-release.yml does it later. Explicit
-        # `repository_dispatch` is how we kick off desktop-release.yml
-        # at draft-creation time. (App tokens, unlike GITHUB_TOKEN, do
-        # cascade workflow events; the token swap in this PR does not
-        # remove the need for the explicit dispatch — the draft state
-        # is the load-bearing reason.)
+        # happen until desktop-release.yml does it later. An explicit
+        # `workflow_dispatch --ref v0` with cascade=true is how we kick off
+        # v0's desktop-release.yml at draft-creation time; a
+        # repository_dispatch would run the default branch's (v1's) copy.
         #
-        # This is now the ONLY cascade dispatch this workflow makes for the
+        # This is the ONLY cascade dispatch this workflow makes for the
         # release itself: desktop-release.yml smokes the DMG it builds, and
-        # only then dispatches publish-stable to release.yml. This workflow
-        # deliberately no longer touches npm.
+        # only then dispatches release.yml on v0 to publish the stable to npm.
+        # This workflow deliberately does not touch npm.
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STABLE_TAG: ${{ steps.ver.outputs.stable_tag }}
         run: |
           set -euo pipefail
           SELF_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          payload=$(jq -nc \
-            --arg tag "$STABLE_TAG" \
-            --arg ref "$STABLE_TAG" \
-            --arg by "$SELF_URL" \
-            '{event_type: "desktop-release", client_payload: {release_tag: $tag, ref: $ref, dispatched_by: $by}}')
-          gh api -X POST "repos/${GITHUB_REPOSITORY}/dispatches" --input - <<<"$payload"
-          echo "Dispatched desktop-release for ${STABLE_TAG}; desktop-release.yml will build the signed DMG and upload it + latest-mac.yml to the stable Release."
+          gh workflow run desktop-release.yml --repo "$GITHUB_REPOSITORY" --ref v0 -f release_tag="$STABLE_TAG" -f cascade=true -f dispatched_by="$SELF_URL"
+          echo "Dispatched desktop-release.yml on v0 for ${STABLE_TAG}; it will build the signed DMG and upload it + latest-mac.yml to the stable Release."
           # Best-effort forward-link to the desktop-release.yml run we just triggered.
           CHILD=""
           for _ in 1 2 3 4 5 6; do
-            CHILD=$(gh run list --workflow=desktop-release.yml --event=repository_dispatch --limit 8 --json url,createdAt \
+            CHILD=$(gh run list --workflow=desktop-release.yml --event=workflow_dispatch --branch v0 --limit 8 --json url,createdAt \
               --jq "[.[] | select(.createdAt >= \"$SINCE\")] | sort_by(.createdAt) | last | .url // empty" 2>/dev/null || true)
             [[ -n "$CHILD" ]] && break
             sleep 3
@@ -490,5 +488,5 @@ jobs:
           {
             echo "### Dispatched desktop-release.yml (signed DMG)"
             if [[ -n "$CHILD" ]]; then echo "- Run: ${CHILD}"; else echo "- (run link unresolved; open desktop-release.yml)"; fi
-            echo "- That run smokes the DMG, promotes the draft Release, then dispatches publish-stable to release.yml for npm. npm \`latest\` does NOT move until the smoke passes."
+            echo "- That run smokes the DMG, promotes the draft Release, then dispatches release.yml on v0 to publish the stable to npm. npm does NOT move until the smoke passes."
           } >> "$GITHUB_STEP_SUMMARY"

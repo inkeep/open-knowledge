@@ -28,7 +28,7 @@ const bugLaneVerify = read('bug-lane-verify.yml');
 const tagCompatiblePnpmSetup =
   'pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86';
 const desktopReleaseRef = '${{ github.event.client_payload.release_tag || inputs.release_tag }}';
-const publishRef = '${{ github.event.client_payload.ref || needs.cut-commit.outputs.ref || github.sha }}';
+const publishRef = '${{ needs.cut-commit.outputs.ref || github.sha }}';
 
 const workflowStep = (source, workflowName, name) => {
   const start = source.indexOf(`- name: ${name}`);
@@ -540,38 +540,72 @@ describe('the fan-in publication DAG gates every platform', () => {
   });
 });
 
-describe('the moved dispatch keeps the contract release.yml consumes', () => {
-  test('promote-stable no longer dispatches publish-stable', () => {
-    expect(promoteStable).not.toContain('event_type: "publish-stable"');
-    expect(desktopRelease).toContain('event_type: "publish-stable"');
-  });
+describe("v0's cascade runs v0's own copy of each workflow", () => {
+  const dispatchOf = (source, name, next) => {
+    const start = source.indexOf(`- name: ${name}`);
+    const end = source.indexOf(`- name: ${next}`, start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    return source.slice(start, end);
+  };
 
-  test('the event type is exactly what release.yml listens for', () => {
-    expect(releaseYml).toContain('types: [publish-stable]');
-    expect(desktopRelease).toContain('{event_type: "publish-stable", client_payload:');
-  });
-
-  test('the payload carries the same three field names release.yml reads', () => {
-    const dispatch = desktopRelease.slice(
-      desktopRelease.indexOf('- name: Trigger release.yml to publish stable to npm'),
-    );
-    const payload = dispatch.slice(dispatch.indexOf('jq -nc'), dispatch.indexOf('gh api -X POST'));
-    for (const field of ['ref: $ref', 'version: $version', 'dispatched_by: $by']) {
-      expect(payload).toContain(field);
+  test('no step of the chain sends a repository_dispatch, which would run the default branch copy', () => {
+    for (const source of [releaseYml, promoteStable, desktopRelease]) {
+      expect(source).not.toMatch(/event_type: "(publish-stable|desktop-release)"/);
     }
-    expect(releaseYml).toContain('github.event.client_payload.ref');
-    expect(releaseYml).toContain('github.event.client_payload.version');
-    expect(releaseYml).toContain('github.event.client_payload.dispatched_by');
+    expect(parse(releaseYml).on.repository_dispatch).toBeUndefined();
+    expect(parse(desktopRelease).on.repository_dispatch).toBeUndefined();
+  });
+
+  test('a beta cut and a stable promotion start desktop-release.yml on v0 as the cascade', () => {
+    const fromRelease = dispatchOf(releaseYml, 'Trigger desktop-release.yml to build + upload the desktop installers', 'Publish to npm');
+    expect(fromRelease).toContain('gh workflow run desktop-release.yml --repo "$GITHUB_REPOSITORY" --ref v0 -f release_tag="$TAG" -f cascade=true');
+    const fromPromote = promoteStable.slice(promoteStable.indexOf('- name: Trigger desktop-release.yml to build + upload stable DMG'));
+    expect(fromPromote).toContain('gh workflow run desktop-release.yml --repo "$GITHUB_REPOSITORY" --ref v0 -f release_tag="$STABLE_TAG" -f cascade=true -f dispatched_by="$SELF_URL"');
+    expect(parse(desktopRelease).on.workflow_dispatch.inputs.cascade).toMatchObject({ type: 'boolean', default: false });
+  });
+
+  test("the smoked stable reaches npm through v0's release.yml stable_tag input", () => {
+    const dispatch = dispatchOf(desktopRelease, 'Trigger release.yml to publish stable to npm', 'Announce stable release to Slack');
+    expect(dispatch).toContain('gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref v0 -f stable_tag="$RELEASE_TAG" -f dispatched_by="$SELF_URL"');
+    expect(parse(releaseYml).on.workflow_dispatch.inputs.stable_tag).toMatchObject({ type: 'string', default: '' });
+    expect(releaseYml).toContain('STABLE_VERSION: ${{ needs.cut-commit.outputs.stable_version }}');
+    expect(releaseYml).toContain('DISPATCHED_BY: ${{ inputs.dispatched_by }}');
   });
 
   test('the dispatch is gated so beta cuts and manual re-runs never publish npm', () => {
-    const start = desktopRelease.indexOf('- name: Trigger release.yml to publish stable to npm');
-    const end = desktopRelease.indexOf('- name: Announce stable release to Slack');
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    const dispatch = desktopRelease.slice(start, end);
-    expect(dispatch).toContain("needs.prepare.outputs.channel == 'latest'");
-    expect(dispatch).toContain("github.event_name != 'workflow_dispatch'");
+    const dispatch = dispatchOf(desktopRelease, 'Trigger release.yml to publish stable to npm', 'Announce stable release to Slack');
+    expect(dispatch).toContain("if: success() && needs.prepare.outputs.channel == 'latest' && inputs.cascade");
+  });
+
+  test('every cascade dispatch runs under GITHUB_TOKEN with actions write, since the release App has no Actions permission', () => {
+    expect(parse(releaseYml).jobs.release.permissions).toEqual({ contents: 'write', actions: 'write' });
+    expect(parse(desktopRelease).jobs.finalize.permissions).toEqual({ contents: 'write', actions: 'write' });
+    expect(parse(promoteStable).permissions).toEqual({ contents: 'write', actions: 'write' });
+    const promoteDispatch = parse(promoteStable).jobs.promote.steps.find(
+      (step) => step.name === 'Trigger desktop-release.yml to build + upload stable DMG',
+    );
+    expect(promoteDispatch.env.GH_TOKEN).toBe('${{ secrets.GITHUB_TOKEN }}');
+    const pointRelease = parse(read('point-release.yml'));
+    expect(pointRelease.permissions).toEqual({ contents: 'write', actions: 'write' });
+    const plan = pointRelease.jobs['point-release'].steps.find((step) => step.name === 'Run the point release');
+    expect(plan.env.DISPATCH_GH_TOKEN).toBe('${{ secrets.GITHUB_TOKEN }}');
+  });
+
+  test("v0's point release checks fix refs against v0, not v1's main", () => {
+    const pointRelease = read('point-release.yml');
+    expect(pointRelease).toContain('git fetch --no-tags origin +refs/heads/v0:refs/remotes/origin/v0');
+    expect(pointRelease).not.toContain('refs/heads/main');
+    expect(read('../scripts/point-release-plan.mjs')).toContain("realGit.isAncestor(ref, 'origin/v0')");
+  });
+
+  test("v0's release workflows hold their own concurrency groups, so neither line cancels the other's pending run", () => {
+    expect(parse(releaseYml).concurrency.group).toBe('ok-release-cadence-v0');
+    expect(parse(promoteStable).concurrency.group).toBe('ok-release-cadence-v0');
+    expect(parse(read('point-release.yml')).concurrency.group).toBe('ok-release-cadence-v0');
+    expect(parse(desktopRelease).jobs.finalize.concurrency.group).toBe(
+      "${{ needs.prepare.outputs.channel == 'latest' && 'ok-stable-publication-v0' || format('desktop-finalize-{0}', github.run_id) }}",
+    );
   });
 });
 
@@ -2382,8 +2416,9 @@ describe('the release App credential never shares a job with installed packages'
       TARBALL_PUBLISH,
     ]);
     const PUBLISHER_ACTIONS = ['actions/setup-node@', 'actions/download-artifact@'];
-    const PACK_IF = "github.event.action == 'publish-stable' || steps.compute-beta.outputs.run_beta == 'true'";
-    const RUN_IF = "github.event.action == 'publish-stable' || needs.build.outputs.run_beta == 'true'";
+    const STABLE_IF = "needs.cut-commit.outputs.publish_stable == 'true'";
+    const PACK_IF = `${STABLE_IF} || steps.compute-beta.outputs.run_beta == 'true'`;
+    const RUN_IF = `${STABLE_IF} || needs.build.outputs.run_beta == 'true'`;
     const BETA_IF = "needs.build.outputs.run_beta == 'true'";
 
     const permissionsOf = (workflow, job) => job.permissions ?? workflow.permissions ?? 'write-all';
@@ -2503,7 +2538,7 @@ describe('the release App credential never shares a job with installed packages'
       expect(credentialsOf(releaseWorkflow, build)).toEqual([]);
       expect(build.permissions).toEqual({ contents: 'read' });
       expect(releasePackageRoutes(releaseWorkflow, release)).toEqual([]);
-      expect(release.permissions).toEqual({ contents: 'write' });
+      expect(release.permissions).toEqual({ contents: 'write', actions: 'write' });
       expect(releasePackageRoutes(releaseWorkflow, publish)).toEqual([]);
       expect(publish.permissions).toEqual({ 'id-token': 'write' });
       expect(releaseWorkflow.permissions).toEqual({ contents: 'read' });
@@ -2628,7 +2663,9 @@ describe('the release App credential never shares a job with installed packages'
       ]);
       expect(reads('publish')).toEqual([
         `if: ${RUN_IF}`,
+        `steps > ${PUBLISH_STEP} > env > PUBLISH_STABLE: needs.cut-commit.outputs.publish_stable`,
         `steps > ${PUBLISH_STEP} > env > BETA_VERSION: needs.release.outputs.version`,
+        `steps > ${PUBLISH_STEP} > env > STABLE_VERSION: needs.cut-commit.outputs.stable_version`,
         `steps > ${PUBLISH_STEP} > env > STABLE_DIST_TAG: needs.cut-commit.outputs.npm_stable_tag`,
         `steps > ${PUBLISH_STEP} > env > BETA_DIST_TAG: needs.cut-commit.outputs.npm_beta_tag`,
         `steps > ${PUBLISH_STEP} > env > RELEASE_MAJOR: needs.cut-commit.outputs.major`,
@@ -2862,7 +2899,7 @@ describe('the release App credential never shares a job with installed packages'
         const step = publishStep();
         const result = runBash(step.run, {
           PATH: `${bin}:${process.env.PATH}`,
-          ACTION: action,
+          PUBLISH_STABLE: action === 'publish-stable' ? 'true' : '',
           BETA_VERSION: beta,
           STABLE_VERSION: stable,
           STABLE_DIST_TAG: distTags.stable,
@@ -3149,7 +3186,7 @@ describe('the release App credential never shares a job with installed packages'
     describe('read-releases hands build the previous beta and the stable Releases that a contents: write read sees, drafts included', () => {
       const READ_STEP = 'Read the newest beta Release and its body, and list the stable Releases, drafts included';
       const COMPUTE_STEP = 'Compute next beta base version + render release notes';
-      const BETA_PATH = "github.event_name == 'push' || github.event_name == 'workflow_dispatch'";
+      const BETA_PATH = "needs.cut-commit.outputs.publish_stable != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')";
 
       test('read-releases always runs, runs only the beta Release listing, gh release view and the stable Release listing, and build takes its outputs under their own names', () => {
         const { 'read-releases': readReleases, build } = releaseWorkflow.jobs;
@@ -3175,10 +3212,20 @@ describe('the release App credential never shares a job with installed packages'
         const reads = expressions(build)
           .filter(({ expr }) => /\bneeds\b/.test(expr))
           .map(({ path, expr }) => `${(path[0] === 'steps' ? ['steps', build.steps[path[1]].name, ...path.slice(2)] : path).join(' > ')}: ${expr}`);
+        const stable = "needs.cut-commit.outputs.publish_stable == 'true'";
+        const packed = `${stable} || steps.compute-beta.outputs.run_beta == 'true'`;
         expect(reads).toEqual([
           "if: needs.cut-commit.outputs.push_skipped != 'true'",
-          'steps > Checkout > with > ref: github.event.client_payload.ref || needs.cut-commit.outputs.ref || github.sha',
+          'steps > Checkout > with > ref: needs.cut-commit.outputs.ref || github.sha',
+          `steps > Refuse a stable that carries the release hold > if: ${stable}`,
+          'steps > Refuse a stable that carries the release hold > env > STABLE_REF: needs.cut-commit.outputs.ref',
+          `steps > ${COMPUTE_STEP} > if: ${BETA_PATH}`,
           ...names.map((name) => `steps > ${COMPUTE_STEP} > env > ${name.toUpperCase()}: needs.read-releases.outputs.${name}`),
+          `steps > Validate stable_version + override package.json (publish-stable) > if: ${stable}`,
+          'steps > Validate stable_version + override package.json (publish-stable) > env > STABLE_VERSION: needs.cut-commit.outputs.stable_version',
+          ...["Run the cli's prepublishOnly against the overridden versions", 'Assert the browser bundle bakes the version being published', 'Pack the cli tarball', 'Upload the packed tarball for the publish job'].map(
+            (step) => `steps > ${step} > if: ${packed}`,
+          ),
         ]);
       });
 

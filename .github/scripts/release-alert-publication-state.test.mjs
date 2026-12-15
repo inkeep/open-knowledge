@@ -30,12 +30,14 @@ function fixture() {
       CALLS: join(dir, 'gh-calls'),
       GITHUB_OUTPUT: join(dir, 'outputs'),
       GITHUB_STEP_SUMMARY: join(dir, 'summary'),
+      RUNNER_TEMP: dir,
       GITHUB_SERVER_URL: 'https://github.com',
       GITHUB_REPOSITORY: 'test/release',
       GITHUB_RUN_ID: '123',
-      GITHUB_EVENT_NAME: 'repository_dispatch',
-      RELEASE_TAG: 'v1.2.3',
-      VERSION: '1.2.3',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      CASCADE: 'true',
+      RELEASE_TAG: 'v0.2.3',
+      VERSION: '0.2.3',
       CHANNEL: 'latest',
       SMOKE_VERDICT: 'pass',
       SMOKE_REASON: 'all smoke tests passed',
@@ -87,7 +89,8 @@ test.each([false, true])(
     const gh = `gh() {
   printf '%s\\n' "$*" >> "$CALLS"
   if [[ "$1 $2" == 'release edit' ]]; then return 0; fi
-  if [[ "$1 $2 $3" == 'api -X POST' ]]; then return 1; fi
+  if [[ "$1 $2" == 'api repos/test/release/releases/latest' ]]; then echo v0.2.2; return 0; fi
+  if [[ "$1 $2" == 'workflow run' ]]; then return 1; fi
   return 99
 }`;
     const published = run(
@@ -96,7 +99,7 @@ test.each([false, true])(
     );
     expect(published.status, published.stderr).toBe(0);
     expect(readFileSync(context.env.CALLS, 'utf8')).toContain(
-      'release edit v1.2.3 --draft=false --latest',
+      'release edit v0.2.3 --draft=false --latest',
     );
     expect(readFileSync(context.env.GITHUB_OUTPUT, 'utf8')).toBe('published=true\n');
     const dispatched = run(
@@ -104,13 +107,48 @@ test.each([false, true])(
       context.env,
     );
     expect(dispatched.status).toBe(1);
-    expect(readFileSync(context.env.CALLS, 'utf8')).toContain('api -X POST repos/test/release/dispatches');
+    expect(readFileSync(context.env.CALLS, 'utf8')).toContain(
+      'workflow run release.yml --repo test/release --ref v0 -f stable_tag=v0.2.3',
+    );
     const observed = alert(context, { fallback });
     expect(observed.payload.text).toContain('finalize');
     if (fallback) expect(observed.result.stdout).toContain('payload builder unavailable');
     expectUnknownPublication(observed);
   },
 );
+
+test.each([
+  ['a stable of the same major holds Latest', 'echo v0.2.2; return 0', '--draft=false --latest'],
+  ['no stable holds Latest yet', "echo 'gh: Not Found (HTTP 404)' >&2; return 1", '--draft=false --latest'],
+  ['a stable of a higher major holds Latest', 'echo v1.0.0; return 0', '--draft=false --latest=false'],
+])('the cascade publishes a stable and stamps Latest only while no higher major holds it: %s', (_label, latest, flags) => {
+  const context = fixture();
+  const gh = `gh() {
+  printf '%s\\n' "$*" >> "$CALLS"
+  if [[ "$1 $2" == 'release edit' ]]; then return 0; fi
+  if [[ "$1 $2" == 'api repos/test/release/releases/latest' ]]; then ${latest}; fi
+  return 99
+}`;
+  const published = run(`${gh}\n${step('desktop-release.yml', 'finalize', 'Promote draft release to published')}`, {
+    ...context.env,
+  });
+  expect(published.status, published.stderr).toBe(0);
+  const edits = readFileSync(context.env.CALLS, 'utf8').split('\n').filter((line) => line.startsWith('release edit'));
+  expect(edits).toEqual([`release edit v0.2.3 ${flags}`]);
+});
+
+test('the cascade leaves the release a draft when it cannot read which release holds Latest', () => {
+  const context = fixture();
+  const gh = `gh() {
+  printf '%s\\n' "$*" >> "$CALLS"
+  if [[ "$1 $2" == 'release edit' ]]; then return 0; fi
+  if [[ "$1 $2" == 'api repos/test/release/releases/latest' ]]; then echo 'gh: Server Error (HTTP 502)' >&2; return 1; fi
+  return 99
+}`;
+  const published = run(`${gh}\n${step('desktop-release.yml', 'finalize', 'Promote draft release to published')}`, context.env);
+  expect(published.status).toBe(1);
+  expect(readFileSync(context.env.CALLS, 'utf8')).not.toContain('release edit');
+});
 
 test.each([0, 28])('an upstream packaging failure remains the diagnosis with webhook exit %s', (curlStatus) => {
   const observed = alert(fixture(), {
@@ -158,9 +196,9 @@ ${step('desktop-release.yml', 'finalize', 'Announce stable release to Discord')}
   expect(readFileSync(context.env.CALLS, 'utf8')).toBe('attempt\n');
   const args = readFileSync(context.env.CAPTURE, 'utf8').split('\0');
   expect(args).toContain(webhook);
-  expect(JSON.parse(args[args.indexOf('--data') + 1]).content).toContain('1.2.3');
+  expect(JSON.parse(args[args.indexOf('--data') + 1]).content).toContain('0.2.3');
   if (curlStatus === 0) {
-    expect(result.stdout).toContain('Discord announcement request completed for v1.2.3');
+    expect(result.stdout).toContain('Discord announcement request completed for v0.2.3');
     expect(result.stdout).toContain('saved-message confirmation not checked');
   } else {
     expect(result.stdout).toContain('::warning::Discord announcement failed');

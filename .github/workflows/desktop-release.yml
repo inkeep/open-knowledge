@@ -32,18 +32,17 @@ name: Desktop release
 # latest-linux[-arm64].yml, or their beta-* siblings) locally regardless of
 # publish mode, so the fan-in uploads those alongside the installers.
 #
-#   - repository_dispatch (event_type: desktop-release) — primary cascade
-#     from release.yml (beta) and promote-stable.yml (stable). The
-#     upstream creates the GitHub Release as --draft (so it stays out
-#     of the .atom feed until every installer + channel manifest is
-#     uploaded) and dispatches this workflow with
-#     client_payload.{release_tag, ref}. We do not use `release: published`
-#     for the cascade because the upstream gh release create runs as
-#     GITHUB_TOKEN, and GitHub suppresses workflow runs from
-#     GITHUB_TOKEN-authored release events. repository_dispatch is the
-#     documented exemption.
+#   - workflow_dispatch on v0 with cascade=true — the cascade from v0's
+#     release.yml (beta) and promote-stable.yml (stable). The upstream
+#     creates the GitHub Release as --draft (so it stays out of the .atom
+#     feed until every installer + channel manifest is uploaded) and
+#     dispatches this workflow with release_tag. This is the v0 maintenance
+#     tree: repository_dispatch always runs the default branch's copy, which
+#     is v1's, so every step of v0's chain is a workflow_dispatch on v0, the
+#     other documented exemption from GITHUB_TOKEN's no-cascade rule.
 #     See https://docs.github.com/en/actions/concepts/security/github_token.
-# Required secrets, held in the release-signing environment (main only):
+#     Without cascade, a dispatch is manual recovery.
+# Required secrets, held in the release-signing environment (main and v0):
 #   macOS (identical shape to desktop-build.yml):
 #     CSC_LINK / CSC_KEY_PASSWORD
 #     APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID
@@ -79,26 +78,28 @@ name: Desktop release
 # from the release feed and installs via pkexec).
 
 on:
-  # Primary cascade from release.yml (beta) and promote-stable.yml (stable).
-  # Both fire repository_dispatch event_type=desktop-release with
-  # client_payload.{release_tag, ref} after creating the GitHub Release
-  # as --draft. We cannot use `release: published` for this cascade
-  # because GitHub suppresses workflow runs from GITHUB_TOKEN-authored
-  # release events; repository_dispatch is the documented exemption.
-  repository_dispatch:
-    types: [desktop-release]
   workflow_dispatch:
     inputs:
       release_tag:
         description: "Existing source tag to rebuild and upload installers for (e.g. v0.3.0)"
         required: true
         type: string
+      cascade:
+        description: "Set by v0's release.yml and promote-stable.yml: this run publishes the release they drafted (Latest, npm stable, announcements). Leave false for manual recovery."
+        required: false
+        type: boolean
+        default: false
+      dispatched_by:
+        description: "URL of the run that dispatched this one (run-to-run link). Blank for manual runs."
+        required: false
+        type: string
+        default: ''
 
 permissions:
   # Least-privilege default: the packaging jobs only read the repo. The two
   # jobs that touch the Release (publish-assets: asset upload; finalize:
-  # body edit + draft flip + repository_dispatch) each declare their own
-  # `contents: write`. No separate PAT or App-token required.
+  # body edit + draft flip + the release.yml dispatch) each declare their own
+  # write scopes. No separate PAT or App-token required.
   contents: read
 
 # Concurrency mirrors desktop-build.yml's rationale — a mid-notarize cancel
@@ -145,11 +146,10 @@ jobs:
       platforms: ${{ steps.stage.outputs.platforms }}
     steps:
       - name: Link to triggering run
-        # Back-link: client_payload.dispatched_by carries promote-stable.yml's
-        # own run URL, or the dispatched_by that point-release.yml received
-        # (blank when it ran by hand). Blank on manual / beta paths.
+        # Back-link: dispatched_by carries promote-stable.yml's own run URL.
+        # Blank on manual / beta paths.
         env:
-          DISPATCHED_BY: ${{ github.event.client_payload.dispatched_by }}
+          DISPATCHED_BY: ${{ inputs.dispatched_by }}
         run: |
           set -euo pipefail
           if [[ -n "${DISPATCHED_BY:-}" ]]; then
@@ -181,8 +181,6 @@ jobs:
       - name: Detect channel from release tag
         id: channel
         env:
-          # repository_dispatch carries client_payload.release_tag; the
-          # workflow_dispatch fallback supplies inputs.release_tag.
           RELEASE_TAG: ${{ github.event.client_payload.release_tag || inputs.release_tag }}
         run: |
           set -euo pipefail
@@ -308,6 +306,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.client_payload.release_tag || inputs.release_tag }}
+          CASCADE: ${{ inputs.cascade }}
         run: |
           set -euo pipefail
           git cat-file -e "$GITHUB_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$GITHUB_SHA"
@@ -316,7 +315,7 @@ jobs:
           mkdir -p "$guard"
           git archive "$GITHUB_SHA" .github/scripts/shipped-fix-containment.mjs .github/scripts/release-line.mjs scripts/git-clean-env.mjs | tar -x -C "$guard"
           args=(--candidate "refs/tags/${RELEASE_TAG}" --label "$RELEASE_TAG")
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+          if [[ "$CASCADE" != "true" ]]; then
             args+=(--allow-published-repair "$RELEASE_TAG")
           fi
           node "$guard/.github/scripts/shipped-fix-containment.mjs" "${args[@]}"
@@ -1272,8 +1271,8 @@ jobs:
           echo "::notice::Retry wrapper materialized from workflow SHA ${GITHUB_WORKFLOW_SHA}."
           node "$WRAPPER" --label "electron-builder (Windows)" --max-attempts 3 --deadline-epoch-ms "$PACKAGING_DEADLINE_EPOCH_MS" --shell -- "$PKG_CMD"
 
-      # This workflow always executes main's YAML (repository_dispatch), while
-      # the checkout above follows `client_payload[ref]` — typically a tag
+      # This workflow executes the YAML of the branch it is dispatched on, while
+      # the checkout above follows the release tag — typically a tag
       # whose tree predates whatever main's assertions were written against. A
       # soaked beta or a bug-lane synthetic commit cut before the Windows
       # terminal shipped legitimately excludes node-pty from its Windows
@@ -1896,7 +1895,7 @@ jobs:
   finalize:
     needs: [prepare, build-macos, publish-assets]
     concurrency:
-      group: ${{ needs.prepare.outputs.channel == 'latest' && 'ok-stable-publication' || format('desktop-finalize-{0}', github.run_id) }}
+      group: ${{ needs.prepare.outputs.channel == 'latest' && 'ok-stable-publication-v0' || format('desktop-finalize-{0}', github.run_id) }}
       cancel-in-progress: false
     outputs:
       published: ${{ steps.publish.outputs.published }}
@@ -1912,14 +1911,11 @@ jobs:
     cache-mode: none
     timeout-minutes: 15
     permissions:
-      # Body edit, draft→published flip, and the repository_dispatch POST all
-      # need write; the workflow default is read-only.
+      # Body edit and draft→published flip need contents write; the
+      # release.yml dispatch and its forward-link need actions write. The
+      # workflow default is read-only.
       contents: write
-      # The best-effort forward-link to the dispatched release.yml run calls
-      # `gh run list` — same replace-semantics gap as prepare's staging: an
-      # explicit permissions block drops the default actions scope, and
-      # without it the link silently degrades to "(run link unresolved)".
-      actions: read
+      actions: write
     defaults:
       run:
         shell: bash
@@ -1927,13 +1923,14 @@ jobs:
       RELEASE_TAG: ${{ github.event.client_payload.release_tag || inputs.release_tag }}
       CHANNEL: ${{ needs.prepare.outputs.channel }}
       VERSION: ${{ needs.prepare.outputs.version }}
+      CASCADE: ${{ inputs.cascade }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Refuse to promote a superseded stable on a re-run
-        if: success() && needs.prepare.outputs.channel == 'latest' && github.run_attempt != '1' && github.event_name != 'workflow_dispatch'
+        if: success() && needs.prepare.outputs.channel == 'latest' && github.run_attempt != '1' && inputs.cascade
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -1947,9 +1944,9 @@ jobs:
               exit 1
             fi
           fi
-          if [[ -n "$LATEST" && "$LATEST" != "$RELEASE_TAG" ]] \
+          if [[ -n "$LATEST" && "$LATEST" != "$RELEASE_TAG" && "${LATEST%%.*}" == "${RELEASE_TAG%%.*}" ]] \
             && [[ "$(printf '%s\n%s\n' "$RELEASE_TAG" "$LATEST" | sort -V | tail -n1)" == "$LATEST" ]]; then
-            echo "::error::Refusing to promote ${RELEASE_TAG} on re-run attempt ${GITHUB_RUN_ATTEMPT}: the newer stable ${LATEST} has already shipped. Cut a new release from main instead."
+            echo "::error::Refusing to promote ${RELEASE_TAG} on re-run attempt ${GITHUB_RUN_ATTEMPT}: the newer stable ${LATEST} has already shipped. Cut a new release from v0 instead."
             exit 1
           fi
 
@@ -1989,7 +1986,7 @@ jobs:
         run: |
           set -euo pipefail
           args=(--candidate "refs/tags/${RELEASE_TAG}" --label "$RELEASE_TAG")
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+          if [[ "$CASCADE" != "true" ]]; then
             args+=(--allow-published-repair "$RELEASE_TAG")
           fi
           node .github/scripts/shipped-fix-containment.mjs "${args[@]}"
@@ -2006,15 +2003,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # --latest is gated on the trigger event. On the cascade flow
-          # (repository_dispatch from release.yml / promote-stable.yml),
-          # this run is for the freshly-published stable, so re-stamping
-          # --latest is correct. On the manual recovery flow
-          # (workflow_dispatch), the operator may be re-running for an
-          # OLDER tag (e.g., re-uploading assets for v0.4.0 after a later
-          # v0.5.0 already became Latest). Unconditional --latest there
-          # silently steals the Latest badge from the newer release.
-          # Skip --latest on workflow_dispatch; the operator can
+          # --latest is gated on the cascade input. On the cascade flow
+          # (v0's release.yml / promote-stable.yml set cascade=true), this
+          # run is for the freshly-published stable, so re-stamping --latest
+          # is correct, unless a stable of a higher major (v1) is Latest: a v0
+          # maintenance stable takes the badge only while no v1 stable is
+          # published. On the manual recovery flow (cascade false), the
+          # operator may be re-running for an OLDER tag (e.g., re-uploading
+          # assets for v0.4.0 after a later v0.5.0 already became Latest).
+          # Unconditional --latest there silently steals the Latest badge
+          # from the newer release. Skip --latest there; the operator can
           # `gh release edit ${RELEASE_TAG} --latest` manually if they
           # want to re-claim the badge.
           #
@@ -2023,12 +2021,27 @@ jobs:
           # the post-request state, so the draft→published flip and
           # Latest stamp succeed in a single call. Beta channel never
           # sets --latest.
-          if [[ "$CHANNEL" == "latest" && "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ]]; then
+          HIGHER_MAJOR_LATEST=""
+          if [[ "$CHANNEL" == "latest" && "$CASCADE" == "true" ]]; then
+            if LATEST_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>"$RUNNER_TEMP/latest.err")"; then
+              if [[ "$LATEST_TAG" =~ ^v([0-9]+)\. && "${BASH_REMATCH[1]}" -gt "$(jq -er .major .github/release-line.json)" ]]; then
+                HIGHER_MAJOR_LATEST="$LATEST_TAG"
+              fi
+            elif ! grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err"; then
+              cat "$RUNNER_TEMP/latest.err" >&2
+              echo "::error::Could not read the Latest release, so this run cannot tell whether a stable of a higher major holds the badge; ${RELEASE_TAG} stays a draft. Re-run the job."
+              exit 1
+            fi
+          fi
+          if [[ "$CHANNEL" == "latest" && "$CASCADE" == "true" && -z "$HIGHER_MAJOR_LATEST" ]]; then
             gh release edit "$RELEASE_TAG" --draft=false --latest
             echo "Promoted ${RELEASE_TAG} to published (draft=false, latest=true; channel=${CHANNEL})."
+          elif [[ "$CHANNEL" == "latest" && "$CASCADE" == "true" ]]; then
+            gh release edit "$RELEASE_TAG" --draft=false --latest=false
+            echo "Promoted ${RELEASE_TAG} to published (draft=false, latest=false: ${HIGHER_MAJOR_LATEST}, a stable of a higher major, keeps the Latest badge; channel=${CHANNEL})."
           elif [[ "$CHANNEL" == "latest" ]]; then
             gh release edit "$RELEASE_TAG" --draft=false
-            echo "Promoted ${RELEASE_TAG} to published (draft=false, latest=NOT re-stamped because event=workflow_dispatch; channel=${CHANNEL}). Operator: run 'gh release edit ${RELEASE_TAG} --latest' to re-claim Latest if intended."
+            echo "Promoted ${RELEASE_TAG} to published (draft=false, latest=NOT re-stamped because this run is not the cascade; channel=${CHANNEL}). Operator: run 'gh release edit ${RELEASE_TAG} --latest' to re-claim Latest if intended."
           else
             gh release edit "$RELEASE_TAG" --draft=false
             echo "Promoted ${RELEASE_TAG} to published (draft=false, latest=false; channel=${CHANNEL})."
@@ -2106,15 +2119,17 @@ jobs:
       #
       # Gated the same way the --latest flip above is: beta cuts flow through
       # this same job on channel=beta and must never publish an npm stable, and
-      # a manual workflow_dispatch recovery re-run must never re-publish a
-      # version that is already on npm.
+      # a manual recovery re-run (cascade false) must never re-publish a
+      # version that is already on npm. The dispatch runs v0's own release.yml,
+      # whose stable_tag input is its stable-publish path; publish-stable
+      # repository_dispatch would run the default branch's (v1's) copy.
       #
       # `success() &&` is load-bearing, not decoration. Actions injects the
       # implicit `success()` only on steps with NO `if:`; write one and you own
       # the whole predicate. Without it this step would fire even after an
       # earlier step in this job failed.
       - name: Trigger release.yml to publish stable to npm
-        if: success() && needs.prepare.outputs.channel == 'latest' && github.event_name != 'workflow_dispatch'
+        if: success() && needs.prepare.outputs.channel == 'latest' && inputs.cascade
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SMOKE_VERDICT: ${{ needs.build-macos.outputs.smoke_verdict }}
@@ -2122,17 +2137,12 @@ jobs:
           set -euo pipefail
           SELF_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          payload=$(jq -nc \
-            --arg ref "$RELEASE_TAG" \
-            --arg version "$VERSION" \
-            --arg by "$SELF_URL" \
-            '{event_type: "publish-stable", client_payload: {ref: $ref, version: $version, dispatched_by: $by}}')
-          gh api -X POST "repos/${GITHUB_REPOSITORY}/dispatches" --input - <<<"$payload"
-          echo "Dispatched publish-stable to release.yml (ref=${RELEASE_TAG}, version=${VERSION}) after the smoke gate + full-inventory verification passed."
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref v0 -f stable_tag="$RELEASE_TAG" -f dispatched_by="$SELF_URL"
+          echo "Dispatched release.yml on v0 to publish stable ${RELEASE_TAG} (version ${VERSION}) after the smoke gate + full-inventory verification passed."
           # Best-effort forward-link to the release.yml run we just triggered.
           CHILD=""
           for _ in 1 2 3 4 5 6; do
-            CHILD=$(gh run list --workflow=release.yml --event=repository_dispatch --limit 8 --json url,createdAt \
+            CHILD=$(gh run list --workflow=release.yml --event=workflow_dispatch --branch v0 --limit 8 --json url,createdAt \
               --jq "[.[] | select(.createdAt >= \"$SINCE\")] | sort_by(.createdAt) | last | .url // empty" 2>/dev/null || true)
             [[ -n "$CHILD" ]] && break
             sleep 3
@@ -2148,7 +2158,7 @@ jobs:
       # channel=beta) and must not post. Placed AFTER the promote step and
       # gated on success() so we only announce a release that is actually
       # published (draft=false), never a stuck draft. Skipped on the
-      # workflow_dispatch recovery flow so a manual asset re-upload for an
+      # manual recovery flow (cascade false) so a manual asset re-upload for an
       # older tag does not re-announce it.
       #
       # A Slack incoming webhook is bound to one channel when it is installed,
@@ -2165,7 +2175,7 @@ jobs:
       # the announcement is strictly best-effort and must never fail an
       # otherwise-successful release.
       - name: Announce stable release to Slack
-        if: success() && needs.prepare.outputs.channel == 'latest' && github.event_name != 'workflow_dispatch'
+        if: success() && needs.prepare.outputs.channel == 'latest' && inputs.cascade
         env:
           SLACK_RELEASES_WEBHOOK_URL: ${{ secrets.SLACK_RELEASES_WEBHOOK_URL }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -2225,7 +2235,7 @@ jobs:
 
       # Announce STABLE releases to Discord
       - name: Announce stable release to Discord
-        if: success() && needs.prepare.outputs.channel == 'latest' && github.event_name != 'workflow_dispatch'
+        if: success() && needs.prepare.outputs.channel == 'latest' && inputs.cascade
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
