@@ -1,12 +1,12 @@
 export {
   type DeletedSettingsTheme,
   DeletedSettingsThemeSchema,
-  LocalSettingsThemeAnswerReader,
   type LocalSettingsThemeRecord,
   LocalSettingsThemeRecordSchema,
   type LocalSettingsThemeResource,
   LocalSettingsThemeResourceSchema,
   type LocalSettingsThemeUnusableAnswer,
+  resolveThemeCreate,
   SavedThemeRecordReader,
   SETTINGS_THEME_SCHEMA_VERSION,
   SETTINGS_THEMES_PER_ACCOUNT,

@@ -3,7 +3,12 @@ import { IncludeTotalCountSchema, ListTotalCountSchema } from '../public-api/lis
 import { type DefaultOrder, newestFirst } from '../public-api/list-order.ts';
 import { responseEnum } from '../public-api/response-enum.ts';
 import { closedResponseUnion } from '../public-api/response-union.ts';
-import { CursorSchema, LimitSchema, NextCursorSchema } from '../public-api/schemas.ts';
+import {
+  CursorSchema,
+  detailedInputHeaders,
+  LimitSchema,
+  NextCursorSchema,
+} from '../public-api/schemas.ts';
 import { timestampSchema } from '../public-api/timestamps.ts';
 import { StrongEtagSchema } from '../schemas/api/etag.ts';
 import {
@@ -76,12 +81,6 @@ export const LocalSettingsThemeRecordSchema = LocalSettingsThemeResourceSchema.e
 const CreatedAtFromEarlierHost = LocalSettingsThemeResourceSchema.shape.createdAt.default(null);
 
 export const SavedThemeRecordReader = z.object({
-  ...LocalSettingsThemeResourceSchema.shape,
-  scheme: SavedThemeSchemeAnswerReader,
-  createdAt: CreatedAtFromEarlierHost,
-});
-
-export const LocalSettingsThemeAnswerReader = z.object({
   ...LocalSettingsThemeResourceSchema.shape,
   scheme: SavedThemeSchemeAnswerReader,
   createdAt: CreatedAtFromEarlierHost,
@@ -169,24 +168,38 @@ export const SettingsThemeListSchema = z
     description: 'One page of custom themes, including any that failed to load.',
   });
 
-export const SettingsThemeCreateSchema = z
+const ThemeName = z.string().trim().min(1).max(200);
+
+export const SettingsThemeCreateInputSchema = z
   .strictObject({
     schemaVersion: z
       .literal(SETTINGS_THEME_SCHEMA_VERSION)
       .meta({ description: schemaVersionDescription }),
-    name: z.string().trim().min(1).max(200).meta({
+    name: ThemeName.optional().meta({
       description:
-        'Theme name, 1 to 200 characters after trimming. OpenKnowledge generates the theme ID from the name. An existing ID returns `409`.',
+        'Overrides `scheme.name` for the saved name and generated ID. Use 1 to 200 characters after trimming.',
     }),
     scheme: SavedThemeSchemeWriteSchema.meta({
       description:
-        'Base16 color scheme with a name, optional author, `dark` or `light` variant and a `#RRGGBB` color for each palette entry.',
+        'Base16 color scheme for the new theme. Unless overridden by the top-level `name`, `scheme.name` must be 1 to 200 characters after trimming.',
     }),
+  })
+  .refine(({ name, scheme }) => name !== undefined || ThemeName.safeParse(scheme.name).success, {
+    path: ['scheme', 'name'],
+    error: 'Theme names must be 1 to 200 characters after trimming.',
   })
   .meta({
     id: 'SettingsThemeCreate',
-    description: 'Name and color scheme for a new custom theme.',
+    description:
+      'A new custom theme. OpenKnowledge generates its ID from the saved name. An existing ID returns `409`.',
   });
+
+export function resolveThemeCreate(input: z.infer<typeof SettingsThemeCreateInputSchema>) {
+  return { ...input, name: input.name ?? input.scheme.name.trim() };
+}
+
+export const SettingsThemeCreateSchema =
+  SettingsThemeCreateInputSchema.transform(resolveThemeCreate);
 
 export const SettingsThemeUpdateSchema = z
   .strictObject({
@@ -201,6 +214,22 @@ export const SettingsThemeUpdateSchema = z
     id: 'SettingsThemeUpdate',
     description: 'A replacement color scheme for a custom theme.',
   });
+
+export function settingsThemeInputs(themeId: typeof SettingsThemeIdSchema) {
+  const get = z.strictObject({ themeId });
+  const remove = get.extend({ ifMatch: SettingsThemeIfMatchSchema });
+  return {
+    get,
+    update: SettingsThemeUpdateSchema.extend(remove.shape),
+    remove,
+    deleteInput: z.strictObject({
+      params: get,
+      query: remove.pick({ ifMatch: true }),
+      headers: detailedInputHeaders,
+      body: z.undefined().optional(),
+    }),
+  };
+}
 
 export type LocalSettingsThemeResource = z.infer<typeof LocalSettingsThemeResourceSchema>;
 export type LocalSettingsThemeRecord = z.infer<typeof LocalSettingsThemeRecordSchema>;

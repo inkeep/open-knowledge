@@ -23,7 +23,6 @@ import {
   type SettingsReading,
 } from '@inkeep/openknowledge-core/settings';
 import {
-  LocalSettingsThemeAnswerReader,
   type LocalSettingsThemeResource,
   SavedThemeRecordReader,
 } from '@inkeep/openknowledge-core/user-settings-api';
@@ -184,10 +183,8 @@ export function createDesktopPersonalSettingsClient(
           LocalSettingsThemeListReader.parse(await api.themes.list(input, { signal })),
         signal,
       ),
-    createTheme: async (input) =>
-      LocalSettingsThemeAnswerReader.parse(await api.themes.create(input)),
-    updateTheme: async (input) =>
-      LocalSettingsThemeAnswerReader.parse(await api.themes.update(input)),
+    createTheme: async (input) => SavedThemeRecordReader.parse(await api.themes.create(input)),
+    updateTheme: async (input) => SavedThemeRecordReader.parse(await api.themes.update(input)),
     deleteTheme: async (input) => {
       LocalSettingsThemeDeletedReader.parse(await api.themes.delete(input));
     },

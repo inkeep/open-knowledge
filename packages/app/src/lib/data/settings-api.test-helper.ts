@@ -2594,7 +2594,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         )) as PublicApiInputs['me']['settings']['themes']['create'];
         const account = signedIn();
         const state = accountState(account);
-        const derived = deriveSavedThemeName(input.name);
+        const derived = deriveSavedThemeName(input.name ?? input.scheme.name);
         if (!derived.ok || state.themes.some((theme) => theme.id === derived.id))
           return refusal(operation, 'NAME_TAKEN', 'A theme with this name already exists');
         const createdAt = new Date().toISOString();

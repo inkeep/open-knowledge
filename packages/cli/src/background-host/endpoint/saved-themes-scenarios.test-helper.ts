@@ -128,15 +128,18 @@ export async function expectTheFamilysThemeAnswers(
   const derived = deriveSavedThemeName(name);
   if (!derived.ok) throw new Error('the scenario’s theme name gives no ID');
 
-  const created = await themes.create(themeInput(`  ${name} `));
+  const created = await themes.create({ schemaVersion: 1, scheme: themeScheme(`  ${name} `) });
   expect(created.status).toBe(201);
   const theme = records.theme.parse(created.json);
   expect(theme.id).toBe(derived.id);
   expect(theme.scheme.name).toBe(name);
 
-  expect(await themes.create(themeInput(name))).toMatchObject(
+  expect(await themes.create({ ...themeInput('Other'), name: `  ${name} ` })).toMatchObject(
     refusal(409, 'NAME_TAKEN', 'A theme with this name already exists'),
   );
+  expect(
+    await themes.create({ schemaVersion: 1, scheme: themeScheme('a'.repeat(201)) }),
+  ).toMatchObject({ status: 400 });
 
   const listed = await themes.list();
   expect(listed.status).toBe(200);
