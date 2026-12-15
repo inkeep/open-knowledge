@@ -11,6 +11,10 @@ packageExtensions:
     peerDependenciesMeta:
       electron-builder-squirrel-windows:
         optional: true
+  '@tiptap/y-tiptap@3.0.7':
+    dependencies:
+      prosemirror-gapcursor: '^1.4.1'
+      prosemirror-transform: '^1.6.0'
   '@hookform/resolvers@5':
     peerDependencies:
       zod: '^4.5.4'
@@ -256,54 +260,44 @@ overrides:
   '@radix-ui/react-use-size': 1.1.2
   '@radix-ui/react-visually-hidden': 1.2.3
   '@radix-ui/rect': 1.1.2
-  # Editor stack pinned to the versions the bun lockfile resolved. The app
-  # declares the TipTap suite at `^3.22.3`; a fresh pnpm resolution floats the
-  # whole suite to 3.27.3 (and its bundled ProseMirror to model 1.25.11 / view
-  # 1.42.1), and the newer `@tiptap/extension-list-keymap` join logic changes
-  # editor merge behavior (regresses list-boundary-merge and sibling suites).
-  # This toolchain cutover must be behavior-preserving, so the TipTap suite is
-  # held at the bun baseline. Revisit as a deliberate, separately-tested
-  # upgrade — not as a side effect of the package-manager swap. The
-  # `prosemirror-*` pins below are no longer at that baseline: they carry a
-  # security fix, as their own comment says.
-  '@tiptap/core': 3.22.3
-  '@tiptap/extension-blockquote': 3.22.3
-  '@tiptap/extension-bold': 3.22.3
-  '@tiptap/extension-bubble-menu': 3.22.3
-  '@tiptap/extension-bullet-list': 3.22.3
-  '@tiptap/extension-code': 3.22.3
-  '@tiptap/extension-code-block': 3.22.3
-  '@tiptap/extension-collaboration': 3.22.3
-  '@tiptap/extension-document': 3.22.3
-  '@tiptap/extension-drag-handle': 3.22.3
-  '@tiptap/extension-dropcursor': 3.22.3
-  '@tiptap/extension-file-handler': 3.22.3
-  '@tiptap/extension-floating-menu': 3.22.3
-  '@tiptap/extension-gapcursor': 3.22.3
-  '@tiptap/extension-hard-break': 3.22.3
-  '@tiptap/extension-heading': 3.22.3
-  '@tiptap/extension-highlight': 3.22.3
-  '@tiptap/extension-horizontal-rule': 3.22.3
-  '@tiptap/extension-image': 3.22.3
-  '@tiptap/extension-italic': 3.22.3
-  '@tiptap/extension-link': 3.22.3
-  '@tiptap/extension-list': 3.22.3
-  '@tiptap/extension-list-item': 3.22.3
-  '@tiptap/extension-list-keymap': 3.22.3
-  '@tiptap/extension-node-range': 3.22.3
-  '@tiptap/extension-ordered-list': 3.22.3
-  '@tiptap/extension-paragraph': 3.22.3
-  '@tiptap/extension-placeholder': 3.22.3
-  '@tiptap/extension-strike': 3.22.3
-  '@tiptap/extension-table': 3.22.3
-  '@tiptap/extension-text': 3.22.3
-  '@tiptap/extension-text-style': 3.22.3
-  '@tiptap/extension-underline': 3.22.3
-  '@tiptap/extensions': 3.22.3
-  '@tiptap/pm': 3.22.4
-  '@tiptap/react': 3.22.3
-  '@tiptap/starter-kit': 3.22.3
-  '@tiptap/suggestion': 3.22.3
+  '@tiptap/core': 3.30.5
+  '@tiptap/extension-blockquote': 3.30.5
+  '@tiptap/extension-bold': 3.30.5
+  '@tiptap/extension-bubble-menu': 3.30.5
+  '@tiptap/extension-bullet-list': 3.30.5
+  '@tiptap/extension-code': 3.30.5
+  '@tiptap/extension-code-block': 3.30.5
+  '@tiptap/extension-collaboration': 3.30.5
+  '@tiptap/extension-document': 3.30.5
+  '@tiptap/extension-drag-handle': 3.30.5
+  '@tiptap/extension-dropcursor': 3.30.5
+  '@tiptap/extension-file-handler': 3.30.5
+  '@tiptap/extension-floating-menu': 3.30.5
+  '@tiptap/extension-gapcursor': 3.30.5
+  '@tiptap/extension-hard-break': 3.30.5
+  '@tiptap/extension-heading': 3.30.5
+  '@tiptap/extension-highlight': 3.30.5
+  '@tiptap/extension-horizontal-rule': 3.30.5
+  '@tiptap/extension-image': 3.30.5
+  '@tiptap/extension-italic': 3.30.5
+  '@tiptap/extension-link': 3.30.5
+  '@tiptap/extension-list': 3.30.5
+  '@tiptap/extension-list-item': 3.30.5
+  '@tiptap/extension-list-keymap': 3.30.5
+  '@tiptap/extension-node-range': 3.30.5
+  '@tiptap/extension-ordered-list': 3.30.5
+  '@tiptap/extension-paragraph': 3.30.5
+  '@tiptap/extension-placeholder': 3.30.5
+  '@tiptap/extension-strike': 3.30.5
+  '@tiptap/extension-table': 3.30.5
+  '@tiptap/extension-text': 3.30.5
+  '@tiptap/extension-text-style': 3.30.5
+  '@tiptap/extension-underline': 3.30.5
+  '@tiptap/extensions': 3.30.5
+  '@tiptap/pm': 3.30.5
+  '@tiptap/react': 3.30.5
+  '@tiptap/starter-kit': 3.30.5
+  '@tiptap/suggestion': 3.30.5
   # Dedup @types/node to a single major so a frozen install resolves node's
   # ambient types consistently. Workspace packages declare @types/node at both
   # ^24.7.0 and ^25.6.0; a fresh frozen resolution otherwise lands a skew where
@@ -337,8 +331,9 @@ patchedDependencies:
   '@pierre/trees@1.0.0-beta.4': patches/@pierre%2Ftrees@1.0.0-beta.4.patch
   '@radix-ui/react-tooltip@1.2.8': patches/@radix-ui__react-tooltip@1.2.8.patch
   '@testing-library/dom@10.4.1': patches/@testing-library__dom@10.4.1.patch
-  '@tiptap/extension-drag-handle@3.22.3': patches/@tiptap%2Fextension-drag-handle@3.22.3.patch
-  '@tiptap/y-tiptap@3.0.3': patches/@tiptap%2Fy-tiptap@3.0.3.patch
+  '@tiptap/core@3.30.5': patches/@tiptap%2Fcore@3.30.5.patch
+  '@tiptap/extension-drag-handle@3.30.5': patches/@tiptap%2Fextension-drag-handle@3.30.5.patch
+  '@tiptap/y-tiptap@3.0.7': patches/@tiptap%2Fy-tiptap@3.0.7.patch
   '@vitest/browser@5.1.0': patches/@vitest__browser@5.1.0.patch
   '@xterm/xterm@6.0.0': patches/@xterm%2Fxterm@6.0.0.patch
   'chokidar@5.0.0': patches/chokidar@5.0.0.patch

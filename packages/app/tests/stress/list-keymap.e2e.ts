@@ -34,6 +34,26 @@ function uniqueDocName(label: string): string {
 }
 
 test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
+  test('Tab keeps a paragraph after a list outside the list and retains editor focus', async ({
+    page,
+    api,
+  }) => {
+    const docName = uniqueDocName('tab-after-list');
+    await openDoc(api, page, docName);
+    await seedMarkdown(api, page, docName, '- First\n- Second\n\nAfter\n');
+    const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
+    const paragraph = editor.locator('p').filter({ hasText: /^After$/ });
+    await paragraph.click();
+    await page.keyboard.press('Home');
+    await waitForPmCaretAt(page, { text: 'After', edge: 'start' });
+
+    await page.keyboard.press('Tab');
+
+    await expect(editor).toBeFocused();
+    expect(await paragraph.evaluate((element) => element.closest('li') === null)).toBe(true);
+    await waitForPmCaretAt(page, { text: 'After', edge: 'start' });
+  });
+
   test('Tab inside a tableCell advances to the next cell (list keymap does NOT hijack)', async ({
     page,
     api,

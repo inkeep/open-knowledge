@@ -1,6 +1,6 @@
 import { LinkFidelity, UserMention } from '@inkeep/openknowledge-core';
 import { commentMentionToken } from '@inkeep/openknowledge-core/comments-api';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
 import { EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -12,9 +12,11 @@ import { setBrowserBrainId } from '@/lib/brain-capabilities';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf, listingRefused } from '@/lib/brain-listing.test-helper';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import {
   __resetMentionDirectoryForTests,
   currentMentionScope,
+  loadMentionPages,
   loadMentionPeople,
   MENTION_PEOPLE_REVALIDATE_MS,
 } from '../mentions/mention-discovery';
@@ -103,9 +105,14 @@ function mount(
   document.body.append(host);
   editor = new Editor({
     element: host,
-    extensions: [StarterKit, UserMention, LinkFidelity, MentionSuggestionExtension],
+    extensions: [
+      StarterKit.configure({ link: false }),
+      UserMention,
+      LinkFidelity,
+      MentionSuggestionExtension,
+    ],
   });
-  render(createElement(EditorContent, { editor }));
+  renderWithI18n(createElement(EditorContent, { editor }));
   return editor;
 }
 
@@ -278,21 +285,13 @@ test('source mode does not activate @ suggestions', () => {
 });
 
 test('shows cached files while people load and preserves keyboard selection on enrichment', async () => {
-  let releasePeople: (response: Response) => void = () => {};
-  let releasePages: (listing: BrainListing) => void = () => {};
+  const people = Promise.withResolvers<Response>();
+  const pages = Promise.withResolvers<BrainListing>();
   const current = mount(async (input) => {
-    if (isPeople(input)) {
-      const { promise, resolve } = Promise.withResolvers<Response>();
-      releasePeople = resolve;
-      return promise;
-    }
+    if (isPeople(input)) return people.promise;
     return new Response(JSON.stringify({}));
   });
-  listBrainEntries.mockImplementation(() => {
-    const { promise, resolve } = Promise.withResolvers<BrainListing>();
-    releasePages = resolve;
-    return promise;
-  });
+  listBrainEntries.mockReturnValue(pages.promise);
   setPageListCache({
     scope: currentMentionScope(),
     pages: new Set(['plans/alex', 'plans/alex-second']),
@@ -311,11 +310,16 @@ test('shows cached files while people load and preserves keyboard selection on e
   expect(listBrainEntries).not.toHaveBeenCalled();
   current.commands.insertContent('@Al');
   await screen.findByRole('option', { name: /Alex plan.*Files/ });
-  fireEvent.keyDown(current.view.dom, { key: 'ArrowDown' });
+  await act(async () => {
+    fireEvent.keyDown(current.view.dom, { key: 'ArrowDown' });
+  });
   const selected = screen.getByRole('option', { name: /Alex second.*Files/ });
   expect(selected.getAttribute('aria-selected')).toBe('true');
+  await vi.waitFor(() =>
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => isPeople(input))).toBe(true),
+  );
   await act(async () => {
-    releasePeople(
+    people.resolve(
       new Response(
         JSON.stringify({
           people: [],
@@ -342,7 +346,7 @@ test('shows cached files while people load and preserves keyboard selection on e
     marks: [{ type: 'link', attrs: { href: './plans/alex-second.md' } }],
   });
   await act(async () => {
-    releasePages(listedFiles());
+    pages.resolve(listedFiles());
   });
   expect(document.querySelector('[data-suggestion-popup="document-mention"]')).toBeNull();
 });
@@ -402,7 +406,7 @@ test.each([
 
 test('reopened picker immediately shows cached people while the live roster revalidates', async () => {
   let peopleRequests = 0;
-  let release: (response: Response) => void = () => {};
+  const people = Promise.withResolvers<Response>();
   const current = mount(async (input) => {
     if (isPeople(input)) {
       peopleRequests += 1;
@@ -421,9 +425,7 @@ test('reopened picker immediately shows cached people while the live roster reva
           }),
           { headers: json },
         );
-      const { promise, resolve } = Promise.withResolvers<Response>();
-      release = resolve;
-      return promise;
+      return people.promise;
     }
     return new Response(JSON.stringify({}));
   });
@@ -432,8 +434,9 @@ test('reopened picker immediately shows cached people while the live roster reva
   revalidationWindowElapsed();
   current.commands.insertContent('@Alex');
   await screen.findByRole('option', { name: /Alex cached.*People/ });
+  await vi.waitFor(() => expect(peopleRequests).toBe(2));
   await act(async () => {
-    release(
+    people.resolve(
       new Response(
         JSON.stringify({
           people: [],
@@ -466,14 +469,10 @@ test('reopened picker immediately shows cached people while the live roster reva
 });
 
 test('enrichment retains a selected file even when the normal result cap would remove it', async () => {
-  let releasePeople: (response: Response) => void = () => {};
+  const people = Promise.withResolvers<Response>();
   const names = Array.from({ length: 8 }, (_, index) => `alex-${index}`);
   const current = mount(async (input) => {
-    if (isPeople(input)) {
-      const { promise, resolve } = Promise.withResolvers<Response>();
-      releasePeople = resolve;
-      return promise;
-    }
+    if (isPeople(input)) return people.promise;
     return new Response(JSON.stringify({}));
   });
   listBrainEntries.mockResolvedValue(
@@ -490,8 +489,11 @@ test('enrichment retains a selected file even when the normal result cap would r
   current.commands.insertContent('@Alex');
   await screen.findByRole('option', { name: /alex-7.*Files/ });
   for (let index = 0; index < 7; index++) fireEvent.keyDown(current.view.dom, { key: 'ArrowDown' });
+  await vi.waitFor(() =>
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => isPeople(input))).toBe(true),
+  );
   await act(async () => {
-    releasePeople(
+    people.resolve(
       new Response(
         JSON.stringify({
           people: [],
@@ -537,7 +539,7 @@ test('switching to source mode closes an open picker and ignores a stale selecti
 
 test('late results from an older query do not replace newer matches', async () => {
   setBrowserBrainId(BRAIN_A_ID);
-  let releaseFirst: (listing: BrainListing) => void = () => {};
+  const first = Promise.withResolvers<BrainListing>();
   let pageRequests = 0;
   const response = (name: string) => listedFiles(filePage(name.toLowerCase(), name));
   const current = mount(async (input: string) => {
@@ -548,15 +550,12 @@ test('late results from an older query do not replace newer matches', async () =
   });
   listBrainEntries.mockImplementation(async () => {
     pageRequests += 1;
-    if (pageRequests === 1) {
-      const { promise, resolve } = Promise.withResolvers<BrainListing>();
-      releaseFirst = resolve;
-      return promise;
-    }
+    if (pageRequests === 1) return first.promise;
     return response('Bob');
   });
   current.commands.insertContent('@A');
   await vi.waitFor(() => expect(pageRequests).toBe(1));
+  const firstLoad = loadMentionPages();
   act(() => {
     setBrowserBrainId(BRAIN_B_ID);
     current.commands.deleteRange({ from: 2, to: 3 });
@@ -566,8 +565,8 @@ test('late results from an older query do not replace newer matches', async () =
     expect(document.querySelector('[data-mention-kind="file"]')?.textContent).toContain('Bob'),
   );
   await act(async () => {
-    releaseFirst(response('Alex'));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    first.resolve(response('Alex'));
+    await firstLoad;
   });
   expect(document.querySelector('[data-mention-kind="file"]')?.textContent).toContain('Bob');
   fireEvent.keyDown(current.view.dom, { key: 'Enter' });

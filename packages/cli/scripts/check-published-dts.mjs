@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJsoncOrError } from '../../../scripts/read-jsonc.mjs';
 
@@ -18,17 +18,7 @@ const TSC_BIN = join(
   process.platform === 'win32' ? 'tsc.cmd' : 'tsc',
 );
 
-export const PINNED_THIRD_PARTY_INLINING_ARTIFACTS = [
-  {
-    origin: '@tiptap/core',
-    mechanism:
-      "tiptap's `declare module '@tiptap/core'` augmentations write `ParentConfig<NodeConfig<Options>>`, relying on NodeConfig's second type parameter defaulting. The inlined copy of NodeConfig loses that default, so the one-argument references no longer satisfy it. tiptap raises the diagnostic at two augmentation sites, which is what count 2 records.",
-    file: PUBLISHED_DECLARATION_NAME,
-    code: 'TS2314',
-    message: "Generic type 'NodeConfig<Options, Storage>' requires 2 type argument(s).",
-    count: 2,
-  },
-];
+export const PINNED_THIRD_PARTY_INLINING_ARTIFACTS = [];
 
 export const ZOD_APPLY_UNKNOWN_ADDITION = 1;
 export const ENTRY_LAUNCHES_OK_UNKNOWN_ADDITION = 1;
@@ -356,7 +346,14 @@ export function isClean({ unexpected, missing, surfaceViolations, unreadable = n
 
 export function evaluate({ declarationText, run, pins, baseline, root, rootSource = null }) {
   const output = `${run.stdout ?? ''}${run.stderr ?? ''}`;
-  const { diagnostics, residual } = partitionOutput(output);
+  const target = resolve(root, PUBLISHED_DECLARATION_NAME);
+  let listed = false;
+  const messages = (run.stdout ?? '').split(/\r?\n/).filter((line) => {
+    if (!isAbsolute(line) || !/\.[cm]?tsx?$/.test(line)) return true;
+    if (resolve(line) === target) listed = true;
+    return false;
+  });
+  const { diagnostics, residual } = partitionOutput([...messages, run.stderr ?? ''].join('\n'));
   const unreadable = classifyRun({
     status: run.status,
     signal: run.signal,
@@ -381,16 +378,16 @@ export function evaluate({ declarationText, run, pins, baseline, root, rootSourc
   const surface = readPublishedSurface(declarationText);
   const surfaceViolations = checkSurface(surface, baseline);
 
-  if (pins.length === 0 && diagnostics.length === 0) {
+  if (pins.length === 0 && diagnostics.length === 0 && !listed) {
     return {
       code: 1,
-      unreadable: `tsc emitted no diagnostics and no artifact is pinned, so nothing in this run proves it opened ${PUBLISHED_DECLARATION_NAME}. A silent pass here is indistinguishable from a project that fences the wrong file or skips declaration checking entirely.`,
+      unreadable: `tsc did not list ${target} and no artifact is pinned.`,
       unexpected: [],
       missing: [],
       surfaceViolations,
       out: [],
       err: [
-        `check:dts: this check verified nothing, so it is failing rather than reporting a pass.\n\ntsc emitted no diagnostics and PINNED_THIRD_PARTY_INLINING_ARTIFACTS is empty, so the run has no evidence it read ${PUBLISHED_DECLARATION_NAME}. If the pins were emptied because an upstream fix resolved them, replace them with a positive liveness assertion before deleting the last one.`,
+        `check:dts: this check verified nothing, so it is failing rather than reporting a pass.\n\ntsc did not list ${target} among the files it checked.`,
         ...surfaceViolations.map((violation) => `  ${violation}\n`),
       ],
     };
@@ -438,7 +435,7 @@ export function evaluate({ declarationText, run, pins, baseline, root, rootSourc
 
   if (missing.length > 0) {
     err.push(
-      `PINNED diagnostics that no longer appear (${diagnostics.length} diagnostic(s) were observed in total, so tsc did run). An upstream fix or a bundler change resolved them; delete the matching entries from PINNED_THIRD_PARTY_INLINING_ARTIFACTS so the pin keeps meaning what it says. If that would empty the list, add a positive liveness assertion in the same change: with no pins and no diagnostics this check refuses rather than passing, because nothing would then prove it read the declaration.\n`,
+      `PINNED diagnostics that no longer appear (${diagnostics.length} diagnostic(s) were observed in total, so tsc did run). An upstream fix or a bundler change resolved them; delete the matching entries from PINNED_THIRD_PARTY_INLINING_ARTIFACTS so the pin keeps meaning what it says. With no pins, --listFiles must include the published declaration.\n`,
     );
     for (const entry of missing) {
       err.push(`  x${entry.count}  ${entry.signature}`);
@@ -475,11 +472,15 @@ function main() {
     process.exit(1);
   }
 
-  const tsc = spawnSync(TSC_BIN, ['-p', CHECK_PROJECT, '--pretty', 'false'], {
-    cwd: PACKAGE_ROOT,
-    encoding: 'utf8',
-    shell: process.platform === 'win32',
-  });
+  const tsc = spawnSync(
+    TSC_BIN,
+    ['-p', CHECK_PROJECT, '--pretty', 'false', '--noCheck', 'false', '--listFiles'],
+    {
+      cwd: PACKAGE_ROOT,
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+    },
+  );
 
   if (tsc.error) {
     console.error(`check:dts: could not run tsc: ${tsc.error.message}`);

@@ -8,7 +8,7 @@ type ContentBoundEditor = Editor & {
 };
 
 /*
- * UPSTREAM(@tiptap/react@3.22.3): PureEditorContent destroys every node view in
+ * UPSTREAM(@tiptap/react@3.30.5): PureEditorContent destroys every node view in
  * componentWillUnmount and rebuilds them in componentDidMount, and React calls both each time
  * an <Activity> hides and shows the tree, so this one keeps them until a new owner binds.
  */

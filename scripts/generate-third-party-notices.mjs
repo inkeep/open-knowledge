@@ -1749,7 +1749,7 @@ async function build() {
 
   push('## Patched dependencies', '');
   push(
-    "The following packages are patched in this repository, through pnpm's `patchedDependencies` mechanism or, for `just-bash`, by building upstream source with the patch queue in `patches/just-bash/`. Modifications are released under each upstream package's license. Patch files live under `patches/` in the source repo; the bundled output of every shipped artifact incorporates the patched code.",
+    "The following packages are patched in this repository, through pnpm's `patchedDependencies` mechanism or, for `just-bash`, by building upstream source with the patch queue in `patches/just-bash/`. Modifications are released under each upstream package's license. Patch files live under `patches/` in the source repo; a shipped artifact carries a patch's changes only where it bundles the files that patch modifies.",
     '',
   );
   push('| Package | Patch file |');

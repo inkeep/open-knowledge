@@ -6,7 +6,7 @@
 
 import { useLingui } from '@lingui/react/macro';
 import type { Transaction } from '@tiptap/pm/state';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { currentDocumentIndex } from '@/editor/page-list-cache';
 import { currentRoute, subscribeRoute } from '@/lib/app-route';
 import { anchorFromHash, docNameFromHash } from '@/lib/doc-hash';
@@ -97,7 +97,7 @@ export function Tabs({ id, children }: TabsProps) {
   const trackChild = host?.trackChild;
   const { t } = useLingui();
 
-  useLayoutEffect(() => {
+  const syncTabSlots = useEffectEvent(() => {
     const root = contentRef.current;
     if (!root) return;
     setLabels((shown) => slotsNow(root, shown));
@@ -118,10 +118,14 @@ export function Tabs({ id, children }: TabsProps) {
     }
   });
 
+  useLayoutEffect(() => {
+    syncTabSlots();
+  });
+
   useEffect(() => {
     const root = contentRef.current;
     if (!root) return;
-    const observer = new MutationObserver(() => setLabels((shown) => slotsNow(root, shown)));
+    const observer = new MutationObserver(() => syncTabSlots());
     observer.observe(root, {
       childList: true,
       subtree: true,

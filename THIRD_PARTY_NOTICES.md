@@ -11642,197 +11642,197 @@ Homepage: https://tanstack.com/store
 
 Copyright (c) 2021 Tanner Linsley
 
-### `@tiptap/core@3.22.3`
+### `@tiptap/core@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-blockquote@3.22.3`
+### `@tiptap/extension-blockquote@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-bold@3.22.3`
+### `@tiptap/extension-bold@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-bubble-menu@3.22.3`
+### `@tiptap/extension-bubble-menu@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-bullet-list@3.22.3`
+### `@tiptap/extension-bullet-list@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-code@3.22.3`
+### `@tiptap/extension-code@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-code-block@3.22.3`
+### `@tiptap/extension-code-block@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-collaboration@3.22.3`
+### `@tiptap/extension-collaboration@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-document@3.22.3`
+### `@tiptap/extension-document@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-drag-handle@3.22.3`
+### `@tiptap/extension-drag-handle@3.30.5`
 Homepage: https://tiptap.dev/docs/editor/extensions/functionality/drag-handle
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-dropcursor@3.22.3`
+### `@tiptap/extension-dropcursor@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-file-handler@3.22.3`
+### `@tiptap/extension-file-handler@3.30.5`
 Homepage: https://tiptap.dev/docs/editor/extensions/functionality/filehandler
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-floating-menu@3.22.3`
+### `@tiptap/extension-floating-menu@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-gapcursor@3.22.3`
+### `@tiptap/extension-gapcursor@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-hard-break@3.22.3`
+### `@tiptap/extension-hard-break@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-heading@3.22.3`
+### `@tiptap/extension-heading@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-highlight@3.22.3`
+### `@tiptap/extension-highlight@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-horizontal-rule@3.22.3`
+### `@tiptap/extension-horizontal-rule@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-image@3.22.3`
+### `@tiptap/extension-image@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-italic@3.22.3`
+### `@tiptap/extension-italic@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-link@3.22.3`
+### `@tiptap/extension-link@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-list@3.22.3`
+### `@tiptap/extension-list@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-list-item@3.22.3`
+### `@tiptap/extension-list-item@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-list-keymap@3.22.3`
+### `@tiptap/extension-list-keymap@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-node-range@3.22.3`
+### `@tiptap/extension-node-range@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-ordered-list@3.22.3`
+### `@tiptap/extension-ordered-list@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-paragraph@3.22.3`
+### `@tiptap/extension-paragraph@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-placeholder@3.22.3`
+### `@tiptap/extension-placeholder@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-strike@3.22.3`
+### `@tiptap/extension-strike@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-table@3.22.3`
+### `@tiptap/extension-table@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-text@3.22.3`
+### `@tiptap/extension-text@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-text-style@3.22.3`
+### `@tiptap/extension-text-style@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extension-underline@3.22.3`
+### `@tiptap/extension-underline@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/extensions@3.22.3`
+### `@tiptap/extensions@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/pm@3.22.4`
+### `@tiptap/pm@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/react@3.22.3`
+### `@tiptap/react@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/starter-kit@3.22.3`
+### `@tiptap/starter-kit@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/suggestion@3.22.3`
+### `@tiptap/suggestion@3.30.5`
 Homepage: https://tiptap.dev
 
 Copyright (c) 2025, Tiptap GmbH
 
-### `@tiptap/y-tiptap@3.0.3`
+### `@tiptap/y-tiptap@3.0.7`
 Homepage: https://github.com/ueberdosis/y-tiptap
 
 Copyright (c) 2019 Kevin Jahns <kevin.jahns@protonmail.com>. Copyright (c) 2025 Tiptap GmbH.
@@ -15413,6 +15413,11 @@ Homepage: https://github.com/prosemirror/prosemirror-history
 
 Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
 
+### `prosemirror-inputrules@1.7.0`
+Homepage: https://code.haverbeke.berlin/prosemirror/prosemirror-inputrules
+
+Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+
 ### `prosemirror-keymap@1.2.3`
 Homepage: https://github.com/prosemirror/prosemirror-keymap
 
@@ -17897,7 +17902,7 @@ Copyright (c) 2026 Inkeep
 
 ## Patched dependencies
 
-The following packages are patched in this repository, through pnpm's `patchedDependencies` mechanism or, for `just-bash`, by building upstream source with the patch queue in `patches/just-bash/`. Modifications are released under each upstream package's license. Patch files live under `patches/` in the source repo; the bundled output of every shipped artifact incorporates the patched code.
+The following packages are patched in this repository, through pnpm's `patchedDependencies` mechanism or, for `just-bash`, by building upstream source with the patch queue in `patches/just-bash/`. Modifications are released under each upstream package's license. Patch files live under `patches/` in the source repo; a shipped artifact carries a patch's changes only where it bundles the files that patch modifies.
 
 | Package | Patch file |
 | --- | --- |
@@ -17909,8 +17914,9 @@ The following packages are patched in this repository, through pnpm's `patchedDe
 | `@pierre/trees@1.0.0-beta.4` | `patches/@pierre%2Ftrees@1.0.0-beta.4.patch` |
 | `@radix-ui/react-tooltip@1.2.8` | `patches/@radix-ui__react-tooltip@1.2.8.patch` |
 | `@testing-library/dom@10.4.1` | `patches/@testing-library__dom@10.4.1.patch` |
-| `@tiptap/extension-drag-handle@3.22.3` | `patches/@tiptap%2Fextension-drag-handle@3.22.3.patch` |
-| `@tiptap/y-tiptap@3.0.3` | `patches/@tiptap%2Fy-tiptap@3.0.3.patch` |
+| `@tiptap/core@3.30.5` | `patches/@tiptap%2Fcore@3.30.5.patch` |
+| `@tiptap/extension-drag-handle@3.30.5` | `patches/@tiptap%2Fextension-drag-handle@3.30.5.patch` |
+| `@tiptap/y-tiptap@3.0.7` | `patches/@tiptap%2Fy-tiptap@3.0.7.patch` |
 | `@vitest/browser@5.1.0` | `patches/@vitest__browser@5.1.0.patch` |
 | `@xterm/xterm@6.0.0` | `patches/@xterm%2Fxterm@6.0.0.patch` |
 | `chokidar@5.0.0` | `patches/chokidar@5.0.0.patch` |

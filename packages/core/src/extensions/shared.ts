@@ -77,9 +77,7 @@ export const sharedExtensions = [
     bulletList: false,
     orderedList: false,
     listItem: false,
-    listKeymap: {
-      listTypes: [{ itemName: 'listItem', wrapperNames: ['list'] }],
-    },
+    listKeymap: false,
     italic: false,
     bold: false,
     strike: false,

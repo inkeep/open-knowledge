@@ -1,0 +1,48 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 5bb89346860e3c334731755df48cfb72a6a9d3b7..cc707a92c6edc1e162b2270cdfc297f5c127f301 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -549,10 +549,17 @@ function dragHandler(event, editor, nestedOptions, dragContext, dragImagePropert
+ 	});
+ 	wrapper.style.position = "absolute";
+ 	wrapper.style.top = "-10000px";
++	wrapper.style.contentVisibility = "visible";
++	for (const el of wrapper.querySelectorAll("*")) {
++		if (el.style && el.style.contentVisibility === "auto") el.style.contentVisibility = "visible";
++	}
+ 	document.body.append(wrapper);
+ 	event.dataTransfer.clearData();
+-	const dragImageX = getDragImageOffset(direction, wrapper.getBoundingClientRect().width);
+-	event.dataTransfer.setDragImage(wrapper, dragImageX, 0);
++	const wrapperRect = wrapper.getBoundingClientRect();
++	const sourceRect = getDraggedBlockElement(view, from)?.getBoundingClientRect();
++	const dragImageX = sourceRect ? Math.min(event.clientX - sourceRect.left, wrapperRect.width) : getDragImageOffset(direction, wrapperRect.width);
++	const dragImageY = sourceRect ? Math.min(Math.max(event.clientY - sourceRect.top, 0), wrapperRect.height) : 0;
++	event.dataTransfer.setDragImage(wrapper, dragImageX, dragImageY);
+ 	let cleanedUp = false;
+ 	const cleanupDragPreview = () => {
+ 		if (cleanedUp) return;
+diff --git a/dist/index.js b/dist/index.js
+index 48ce5bafcbf764d8bfe8dde7c0d8c679317e7e1a..35120c352a07e0531ad1bf8f5d09165a0c86525f 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -545,10 +545,17 @@ function dragHandler(event, editor, nestedOptions, dragContext, dragImagePropert
+ 	});
+ 	wrapper.style.position = "absolute";
+ 	wrapper.style.top = "-10000px";
++	wrapper.style.contentVisibility = "visible";
++	for (const el of wrapper.querySelectorAll("*")) {
++		if (el.style && el.style.contentVisibility === "auto") el.style.contentVisibility = "visible";
++	}
+ 	document.body.append(wrapper);
+ 	event.dataTransfer.clearData();
+-	const dragImageX = getDragImageOffset(direction, wrapper.getBoundingClientRect().width);
+-	event.dataTransfer.setDragImage(wrapper, dragImageX, 0);
++	const wrapperRect = wrapper.getBoundingClientRect();
++	const sourceRect = getDraggedBlockElement(view, from)?.getBoundingClientRect();
++	const dragImageX = sourceRect ? Math.min(event.clientX - sourceRect.left, wrapperRect.width) : getDragImageOffset(direction, wrapperRect.width);
++	const dragImageY = sourceRect ? Math.min(Math.max(event.clientY - sourceRect.top, 0), wrapperRect.height) : 0;
++	event.dataTransfer.setDragImage(wrapper, dragImageX, dragImageY);
+ 	let cleanedUp = false;
+ 	const cleanupDragPreview = () => {
+ 		if (cleanedUp) return;
