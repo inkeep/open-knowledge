@@ -45,7 +45,6 @@ import {
   InvitationCreationSchema,
   InvitationIdSchema,
   InvitationRevocationSchema,
-  MemberRemovalSchema,
   NameSchema,
   ScopeNotFoundSchema,
   UnifiedInvitationCreationInputSchema,
@@ -55,7 +54,8 @@ import {
   WorkspaceDepartureSchema,
   WorkspaceIdSchema,
   WorkspaceInvitationCreationInputSchema,
-  WorkspaceMemberRoleChangeSchema,
+  WorkspaceMemberRemovedSchema,
+  WorkspaceMemberSchema,
   WorkspaceRoleSchema,
   WorkspaceSchema,
   WorkspaceSubscriptionCancelledSchema,
@@ -307,16 +307,16 @@ export const removeWorkspaceMember = procedure(
     operationId: 'workspaces_members_remove',
     summary: 'Remove a workspace member',
     description:
-      'Removes another member, revokes brain access and cancels pending invitations they sent or received. Their account and contributions remain. To remove yourself, use `workspaces_leave`.\n\nIf the member is the only Owner of a brain, you become its Owner. This requires `can_remove_owners`. The response lists these changes in `takenOverBrains`.\n\nAccess can take a moment to end. Existing signed file links work until they expire, for up to 60 minutes.',
+      'Removes another member, revokes brain access and cancels pending invitations they sent or received. Their account and contributions remain. To remove yourself, use `workspaces_leave`.\n\nIf they are a brain’s only Owner, you become its Owner; this requires `can_remove_owners`. Returns the member as `workspaces_members_get` shows them, plus those brains in `takenOverBrains`. Someone who rejoined before the reply shows as `active`. Access can take a moment to end. Signed file links work until they expire, for up to 60 minutes.',
   },
   {
     credentials: 'api-client',
     permission: workspaceMemberAction(
       'remove',
-      'Ask a workspace Owner for help with `SOLE_BRAIN_OWNER`. For `CONCURRENT_OPERATION`, wait for brain creation or another pending change to finish. For `BRAIN_ACCESS_BLOCKED`, resolve the earlier access error first. A `503` leaves access unchanged and is safe to retry.',
+      'Ask a workspace Owner for help with `SOLE_BRAIN_OWNER`. For `CONCURRENT_OPERATION`, wait for brain creation or another pending change to finish. For `BRAIN_ACCESS_BLOCKED`, resolve the earlier access error first. A `503` leaves access unchanged and is safe to retry. After a `500`, read the member with `workspaces_members_get`: the removal may have taken effect, and brains you took over list you in `owners` in `brains_list`.',
       {
         replayAdmittedBecause:
-          'a repeat request succeeds without changing access. It returns an empty `takenOverBrains` list.',
+          'a repeat request succeeds without changing access. It returns the removed member again with an empty `takenOverBrains` list.',
       },
     ),
     stability: 'stable',
@@ -342,7 +342,7 @@ export const removeWorkspaceMember = procedure(
       userId: UserIdSchema,
     }),
   )
-  .output(MemberRemovalSchema);
+  .output(WorkspaceMemberRemovedSchema);
 
 export const leaveWorkspace = procedure(
   {
@@ -387,13 +387,13 @@ export const updateWorkspaceMemberRole = procedure(
     operationId: 'workspaces_members_update',
     summary: "Change a workspace member's role",
     description:
-      'Sets an active member’s role to `owner`, `admin` or `member`. The last update wins. Brain access stays the same.\n\nTo transfer ownership, promote the other person to Owner before changing your own role. Demoting an Owner or Admin to Member cancels any pending invitations they sent that a Member could not send.',
+      'Sets an active member’s role to `owner`, `admin` or `member`. The last update wins. Brain access stays the same.\n\nTo transfer ownership, promote the other person to Owner before changing your own role. Demoting an Owner or Admin to Member cancels any pending invitations they sent that a Member could not send.\n\nReturns the member as `workspaces_members_get` shows them. While the change applies, `role` can show the earlier role and `capabilities` report `membership_pending`.',
   },
   {
     credentials: 'api-client',
     permission: workspaceMemberAction(
       'changeRole',
-      'You may change your own role under the same rules.',
+      'You may change your own role under the same rules. After a `500`, read the member with `workspaces_members_get`: the change may have been saved.',
     ),
     stability: 'beta',
     effect: 'update',
@@ -417,7 +417,7 @@ export const updateWorkspaceMemberRole = procedure(
       role: WorkspaceRoleSchema.meta({ description: 'The new workspace role.' }),
     }),
   )
-  .output(WorkspaceMemberRoleChangeSchema);
+  .output(WorkspaceMemberSchema);
 
 export const revokeInvitation = procedure(
   {

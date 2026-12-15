@@ -375,9 +375,7 @@ export const workspaceMemberRoleWrite: UnrevisionedSettingsWrite<
     host.accountApi.workspaces.members.update({ workspaceId: scope.workspaceId, userId, role }),
   store: (answer, current) => ({
     ...current,
-    items: current.items.map((item) =>
-      item.userId === answer.userId ? { ...item, role: answer.role } : item,
-    ),
+    items: current.items.map((item) => (item.userId === answer.userId ? answer : item)),
   }),
 };
 

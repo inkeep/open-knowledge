@@ -2230,6 +2230,12 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     return [...people.values()];
   };
 
+  const memberRowOf = (workspace: Workspace, userId: string): WorkspaceMember => {
+    const row = workspaceMemberRows(workspace).find((candidate) => candidate.userId === userId);
+    if (row === undefined) throw new Error(`No member row for ${userId}`);
+    return row;
+  };
+
   const workspaceMemberRows = (workspace: Workspace): WorkspaceMember[] =>
     memberRows(
       workspacePeople(workspace.id),
@@ -2937,7 +2943,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
                 : entry,
             );
         }
-        return ok({ userId: input.userId, role: input.role });
+        return ok(memberRowOf(workspaceByRef(input.workspaceId) ?? workspace, input.userId));
       }
       case 'workspaces.members.remove': {
         const workspace = workspaceByRef(params.workspaceId);
@@ -2951,12 +2957,8 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         );
         if (person === undefined)
           return refusal(operation, 'NOT_FOUND', 'Workspace member not found');
-        const removal = {
-          userId: person.userId,
-          takenOverBrains: [] as SoleOwnedBrain[],
-          quarantinedBrains: [],
-        };
-        if (person.status === 'removed') return ok(removal);
+        if (person.status === 'removed')
+          return ok({ ...memberRowOf(workspace, person.userId), takenOverBrains: [] });
         const takeOver = decideSoleOwnedBrains({
           soleOwned: person.ownsAlone ?? [],
           canRemoveOwners: memberAuthority(workspace.role).canRemoveOwners,
@@ -2974,7 +2976,6 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           removedAt: new Date().toISOString(),
           ownsAlone: [],
         }));
-        removal.takenOverBrains = [...takeOver.brains];
         fake.invitations.set(
           workspace.id,
           (fake.invitations.get(workspace.id) ?? []).map((invitation) =>
@@ -2984,7 +2985,10 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
               : invitation,
           ),
         );
-        return ok(removal);
+        return ok({
+          ...memberRowOf(workspace, person.userId),
+          takenOverBrains: [...takeOver.brains],
+        });
       }
       case 'workspaces.leave': {
         const workspace = workspaceByRef(params.workspaceId);

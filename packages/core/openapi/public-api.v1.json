@@ -5776,14 +5776,89 @@
         "additionalProperties": {},
         "description": "What you can do for this member; ignore unknown actions. Reasons: `insufficient_role`: your role cannot do this to them. `last_owner`: make someone else an owner first. `self`: use `workspaces_leave` instead. `member_removed`: invite them again. `membership_pending`: read again shortly."
       },
-      "MemberRemoval": {
+      "WorkspaceMemberRemoved": {
         "type": "object",
         "properties": {
           "userId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "User identifier."
+            "description": "Registry user ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name, or `\"\"` if unset. Remains available after the person leaves."
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Profile picture URL (HTTPS, up to 2048 characters), or `null` if unavailable."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Email address of the person.",
+            "examples": ["jordan@acme.com"]
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-extensible-enum": ["owner", "admin", "member"],
+                "examples": ["owner", "admin", "member"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Highest assigned role, including pending additions. Former members retain their last role here. `null` means no role is recorded."
+          },
+          "status": {
+            "type": "string",
+            "description": "`active` means the person has an active account and membership. `removed` covers departures, removals and deactivations without distinguishing them. This status updates immediately, even if access changes are pending.",
+            "x-extensible-enum": ["active", "removed"],
+            "examples": ["active", "removed"]
+          },
+          "removedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the person left or lost membership. Returns `null` for active members."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "First join date. Rejoining preserves this timestamp. An ISO 8601 UTC timestamp."
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Most recent join, role change or departure, including account deactivation. Starts at `createdAt`. If `null`, the update time is unknown. Do not substitute `createdAt`."
+          },
+          "capabilities": {
+            "description": "What you can do to this member; pending changes come before role limits. You cannot remove yourself (use `workspaces_leave`), former or pending members. Removing a sole brain Owner also needs `can_remove_owners`, which this does not report.",
+            "$ref": "#/components/schemas/WorkspaceMemberCapabilities"
           },
           "takenOverBrains": {
             "type": "array",
@@ -5791,26 +5866,22 @@
               "$ref": "#/components/schemas/BrainReference"
             },
             "description": "Brains where you became an Owner because the removed person was the only Owner, including Restricted brains. Empty if no ownership changed or you repeated a successful removal."
-          },
-          "quarantinedBrains": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "brainId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200,
-                  "description": "Brain ID. Opaque; new IDs start with `brn_`."
-                }
-              },
-              "required": ["brainId"]
-            },
-            "description": "Always empty for new removals. Removing the sole Owner transfers ownership to you. This list excludes inherited access and never grants content access. Deleting a suspended brain returns `404`. For help, contact support@inkeep.com. Suspended brains cannot be reactivated."
           }
         },
-        "required": ["userId", "takenOverBrains", "quarantinedBrains"],
-        "description": "The removed member and any transfers of ownership to you."
+        "required": [
+          "userId",
+          "name",
+          "image",
+          "email",
+          "role",
+          "status",
+          "removedAt",
+          "createdAt",
+          "updatedAt",
+          "capabilities",
+          "takenOverBrains"
+        ],
+        "description": "The removed member, as `workspaces_members_get` returns them, and any brains where you became an Owner."
       },
       "BrainReference": {
         "type": "object",
@@ -5970,25 +6041,6 @@
         "required": ["defined", "code", "message", "data"],
         "description": "This person is the only Owner of one or more brains, and only a workspace Owner can take them over. Ask a workspace Owner to remove them. Retrying the same request does not help.",
         "additionalProperties": false
-      },
-      "WorkspaceMemberRoleChange": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "User identifier."
-          },
-          "role": {
-            "type": "string",
-            "description": "Owners and Admins manage workspace settings and members. Owners can also manage other Owners. Workspace roles alone don’t grant access to individual brains. Members can use any brain they have access to.",
-            "x-extensible-enum": ["owner", "admin", "member"],
-            "examples": ["owner", "admin", "member"]
-          }
-        },
-        "required": ["userId", "role"],
-        "description": "The person and their new role."
       },
       "WorkspaceDeparture": {
         "type": "object",
@@ -40087,7 +40139,7 @@
       "delete": {
         "operationId": "workspaces_members_remove",
         "summary": "Remove a workspace member",
-        "description": "Removes another member, revokes brain access and cancels pending invitations they sent or received. Their account and contributions remain. To remove yourself, use `workspaces_leave`.\n\nIf the member is the only Owner of a brain, you become its Owner. This requires `can_remove_owners`. The response lists these changes in `takenOverBrains`.\n\nAccess can take a moment to end. Existing signed file links work until they expire, for up to 60 minutes.\n\n### Required permissions\n\nRequires `can_manage_members` (Owners and Admins). Changes involving an Owner also require `can_remove_owners` (Owners only). Ask a workspace Owner for help with `SOLE_BRAIN_OWNER`. For `CONCURRENT_OPERATION`, wait for brain creation or another pending change to finish. For `BRAIN_ACCESS_BLOCKED`, resolve the earlier access error first. A `503` leaves access unchanged and is safe to retry. Even if the member’s `capabilities` list `member_removed`, a repeat request succeeds without changing access. It returns an empty `takenOverBrains` list.\n\nCheck `remove` in the member’s `capabilities` from `workspaces_members_list`. If the removal fails, `data.reasons` lists the corresponding capability reasons.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `400` (`SELF`)\n- `404` if no membership record exists.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Removes another member, revokes brain access and cancels pending invitations they sent or received. Their account and contributions remain. To remove yourself, use `workspaces_leave`.\n\nIf they are a brain’s only Owner, you become its Owner; this requires `can_remove_owners`. Returns the member as `workspaces_members_get` shows them, plus those brains in `takenOverBrains`. Someone who rejoined before the reply shows as `active`. Access can take a moment to end. Signed file links work until they expire, for up to 60 minutes.\n\n### Required permissions\n\nRequires `can_manage_members` (Owners and Admins). Changes involving an Owner also require `can_remove_owners` (Owners only). Ask a workspace Owner for help with `SOLE_BRAIN_OWNER`. For `CONCURRENT_OPERATION`, wait for brain creation or another pending change to finish. For `BRAIN_ACCESS_BLOCKED`, resolve the earlier access error first. A `503` leaves access unchanged and is safe to retry. After a `500`, read the member with `workspaces_members_get`: the removal may have taken effect, and brains you took over list you in `owners` in `brains_list`. Even if the member’s `capabilities` list `member_removed`, a repeat request succeeds without changing access. It returns the removed member again with an empty `takenOverBrains` list.\n\nCheck `remove` in the member’s `capabilities` from `workspaces_members_list`. If the removal fails, `data.reasons` lists the corresponding capability reasons.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `400` (`SELF`)\n- `404` if no membership record exists.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["members"],
         "parameters": [
           {
@@ -40121,7 +40173,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MemberRemoval"
+                  "$ref": "#/components/schemas/WorkspaceMemberRemoved"
                 }
               }
             }
@@ -40242,10 +40294,10 @@
               },
               "replay": {
                 "admitted": true,
-                "because": "a repeat request succeeds without changing access. It returns an empty `takenOverBrains` list."
+                "because": "a repeat request succeeds without changing access. It returns the removed member again with an empty `takenOverBrains` list."
               }
             },
-            "text": "Requires `can_manage_members` (Owners and Admins). Changes involving an Owner also require `can_remove_owners` (Owners only). Ask a workspace Owner for help with `SOLE_BRAIN_OWNER`. For `CONCURRENT_OPERATION`, wait for brain creation or another pending change to finish. For `BRAIN_ACCESS_BLOCKED`, resolve the earlier access error first. A `503` leaves access unchanged and is safe to retry. Even if the member’s `capabilities` list `member_removed`, a repeat request succeeds without changing access. It returns an empty `takenOverBrains` list.\n\nCheck `remove` in the member’s `capabilities` from `workspaces_members_list`. If the removal fails, `data.reasons` lists the corresponding capability reasons.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `400` (`SELF`)\n- `404` if no membership record exists."
+            "text": "Requires `can_manage_members` (Owners and Admins). Changes involving an Owner also require `can_remove_owners` (Owners only). Ask a workspace Owner for help with `SOLE_BRAIN_OWNER`. For `CONCURRENT_OPERATION`, wait for brain creation or another pending change to finish. For `BRAIN_ACCESS_BLOCKED`, resolve the earlier access error first. A `503` leaves access unchanged and is safe to retry. After a `500`, read the member with `workspaces_members_get`: the removal may have taken effect, and brains you took over list you in `owners` in `brains_list`. Even if the member’s `capabilities` list `member_removed`, a repeat request succeeds without changing access. It returns the removed member again with an empty `takenOverBrains` list.\n\nCheck `remove` in the member’s `capabilities` from `workspaces_members_list`. If the removal fails, `data.reasons` lists the corresponding capability reasons.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `400` (`SELF`)\n- `404` if no membership record exists."
           },
           "idempotent": true
         }
@@ -40253,7 +40305,7 @@
       "patch": {
         "operationId": "workspaces_members_update",
         "summary": "Change a workspace member's role",
-        "description": "Sets an active member’s role to `owner`, `admin` or `member`. The last update wins. Brain access stays the same.\n\nTo transfer ownership, promote the other person to Owner before changing your own role. Demoting an Owner or Admin to Member cancels any pending invitations they sent that a Member could not send.\n\n### Required permissions\n\nRequires `can_manage_members` (Owners and Admins). Changes involving an Owner also require `can_remove_owners` (Owners only). You may change your own role under the same rules.\n\nCheck `changeRole` in the member’s `capabilities` from `workspaces_members_list`. Choose a role from `assignableRoles`. Reassigning the current role has no effect. If the role change fails, `data.reasons` lists the corresponding capability reasons.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`MEMBER_REMOVED`)\n- `409` (`LAST_OWNER`)\n- `404` if no membership record exists.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Sets an active member’s role to `owner`, `admin` or `member`. The last update wins. Brain access stays the same.\n\nTo transfer ownership, promote the other person to Owner before changing your own role. Demoting an Owner or Admin to Member cancels any pending invitations they sent that a Member could not send.\n\nReturns the member as `workspaces_members_get` shows them. While the change applies, `role` can show the earlier role and `capabilities` report `membership_pending`.\n\n### Required permissions\n\nRequires `can_manage_members` (Owners and Admins). Changes involving an Owner also require `can_remove_owners` (Owners only). You may change your own role under the same rules. After a `500`, read the member with `workspaces_members_get`: the change may have been saved.\n\nCheck `changeRole` in the member’s `capabilities` from `workspaces_members_list`. Choose a role from `assignableRoles`. Reassigning the current role has no effect. If the role change fails, `data.reasons` lists the corresponding capability reasons.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`MEMBER_REMOVED`)\n- `409` (`LAST_OWNER`)\n- `404` if no membership record exists.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["members"],
         "parameters": [
           {
@@ -40287,7 +40339,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceMemberRoleChange"
+                  "$ref": "#/components/schemas/WorkspaceMember"
                 }
               }
             }
@@ -40419,7 +40471,7 @@
                 }
               }
             },
-            "text": "Requires `can_manage_members` (Owners and Admins). Changes involving an Owner also require `can_remove_owners` (Owners only). You may change your own role under the same rules.\n\nCheck `changeRole` in the member’s `capabilities` from `workspaces_members_list`. Choose a role from `assignableRoles`. Reassigning the current role has no effect. If the role change fails, `data.reasons` lists the corresponding capability reasons.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`MEMBER_REMOVED`)\n- `409` (`LAST_OWNER`)\n- `404` if no membership record exists."
+            "text": "Requires `can_manage_members` (Owners and Admins). Changes involving an Owner also require `can_remove_owners` (Owners only). You may change your own role under the same rules. After a `500`, read the member with `workspaces_members_get`: the change may have been saved.\n\nCheck `changeRole` in the member’s `capabilities` from `workspaces_members_list`. Choose a role from `assignableRoles`. Reassigning the current role has no effect. If the role change fails, `data.reasons` lists the corresponding capability reasons.\n\n- `403` (`INSUFFICIENT_ROLE`)\n- `409` (`MEMBER_REMOVED`)\n- `409` (`LAST_OWNER`)\n- `404` if no membership record exists."
           },
           "idempotent": true
         }

@@ -602,23 +602,6 @@ export const WorkspaceDeletionReceiptSchema = z
     description: 'The deleted workspace, shown only to the person who deleted it.',
   });
 
-export const MemberRemovalSchema = z
-  .object({
-    userId: UserIdSchema,
-    takenOverBrains: z.array(BrainReferenceSchema).meta({
-      description:
-        'Brains where you became an Owner because the removed person was the only Owner, including Restricted brains. Empty if no ownership changed or you repeated a successful removal.',
-    }),
-    quarantinedBrains: z.array(z.object({ brainId: BrainIdSchema })).meta({
-      description:
-        'Always empty for new removals. Removing the sole Owner transfers ownership to you. This list excludes inherited access and never grants content access. Deleting a suspended brain returns `404`. For help, contact support@inkeep.com. Suspended brains cannot be reactivated.',
-    }),
-  })
-  .meta({
-    id: 'MemberRemoval',
-    description: 'The removed member and any transfers of ownership to you.',
-  });
-
 const WORKSPACE_ROLE_DESCRIPTION =
   'Owners and Admins manage workspace settings and members. Owners can also manage other Owners. Workspace roles alone don’t grant access to individual brains. Members can use any brain they have access to.';
 
@@ -653,6 +636,17 @@ export const WorkspaceMemberSchema = UserSchema.extend({
   description: 'A current or former workspace member.',
 });
 
+export const WorkspaceMemberRemovedSchema = WorkspaceMemberSchema.extend({
+  takenOverBrains: z.array(BrainReferenceSchema).meta({
+    description:
+      'Brains where you became an Owner because the removed person was the only Owner, including Restricted brains. Empty if no ownership changed or you repeated a successful removal.',
+  }),
+}).meta({
+  id: 'WorkspaceMemberRemoved',
+  description:
+    'The removed member, as `workspaces_members_get` returns them, and any brains where you became an Owner.',
+});
+
 export const WorkspaceMemberPageSchema = z.object({
   items: z.array(WorkspaceMemberSchema).meta({ description: 'The people on this page.' }),
   nextCursor: NextCursorSchema,
@@ -675,13 +669,6 @@ export const BrainLeaveRefusalSchema = refusalDataSchema({
     brain_access_blocked: BRAIN_ACCESS_BLOCKED_MEANING,
   },
 });
-
-export const WorkspaceMemberRoleChangeSchema = z
-  .object({
-    userId: UserIdSchema,
-    role: responseEnum(WORKSPACE_ROLES, { description: WORKSPACE_ROLE_DESCRIPTION }),
-  })
-  .meta({ id: 'WorkspaceMemberRoleChange', description: 'The person and their new role.' });
 
 const InvitationBrainSchema = z.object({
   brainId: BrainIdSchema,
