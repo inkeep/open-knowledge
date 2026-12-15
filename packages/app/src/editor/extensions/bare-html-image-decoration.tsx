@@ -5,11 +5,12 @@ import {
 } from '@inkeep/openknowledge-core/utils/link-targets';
 import { type Editor, Extension } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { ReactRenderer } from '@tiptap/react';
 import { BareImg, type ImageProps } from '../components/Image';
 import { normalizeDocRelativeSrcset } from './media-render-props.ts';
+import { plainTextInsertion } from './plain-text-insertion';
 
 const pluginKey = new PluginKey<DecorationSet>('bareHtmlImageDecoration');
 
@@ -177,6 +178,15 @@ function buildDecorations(
   return DecorationSet.create(doc, decorations);
 }
 
+function needsImageScan(transaction: Transaction, previous: DecorationSet): boolean {
+  if (!transaction.docChanged) return false;
+  if (previous !== DecorationSet.empty) return true;
+  const insertion = plainTextInsertion(transaction);
+  if (!insertion) return true;
+  const block = transaction.doc.resolve(insertion.from).parent;
+  return block.textContent.includes('<img');
+}
+
 export function createBareHtmlImageDecoration(sourceDocName: string): Extension {
   return Extension.create({
     name: 'bareHtmlImageDecoration',
@@ -187,10 +197,10 @@ export function createBareHtmlImageDecoration(sourceDocName: string): Extension 
           key: pluginKey,
           state: {
             init: (_, state) => buildDecorations(state.doc, editor, sourceDocName),
-            apply: (transaction, previous) =>
-              transaction.docChanged
-                ? buildDecorations(transaction.doc, editor, sourceDocName)
-                : previous.map(transaction.mapping, transaction.doc),
+            apply(transaction, previous) {
+              if (!needsImageScan(transaction, previous)) return previous;
+              return buildDecorations(transaction.doc, editor, sourceDocName);
+            },
           },
           props: {
             decorations: (state) => pluginKey.getState(state) ?? DecorationSet.empty,

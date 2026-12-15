@@ -100,7 +100,7 @@ export function linkResolutionDecorationPlugin(
     props: {
       decorations(state) {
         const identity = markIdentityKey.getState(state);
-        if (!identity) return null;
+        if (!identity || identity.byId.size === 0) return null;
         const cache = getPageListCache();
         return computeLinkResolutionDecorations(
           state.doc,

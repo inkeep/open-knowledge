@@ -3,6 +3,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
+import { plainTextInsertion } from './plain-text-insertion';
 
 interface BridgeIdState {
   yElementToId: WeakMap<Y.XmlElement, string>;
@@ -100,17 +101,7 @@ export const BridgeIdPlugin = Extension.create({
           },
 
           apply(tr, prev, _oldState, newState) {
-            if (!tr.docChanged) {
-              const newPosToId = new Map<number, string>();
-              for (const [oldPos, id] of prev.posToId) {
-                const newPos = tr.mapping.map(oldPos);
-                const node = newState.doc.nodeAt(newPos);
-                if (node?.type.name === 'jsxComponent') {
-                  newPosToId.set(newPos, id);
-                }
-              }
-              return { ...prev, posToId: newPosToId };
-            }
+            if (!tr.docChanged || (prev.posToId.size === 0 && plainTextInsertion(tr))) return prev;
 
             const newPosToId = new Map<number, string>();
             let { counter } = prev;

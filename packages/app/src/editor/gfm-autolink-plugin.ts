@@ -7,9 +7,12 @@ import {
   getMarksBetween,
   type NodeWithPos,
 } from '@tiptap/core';
-import { type EditorState, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import type { Transform } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { isUserIntentOrigin } from './extensions/autonomous-fragment-edit';
+import { plainTextInsertion } from './extensions/plain-text-insertion';
 import { detectGfmLinkToken } from './gfm-link-detector';
 import { isCodeTextblock, rangeHasCodeMark } from './literal-text-context';
 import { dispatchAsOwnUndoStep } from './undo-isolation';
@@ -36,38 +39,27 @@ interface GfmAutolinkPluginOptions {
   isActiveEditor?: (view: EditorView) => boolean;
 }
 
-function detectCandidates(
-  oldState: EditorState,
-  newState: EditorState,
-  transactions: readonly Transaction[],
-): LinkifyCandidate[] {
+function detectCandidates(doc: ProseMirrorNode, transform: Transform): LinkifyCandidate[] {
   const results: LinkifyCandidate[] = [];
-  const transform = combineTransactionSteps(oldState.doc, [...transactions]);
-  const changes = getChangedRanges(transform);
-
-  for (const { newRange } of changes) {
-    const nodesInChangedRanges = findChildrenInRange(
-      newState.doc,
-      newRange,
-      (node) => node.isTextblock,
-    );
+  for (const { newRange } of getChangedRanges(transform)) {
+    const nodesInChangedRanges = findChildrenInRange(doc, newRange, (node) => node.isTextblock);
 
     let textBlock: NodeWithPos | undefined;
     let textBeforeWhitespace: string | undefined;
 
     if (nodesInChangedRanges.length > 1) {
       textBlock = nodesInChangedRanges[0];
-      textBeforeWhitespace = newState.doc.textBetween(
+      textBeforeWhitespace = doc.textBetween(
         textBlock.pos,
         textBlock.pos + textBlock.node.nodeSize,
         undefined,
         ' ',
       );
     } else if (nodesInChangedRanges.length === 1) {
-      const endText = newState.doc.textBetween(newRange.from, newRange.to, ' ', ' ');
+      const endText = doc.textBetween(newRange.from, newRange.to, ' ', ' ');
       if (!TRAILING_WHITESPACE.test(endText)) continue;
       textBlock = nodesInChangedRanges[0];
-      textBeforeWhitespace = newState.doc.textBetween(textBlock.pos, newRange.to, undefined, ' ');
+      textBeforeWhitespace = doc.textBetween(textBlock.pos, newRange.to, undefined, ' ');
     }
 
     if (!textBlock || !textBeforeWhitespace) continue;
@@ -148,6 +140,10 @@ function gfmAutolinkPlugin(options: GfmAutolinkPluginOptions = {}): Plugin {
       };
     },
     appendTransaction(transactions, oldState, newState) {
+      const single = transactions.length === 1 ? transactions[0] : null;
+      const insertion = single && plainTextInsertion(single);
+      if (insertion && !TRAILING_WHITESPACE.test(insertion.slice.content.child(0).textContent))
+        return null;
       if (!transactions.every(isUserIntentOrigin)) return null;
       if (transactions.some((tr) => tr.getMeta(PREVENT_AUTOLINK_META))) return null;
 
@@ -156,7 +152,8 @@ function gfmAutolinkPlugin(options: GfmAutolinkPluginOptions = {}): Plugin {
 
       if (!boundView || !isActiveEditor(boundView)) return null;
 
-      const candidates = detectCandidates(oldState, newState, transactions);
+      const transform = single ?? combineTransactionSteps(oldState.doc, [...transactions]);
+      const candidates = detectCandidates(newState.doc, transform);
       if (candidates.length === 0) return null;
 
       pending.push(...candidates);
