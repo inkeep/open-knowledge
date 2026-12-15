@@ -11071,11 +11071,11 @@ msgstr "有存取權的人員"
 msgid "People with direct access"
 msgstr "擁有直接存取權的人員"
 
-msgid "People with files currently shared with them directly who are in {target}"
-msgstr "目前有檔案直接與其共用且在 {target} 中的人員"
+msgid "People with files currently shared with them directly who are members of {target}, or Guests there who accepted an invitation to {brain}"
+msgstr "目前有檔案直接與其共用，且是 {target} 的成員，或是在那裡接受了 {brain} 邀請的訪客的人員"
 
-msgid "People with files currently shared with them directly who aren't in {target}"
-msgstr "目前有檔案直接與其共用但不在 {target} 中的人員"
+msgid "People with files currently shared with them directly who are neither members of {target} nor Guests there who accepted an invitation to {brain}"
+msgstr "目前有檔案直接與其共用，但既不是 {target} 的成員，也不是在那裡接受了 {brain} 邀請的訪客的人員"
 
 msgid "Percolating…"
 msgstr "醞釀中…"

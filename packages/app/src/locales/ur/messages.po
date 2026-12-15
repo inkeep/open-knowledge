@@ -11071,11 +11071,11 @@ msgstr "رسائی والے لوگ"
 msgid "People with direct access"
 msgstr "براہ راست رسائی والے لوگ"
 
-msgid "People with files currently shared with them directly who are in {target}"
-msgstr "وہ لوگ جن کے ساتھ ابھی براہ راست فائلیں شیئر ہیں اور جو {target} میں ہیں"
+msgid "People with files currently shared with them directly who are members of {target}, or Guests there who accepted an invitation to {brain}"
+msgstr "وہ لوگ جن کے ساتھ ابھی براہ راست فائلیں شیئر ہیں اور جو {target} کے رکن ہیں، یا وہاں کے ایسے مہمان جنہوں نے {brain} کی دعوت قبول کی ہے"
 
-msgid "People with files currently shared with them directly who aren't in {target}"
-msgstr "وہ لوگ جن کے ساتھ ابھی براہ راست فائلیں شیئر ہیں اور جو {target} میں نہیں ہیں"
+msgid "People with files currently shared with them directly who are neither members of {target} nor Guests there who accepted an invitation to {brain}"
+msgstr "وہ لوگ جن کے ساتھ ابھی براہ راست فائلیں شیئر ہیں اور جو نہ {target} کے رکن ہیں، نہ وہاں کے ایسے مہمان جنہوں نے {brain} کی دعوت قبول کی ہے"
 
 msgid "Percolating…"
 msgstr "چھان بین جاری ہے…"

@@ -11073,11 +11073,11 @@ msgstr "Пользователи с доступом"
 msgid "People with direct access"
 msgstr "Люди с прямым доступом"
 
-msgid "People with files currently shared with them directly who are in {target}"
-msgstr "Люди, с которыми сейчас напрямую поделились файлами и которые есть в {target}"
+msgid "People with files currently shared with them directly who are members of {target}, or Guests there who accepted an invitation to {brain}"
+msgstr "Люди, с которыми сейчас напрямую поделились файлами и которые являются участниками {target} или гостями там, принявшими приглашение в {brain}"
 
-msgid "People with files currently shared with them directly who aren't in {target}"
-msgstr "Люди, с которыми сейчас напрямую поделились файлами и которых нет в {target}"
+msgid "People with files currently shared with them directly who are neither members of {target} nor Guests there who accepted an invitation to {brain}"
+msgstr "Люди, с которыми сейчас напрямую поделились файлами и которые не являются ни участниками {target}, ни гостями там, принявшими приглашение в {brain}"
 
 msgid "Percolating…"
 msgstr "Идея созревает…"

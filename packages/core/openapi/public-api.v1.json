@@ -7984,11 +7984,11 @@
           }
         },
         "required": ["brainId", "workspaceId", "audience", "preview", "affected"],
-        "description": "Access changes, without names or counts: you stay an Owner, only destination members keep direct roles, members and Guests can keep direct shares, and every workspace-wide document share closes, even with `affected` empty."
+        "description": "Access changes, without names or counts: you stay an Owner, only destination members keep direct roles, members and Guests who accepted an invitation to this brain keep direct shares, and every workspace-wide document share closes, even with `affected` empty."
       },
       "BrainTransferEffect": {
         "type": "string",
-        "description": "How the transfer changes someone’s access: `keeps_role` (a destination member), `keeps_documents` (only direct shares kept), `loses_access` (direct role lost; Guests are not members), `loses_workspace_access` (inherited access lost) or `loses_documents` (neither member nor Guest there).",
+        "description": "How access changes: `keeps_role` (a destination member), `keeps_documents` (direct shares kept), `loses_access` (direct role lost; Guests are not members), `loses_workspace_access` (inherited access lost) or `loses_documents` (neither a destination member nor a Guest who accepted an invitation to this brain).",
         "x-extensible-enum": [
           "keeps_role",
           "keeps_documents",
@@ -45410,7 +45410,7 @@
       "post": {
         "operationId": "brains_transfer",
         "summary": "Transfer a brain to another workspace",
-        "description": "Moves the brain, with content, files and site, to another workspace, keeping its ID; `alias` sets a new alias and old ones stop working. Send the `preview` from `brains_transfers_preview` for the same target and audience, or a new one after `PREVIEW_CHANGED`.\n\nOnly target workspace members keep brain roles and shares stay only for its members and Guests; everyone else loses access. You stay an Owner, and no invitations are sent. Pending document invitations are cancelled.\n\n### Required permissions\n\nRequires `can_delete` on the brain (Owners only), `can_discover` on its workspace and `can_create_brains` on the target workspace.\n\nRefusals name their cause: `PREVIEW_CHANGED`, `ALIAS_TAKEN`, `PLAN_LIMIT`, `WORKSPACE_READ_ONLY` or `SAME_WORKSPACE`. For `BILLING_UNAVAILABLE`, follow `Retry-After`. A pending access change returns `503` (`MEMBERSHIP_PENDING`). Follow `Retry-After`. `BRAIN_ACCESS_BLOCKED` requires resolving an earlier access error first. If access changes during the request, review the latest access before retrying (`412`).\n\nReturns `404` (`data.resource` = `workspace`) if the target workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Moves the brain, with content, files and site, to another workspace, keeping its ID; `alias` sets a new alias and old ones stop working. Send the `preview` from `brains_transfers_preview` for the same target and audience, or a new one after `PREVIEW_CHANGED`.\n\nOnly target workspace members keep brain roles; direct shares stay for them and Guests who accepted an invitation to this brain; everyone else loses access. You stay an Owner, and no invitations are sent. Pending document invitations are cancelled.\n\n### Required permissions\n\nRequires `can_delete` on the brain (Owners only), `can_discover` on its workspace and `can_create_brains` on the target workspace.\n\nRefusals name their cause: `PREVIEW_CHANGED`, `ALIAS_TAKEN`, `PLAN_LIMIT`, `WORKSPACE_READ_ONLY` or `SAME_WORKSPACE`. For `BILLING_UNAVAILABLE`, follow `Retry-After`. A pending access change returns `503` (`MEMBERSHIP_PENDING`). Follow `Retry-After`. `BRAIN_ACCESS_BLOCKED` requires resolving an earlier access error first. If access changes during the request, review the latest access before retrying (`412`).\n\nReturns `404` (`data.resource` = `workspace`) if the target workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -45629,7 +45629,7 @@
       "get": {
         "operationId": "brains_transfers_preview",
         "summary": "Preview brain transfer access changes",
-        "description": "Previews how moving the brain to `targetWorkspaceId` with the selected `audience` would affect access. Makes no changes. Pass `preview` to `brains_transfer`.\n\nOnly target workspace members keep brain roles and shares stay only for its members and Guests; everyone else loses access. You stay an Owner, and no invitations are sent.\n\n### Required permissions\n\nLike `brains_transfer`, requires `can_delete` on the brain (Owners only), `can_discover` on its workspace and `can_create_brains` on the target workspace.\n\nReturns `404` (`data.resource` = `workspace`) if the target workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Previews how moving the brain to `targetWorkspaceId` with the selected `audience` would affect access. Makes no changes. Pass `preview` to `brains_transfer`.\n\nOnly target workspace members keep brain roles; direct shares stay for them and Guests who accepted an invitation to this brain; everyone else loses access. You stay an Owner, and no invitations are sent.\n\n### Required permissions\n\nLike `brains_transfer`, requires `can_delete` on the brain (Owners only), `can_discover` on its workspace and `can_create_brains` on the target workspace.\n\nReturns `404` (`data.resource` = `workspace`) if the target workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["brains"],
         "parameters": [
           {

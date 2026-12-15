@@ -11071,11 +11071,11 @@ msgstr "الأشخاص الذين لديهم حق الوصول"
 msgid "People with direct access"
 msgstr "الأشخاص الذين لديهم حق وصول مباشر"
 
-msgid "People with files currently shared with them directly who are in {target}"
-msgstr "الأشخاص الذين تُشارَك معهم ملفات مباشرةً حاليًا والموجودون في {target}"
+msgid "People with files currently shared with them directly who are members of {target}, or Guests there who accepted an invitation to {brain}"
+msgstr "الأشخاص الذين تُشارَك معهم ملفات مباشرةً حاليًا وهم أعضاء في {target}، أو ضيوف فيها قبلوا دعوة إلى {brain}"
 
-msgid "People with files currently shared with them directly who aren't in {target}"
-msgstr "الأشخاص الذين تُشارَك معهم ملفات مباشرةً حاليًا وليسوا في {target}"
+msgid "People with files currently shared with them directly who are neither members of {target} nor Guests there who accepted an invitation to {brain}"
+msgstr "الأشخاص الذين تُشارَك معهم ملفات مباشرةً حاليًا وليسوا أعضاء في {target}، ولا ضيوفًا فيها قبلوا دعوة إلى {brain}"
 
 msgid "Percolating…"
 msgstr "يجري الترشيح…"
