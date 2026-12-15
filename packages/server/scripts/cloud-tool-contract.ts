@@ -2309,6 +2309,24 @@ function printServedCloudReleaseBaseline(remote: string): void {
 }
 
 function main(): 0 | 1 {
+  const checking = argv.includes('--check');
+  const freshnessOnly = argv.includes('--freshness-only');
+  if (
+    freshnessOnly &&
+    (!checking ||
+      argv.some(
+        (arg) =>
+          arg === '--base' ||
+          arg.startsWith('--base=') ||
+          arg === '--print' ||
+          arg.startsWith('--print-'),
+      ))
+  ) {
+    process.stderr.write(
+      'Usage: --check --freshness-only\n--freshness-only requires --check and cannot be combined with --base or --print-*.\n',
+    );
+    return 1;
+  }
   if (argv.includes('--print-floor')) {
     const floor = resolveCloudAppFloor({ note: (line) => process.stderr.write(`${line}\n`) });
     process.stdout.write(floor ?? '');
@@ -2340,6 +2358,29 @@ function main(): 0 | 1 {
     );
     return 1;
   }
+  if (freshnessOnly) {
+    if (committed !== undefined) {
+      try {
+        JSON.parse(committed);
+      } catch (error) {
+        throw new ContractReadError(
+          `${CLOUD_SNAPSHOT.file} is not valid JSON (${(error as Error).message}).`,
+        );
+      }
+    }
+    if (committed !== serializeContract(current)) {
+      const message =
+        committed === undefined
+          ? `${CLOUD_SNAPSHOT.file} is missing. Run: ${CLOUD_SNAPSHOT.regenerate}`
+          : staleSnapshot(CLOUD_SNAPSHOT);
+      process.stderr.write(`${message}\n`);
+      return 1;
+    }
+    process.stdout.write(
+      'Cloud tool snapshot freshness checked; Cloud release compatibility omitted (--freshness-only).\n',
+    );
+    return 0;
+  }
   const policy = releaseBreakPolicy({
     env: process.env,
     readFile: (path) => readFileSync(path, 'utf8'),
@@ -2353,7 +2394,6 @@ function main(): 0 | 1 {
   const ref = argv.find((arg) => arg.startsWith('--base='))?.slice('--base='.length);
   const base = ref ? { ref, snapshot: readBaseSnapshot(ref) } : undefined;
   const remote = process.env.OK_CLOUD_RELEASE_REMOTE || 'origin';
-  const checking = argv.includes('--check');
   const approvalPath = fileURLToPath(new URL('../cloud-greenfield-approval.json', import.meta.url));
   const approvalExists = existsSync(approvalPath);
   const release = needsLatestCloudRelease(checking, approvalExists, policy.mode)
