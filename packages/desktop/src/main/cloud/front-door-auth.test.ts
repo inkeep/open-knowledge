@@ -15,9 +15,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DesktopLogger } from '../desktop-logger.ts';
 import { createTerminalQuitDrain } from '../terminal-quit-drain.ts';
 
-const ORIGIN = 'https://worker.example.com';
+const ORIGIN = 'https://control.inkeep.com';
 const RESOURCE = `${ORIGIN}/v1/mcp`;
-const ISSUER = 'https://control.inkeep.com/auth';
+const ISSUER = `${ORIGIN}/auth`;
 const NOW = 1_700_000_000_000;
 const ACCOUNT_ID = 'usr_desktoptest01';
 

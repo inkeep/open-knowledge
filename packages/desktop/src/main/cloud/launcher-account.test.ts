@@ -28,9 +28,9 @@ import type { FrontDoorAuth } from './front-door-auth.ts';
 import { createLauncherAccount } from './launcher-account.ts';
 import type { CloudRuntime } from './types.ts';
 
-const ORIGIN = 'https://worker.example.com';
+const ORIGIN = 'https://control.inkeep.com';
 const RESOURCE = `${ORIGIN}/v1/mcp`;
-const ISSUER = 'https://control.inkeep.com/auth';
+const ISSUER = `${ORIGIN}/auth`;
 
 function idToken(claims: Record<string, unknown>): string {
   return `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;

@@ -124,7 +124,7 @@ export function harness(
     publishPointer: (pointer) => pointers.push(pointer),
     forgetPointer: (resource) => forgotten.push(resource),
     fetchImpl,
-    env: {},
+    env: { OK_CLOUD_ORIGIN: ORIGIN, OK_CLOUD_ISSUER: ISSUER },
     now,
     setTimer: (fn, ms) => {
       timers.push({ fn, ms });

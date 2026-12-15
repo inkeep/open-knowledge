@@ -9,9 +9,9 @@ import type {
 import { createNativeAccountAuth } from './native-account-auth.ts';
 import { acceptEveryOrigin } from './trusted-origin.ts';
 
-const ORIGIN = 'https://worker.example.com';
+const ORIGIN = 'https://control.inkeep.com';
 const RESOURCE = `${ORIGIN}/v1/mcp`;
-const ISSUER = 'https://control.inkeep.com/auth';
+const ISSUER = `${ORIGIN}/auth`;
 const ACCOUNT_ID = 'usr_harnessacct1';
 const idToken = (claims: Record<string, unknown>) =>
   `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;

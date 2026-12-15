@@ -412,8 +412,42 @@ describe('discoverIssuer', () => {
             : jsonResponse(openidDocument(issuer)),
         ),
     });
-    expect(result).toMatchObject({ issuer, issuerTrusted: true });
+    expect(result).toMatchObject({
+      issuer,
+      issuerTrusted: true,
+      apiResource: 'https://app.openknowledge.com/v1',
+    });
   });
+  it.each([
+    'https://unrelated.example',
+    'https://app.openknowledge.com:8443',
+    'https://app.openknowledge.com.example',
+  ])('refuses the production issuer for %s even with an explicit override', async (origin) => {
+    const issuer = 'https://app.openknowledge.com/auth';
+    const result = await discoverIssuer(`${origin}/mcp`, {
+      env: { OK_CLOUD_ORIGIN: origin, OK_CLOUD_ISSUER: issuer },
+      fetchImpl: async () => jsonResponse(openidDocument(issuer)),
+    });
+    expect(result).toMatchObject({ issuerTrusted: false, apiResource: null });
+  });
+
+  it('limits a custom issuer to its configured server when the hosts differ', async () => {
+    const issuer = 'https://login.example/auth';
+    const origin = 'https://cloud.example';
+    const deps = {
+      env: { OK_CLOUD_ORIGIN: origin, OK_CLOUD_ISSUER: issuer },
+      fetchImpl: async () => jsonResponse(openidDocument(issuer)),
+    };
+    expect(await discoverIssuer(`${origin}/mcp`, deps)).toMatchObject({
+      issuerTrusted: true,
+      apiResource: 'https://login.example/v1',
+    });
+    expect(await discoverIssuer('https://other.example/mcp', deps)).toMatchObject({
+      issuerTrusted: false,
+      apiResource: null,
+    });
+  });
+
   it('classifies an untrusted issuer without failing discovery', async () => {
     const issuer = 'https://attacker.example.com/auth';
     const mcp = 'https://evil.example.com/mcp';

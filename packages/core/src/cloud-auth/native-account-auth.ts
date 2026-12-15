@@ -22,7 +22,12 @@ import type {
   StoredPendingRevocation,
   StoredSignIn,
 } from './credentials.ts';
-import { type DiscoveryResult, discoverIssuer, type FetchLike } from './discovery.ts';
+import {
+  type DiscoveryResult,
+  discoverIssuer,
+  type FetchLike,
+  isTrustedIssuer,
+} from './discovery.ts';
 import {
   CloudAuthError,
   CloudCredentialPersistenceCorruptError,
@@ -60,10 +65,6 @@ export function nativeMcpResource(origin: string): string {
   return `${new URL(origin).origin}${NATIVE_SIGN_IN_RESOURCE_PATH}`;
 }
 const SIGNED_OUT_CODES: ReadonlySet<string> = new Set(['refresh-token-invalid', 'client-invalid']);
-
-function apiResource(issuer: string): string {
-  return `${new URL(issuer).origin}/v1`;
-}
 
 export interface NativeAccountAuthDeps {
   readonly logger: CloudAuthLogger;
@@ -125,7 +126,7 @@ export interface NativeAccountHolder extends NativeAccountAuth {
 }
 
 interface SignInClient {
-  readonly discovery: DiscoveryResult;
+  readonly discovery: DiscoveryResult & { issuerTrusted: true };
   readonly clientId: string;
 }
 
@@ -711,7 +712,7 @@ export function createNativeAccountAuth(deps: NativeAccountAuthDeps): NativeAcco
         state,
         nonce,
         codeChallenge: pkce.challenge,
-        resource: apiResource(discovery.issuer),
+        resource: discovery.apiResource,
         scope: CLOUD_SIGN_IN_SCOPE,
       });
       attempt.authorizeUrl = authorizeUrl;
@@ -732,7 +733,7 @@ export function createNativeAccountAuth(deps: NativeAccountAuthDeps): NativeAcco
             codeVerifier: pkce.verifier,
             nonce,
             redirectUri: loopback.redirectUri,
-            resource: apiResource(discovery.issuer),
+            resource: discovery.apiResource,
             fetchImpl,
             now,
           }),
@@ -823,7 +824,7 @@ export function createNativeAccountAuth(deps: NativeAccountAuthDeps): NativeAcco
       if (!endpoint && !stored.pendingRevocation.endpoint) {
         try {
           const discovery = await discoverEntryIssuer(entry);
-          if (discovery.issuer !== issuer || !discovery.issuerTrusted) return 'pending';
+          if (discovery.issuer !== issuer || !isTrustedIssuer(issuer, env)) return 'pending';
           entry.discovery = discovery;
           endpoint = discovery.metadata.revocationEndpoint;
         } catch {
@@ -1182,7 +1183,7 @@ export function createNativeAccountAuth(deps: NativeAccountAuthDeps): NativeAcco
               clientId: session.clientId,
               accountId: session.accountId,
               refreshToken,
-              resource: apiResource(discovery.issuer),
+              resource: discovery.apiResource,
               fetchImpl,
               now,
             }),
