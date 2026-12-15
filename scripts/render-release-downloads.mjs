@@ -5,13 +5,26 @@ export const DOWNLOADS_START = '<!-- ok-downloads:start -->';
 export const DOWNLOADS_END = '<!-- ok-downloads:end -->';
 
 const ROWS = [
-  { platform: 'macOS', arch: 'Apple Silicon', match: (n) => n === 'OpenKnowledge-arm64.dmg' },
-  { platform: 'Windows', arch: 'x64', match: (n) => n === 'OpenKnowledge-Setup-x64.exe' },
-  { platform: 'Windows', arch: 'arm64', match: (n) => n === 'OpenKnowledge-Setup-arm64.exe' },
-  { platform: 'Debian / Ubuntu', arch: 'x64', match: (n) => n === 'OpenKnowledge-amd64.deb' },
-  { platform: 'Debian / Ubuntu', arch: 'arm64', match: (n) => n === 'OpenKnowledge-arm64.deb' },
-  { platform: 'Fedora / RHEL', arch: 'x64', match: (n) => n === 'OpenKnowledge-x86_64.rpm' },
-  { platform: 'Fedora / RHEL', arch: 'arm64', match: (n) => n === 'OpenKnowledge-aarch64.rpm' },
+  { platform: 'macOS', arch: 'Apple Silicon', suffix: '-arm64.dmg' },
+  { platform: 'Windows', arch: 'x64', suffix: '-Setup-x64.exe' },
+  { platform: 'Windows', arch: 'arm64', suffix: '-Setup-arm64.exe' },
+  { platform: 'Debian / Ubuntu', arch: 'x64', suffix: '-amd64.deb' },
+  { platform: 'Debian / Ubuntu', arch: 'arm64', suffix: '-arm64.deb' },
+  { platform: 'Fedora / RHEL', arch: 'x64', suffix: '-x86_64.rpm' },
+  { platform: 'Fedora / RHEL', arch: 'arm64', suffix: '-aarch64.rpm' },
+];
+
+const BETA_TRACKS = [
+  {
+    stem: 'OpenKnowledge-Beta',
+    label: 'OpenKnowledge Beta (isolated)',
+    note: 'installs a separate app, `OpenKnowledge Beta`, with its own settings and data.',
+  },
+  {
+    stem: 'OpenKnowledge',
+    label: 'Legacy Beta',
+    note: 'is only for a machine already running the legacy Beta: it updates the app named `OpenKnowledge` in place and keeps its settings, and on a machine with Stable `OpenKnowledge` it replaces that app and moves it to the Beta channel.',
+  },
 ];
 
 export function stripDownloadsBlock(body) {
@@ -19,19 +32,34 @@ export function stripDownloadsBlock(body) {
 }
 
 export function renderDownloadsBlock({ tag, repo, assetNames }) {
-  const rows = ROWS.flatMap((row) => {
-    const name = assetNames.find((n) => row.match(n));
-    if (!name) return [];
-    const url = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
-    return [`| ${row.platform} | ${row.arch} | [${name}](${url}) |`];
-  });
+  const isBeta = tag.includes('-beta.');
+  const tracks = isBeta ? BETA_TRACKS : [{ stem: 'OpenKnowledge', label: '', note: '' }];
+  const rows = [];
+  const renderedTracks = new Set();
+  for (const { platform, arch, suffix } of ROWS) {
+    for (const track of tracks) {
+      const { stem, label } = track;
+      const name = stem + suffix;
+      if (!assetNames.includes(name)) continue;
+      renderedTracks.add(track);
+      const url = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+      const trackCell = isBeta ? ` ${label} |` : '';
+      rows.push(`| ${platform} | ${arch} |${trackCell} [${name}](${url}) |`);
+    }
+  }
   if (rows.length === 0) return null;
+  const trackNotes = tracks
+    .filter((track) => isBeta && renderedTracks.has(track))
+    .map(({ label, note }) => `**${label}** ${note}`);
   return [
     DOWNLOADS_START,
     '## Downloads',
     '',
-    '| Platform | Architecture | Download |',
-    '| --- | --- | --- |',
+    ...(trackNotes.length > 0 ? [trackNotes.join(' '), ''] : []),
+    isBeta
+      ? '| Platform | Architecture | Track | Download |'
+      : '| Platform | Architecture | Download |',
+    isBeta ? '| --- | --- | --- | --- |' : '| --- | --- | --- |',
     ...rows,
     DOWNLOADS_END,
   ].join('\n');
