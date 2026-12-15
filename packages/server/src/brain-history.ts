@@ -134,6 +134,7 @@ export async function rollbackBrainDocument(
       ok: true,
       version: committed.version,
       restoredAt: new Date().toISOString(),
+      source: document.getText('source').toString(),
     } as const;
   } finally {
     try {

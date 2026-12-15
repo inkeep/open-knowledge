@@ -119,6 +119,19 @@ function renameEntries(listed: readonly Entry[]): readonly Entry[] {
   return listed.filter((entry) => entry.rename !== null);
 }
 
+interface RestoreAnswer {
+  readonly document: Record<string, unknown>;
+  readonly version: string | null;
+  readonly etag: string;
+  readonly summary: null;
+}
+
+async function currentContent(host: LocalFolderHost, id: string) {
+  const response = await api(host, `documents/${encodeURIComponent(id)}/content`);
+  expect(response.status, await response.clone().text()).toBe(200);
+  return (await response.json()) as { readonly content: string; readonly etag: string };
+}
+
 interface VersionPage {
   readonly status: number;
   readonly versions: readonly string[];
@@ -217,12 +230,12 @@ test('a rename made on disk is followed too, and the lineage survives a restart 
   expect((await versions(second, id)).versions).toContain(written);
 });
 
-test('a rename is an entry of its own in the page history, carrying its summary once', async () => {
+test('a rename is an entry of its own in the page history, carrying its summary once, and restoring the version before it answers the document with its new version and etag, then a null version when sent again', async () => {
   const folder = await makeFolder();
   const host = await start(folder);
   await write(host, 'draft', '# Draft\n');
   await move(host, 'draft.md', 'essay.md', 'file', 'Retitled for review');
-  await write(host, 'essay', '# Essay\n');
+  await write(host, 'essay', '# Essay — revised\n');
   const id = await documentId(host, 'essay');
 
   const listed = await entries(host, id);
@@ -245,13 +258,22 @@ test('a rename is an entry of its own in the page history, carrying its summary 
     {},
   );
   expect(restored.status, await restored.clone().text()).toBe(200);
-  const restoredAnswer = (await restored.json()) as {
-    version: string | null;
-    restoredAt: string;
-  };
+  const restoredAnswer = (await restored.json()) as RestoreAnswer;
   expect(restoredAnswer).not.toHaveProperty('warnings');
-  const { version: restoredVersion, restoredAt } = restoredAnswer;
-  expect(Number.isNaN(Date.parse(restoredAt))).toBe(false);
+  const current = await currentContent(host, id);
+  expect(restoredAnswer).toEqual({
+    document: expect.objectContaining({
+      kind: 'document',
+      id,
+      path: 'essay.md',
+      size: Buffer.byteLength('# Draft\n'),
+    }),
+    version: expect.any(String),
+    etag: current.etag,
+    summary: null,
+  });
+  expect(current.content).toBe('# Draft\n');
+  const restoredVersion = restoredAnswer.version;
   if (restoredVersion === null) throw new Error('the restore over different text wrote nothing');
   expect(await versionContent(host, id, restoredVersion)).toEqual({
     status: 200,
@@ -260,6 +282,24 @@ test('a rename is an entry of its own in the page history, carrying its summary 
   await expect
     .poll(() => readFile(join(folder.folder, 'essay.md'), 'utf8'), { timeout: 15_000 })
     .toBe('# Draft\n');
+
+  const again = await post(
+    host,
+    `documents/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/restore`,
+    {},
+  );
+  expect(again.status, await again.clone().text()).toBe(200);
+  expect(await again.json()).toEqual({
+    document: expect.objectContaining({
+      kind: 'document',
+      id,
+      path: 'essay.md',
+      size: Buffer.byteLength('# Draft\n'),
+    }),
+    version: null,
+    etag: current.etag,
+    summary: null,
+  });
 });
 
 test('a folder rename gives each moved page one rename entry of its own', async () => {

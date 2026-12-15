@@ -1879,8 +1879,9 @@ describe('brainApiFetch', () => {
 
   it('restores a page version under the document ID its path looks up, not its page name', async () => {
     const restored = {
+      document: { kind: 'document', id: PLAN_ID, path: 'plan.md' },
       version: 'v2',
-      restoredAt: '2026-12-06T00:00:00.000Z',
+      etag: '"e2"',
       summary: {
         value: 'Back to the outline',
         truncatedFrom: null,

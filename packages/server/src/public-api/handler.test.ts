@@ -259,8 +259,9 @@ const router = os.router({
           createdAt: '2026-11-06T00:00:00.000Z',
         })),
         restore: authorizedDocuments.brains.documents.versions.restore.handler(() => ({
+          document: documentMetadata('a.md'),
           version: null,
-          restoredAt: '2026-11-06T00:00:00.000Z',
+          etag: '"r1"',
           summary: null,
         })),
       },

@@ -15524,6 +15524,10 @@
       "AssetVersionRestore": {
         "type": "object",
         "properties": {
+          "asset": {
+            "description": "The asset after the restore, as `brains_assets_get` answers it without `includeDownloadLink`.",
+            "$ref": "#/components/schemas/UploadedAsset"
+          },
           "version": {
             "anyOf": [
               {
@@ -15536,11 +15540,6 @@
             ],
             "description": "ID of the new current version. Returns `null` if the current asset already matched the selected version."
           },
-          "restoredAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the server processed the restore, even if it made no changes. An ISO 8601 UTC timestamp."
-          },
           "etag": {
             "type": "string",
             "minLength": 1,
@@ -15550,9 +15549,167 @@
             "$ref": "#/components/schemas/Warnings"
           }
         },
-        "required": ["version", "restoredAt", "etag"],
+        "required": ["asset", "version", "etag"],
         "additionalProperties": {},
-        "description": "The result of restoring one version of an asset."
+        "description": "The asset after restoring one of its versions, and the new version ID."
+      },
+      "UploadedAsset": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "asset",
+            "description": "Always `asset`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
+          },
+          "brainId": {
+            "type": "string",
+            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full brain-relative path of the asset, such as `docs/img/diagram.png`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the asset was created. For an incomplete upload, this is the start of the latest attempt. Completing, moving, renaming or replacing the file preserves this timestamp. An ISO 8601 UTC timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the contents last changed or the active upload last made progress. For active uploads, `brains_files_list` on Cloud can show an earlier time until the listing’s `ETag` changes. An ISO 8601 UTC timestamp."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "File size in bytes. For active uploads, this is the declared size of the full file."
+          },
+          "contentType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Media type, such as `image/png`, or `null` until the upload completes."
+          },
+          "assetClass": {
+            "type": "string",
+            "minLength": 1,
+            "description": "File type detected from the contents. Known types use their extension. Other values include `text` for UTF-8, `generic` for other files and `skillfile` for skill companions. Before completion, the request supplies a provisional type. New values may appear."
+          },
+          "mediaKind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-extensible-enum": [
+                  "image",
+                  "video",
+                  "audio",
+                  "pdf",
+                  "text",
+                  "mermaid",
+                  "excalidraw"
+                ],
+                "examples": ["image", "video", "audio", "pdf", "text", "mermaid", "excalidraw"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Preview format in the editor, such as `image`, `video`, `audio`, `pdf`, `text`, `mermaid` or `excalidraw`. Code uses `text`. Treat unknown values like `null`, with no preview."
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SHA-256 of the file in lowercase hexadecimal, or `null` if unavailable."
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`ETag` of the current file. Changes when the content changes. Returns `null` until the upload completes."
+          },
+          "executable": {
+            "type": "boolean",
+            "description": "Whether the file is executable. Only folder sync with a current binding can change this. Defaults to `false` until the upload completes."
+          },
+          "status": {
+            "type": "string",
+            "description": "Matches the upload’s `status`. `uploading` means the upload is in progress. `complete` means the asset is stored. `incomplete` means the upload stopped early. Treat unknown values as `uploading`.",
+            "x-extensible-enum": ["uploading", "incomplete", "complete"],
+            "examples": ["uploading", "incomplete", "complete"]
+          },
+          "assetReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-extensible-enum": [
+                  "over_edit_limit",
+                  "not_utf8",
+                  "svg",
+                  "page_collision",
+                  "protected_location",
+                  "conversion_failed",
+                  "retained_as_asset"
+                ],
+                "examples": [
+                  "over_edit_limit",
+                  "not_utf8",
+                  "svg",
+                  "page_collision",
+                  "protected_location",
+                  "conversion_failed",
+                  "retained_as_asset"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the text file was stored as a read-only asset, or `null` if inapplicable. Treat unknown reasons as read-only."
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "brainId",
+          "path",
+          "createdAt",
+          "updatedAt",
+          "size",
+          "contentType",
+          "assetClass",
+          "mediaKind",
+          "sha256",
+          "etag",
+          "executable",
+          "status",
+          "assetReason"
+        ],
+        "description": "An asset as `brains_assets_get` answers it without `includeDownloadLink`: the fields of `Asset`, without `link` and `expiresAt`."
       },
       "AssetCurrentEtag": {
         "type": "object",
@@ -16427,164 +16584,6 @@
         "required": ["kind", "asset", "uploadId", "requestId", "pageUrl"],
         "additionalProperties": {},
         "description": "Identical file found. No upload was reserved. Skip sending parts and completing the upload."
-      },
-      "UploadedAsset": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "asset",
-            "description": "Always `asset`."
-          },
-          "id": {
-            "type": "string",
-            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
-          },
-          "brainId": {
-            "type": "string",
-            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Full brain-relative path of the asset, such as `docs/img/diagram.png`."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the asset was created. For an incomplete upload, this is the start of the latest attempt. Completing, moving, renaming or replacing the file preserves this timestamp. An ISO 8601 UTC timestamp."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the contents last changed or the active upload last made progress. For active uploads, `brains_files_list` on Cloud can show an earlier time until the listing’s `ETag` changes. An ISO 8601 UTC timestamp."
-          },
-          "size": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "File size in bytes. For active uploads, this is the declared size of the full file."
-          },
-          "contentType": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Media type, such as `image/png`, or `null` until the upload completes."
-          },
-          "assetClass": {
-            "type": "string",
-            "minLength": 1,
-            "description": "File type detected from the contents. Known types use their extension. Other values include `text` for UTF-8, `generic` for other files and `skillfile` for skill companions. Before completion, the request supplies a provisional type. New values may appear."
-          },
-          "mediaKind": {
-            "anyOf": [
-              {
-                "type": "string",
-                "x-extensible-enum": [
-                  "image",
-                  "video",
-                  "audio",
-                  "pdf",
-                  "text",
-                  "mermaid",
-                  "excalidraw"
-                ],
-                "examples": ["image", "video", "audio", "pdf", "text", "mermaid", "excalidraw"]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Preview format in the editor, such as `image`, `video`, `audio`, `pdf`, `text`, `mermaid` or `excalidraw`. Code uses `text`. Treat unknown values like `null`, with no preview."
-          },
-          "sha256": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "SHA-256 of the file in lowercase hexadecimal, or `null` if unavailable."
-          },
-          "etag": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`ETag` of the current file. Changes when the content changes. Returns `null` until the upload completes."
-          },
-          "executable": {
-            "type": "boolean",
-            "description": "Whether the file is executable. Only folder sync with a current binding can change this. Defaults to `false` until the upload completes."
-          },
-          "status": {
-            "type": "string",
-            "description": "Matches the upload’s `status`. `uploading` means the upload is in progress. `complete` means the asset is stored. `incomplete` means the upload stopped early. Treat unknown values as `uploading`.",
-            "x-extensible-enum": ["uploading", "incomplete", "complete"],
-            "examples": ["uploading", "incomplete", "complete"]
-          },
-          "assetReason": {
-            "anyOf": [
-              {
-                "type": "string",
-                "x-extensible-enum": [
-                  "over_edit_limit",
-                  "not_utf8",
-                  "svg",
-                  "page_collision",
-                  "protected_location",
-                  "conversion_failed",
-                  "retained_as_asset"
-                ],
-                "examples": [
-                  "over_edit_limit",
-                  "not_utf8",
-                  "svg",
-                  "page_collision",
-                  "protected_location",
-                  "conversion_failed",
-                  "retained_as_asset"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why the text file was stored as a read-only asset, or `null` if inapplicable. Treat unknown reasons as read-only."
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "brainId",
-          "path",
-          "createdAt",
-          "updatedAt",
-          "size",
-          "contentType",
-          "assetClass",
-          "mediaKind",
-          "sha256",
-          "etag",
-          "executable",
-          "status",
-          "assetReason"
-        ],
-        "description": "The asset an upload stored or found, as `brains_assets_get` answers it without `includeDownloadLink`: the fields of `Asset`, without `link` and `expiresAt`."
       },
       "UploadExistingDocument": {
         "type": "object",
@@ -52900,7 +52899,7 @@
       "post": {
         "operationId": "brains_documents_versions_restore",
         "summary": "Restore a document version",
-        "description": "Restores the source at `version` as a new edit visible in open editors. The response includes the new version.\n\nFor `404`, `data.resource` can identify a missing brain, document or version. If the document is in the trash, restore it first. A `410` means the version’s history is no longer readable. A `503` leaves the document unchanged. Follow `Retry-After` if present.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
+        "description": "Restores the source at `version` as a new edit visible in open editors. The response includes the document and its new version.\n\nFor `404`, `data.resource` can identify a missing brain, document or version. If the document is in the trash, restore it first. A `410` means the version’s history is no longer readable. A `503` with `committed: true` restored it without an answer: read the document, don’t restore again. Other `503`s change nothing. Follow `Retry-After` if present.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
         "tags": ["versions"],
         "parameters": [
           {
@@ -52945,33 +52944,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "outcome": {
-                      "type": "string",
-                      "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep`); `projection_held` (changed, file save pending; do not repeat).",
-                      "x-extensible-enum": [
-                        "applied",
-                        "merged_first",
-                        "both_kept",
-                        "refused",
-                        "projection_held"
-                      ],
-                      "examples": [
-                        "applied",
-                        "merged_first",
-                        "both_kept",
-                        "refused",
-                        "projection_held"
-                      ]
-                    },
-                    "saved": {
-                      "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
-                      "type": "boolean"
-                    },
-                    "nextStep": {
-                      "type": "string",
-                      "description": "Recommended action, when available.\n\n- `retry` means send the edit again.\n- `re_read` means reload the document before editing.\n- `none` means do not retry.",
-                      "x-extensible-enum": ["retry", "re_read", "none"],
-                      "examples": ["retry", "re_read", "none"]
+                    "document": {
+                      "description": "The document after the restore, as `brains_documents_get` answers it. The size updates immediately. The title and version can take about 20 seconds to update.",
+                      "$ref": "#/components/schemas/Document"
                     },
                     "version": {
                       "anyOf": [
@@ -52985,10 +52960,11 @@
                       ],
                       "description": "New version after the restore, or `null` if the source already matched. To reverse the restore, restore the previous version."
                     },
-                    "restoredAt": {
+                    "etag": {
                       "type": "string",
-                      "format": "date-time",
-                      "description": "When the restore was applied. An ISO 8601 UTC timestamp."
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "description": "ETag for the source after the restore, including frontmatter. Use it as `ifMatch` on the next edit."
                     },
                     "summary": {
                       "anyOf": [
@@ -53005,8 +52981,8 @@
                       "$ref": "#/components/schemas/Warnings"
                     }
                   },
-                  "required": ["version", "restoredAt", "summary"],
-                  "description": "The restored document."
+                  "required": ["document", "version", "etag", "summary"],
+                  "description": "The document after the restore and its new version."
                 }
               }
             }
@@ -57315,7 +57291,7 @@
       "post": {
         "operationId": "brains_assets_versions_restore",
         "summary": "Restore an asset version",
-        "description": "Restores an earlier version, keeping all history, and returns the new `version`, or `null` when the bytes already match. Send the current `etag` as `ifMatch`: a malformed one returns `400`, a stale one `412` with the current `etag`. An unknown version returns `404` with `data.resource` `version`, and `410` means its bytes are gone. A `503` changes nothing; retry. An incomplete upload returns `409` (`ASSET_NOT_READY`), a missing asset `404` with `data.resource` `asset`.\n\n### Required permissions\n\nRequires `can_edit` on the brain. Unavailable on local servers.",
+        "description": "Restores an earlier version, keeping history, and returns the asset with the new `version`, or `null` if the bytes match. Send the current `etag` as `ifMatch`: a malformed one returns `400`, a stale one `412` with the current `etag`. An unknown version returns `404` with `data.resource` `version`, and `410` means its bytes are gone. Retry a `503` unless `committed` is `true`: it applied, so read the asset. An incomplete upload returns `409` (`ASSET_NOT_READY`), a missing asset `404` with `data.resource` `asset`.\n\n### Required permissions\n\nRequires `can_edit` on the brain. Unavailable on local servers.",
         "tags": ["versions"],
         "parameters": [
           {

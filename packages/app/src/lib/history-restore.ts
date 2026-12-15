@@ -12,6 +12,7 @@ import { registerBrainScopeReset } from '@/lib/brain-scope';
 import { readDocumentContent } from '@/lib/document-content-client';
 import { getDocumentVersion } from '@/lib/document-versions-client';
 import { type HistoryRefusal, restoreFailureOf } from '@/lib/history-refusal';
+import { appliedBeforeFailing } from '@/lib/parse-api-error';
 import { unreadableAnswerGuidance } from '@/lib/public-api-guidance';
 import { toast } from '@/lib/toast';
 
@@ -47,6 +48,15 @@ export async function restoreOutcomeOf(result: RestoreRequestResult): Promise<An
   const { response } = result;
   if (response.ok) return { kind: 'restored' };
   if (answerMayHaveApplied(response.status)) return { kind: 'unconfirmed' };
+  if (
+    appliedBeforeFailing(
+      await response
+        .clone()
+        .json()
+        .catch(() => undefined),
+    )
+  )
+    return { kind: 'restored' };
   const { detail, refusal } = await restoreFailureOf(response);
   return { kind: 'refused', detail, refusal };
 }

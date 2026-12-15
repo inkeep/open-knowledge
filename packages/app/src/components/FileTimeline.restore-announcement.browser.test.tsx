@@ -13,6 +13,7 @@ import { toast } from '@/lib/toast';
 import {
   assetIdOf,
   assetLookupAnswer,
+  assetRestoreAnswer,
   assetVersionsRequest,
   versionIdOf,
   writtenBy,
@@ -42,7 +43,8 @@ type Answer =
   | 'workspace-read-only'
   | 'project-open-failed'
   | 'unreadable'
-  | 'unconfirmed';
+  | 'unconfirmed'
+  | 'committed';
 type Panel = 'on screen' | 'collapsed';
 type OutcomeRegion = 'file-restore-status' | 'file-version-preview-status';
 type Motion = 'default motion' | 'reduced motion';
@@ -298,7 +300,7 @@ function answerRestore(from: string): Response | Promise<Response> {
   if (restoreAnswer === 'unchanged') {
     const head = listed[0];
     if (head === undefined) throw new Error('no current version to answer an unchanged restore');
-    return Response.json({ version: null, restoredAt: new Date().toISOString(), etag: head.etag });
+    return assetRestoreAnswer(PATH, { version: null, etag: head.etag });
   }
   const restored = version(versionIdOf('restore'), 0, {
     etag: source.etag,
@@ -308,15 +310,13 @@ function answerRestore(from: string): Response | Promise<Response> {
   });
   listed = [restored, ...listed.map(notCurrent)];
   if (restoreAnswer === 'unconfirmed') return Promise.reject(new TypeError('Failed to fetch'));
-  if (restoreAnswer === 'without version')
-    return Response.json({ restoredAt: restored.createdAt, etag: restored.etag });
-  if (restoreAnswer === 'without etag')
-    return Response.json({ version: restored.version, restoredAt: restored.createdAt });
-  return Response.json({
-    version: restored.version,
-    restoredAt: restored.createdAt,
-    etag: restored.etag,
-  });
+  if (restoreAnswer === 'committed')
+    return publicApiError(503, 'SERVICE_UNAVAILABLE', 'Restored, but the asset could not be read', {
+      committed: true,
+    });
+  if (restoreAnswer === 'without version') return Response.json({ etag: restored.etag });
+  if (restoreAnswer === 'without etag') return Response.json({ version: restored.version });
+  return assetRestoreAnswer(PATH, { version: restored.version, etag: restored.etag });
 }
 
 async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -710,6 +710,17 @@ describe('a restore outcome in the file Timeline reaches assistive technology', 
       });
       expect(sample.exposedText).toBe(scenario.copyAfterRelist);
     });
+});
+
+test('a restore that committed before its answer failed says it could not confirm and lists the restored version, instead of asking to try again', async () => {
+  const dialog = await openRestoreDialog({ answer: 'committed', panel: 'on screen' });
+
+  await userEvent.click(within(dialog).getByTestId('file-version-restore-confirm'));
+
+  await expect
+    .poll(() => regionText('file-restore-status'), { timeout: 5_000 })
+    .toBe('Couldn’t confirm the restore. The list shows the file’s current version.');
+  await waitFor(() => expect(currentVersion()).toBe(versionIdOf('restore')));
 });
 
 test('a restore refused because the brain failed to finish opening says so instead of asking to try again', async () => {

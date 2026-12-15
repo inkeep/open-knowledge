@@ -14,6 +14,7 @@ import { i18n } from '@/lib/i18n';
 import {
   assetIdOf,
   assetLookupAnswer,
+  assetRestoreAnswer,
   assetVersionsRequest,
   versionIdOf,
   writtenBy,
@@ -157,11 +158,7 @@ function answerRestore(from: string): Response {
     current: true,
   });
   listed = [restored, ...listed.map((entry) => ({ ...entry, current: false }))];
-  return Response.json({
-    etag: restored.etag,
-    version: restored.version,
-    restoredAt: restored.createdAt,
-  });
+  return assetRestoreAnswer(PATH, { version: restored.version, etag: restored.etag });
 }
 
 async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

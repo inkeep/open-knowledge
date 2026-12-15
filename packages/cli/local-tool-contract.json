@@ -60506,43 +60506,147 @@
           },
           {
             "properties": {
-              "nextStep": {
-                "examples": [
-                  "retry",
-                  "re_read",
-                  "none"
+              "document": {
+                "properties": {
+                  "brainId": {
+                    "type": "string"
+                  },
+                  "capabilities": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "comment": {
+                        "properties": {
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "reasons": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "allowed",
+                          "reasons"
+                        ],
+                        "type": "object"
+                      },
+                      "edit": {
+                        "properties": {
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "reasons": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "allowed",
+                          "reasons"
+                        ],
+                        "type": "object"
+                      },
+                      "share": {
+                        "properties": {
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "reasons": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "allowed",
+                          "reasons"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "edit",
+                      "comment",
+                      "share"
+                    ],
+                    "type": "object"
+                  },
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "documentType": {
+                    "examples": [
+                      "markdown",
+                      "text"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "markdown",
+                      "text"
+                    ]
+                  },
+                  "executable": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "document",
+                    "type": "string"
+                  },
+                  "path": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "size": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "title": {
+                    "maxLength": 4096,
+                    "type": "string"
+                  },
+                  "updatedAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "version": {
+                    "pattern": "^[^:.]+[.:][0-9]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "brainId",
+                  "path",
+                  "createdAt",
+                  "updatedAt",
+                  "title",
+                  "documentType",
+                  "size",
+                  "version",
+                  "executable"
                 ],
-                "type": "string",
-                "x-extensible-enum": [
-                  "retry",
-                  "re_read",
-                  "none"
-                ]
+                "type": "object"
               },
-              "outcome": {
-                "examples": [
-                  "applied",
-                  "merged_first",
-                  "both_kept",
-                  "refused",
-                  "projection_held"
-                ],
-                "type": "string",
-                "x-extensible-enum": [
-                  "applied",
-                  "merged_first",
-                  "both_kept",
-                  "refused",
-                  "projection_held"
-                ]
-              },
-              "restoredAt": {
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "etag": {
+                "maxLength": 128,
+                "minLength": 1,
                 "type": "string"
-              },
-              "saved": {
-                "type": "boolean"
               },
               "summary": {
                 "anyOf": [
@@ -60748,8 +60852,9 @@
               }
             },
             "required": [
+              "document",
               "version",
-              "restoredAt",
+              "etag",
               "summary"
             ],
             "type": "object"
@@ -61099,13 +61204,168 @@
           {
             "additionalProperties": true,
             "properties": {
+              "asset": {
+                "properties": {
+                  "assetClass": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "assetReason": {
+                    "anyOf": [
+                      {
+                        "examples": [
+                          "over_edit_limit",
+                          "not_utf8",
+                          "svg",
+                          "page_collision",
+                          "protected_location",
+                          "conversion_failed",
+                          "retained_as_asset"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "over_edit_limit",
+                          "not_utf8",
+                          "svg",
+                          "page_collision",
+                          "protected_location",
+                          "conversion_failed",
+                          "retained_as_asset"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "brainId": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "etag": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "executable": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "asset",
+                    "type": "string"
+                  },
+                  "mediaKind": {
+                    "anyOf": [
+                      {
+                        "examples": [
+                          "image",
+                          "video",
+                          "audio",
+                          "pdf",
+                          "text",
+                          "mermaid",
+                          "excalidraw"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "image",
+                          "video",
+                          "audio",
+                          "pdf",
+                          "text",
+                          "mermaid",
+                          "excalidraw"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "path": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[0-9a-f]{64}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "size": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "status": {
+                    "examples": [
+                      "uploading",
+                      "incomplete",
+                      "complete"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "uploading",
+                      "incomplete",
+                      "complete"
+                    ]
+                  },
+                  "updatedAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "brainId",
+                  "path",
+                  "createdAt",
+                  "updatedAt",
+                  "size",
+                  "contentType",
+                  "assetClass",
+                  "mediaKind",
+                  "sha256",
+                  "etag",
+                  "executable",
+                  "status",
+                  "assetReason"
+                ],
+                "type": "object"
+              },
               "etag": {
                 "minLength": 1,
-                "type": "string"
-              },
-              "restoredAt": {
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                 "type": "string"
               },
               "version": {
@@ -61268,8 +61528,8 @@
               }
             },
             "required": [
+              "asset",
               "version",
-              "restoredAt",
               "etag"
             ],
             "type": "object"
@@ -73729,8 +73989,8 @@
     "mcp skill_registry": "5a69df41da91c14f",
     "mcp skills": "a4639f2342631ad3",
     "mcp trash": "aee5040e0349710d",
-    "mcp upload": "ca441149250d3fb0",
-    "mcp versions": "009a1f26ca419457",
+    "mcp upload": "4380abc98e695819",
+    "mcp versions": "2117cc5e8e3cfafa",
     "mcp workspaces": "c3dbcf82d1171a4f"
   },
   "cliSchemas": {
@@ -74180,35 +74440,35 @@
     },
     "cli versions": {
       "input": "8f599875404f36a4",
-      "output": "ee22b4f79a606319"
+      "output": "982a68c15fad0360"
     },
     "cli versions get_asset": {
       "input": "4b5842be2374c955",
-      "output": "ee22b4f79a606319"
+      "output": "982a68c15fad0360"
     },
     "cli versions get_document": {
       "input": "561c116646305784",
-      "output": "ee22b4f79a606319"
+      "output": "982a68c15fad0360"
     },
     "cli versions list_asset": {
       "input": "f0f483b1f1508617",
-      "output": "ee22b4f79a606319"
+      "output": "982a68c15fad0360"
     },
     "cli versions list_document": {
       "input": "74c7e1d458a7fa7c",
-      "output": "ee22b4f79a606319"
+      "output": "982a68c15fad0360"
     },
     "cli versions lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "ee22b4f79a606319"
+      "output": "982a68c15fad0360"
     },
     "cli versions restore_asset": {
       "input": "3c5b9fb37993a5e3",
-      "output": "ee22b4f79a606319"
+      "output": "982a68c15fad0360"
     },
     "cli versions restore_document": {
       "input": "27f64e542b4e8eb8",
-      "output": "ee22b4f79a606319"
+      "output": "982a68c15fad0360"
     },
     "cli workspaces": {
       "input": "ae5e5cad82b45a1f",

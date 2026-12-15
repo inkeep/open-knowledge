@@ -1390,13 +1390,27 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
         versions: {
           restore: api.brains.documents.versions.restore.handler(({ input, errors, context }) =>
             runOperation(errors, async () => {
+              const documentId = parseDocId(input.documentId);
               const restored = await restoreBrainVersion(write(context, input.summary), {
                 docName: restoreTargetOfId(errors, input.documentId),
-                docId: parseDocId(input.documentId),
+                docId: documentId,
                 version: input.version,
               });
+              const committed = (cause: unknown) =>
+                restored.version === null ? cause : new CommittedChangeError(cause, 'answer', {});
+              const currentName = options.registry.nameForId(documentId);
+              if (currentName === undefined) throw committed(errors.NOT_FOUND(DOCUMENT_NOT_FOUND));
+              const document = await documentItem(context, currentName).catch((error: unknown) => {
+                throw committed(error);
+              });
+              if (document === undefined)
+                throw committed(
+                  new Error(`The restored document ${currentName} has no document item.`),
+                );
               return {
-                ...restored,
+                document: { ...document, size: documentSourceBytes(restored.source) },
+                version: restored.version,
+                etag: documentEtag(document.id, restored.source),
                 summary:
                   restored.version === null
                     ? null

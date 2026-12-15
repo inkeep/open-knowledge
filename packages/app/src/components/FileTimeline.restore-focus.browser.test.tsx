@@ -15,6 +15,7 @@ import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
 import {
   assetIdOf,
   assetLookupAnswer,
+  assetRestoreAnswer,
   assetVersionsRequest,
   versionIdOf,
   writtenBy,
@@ -198,11 +199,7 @@ function restoreAnswer(from: string, ifMatch: string): Response | Promise<Respon
   });
   listed = [restored, ...listed.map(notCurrent)];
   if (outcome === 'unconfirmed') return Promise.reject(new TypeError('Failed to fetch'));
-  return Response.json({
-    etag: restored.etag,
-    version: restored.version,
-    restoredAt: restored.createdAt,
-  });
+  return assetRestoreAnswer(PATH, { version: restored.version, etag: restored.etag });
 }
 
 async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

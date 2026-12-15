@@ -8,6 +8,7 @@ import { setBrowserBrainEntryAccess, setBrowserBrainId } from '@/lib/brain-capab
 import {
   assetIdOf,
   assetLookupAnswer,
+  assetRestoreAnswer,
   assetVersionsRequest,
   versionIdOf,
   writtenBy,
@@ -99,11 +100,7 @@ function servedHistory(overrides: Partial<History> = {}): History {
         restoredFrom: body.version,
       });
       served = [restored, ...served.map((entry) => ({ ...entry, current: false }))];
-      return Response.json({
-        etag: restored.etag,
-        version: restored.version,
-        restoredAt: restored.createdAt,
-      });
+      return assetRestoreAnswer(PATH, { version: restored.version, etag: restored.etag });
     },
     ...overrides,
   };
@@ -573,8 +570,7 @@ describe('restoring a version', () => {
     const backToFirst = version(versionIdOf('v3'), 1, { current: true, etag: V1.etag });
     history = servedHistory({
       list: () => Response.json({ items: [backToFirst, V2, V1], nextCursor: null }),
-      restore: () =>
-        Response.json({ version: null, restoredAt: new Date().toISOString(), etag: V1.etag }),
+      restore: () => assetRestoreAnswer(PATH, { version: null, etag: V1.etag }),
     });
     renderTimelineBesideViewer();
     fireEvent.click(await rowOf(versionIdOf('v1')));

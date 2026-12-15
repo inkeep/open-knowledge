@@ -38,6 +38,22 @@ describe('the outcome of a history restore request', () => {
     );
   });
 
+  test('a restore whose answer failed after it committed is restored, not refused', async () => {
+    expect(
+      await restoreOutcomeOf({
+        response: Response.json(
+          {
+            type: 'urn:openknowledge:error:storage-error',
+            title: 'Storage error',
+            status: 503,
+            committed: true,
+          },
+          { status: 503, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      }),
+    ).toEqual({ kind: 'restored' });
+  });
+
   test.each([
     ['the Cloud connection was unavailable', 'offline'],
     [
