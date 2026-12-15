@@ -2270,9 +2270,7 @@ describe('SetupWorkspaceApp', () => {
     const line = await screen.findByTestId('setup-plans-line');
     expect(line.textContent).toContain('No card required');
     const link = within(line).getByRole('link', { name: 'Compare plans (opens in a new tab)' });
-    expect(link.getAttribute('href')).toBe(
-      'https://open-knowledge-docs-git-research-ok-cloud.preview.inkeep.com/pricing',
-    );
+    expect(link.getAttribute('href')).toBe('https://openknowledge.com/pricing');
     expect(link.getAttribute('target')).toBe('_blank');
   });
 

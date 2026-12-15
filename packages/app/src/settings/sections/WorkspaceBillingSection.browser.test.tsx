@@ -857,9 +857,7 @@ describe('Workspace Billing', () => {
       name: 'Creator (free), compare plans',
     });
     expect(planLink).toHaveAccessibleDescription('Opens in a new tab');
-    expect(planLink.getAttribute('href')).toBe(
-      'https://open-knowledge-docs-git-research-ok-cloud.preview.inkeep.com/pricing',
-    );
+    expect(planLink.getAttribute('href')).toBe('https://openknowledge.com/pricing');
     expect(planLink.getAttribute('target')).toBe('_blank');
     expect(screen.queryByRole('region', { name: 'Plan limits' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Plans' })).toBeNull();
